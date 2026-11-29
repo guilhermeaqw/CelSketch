@@ -60,6 +60,7 @@ export const useHarmonyStore = create<HarmonyState>((set, get) => ({
   activeTool: 'brush',
   lastSelectionTool: savedPrefs.lastSelectionTool || 'lasso',
   lastShapeTool: savedPrefs.lastShapeTool || 'rectangle',
+  lastFillTool: savedPrefs.lastFillTool || 'paint',
   activeBrushPreset: savedPrefs.activeBrushPreset || 'sai_pen',
   activeArtLayer: 'LA',
   activeColor: typeof savedPrefs.activeColor === 'string' ? savedPrefs.activeColor : '#141414',
@@ -82,6 +83,7 @@ export const useHarmonyStore = create<HarmonyState>((set, get) => ({
   activeSelectionInverted: false,
   invertSelectionTrigger: 0,
   shapeFilled: typeof savedPrefs.shapeFilled === 'boolean' ? savedPrefs.shapeFilled : false,
+  polygonSides: typeof savedPrefs.polygonSides === 'number' ? Math.max(3, Math.min(16, savedPrefs.polygonSides)) : 6,
   gradientMode: 'linear',
   gradientToTransparent: true,
   bucketReference: savedPrefs.bucketReference === 'all' ? 'all' : 'active',
@@ -89,7 +91,13 @@ export const useHarmonyStore = create<HarmonyState>((set, get) => ({
   bucketExpand: typeof savedPrefs.bucketExpand === 'number' ? savedPrefs.bucketExpand : 1,
   bucketCloseGap: typeof savedPrefs.bucketCloseGap === 'number' ? savedPrefs.bucketCloseGap : 4,
   bucketBehind: typeof savedPrefs.bucketBehind === 'boolean' ? savedPrefs.bucketBehind : false,
-  liquifyMode: savedPrefs.liquifyMode === 'expand' || savedPrefs.liquifyMode === 'pinch' ? savedPrefs.liquifyMode : 'push',
+  liquifyMode:
+    savedPrefs.liquifyMode === 'expand' ||
+    savedPrefs.liquifyMode === 'pinch' ||
+    savedPrefs.liquifyMode === 'twirl_cw' ||
+    savedPrefs.liquifyMode === 'twirl_ccw'
+      ? savedPrefs.liquifyMode
+      : 'push',
   liquifySize: typeof savedPrefs.liquifySize === 'number' ? savedPrefs.liquifySize : 90,
   liquifyStrength: typeof savedPrefs.liquifyStrength === 'number' ? savedPrefs.liquifyStrength : 55,
   referenceWindowOpen: false,
@@ -150,11 +158,13 @@ export const useHarmonyStore = create<HarmonyState>((set, get) => ({
   setTool: (activeTool) =>
     set((s) => {
       const selGroup: ToolId[] = ['lasso', 'polylasso', 'lassofill', 'polylassofill', 'rectselect', 'ellipseselect'];
-      const shapeGroup: ToolId[] = ['line', 'rectangle', 'ellipse'];
+      const shapeGroup: ToolId[] = ['line', 'rectangle', 'ellipse', 'polygon', 'star', 'arrow'];
+      const fillGroup: ToolId[] = ['paint', 'gradient'];
       return {
         activeTool,
         lastSelectionTool: selGroup.includes(activeTool) ? activeTool : s.lastSelectionTool,
-        lastShapeTool: shapeGroup.includes(activeTool) ? activeTool : s.lastShapeTool
+        lastShapeTool: shapeGroup.includes(activeTool) ? activeTool : s.lastShapeTool,
+        lastFillTool: fillGroup.includes(activeTool) ? activeTool : s.lastFillTool
       };
     }),
   activateSelectionGroup: (cycle = false) =>
@@ -169,7 +179,7 @@ export const useHarmonyStore = create<HarmonyState>((set, get) => ({
     }),
   activateShapeGroup: (cycle = false) =>
     set((s) => {
-      const shapeGroup: ToolId[] = ['line', 'rectangle', 'ellipse'];
+      const shapeGroup: ToolId[] = ['line', 'rectangle', 'ellipse', 'polygon', 'star', 'arrow'];
       if (!cycle) {
         return { activeTool: s.lastShapeTool };
       }
@@ -244,6 +254,7 @@ export const useHarmonyStore = create<HarmonyState>((set, get) => ({
   requestInvertSelection: () =>
     set((s) => (s.activeSelectionPoly && s.activeSelectionPoly.length >= 3 ? { invertSelectionTrigger: s.invertSelectionTrigger + 1 } : s)),
   setShapeFilled: (shapeFilled) => set({ shapeFilled }),
+  setPolygonSides: (polygonSides) => set({ polygonSides: Math.max(3, Math.min(16, Math.round(polygonSides))) }),
   setGradientMode: (gradientMode) => set({ gradientMode }),
   setGradientToTransparent: (gradientToTransparent) => set({ gradientToTransparent }),
   setBucketReference: (bucketReference) => set({ bucketReference }),

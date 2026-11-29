@@ -14,18 +14,23 @@ app.on('window-all-closed', () => {
 // Minimal IPC stubs so the renderer boots cleanly in headless test mode
 ipcMain.handle('file:getLaunchFile', () => null);
 ipcMain.handle('file:checkRecovery', () => ({ exists: false }));
-ipcMain.handle('app:getInfo', () => ({ version: '1.4.0', installMode: 'installed', platform: process.platform, editorOpen: false }));
+ipcMain.handle('app:getInfo', () => ({ version: '1.6.0', installMode: 'installed', platform: process.platform, editorOpen: false }));
 ipcMain.handle('launcher:getPrefs', () => ({ autoLaunchIfUpToDate: false }));
 ipcMain.handle('launcher:setPrefs', (_e, p) => ({ autoLaunchIfUpToDate: Boolean(p?.autoLaunchIfUpToDate) }));
-ipcMain.handle('updater:check', () => ({ updateAvailable: false, currentVersion: '1.4.0', latestVersion: '1.4.0' }));
+ipcMain.handle('updater:check', () => ({ updateAvailable: false, currentVersion: '1.6.0', latestVersion: '1.6.0' }));
 ipcMain.handle('updater:getLastCheck', () => null);
 ipcMain.handle('window:setDirty', () => {});
 ipcMain.handle('system:listFonts', () => ['Segoe UI', 'Arial']);
 let sharedBoard = null;
 let lastSavedPayload = null;
+let lastAutoSavePath = null;
 ipcMain.handle('file:saveProject', (_e, { content }) => {
   lastSavedPayload = content;
   return { canceled: false, filePath: 'C:\\Temp\\test_scene.celsketch' };
+});
+ipcMain.handle('file:autoSave', (_e, { currentPath }) => {
+  lastAutoSavePath = currentPath || null;
+  return { ok: true, filePath: currentPath || 'recovery.celsketch', savedToProject: Boolean(currentPath) };
 });
 ipcMain.handle('ref:getBoardState', () => sharedBoard);
 ipcMain.handle('ref:setBoardState', (_e, j) => {
@@ -173,6 +178,107 @@ app.whenReady().then(async () => {
         window.dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true, bubbles: true }));
         await sleep(300);
 
+        // v1.6.0: Grouped Shapes & Fill tool flyouts + Polygon/Star/Arrow!
+        const shapesGroupBtn = document.querySelector('[data-tool-group="shapes"] button');
+        const fillGroupBtn = document.querySelector('[data-tool-group="fill"] button');
+        const hasGroupedTools = Boolean(shapesGroupBtn && fillGroupBtn);
+        let shapesFlyoutHasNewTools = false;
+        if (shapesGroupBtn) {
+          shapesGroupBtn.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+          await sleep(120);
+          const flyout = document.querySelector('[data-tools-flyout="shapes"]');
+          if (flyout) {
+            const txt = flyout.innerText;
+            shapesFlyoutHasNewTools =
+              /Linha/i.test(txt) &&
+              /Retângulo/i.test(txt) &&
+              /Elipse/i.test(txt) &&
+              /Polígono/i.test(txt) &&
+              /Estrela/i.test(txt) &&
+              /Seta/i.test(txt);
+            const starBtn = Array.from(flyout.querySelectorAll('button')).find(b => /Estrela/i.test(b.textContent || ''));
+            starBtn && starBtn.click();
+            await sleep(80);
+          }
+        }
+
+        // v1.6.0: Insert Layer ABOVE Selected Layer (not always top!)
+        // Start by adding one layer at top, then select the bottom layer and press Ctrl+R -> new layer must appear right above bottom (index > 0)!
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'r', ctrlKey: true, bubbles: true }));
+        await sleep(120);
+        const rowsBeforeInsert = Array.from(document.querySelectorAll('[data-layer-row]'));
+        const bottomRow = rowsBeforeInsert[rowsBeforeInsert.length - 1];
+        const bottomLayerId = bottomRow ? bottomRow.getAttribute('data-layer-row') : null;
+        if (bottomRow) {
+          bottomRow.click();
+          await sleep(80);
+        }
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'r', ctrlKey: true, bubbles: true }));
+        await sleep(140);
+        const rowsAfterInsert = Array.from(document.querySelectorAll('[data-layer-row]'));
+        const bottomIdxAfter = rowsAfterInsert.findIndex(r => r.getAttribute('data-layer-row') === bottomLayerId);
+        const insertedAboveActive =
+          rowsAfterInsert.length === rowsBeforeInsert.length + 1 &&
+          bottomIdxAfter >= 2; // inserted right above bottom, NOT at index 0!
+
+        // v1.6.0: Clipping Mask Ctrl+Alt+G
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'g', ctrlKey: true, altKey: true, bubbles: true }));
+        await sleep(140);
+        const clipMaskToggled = Boolean(document.querySelector('[data-layer-row][data-clipping="true"]'));
+        // Toggle back off so merge test stays clean
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'g', ctrlKey: true, altKey: true, bubbles: true }));
+        await sleep(100);
+
+        // v1.6.0: Right-Click Layer Context Menu + Merge Selected Layers (Ctrl+E)
+        const rowsForMerge = Array.from(document.querySelectorAll('[data-layer-row]'));
+        let contextMenuHasMerge = false;
+        let mergedSelectedOk = false;
+        if (rowsForMerge.length >= 2) {
+          rowsForMerge[0].click();
+          await sleep(60);
+          rowsForMerge[1].dispatchEvent(new MouseEvent('click', { bubbles: true, ctrlKey: true }));
+          await sleep(80);
+          rowsForMerge[0].dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 120, clientY: 500 }));
+          await sleep(120);
+          const ctxMenu = document.querySelector('[data-layer-context-menu]');
+          contextMenuHasMerge = Boolean(ctxMenu && /Mesclar Camadas/i.test(ctxMenu.innerText) && /Ctrl\\+Alt\\+G/i.test(ctxMenu.innerText));
+          window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+          await sleep(80);
+          const countBeforeMerge = document.querySelectorAll('[data-layer-row]').length;
+          window.dispatchEvent(new KeyboardEvent('keydown', { key: 'e', ctrlKey: true, bubbles: true }));
+          await sleep(180);
+          const countAfterMerge = document.querySelectorAll('[data-layer-row]').length;
+          mergedSelectedOk = countAfterMerge === countBeforeMerge - 1;
+        }
+
+        // v1.6.0: Real Pixel Liquify (J) smoke test (draw stroke, then warp with Liquify!)
+        const stageCanvas = document.querySelector('canvas');
+        let liquifyWorked = false;
+        if (stageCanvas) {
+          const rect = stageCanvas.getBoundingClientRect();
+          const cx = rect.left + rect.width * 0.5;
+          const cy = rect.top + rect.height * 0.5;
+          // Switch to brush (B) and draw a horizontal line
+          window.dispatchEvent(new KeyboardEvent('keydown', { key: 'b', bubbles: true }));
+          await sleep(60);
+          stageCanvas.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: cx - 60, clientY: cy, buttons: 1, pointerId: 1, pointerType: 'mouse' }));
+          stageCanvas.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: cx, clientY: cy, buttons: 1, pointerId: 1, pointerType: 'mouse' }));
+          stageCanvas.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: cx + 60, clientY: cy, buttons: 1, pointerId: 1, pointerType: 'mouse' }));
+          stageCanvas.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, clientX: cx + 60, clientY: cy, buttons: 0, pointerId: 1, pointerType: 'mouse' }));
+          await sleep(120);
+          const beforeUrl = stageCanvas.toDataURL();
+          // Switch to Liquify (J) and push the stroke vertically!
+          window.dispatchEvent(new KeyboardEvent('keydown', { key: 'j', bubbles: true }));
+          await sleep(60);
+          stageCanvas.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: cx, clientY: cy, buttons: 1, pointerId: 2, pointerType: 'mouse' }));
+          stageCanvas.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: cx, clientY: cy - 30, buttons: 1, pointerId: 2, pointerType: 'mouse' }));
+          stageCanvas.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: cx, clientY: cy - 60, buttons: 1, pointerId: 2, pointerType: 'mouse' }));
+          stageCanvas.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, clientX: cx, clientY: cy - 60, buttons: 0, pointerId: 2, pointerType: 'mouse' }));
+          await sleep(160);
+          const afterUrl = stageCanvas.toDataURL();
+          liquifyWorked = beforeUrl !== afterUrl;
+        }
+
         // Test Horizontal Timeline Virtualization with 600 frames!
         const numInputs = Array.from(document.querySelectorAll('.timeline-num-input'));
         // Total frames input is the 4th numeric input (FPS, In, Out, Total)
@@ -199,6 +305,13 @@ app.whenReady().then(async () => {
           recPopoverOpen,
           guiasPopoverOpen,
           brushHudVisible,
+          hasGroupedTools,
+          shapesFlyoutHasNewTools,
+          insertedAboveActive,
+          clipMaskToggled,
+          contextMenuHasMerge,
+          mergedSelectedOk,
+          liquifyWorked,
           renderedRulerFramesFor600: renderedRulerFrames,
           timelineVirtualized: renderedRulerFrames > 10 && renderedRulerFrames < 140
         };
@@ -314,6 +427,13 @@ app.whenReady().then(async () => {
       report.editor.recPopoverOpen &&
       report.editor.guiasPopoverOpen &&
       report.editor.brushHudVisible &&
+      report.editor.hasGroupedTools &&
+      report.editor.shapesFlyoutHasNewTools &&
+      report.editor.insertedAboveActive &&
+      report.editor.clipMaskToggled &&
+      report.editor.contextMenuHasMerge &&
+      report.editor.mergedSelectedOk &&
+      report.editor.liquifyWorked &&
       report.editor.timelineVirtualized &&
       report.zipCodec.isValidZipHeader &&
       report.webglBenchmark.hasWebGL2 &&

@@ -574,16 +574,26 @@ ipcMain.handle(
   }
 );
 
-// Auto-Save (always writes atomically to recovery backup in userData; never silently overwrites user's real file)
-ipcMain.handle('file:autoSave', async (_event, { content }: { content: string | Uint8Array; currentPath?: string | null }) => {
-  try {
-    const targetPath = getRecoveryPath();
-    await writeFileAtomic(targetPath, toWritableBuffer(content));
-    return { ok: true, filePath: targetPath };
-  } catch (err: any) {
-    return { ok: false, error: err?.message || 'Auto-save failed' };
+// Auto-Save: when the project already has a real path on disk, performs an atomic Ctrl+S directly to it!
+// For brand-new unsaved scenes (no path yet), safely writes to crash-recovery backup in userData.
+ipcMain.handle(
+  'file:autoSave',
+  async (_event, { content, currentPath }: { content: string | Uint8Array; currentPath?: string | null }) => {
+    try {
+      const buf = toWritableBuffer(content);
+      if (currentPath && typeof currentPath === 'string' && currentPath.trim().length > 0) {
+        await writeFileAtomic(currentPath, buf);
+        fsp.unlink(getRecoveryPath()).catch(() => {});
+        return { ok: true, filePath: currentPath, savedToProject: true };
+      }
+      const targetPath = getRecoveryPath();
+      await writeFileAtomic(targetPath, buf);
+      return { ok: true, filePath: targetPath, savedToProject: false };
+    } catch (err: any) {
+      return { ok: false, error: err?.message || 'Auto-save failed' };
+    }
   }
-});
+);
 
 // Check / read / clear crash-recovery backup (supports both ZIP v2 and legacy UTF-8 JSON)
 ipcMain.handle('file:checkRecovery', async () => {

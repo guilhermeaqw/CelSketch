@@ -17,6 +17,9 @@ export type ToolId =
   | 'line'
   | 'rectangle'
   | 'ellipse'
+  | 'polygon'
+  | 'star'
+  | 'arrow'
   | 'text'
   | 'eyedropper'
   | 'hand'
@@ -48,7 +51,7 @@ export interface Point {
 
 export interface Stroke {
   id: string;
-  tool: 'brush' | 'pencil' | 'eraser' | 'line' | 'rectangle' | 'ellipse' | 'fill' | 'erase_poly' | 'image' | 'text' | 'gradient';
+  tool: 'brush' | 'pencil' | 'eraser' | 'line' | 'rectangle' | 'ellipse' | 'polygon' | 'star' | 'arrow' | 'fill' | 'erase_poly' | 'image' | 'text' | 'gradient';
   preset?: BrushPresetId;
   artLayer: ArtLayerId;
   swatchId: string;
@@ -65,6 +68,7 @@ export interface Stroke {
   clipPolys?: Point[][];
   clipInverted?: boolean;
   filled?: boolean;
+  polygonSides?: number;
   inverted?: boolean;
   text?: string;
   fontFamily?: string;
@@ -247,7 +251,7 @@ declare global {
       autoSave: (
         content: string | Uint8Array,
         currentPath?: string | null
-      ) => Promise<{ ok: boolean; filePath?: string; error?: string }>;
+      ) => Promise<{ ok: boolean; filePath?: string; savedToProject?: boolean; error?: string }>;
       checkRecovery: () => Promise<{
         exists: boolean;
         mtimeMs?: number;

@@ -4,6 +4,25 @@ import type { CameraEffect, CameraKeyframe, DrawingLayer, KeyframeEasing, Stroke
 import type { HarmonyGet, HarmonySet, HarmonyState } from '../types';
 import { cloneLayers, cloneStrokesWithNewIds, makeSnapshot, resolveEffectiveStrokes } from '../storeHelpers';
 
+function insertAboveActiveLayer(
+  layers: DrawingLayer[],
+  activeLayerId: string,
+  newLayer: DrawingLayer
+): DrawingLayer[] {
+  const activeIdx = layers.findIndex((l) => l.id === activeLayerId);
+  if (activeIdx === -1) {
+    return [newLayer, ...layers];
+  }
+  const activeLayer = layers[activeIdx];
+  const itemToInsert: DrawingLayer =
+    newLayer.type !== 'folder' && activeLayer.parentId && !newLayer.parentId
+      ? { ...newLayer, parentId: activeLayer.parentId }
+      : newLayer;
+  const next = [...layers];
+  next.splice(activeIdx, 0, itemToInsert);
+  return next;
+}
+
 export const createLayerSlice = (set: HarmonySet, _get: HarmonyGet): Partial<HarmonyState> => ({
   addLayer: (name) =>
     set((s) => {
@@ -25,7 +44,7 @@ export const createLayerSlice = (set: HarmonySet, _get: HarmonyGet): Partial<Har
       return {
         undoStack: [...s.undoStack.slice(-39), makeSnapshot(s)],
         redoStack: [],
-        layers: [newLayer, ...s.layers],
+        layers: insertAboveActiveLayer(s.layers, s.activeLayerId, newLayer),
         activeLayerId: newLayer.id,
         selectedLayerIds: [newLayer.id],
         isDirty: true
@@ -51,7 +70,7 @@ export const createLayerSlice = (set: HarmonySet, _get: HarmonyGet): Partial<Har
       return {
         undoStack: [...s.undoStack.slice(-39), makeSnapshot(s)],
         redoStack: [],
-        layers: [folder, ...s.layers],
+        layers: insertAboveActiveLayer(s.layers, s.activeLayerId, folder),
         activeLayerId: folder.id,
         selectedLayerIds: [folder.id],
         isDirty: true
@@ -417,6 +436,109 @@ export const createLayerSlice = (set: HarmonySet, _get: HarmonyGet): Partial<Har
       };
     }),
 
+  mergeSelectedLayers: () =>
+    set((s) => {
+      const selSet = new Set(s.selectedLayerIds.length > 0 ? s.selectedLayerIds : [s.activeLayerId]);
+      // Preserve exact top-to-bottom stack order from s.layers
+      const chosen = s.layers.filter((l) => selSet.has(l.id) && l.type === 'drawing' && !l.locked);
+      if (chosen.length < 2) return s;
+
+      const bottom = chosen[chosen.length - 1];
+      const upperLayers = chosen.slice(0, -1);
+      const upperIds = new Set(upperLayers.map((l) => l.id));
+
+      const needsRaster = upperLayers.some(
+        (top) =>
+          Boolean(top.clippingMask) ||
+          top.opacity < 0.999 ||
+          Boolean(top.blendMode && top.blendMode !== 'source-over') ||
+          Boolean(top.effects && (top.effects.blur > 0 || top.effects.glow > 0 || top.effects.dropShadow)) ||
+          Boolean(top.keyframes && Object.keys(top.keyframes).length > 0) ||
+          Object.values(top.frames).some((sts) =>
+            sts.some((st) => st.tool === 'eraser' || st.tool === 'erase_poly' || st.alphaLock)
+          )
+      );
+
+      const frameSet = new Set<number>();
+      for (const l of chosen) {
+        for (const k of Object.keys(l.frames)) frameSet.add(Number(k));
+      }
+      const sortedFrames = Array.from(frameSet).sort((a, b) => a - b);
+
+      let mergedFrames: Record<number, Stroke[]> = {};
+      if (needsRaster && typeof document !== 'undefined') {
+        const compCanvas = document.createElement('canvas');
+        compCanvas.width = s.canvasWidth;
+        compCanvas.height = s.canvasHeight;
+        const renderList: DrawingLayer[] = chosen.map((l, idx) => ({
+          ...l,
+          visible: true,
+          parentId: null,
+          opacity: idx === chosen.length - 1 ? 1 : l.opacity
+        }));
+        for (const f of sortedFrames) {
+          const anyStrokes = chosen.some((l) => resolveEffectiveStrokes(l, f).length > 0);
+          if (!anyStrokes) {
+            mergedFrames[f] = [];
+            continue;
+          }
+          renderFrameToCanvas(compCanvas, renderList, f, s.canvasWidth, s.canvasHeight, 'transparent', false);
+          mergedFrames[f] = [
+            {
+              id: `st-mrg-sel-${Date.now()}-${f}-${Math.random().toString(36).slice(2, 5)}`,
+              tool: 'image',
+              artLayer: 'LA',
+              swatchId: 'sw-black',
+              color: '#ffffff',
+              size: 1,
+              opacity: 1,
+              smoothing: 0,
+              points: [{ x: 0, y: 0 }],
+              imageDataUrl: compCanvas.toDataURL('image/png'),
+              imageX: 0,
+              imageY: 0,
+              imageW: s.canvasWidth,
+              imageH: s.canvasHeight
+            }
+          ];
+        }
+      } else {
+        // Vector-preserving bottom-to-top concatenation across all selected drawing layers
+        const bottomToTop = [...chosen].reverse();
+        for (const f of sortedFrames) {
+          const combined: Stroke[] = [];
+          for (const l of bottomToTop) {
+            const eff = resolveEffectiveStrokes(l, f);
+            if (eff.length > 0) {
+              combined.push(...cloneStrokesWithNewIds(eff, 'st-mrgs'));
+            }
+          }
+          mergedFrames[f] = combined;
+        }
+      }
+
+      const mergedDur: Record<number, number> = { ...(bottom.celDurations || {}) };
+      for (const top of upperLayers) {
+        for (const [k, d] of Object.entries(top.celDurations || {})) {
+          const f = Number(k);
+          mergedDur[f] = Math.max(mergedDur[f] || 1, d);
+        }
+      }
+
+      const next = s.layers
+        .map((l) => (l.id === bottom.id ? { ...l, frames: mergedFrames, celDurations: mergedDur } : l))
+        .filter((l) => !upperIds.has(l.id));
+
+      return {
+        undoStack: [...s.undoStack.slice(-39), makeSnapshot(s)],
+        redoStack: [],
+        layers: next,
+        activeLayerId: bottom.id,
+        selectedLayerIds: [bottom.id],
+        isDirty: true
+      };
+    }),
+
   importImageLayer: (name, dataUrl, x, y, w, h, opacity = 1) =>
     set((s) => {
       const idx = s.layers.length + 1;
@@ -454,7 +576,7 @@ export const createLayerSlice = (set: HarmonySet, _get: HarmonyGet): Partial<Har
       return {
         undoStack: [...s.undoStack.slice(-39), makeSnapshot(s)],
         redoStack: [],
-        layers: [newLayer, ...s.layers],
+        layers: insertAboveActiveLayer(s.layers, s.activeLayerId, newLayer),
         activeLayerId: newLayer.id,
         selectedLayerIds: [newLayer.id],
         isDirty: true

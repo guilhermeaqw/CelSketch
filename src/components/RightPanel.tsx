@@ -37,6 +37,7 @@ export const RightPanel: React.FC = () => {
     textBold,
     textItalic,
     shapeFilled,
+    polygonSides,
     gradientMode,
     gradientToTransparent,
     bucketReference,
@@ -75,6 +76,7 @@ export const RightPanel: React.FC = () => {
       textBold: s.textBold,
       textItalic: s.textItalic,
       shapeFilled: s.shapeFilled,
+      polygonSides: s.polygonSides,
       gradientMode: s.gradientMode,
       gradientToTransparent: s.gradientToTransparent,
       bucketReference: s.bucketReference,
@@ -124,6 +126,7 @@ export const RightPanel: React.FC = () => {
     setTextBold,
     setTextItalic,
     setShapeFilled,
+    setPolygonSides,
     setGradientMode,
     setGradientToTransparent,
     setBucketReference,
@@ -816,27 +819,43 @@ export const RightPanel: React.FC = () => {
               <div className="prop-label">
                 <span>Modo</span>
               </div>
-              <div style={{ display: 'flex', gap: 4, marginBottom: 10 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 4, marginBottom: 4 }}>
                 <button
                   onClick={() => setLiquifyMode('push')}
                   className={`icon-btn ${liquifyMode === 'push' ? 'active' : ''}`}
-                  style={{ flex: 1, justifyContent: 'center' }}
+                  style={{ justifyContent: 'center' }}
                 >
                   Empurrar
                 </button>
                 <button
                   onClick={() => setLiquifyMode('expand')}
                   className={`icon-btn ${liquifyMode === 'expand' ? 'active' : ''}`}
-                  style={{ flex: 1, justifyContent: 'center' }}
+                  style={{ justifyContent: 'center' }}
                 >
                   Inflar
                 </button>
                 <button
                   onClick={() => setLiquifyMode('pinch')}
                   className={`icon-btn ${liquifyMode === 'pinch' ? 'active' : ''}`}
-                  style={{ flex: 1, justifyContent: 'center' }}
+                  style={{ justifyContent: 'center' }}
                 >
                   Comprimir
+                </button>
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 4, marginBottom: 10 }}>
+                <button
+                  onClick={() => setLiquifyMode('twirl_cw')}
+                  className={`icon-btn ${liquifyMode === 'twirl_cw' ? 'active' : ''}`}
+                  style={{ justifyContent: 'center' }}
+                >
+                  Girar ↻
+                </button>
+                <button
+                  onClick={() => setLiquifyMode('twirl_ccw')}
+                  className={`icon-btn ${liquifyMode === 'twirl_ccw' ? 'active' : ''}`}
+                  style={{ justifyContent: 'center' }}
+                >
+                  Girar ↺
                 </button>
               </div>
 
@@ -1022,7 +1041,19 @@ export const RightPanel: React.FC = () => {
             activeTool === 'zoom' ? (
             <div className="prop-group">
               <div style={{ fontSize: 11, fontWeight: 600, color: '#eee', marginBottom: 8, textTransform: 'uppercase' }}>
-                {activeTool}
+                {activeTool === 'lasso'
+                  ? 'Laço Livre'
+                  : activeTool === 'polylasso'
+                    ? 'Laço Poligonal'
+                    : activeTool === 'rectselect'
+                      ? 'Seleção Retangular'
+                      : activeTool === 'ellipseselect'
+                        ? 'Seleção Elipse'
+                        : activeTool === 'eyedropper'
+                          ? 'Conta-gotas'
+                          : activeTool === 'hand'
+                            ? 'Mão (Pan)'
+                            : 'Zoom'}
               </div>
               <div style={{ fontSize: 11, color: '#9ca3af', lineHeight: 1.55 }}>
                 {activeTool === 'eyedropper'
@@ -1051,7 +1082,23 @@ export const RightPanel: React.FC = () => {
           ) : (
             <div className="prop-group">
               <div style={{ fontSize: 11, fontWeight: 600, color: '#eee', marginBottom: 8, textTransform: 'uppercase' }}>
-                {activeTool}
+                {activeTool === 'brush'
+                  ? 'Pincel'
+                  : activeTool === 'pencil'
+                    ? 'Lápis'
+                    : activeTool === 'line'
+                      ? 'Linha (Shift = 45°)'
+                      : activeTool === 'rectangle'
+                        ? 'Retângulo (Shift = Quadrado)'
+                        : activeTool === 'ellipse'
+                          ? 'Elipse (Shift = Círculo)'
+                          : activeTool === 'polygon'
+                            ? 'Polígono Regular'
+                            : activeTool === 'star'
+                              ? 'Estrela'
+                              : activeTool === 'arrow'
+                                ? 'Seta (Shift = 45°)'
+                                : activeTool}
               </div>
 
               <div className="prop-label">
@@ -1111,9 +1158,45 @@ export const RightPanel: React.FC = () => {
                 </>
               )}
 
-              {(activeTool === 'rectangle' || activeTool === 'ellipse') && (
+              {(activeTool === 'polygon' || activeTool === 'star') && (
+                <div style={{ marginTop: 10 }}>
+                  <div className="prop-label">
+                    <span>{activeTool === 'star' ? 'Pontas da Estrela' : 'Lados do Polígono'}</span>
+                    <span>{polygonSides}</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={activeTool === 'star' ? 4 : 3}
+                    max={12}
+                    value={Math.max(activeTool === 'star' ? 4 : 3, Math.min(12, polygonSides))}
+                    onChange={(e) => setPolygonSides(Number(e.target.value))}
+                    onPointerUp={(e) => (e.currentTarget as HTMLInputElement).blur()}
+                    className="harmony-slider"
+                  />
+                  <div style={{ display: 'flex', gap: 4, marginTop: 6 }}>
+                    {(activeTool === 'star' ? [4, 5, 6, 8] : [3, 5, 6, 8]).map((n) => (
+                      <button
+                        key={n}
+                        onClick={() => setPolygonSides(n)}
+                        className={`icon-btn ${polygonSides === n ? 'active' : ''}`}
+                        style={{ flex: 1, justifyContent: 'center', fontSize: 10.5, height: 22 }}
+                      >
+                        {n}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {(activeTool === 'rectangle' ||
+                activeTool === 'ellipse' ||
+                activeTool === 'polygon' ||
+                activeTool === 'star' ||
+                activeTool === 'arrow') && (
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 8 }}>
-                  <span style={{ fontSize: 11, color: '#bbb' }}>Preencher Forma</span>
+                  <span style={{ fontSize: 11, color: '#bbb' }}>
+                    {activeTool === 'arrow' ? 'Ponta Preenchida' : 'Preencher Forma'}
+                  </span>
                   <input
                     type="checkbox"
                     checked={shapeFilled}

@@ -1,3 +1,9 @@
+import {
+  applyLiquifyStrokeSegment,
+  commitLiquifySessionToStroke,
+  createLiquifySession,
+  type LiquifySession
+} from '../utils/liquifyUtils';
 import { StageFloatingPanels } from './canvas/StageFloatingPanels';
 import { drawStageGuidesAndOverlays } from './canvas/stageOverlays';
 import {
@@ -111,7 +117,6 @@ export const CanvasStage: React.FC = () => {
       }
     >
   >(new Map());
-  const liquifyModifiedRef = useRef<boolean>(false);
   const transformSavedLassoRef = useRef<Point[][] | null>(null);
   const transformSavedLassoInvertedRef = useRef<boolean>(false);
   const selectionOpModeRef = useRef<'replace' | 'add' | 'subtract'>('replace');
@@ -195,13 +200,18 @@ export const CanvasStage: React.FC = () => {
       postProcessCanvasRef.current = null;
       clearPlaybackCache();
       eyedropperCanvasRef.current = null;
+      if (liquifySessionRef.current) {
+        liquifySessionRef.current.canvas.width = 0;
+        liquifySessionRef.current.canvas.height = 0;
+        liquifySessionRef.current = null;
+      }
     };
   }, []);
 
   const shiftLineAxisRef = useRef<'h' | 'v' | null>(null);
   const shiftLineOriginRef = useRef<Point | null>(null);
   const [textDraft, setTextDraft] = useState<{ canvasX: number; canvasY: number; screenX: number; screenY: number; value: string } | null>(null);
-  const [liquifyPreview, setLiquifyPreview] = useState<Stroke[] | null>(null);
+  const liquifySessionRef = useRef<LiquifySession | null>(null);
   const liquifyLastPtRef = useRef<Point | null>(null);
   const [dHeld, setDHeld] = useState(false);
   const [pickedLayerToast, setPickedLayerToast] = useState<{ name: string; x: number; y: number } | null>(null);
@@ -290,6 +300,7 @@ export const CanvasStage: React.FC = () => {
     textBold,
     textItalic,
     shapeFilled,
+    polygonSides,
     bucketReference,
     bucketTolerance,
     bucketExpand,
@@ -356,6 +367,7 @@ export const CanvasStage: React.FC = () => {
       textBold: s.textBold,
       textItalic: s.textItalic,
       shapeFilled: s.shapeFilled,
+      polygonSides: s.polygonSides,
       bucketReference: s.bucketReference,
       bucketTolerance: s.bucketTolerance,
       bucketExpand: s.bucketExpand,
@@ -441,7 +453,11 @@ export const CanvasStage: React.FC = () => {
     setLassoInverted(false);
     setTransformActive(false);
     setTransformQuad(null);
-    setLiquifyPreview(null);
+    if (liquifySessionRef.current) {
+      liquifySessionRef.current.canvas.width = 0;
+      liquifySessionRef.current.canvas.height = 0;
+      liquifySessionRef.current = null;
+    }
     setTextDraft(null);
     setViewportTick((t) => t + 1);
   }, [activeSceneId]);
@@ -499,9 +515,12 @@ export const CanvasStage: React.FC = () => {
       setIsDrawing(false);
       draftStrokeRef.current = null;
       stabilizerCursorRef.current = null;
-      setLiquifyPreview(null);
+      if (liquifySessionRef.current) {
+        liquifySessionRef.current.canvas.width = 0;
+        liquifySessionRef.current.canvas.height = 0;
+        liquifySessionRef.current = null;
+      }
       liquifyLastPtRef.current = null;
-      liquifyModifiedRef.current = false;
       setSelectShapeStart(null);
     }
     if (activeTool !== 'text' && textDraft) {
@@ -731,7 +750,15 @@ export const CanvasStage: React.FC = () => {
             const th = lines.length * fs * 1.2;
             return isPointInSelection({ x: tx + tw / 2, y: ty + th / 2 }, combined.polys, combined.inverted);
           }
-          if ((st.tool === 'rectangle' || st.tool === 'ellipse' || st.tool === 'line') && st.points.length >= 2) {
+          if (
+            (st.tool === 'rectangle' ||
+              st.tool === 'ellipse' ||
+              st.tool === 'line' ||
+              st.tool === 'polygon' ||
+              st.tool === 'star' ||
+              st.tool === 'arrow') &&
+            st.points.length >= 2
+          ) {
             const a = st.points[0];
             const b = st.points[st.points.length - 1];
             const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
@@ -1575,7 +1602,7 @@ export const CanvasStage: React.FC = () => {
       isPlaying &&
       !draftStroke &&
       !transformActive &&
-      !liquifyPreview &&
+      !liquifySessionRef.current &&
       !hsvPreview &&
       !levelsPreview &&
       !blurPreview;
@@ -1661,12 +1688,8 @@ export const CanvasStage: React.FC = () => {
         const baseCacheKey = `${layer.id}:${celSourceFrame}:base`;
 
         let sourceCanvas: HTMLCanvasElement;
-        if (isCurrent && liquifyPreview) {
-          lctx.clearRect(0, 0, canvasWidth, canvasHeight);
-          for (const st of liquifyPreview) {
-            renderStroke(lctx, st);
-          }
-          sourceCanvas = layerBuffer;
+        if (isCurrent && liquifySessionRef.current) {
+          sourceCanvas = liquifySessionRef.current.canvas;
         } else if (isCurrent && transformActive) {
           lctx.clearRect(0, 0, canvasWidth, canvasHeight);
           const transformingIds = new Set(transformOrigStrokes.map((s) => s.id));
@@ -2165,7 +2188,6 @@ export const CanvasStage: React.FC = () => {
     blurPreview,
     postProcess,
     isEcoMode,
-    liquifyPreview,
     selectionPolys
   ]);
 
@@ -2285,14 +2307,22 @@ export const CanvasStage: React.FC = () => {
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     // Allow middle-click pan, ignore right-click (button 2) and extra buttons so context menus/barrel buttons never draw!
     if (e.button === 1) {
-      e.currentTarget.setPointerCapture(e.pointerId);
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId);
+      } catch {
+        // Ignore if synthetic/disconnected pointerId
+      }
       setIsPanning(true);
       setPanStart({ x: e.clientX - panX, y: e.clientY - panY });
       return;
     }
     if (e.button !== 0) return;
 
-    e.currentTarget.setPointerCapture(e.pointerId);
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Ignore if synthetic/disconnected pointerId
+    }
 
     // Hold D + Click -> pick the topmost layer containing pixels under the cursor! (disabled during Transform/Crop)
     if (dHeld && !transformActive && !cropMode) {
@@ -2471,48 +2501,39 @@ export const CanvasStage: React.FC = () => {
       return;
     }
 
-    // Liquify (Deformar traços ao vivo — J): Empurrar / Inflar / Comprimir
+    // Liquify (Deformação de pixels suave em tempo real — J): Empurrar / Inflar / Comprimir / Girar
     if (activeTool === 'liquify') {
       const activeLayer = layers.find((l) => l.id === activeLayerId);
       if (!activeLayer || activeLayer.locked || activeLayer.type === 'folder') return;
       const strokes = getEffectiveFrameStrokes(activeLayer, currentFrame);
       if (strokes.length === 0) return;
-      // Densify freehand stroke segments (>10px) so lines curve smoothly under Liquify (skip shapes/images/text)
-      const cloned: Stroke[] = (typeof structuredClone === 'function' ? structuredClone(strokes) : JSON.parse(JSON.stringify(strokes))).map((st: Stroke) => {
-        if (
-          st.tool === 'image' ||
-          st.tool === 'text' ||
-          st.tool === 'line' ||
-          st.tool === 'rectangle' ||
-          st.tool === 'ellipse' ||
-          st.points.length < 2
-        ) {
-          return st;
-        }
-        const dense: Point[] = [st.points[0]];
-        for (let i = 1; i < st.points.length; i++) {
-          const a = st.points[i - 1];
-          const b = st.points[i];
-          const dist = Math.hypot(b.x - a.x, b.y - a.y);
-          if (dist > 10) {
-            const steps = Math.min(24, Math.ceil(dist / 8));
-            for (let k = 1; k < steps; k++) {
-              const t = k / steps;
-              dense.push({
-                x: a.x + (b.x - a.x) * t,
-                y: a.y + (b.y - a.y) * t,
-                pressure: (a.pressure ?? 1) + ((b.pressure ?? 1) - (a.pressure ?? 1)) * t
-              });
-            }
-          }
-          dense.push(b);
-        }
-        return { ...st, points: dense };
-      });
-      liquifyModifiedRef.current = false;
-      setLiquifyPreview(cloned);
+      const session = createLiquifySession(
+        strokes,
+        canvasWidth,
+        canvasHeight,
+        lassoClosed && selectionPolys.length > 0 ? selectionPolys : null,
+        lassoInverted
+      );
+      if (!session) return;
+      if (liquifySessionRef.current) {
+        liquifySessionRef.current.canvas.width = 0;
+        liquifySessionRef.current.canvas.height = 0;
+      }
+      liquifySessionRef.current = session;
       liquifyLastPtRef.current = pt;
       setIsDrawing(true);
+      // Non-push modes (expand / pinch / twirl) respond immediately on tap/click too!
+      if (liquifyMode !== 'push') {
+        applyLiquifyStrokeSegment(
+          session,
+          pt,
+          pt,
+          Math.max(10, liquifySize / 2),
+          liquifyStrength / 100,
+          liquifyMode
+        );
+        scheduleLivePaint();
+      }
       return;
     }
 
@@ -2683,6 +2704,9 @@ export const CanvasStage: React.FC = () => {
       effectiveTool === 'line' ||
       effectiveTool === 'rectangle' ||
       effectiveTool === 'ellipse' ||
+      effectiveTool === 'polygon' ||
+      effectiveTool === 'star' ||
+      effectiveTool === 'arrow' ||
       effectiveTool === 'gradient'
     ) {
       const isEr = effectiveTool === 'eraser';
@@ -2707,7 +2731,9 @@ export const CanvasStage: React.FC = () => {
         points: effectiveTool === 'gradient' ? [pt, pt] : [pt],
         clipPolys: hasSelClip ? selectionPolys.map((poly) => poly.map((p) => ({ x: p.x, y: p.y }))) : undefined,
         clipInverted: hasSelClip && lassoInverted ? true : undefined,
-        filled: shapeFilled
+        filled: shapeFilled,
+        polygonSides:
+          effectiveTool === 'polygon' || effectiveTool === 'star' ? polygonSides : undefined
       };
       draftStrokeRef.current = newStroke;
       stabilizerCursorRef.current = null;
@@ -3037,46 +3063,14 @@ export const CanvasStage: React.FC = () => {
       return;
     }
 
-    // Live Liquify deformation on pointer move
-    if (activeTool === 'liquify' && isDrawing && liquifyPreview && liquifyLastPtRef.current) {
+    // Live Liquify pixel warp on pointer move — ZERO React setState per move!
+    if (activeTool === 'liquify' && isDrawing && liquifySessionRef.current && liquifyLastPtRef.current) {
       const prevPt = liquifyLastPtRef.current;
-      const dx = pt.x - prevPt.x;
-      const dy = pt.y - prevPt.y;
       liquifyLastPtRef.current = pt;
       const radius = Math.max(10, liquifySize / 2);
-      const rSq = radius * radius;
       const strength = liquifyStrength / 100;
-
-      setLiquifyPreview((curr) => {
-        if (!curr) return curr;
-        return curr.map((st) => {
-          if (st.tool === 'image') return st;
-          let changed = false;
-          const nextPts = st.points.map((p) => {
-            const ox = p.x - pt.x;
-            const oy = p.y - pt.y;
-            const dSq = ox * ox + oy * oy;
-            if (dSq >= rSq) return p;
-            changed = true;
-            liquifyModifiedRef.current = true;
-            const d = Math.sqrt(dSq);
-            const falloff = Math.pow(1 - d / radius, 2) * strength;
-            if (liquifyMode === 'push') {
-              return { ...p, x: p.x + dx * falloff, y: p.y + dy * falloff };
-            } else if (liquifyMode === 'expand') {
-              const len = Math.max(1, d);
-              const push = radius * 0.12 * falloff;
-              return { ...p, x: p.x + (ox / len) * push, y: p.y + (oy / len) * push };
-            } else {
-              // pinch
-              const len = Math.max(1, d);
-              const pull = Math.min(d * 0.5, radius * 0.12 * falloff);
-              return { ...p, x: p.x - (ox / len) * pull, y: p.y - (oy / len) * pull };
-            }
-          });
-          return changed ? { ...st, points: nextPts } : st;
-        });
-      });
+      applyLiquifyStrokeSegment(liquifySessionRef.current, prevPt, pt, radius, strength, liquifyMode);
+      scheduleLivePaint();
       return;
     }
 
@@ -3112,13 +3106,21 @@ export const CanvasStage: React.FC = () => {
       stabilizerCursorRef.current = lastPt;
     }
 
-    if (prev.tool === 'line' || prev.tool === 'rectangle' || prev.tool === 'ellipse' || prev.tool === 'gradient') {
+    if (
+      prev.tool === 'line' ||
+      prev.tool === 'rectangle' ||
+      prev.tool === 'ellipse' ||
+      prev.tool === 'polygon' ||
+      prev.tool === 'star' ||
+      prev.tool === 'arrow' ||
+      prev.tool === 'gradient'
+    ) {
       const p0 = prev.points[0];
       let endPt = lastPt;
       if (e.shiftKey) {
         const dx = lastPt.x - p0.x;
         const dy = lastPt.y - p0.y;
-        if (prev.tool === 'line' || prev.tool === 'gradient') {
+        if (prev.tool === 'line' || prev.tool === 'arrow' || prev.tool === 'gradient') {
           const ang = Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) * (Math.PI / 4);
           const dist = Math.hypot(dx, dy);
           endPt = { ...lastPt, x: p0.x + Math.cos(ang) * dist, y: p0.y + Math.sin(ang) * dist };
@@ -3237,14 +3239,17 @@ export const CanvasStage: React.FC = () => {
       setDragLastPt(null);
       return;
     }
-    if (activeTool === 'liquify' && isDrawing && liquifyPreview) {
-      if (liquifyModifiedRef.current) {
-        replaceStrokes(liquifyPreview);
+    if (activeTool === 'liquify' && isDrawing && liquifySessionRef.current) {
+      const session = liquifySessionRef.current;
+      if (session.modified) {
+        const committed = commitLiquifySessionToStroke(session);
+        replaceStrokes(committed ? [committed] : []);
         captureTimelapseStep();
       }
-      setLiquifyPreview(null);
+      session.canvas.width = 0;
+      session.canvas.height = 0;
+      liquifySessionRef.current = null;
       liquifyLastPtRef.current = null;
-      liquifyModifiedRef.current = false;
       setIsDrawing(false);
       return;
     }
@@ -3323,9 +3328,12 @@ export const CanvasStage: React.FC = () => {
     setCropDragStart(null);
     setIsDraggingSelection(false);
     setDragLastPt(null);
-    setLiquifyPreview(null);
+    if (liquifySessionRef.current) {
+      liquifySessionRef.current.canvas.width = 0;
+      liquifySessionRef.current.canvas.height = 0;
+      liquifySessionRef.current = null;
+    }
     liquifyLastPtRef.current = null;
-    liquifyModifiedRef.current = false;
     setSelectShapeStart(null);
     draftStrokeRef.current = null;
     stabilizerCursorRef.current = null;

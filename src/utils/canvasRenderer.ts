@@ -993,6 +993,89 @@ export function renderStroke(
     } else {
       ctx.stroke();
     }
+  } else if (stroke.tool === 'polygon' && pts.length >= 2) {
+    const start = pts[0];
+    const end = pts[pts.length - 1];
+    const cx = (start.x + end.x) / 2;
+    const cy = (start.y + end.y) / 2;
+    const rx = Math.abs(end.x - start.x) / 2;
+    const ry = Math.abs(end.y - start.y) / 2;
+    const sides = Math.max(3, Math.min(16, Math.round(stroke.polygonSides || 6)));
+    if (rx > 0.5 || ry > 0.5) {
+      ctx.beginPath();
+      for (let i = 0; i < sides; i++) {
+        const ang = -Math.PI / 2 + (i * Math.PI * 2) / sides;
+        const px = cx + Math.cos(ang) * rx;
+        const py = cy + Math.sin(ang) * ry;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      if (stroke.filled) {
+        ctx.fill();
+      } else {
+        ctx.stroke();
+      }
+    }
+  } else if (stroke.tool === 'star' && pts.length >= 2) {
+    const start = pts[0];
+    const end = pts[pts.length - 1];
+    const cx = (start.x + end.x) / 2;
+    const cy = (start.y + end.y) / 2;
+    const rx = Math.abs(end.x - start.x) / 2;
+    const ry = Math.abs(end.y - start.y) / 2;
+    const spikes = Math.max(4, Math.min(16, Math.round(stroke.polygonSides || 5)));
+    const innerRatio = 0.42;
+    if (rx > 0.5 || ry > 0.5) {
+      ctx.beginPath();
+      for (let i = 0; i < spikes * 2; i++) {
+        const ang = -Math.PI / 2 + (i * Math.PI) / spikes;
+        const mul = i % 2 === 0 ? 1 : innerRatio;
+        const px = cx + Math.cos(ang) * rx * mul;
+        const py = cy + Math.sin(ang) * ry * mul;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      if (stroke.filled) {
+        ctx.fill();
+      } else {
+        ctx.stroke();
+      }
+    }
+  } else if (stroke.tool === 'arrow' && pts.length >= 2) {
+    const start = pts[0];
+    const end = pts[pts.length - 1];
+    const dx = end.x - start.x;
+    const dy = end.y - start.y;
+    const dist = Math.hypot(dx, dy);
+    if (dist > 1) {
+      const ang = Math.atan2(dy, dx);
+      const headLen = Math.min(dist * 0.45, Math.max(14, stroke.size * 3.2));
+      const headAngle = Math.PI / 6.5;
+      const leftX = end.x - headLen * Math.cos(ang - headAngle);
+      const leftY = end.y - headLen * Math.sin(ang - headAngle);
+      const rightX = end.x - headLen * Math.cos(ang + headAngle);
+      const rightY = end.y - headLen * Math.sin(ang + headAngle);
+      const shaftEndX = stroke.filled ? end.x - headLen * 0.72 * Math.cos(ang) : end.x;
+      const shaftEndY = stroke.filled ? end.y - headLen * 0.72 * Math.sin(ang) : end.y;
+      ctx.beginPath();
+      ctx.moveTo(start.x, start.y);
+      ctx.lineTo(shaftEndX, shaftEndY);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(end.x, end.y);
+      ctx.lineTo(leftX, leftY);
+      if (stroke.filled) {
+        ctx.lineTo(rightX, rightY);
+        ctx.closePath();
+        ctx.fill();
+      } else {
+        ctx.moveTo(end.x, end.y);
+        ctx.lineTo(rightX, rightY);
+        ctx.stroke();
+      }
+    }
   } else if (stroke.tool === 'image' && stroke.imageDataUrl) {
     const img = getCachedImage(stroke.imageDataUrl);
     if (img.complete && img.naturalWidth > 0) {

@@ -37,7 +37,9 @@ export const TimelinePanel: React.FC = () => {
   const [editingLayerId, setEditingLayerId] = useState<string | null>(null);
   const [editingName, setEditingName] = useState('');
   const [frameMenu, setFrameMenu] = useState<{ x: number; y: number; layerId: string; frame: number } | null>(null);
+  const [layerMenu, setLayerMenu] = useState<{ x: number; y: number; layerId: string } | null>(null);
   const frameMenuRef = useRef<HTMLDivElement>(null);
+  const layerMenuRef = useRef<HTMLDivElement>(null);
   const [selRange, setSelRange] = useState<{ layerId: string; start: number; end: number } | null>(null);
   const [hoveredCell, setHoveredCell] = useState<{ layerId: string; frame: number } | null>(null);
   const [timelineFocus, setTimelineFocus] = useState<'layers' | 'frames' | null>(null);
@@ -129,10 +131,12 @@ export const TimelinePanel: React.FC = () => {
     moveCameraKeyframe,
     duplicateLayer,
     mergeLayerDown,
+    mergeSelectedLayers,
     deleteSelectedLayers,
     setActiveLayer,
     toggleSelectLayer,
     toggleLayerAlphaLock,
+    toggleLayerClippingMask,
     reorderLayer,
     renameLayer,
     setLayerBlendMode,
@@ -422,6 +426,9 @@ export const TimelinePanel: React.FC = () => {
       if (timelineRootRef.current && !timelineRootRef.current.contains(e.target as Node)) {
         setTimelineFocus(null);
       }
+      if (layerMenuRef.current && !layerMenuRef.current.contains(e.target as Node)) {
+        setLayerMenu(null);
+      }
     };
     window.addEventListener('pointerdown', onDocPointerDown);
     return () => window.removeEventListener('pointerdown', onDocPointerDown);
@@ -572,7 +579,17 @@ export const TimelinePanel: React.FC = () => {
             <button className="icon-btn" onClick={() => duplicateLayer(activeLayerId)} title="Duplicar Layer">
               <Copy size={12} />
             </button>
-            <button className="icon-btn" onClick={() => mergeLayerDown(activeLayerId)} title="Mesclar para Baixo">
+            <button
+              className="icon-btn"
+              onClick={() => {
+                if (selectedLayerIds.length >= 2) {
+                  mergeSelectedLayers();
+                } else {
+                  mergeLayerDown(activeLayerId);
+                }
+              }}
+              title={selectedLayerIds.length >= 2 ? 'Mesclar Camadas Selecionadas (Ctrl+E)' : 'Mesclar para Baixo (Ctrl+E)'}
+            >
               <Layers size={12} />
             </button>
             <button className="icon-btn" onClick={() => deleteSelectedLayers()} title="Apagar Layer(s) Selecionada(s) (Delete)">
@@ -1101,6 +1118,9 @@ export const TimelinePanel: React.FC = () => {
               >
                 {/* Sticky Left Layer Info Cell */}
                 <div
+                  data-layer-row={layer.id}
+                  data-layer-name={layer.name}
+                  data-clipping={layer.clippingMask ? 'true' : 'false'}
                   draggable
                   onDragStart={() => setDragLayerIdx(origIndex)}
                   onDragOver={(e) => e.preventDefault()}
@@ -1128,10 +1148,22 @@ export const TimelinePanel: React.FC = () => {
                   }}
                   onDragEnd={() => setDragLayerIdx(null)}
                   onClick={(e) => {
+                    setLayerMenu(null);
+                    setFrameMenu(null);
                     setTimelineFocus('layers');
                     toggleSelectLayer(layer.id, e.ctrlKey || e.metaKey, e.shiftKey);
                   }}
-                  title="Arraste para reordenar ou soltar em uma Pasta • Shift+Clique para intervalo • Ctrl+Clique para várias • Delete para apagar"
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setFrameMenu(null);
+                    setTimelineFocus('layers');
+                    if (!selectedLayerIds.includes(layer.id)) {
+                      setActiveLayer(layer.id);
+                    }
+                    setLayerMenu({ x: e.clientX, y: e.clientY, layerId: layer.id });
+                  }}
+                  title="Botão direito: Mesclar/Clipping Mask • Arraste para reordenar • Shift+Clique intervalo • Ctrl+Clique várias"
                   style={{
                     width: 262,
                     height: 26,
@@ -1883,6 +1915,118 @@ export const TimelinePanel: React.FC = () => {
           </button>
         </div>
       )}
+
+      {/* Right-Click Layer Context Menu (Merge Selected Ctrl+E, Clipping Mask Ctrl+Alt+G, etc.) */}
+      {layerMenu && (() => {
+        const targetLayer = layers.find((l) => l.id === layerMenu.layerId);
+        if (!targetLayer) return null;
+        const selectedDrawingLayers = layers.filter(
+          (l) => selectedLayerIds.includes(l.id) && l.type === 'drawing' && !l.locked
+        );
+        const canMergeSelected = selectedDrawingLayers.length >= 2;
+        const targetIdx = layers.findIndex((l) => l.id === targetLayer.id);
+        const belowLayer = targetIdx >= 0 && targetIdx < layers.length - 1 ? layers[targetIdx + 1] : null;
+        const canMergeDown =
+          targetLayer.type === 'drawing' &&
+          !targetLayer.locked &&
+          belowLayer !== null &&
+          belowLayer.type === 'drawing' &&
+          !belowLayer.locked;
+
+        const menuLeft = Math.max(8, Math.min(layerMenu.x, window.innerWidth - 265));
+        const menuTop = Math.max(8, Math.min(layerMenu.y, window.innerHeight - 250));
+
+        return (
+          <div
+            ref={layerMenuRef}
+            data-layer-context-menu="true"
+            className="dropdown-menu"
+            style={{ position: 'fixed', left: menuLeft, top: menuTop, minWidth: 252, zIndex: 1600 }}
+          >
+            {canMergeSelected && (
+              <button
+                className="dropdown-item"
+                onClick={() => {
+                  mergeSelectedLayers();
+                  setLayerMenu(null);
+                }}
+                style={{ fontWeight: 600, color: '#93c5fd' }}
+              >
+                <span>Mesclar Camadas Selecionadas ({selectedDrawingLayers.length})</span>
+                <span style={{ color: '#888' }}>Ctrl+E</span>
+              </button>
+            )}
+            {!canMergeSelected && canMergeDown && (
+              <button
+                className="dropdown-item"
+                onClick={() => {
+                  mergeLayerDown(targetLayer.id);
+                  setLayerMenu(null);
+                }}
+              >
+                <span>Mesclar com Camada Abaixo</span>
+                <span style={{ color: '#888' }}>Ctrl+E</span>
+              </button>
+            )}
+            {targetLayer.type === 'drawing' && (
+              <>
+                <button
+                  className="dropdown-item"
+                  onClick={() => {
+                    toggleLayerClippingMask(targetLayer.id);
+                    setLayerMenu(null);
+                  }}
+                >
+                  <span>{targetLayer.clippingMask ? '✓ ' : ''}Clipping Mask (Recorte)</span>
+                  <span style={{ color: '#888' }}>Ctrl+Alt+G</span>
+                </button>
+                <button
+                  className="dropdown-item"
+                  onClick={() => {
+                    toggleLayerAlphaLock(targetLayer.id);
+                    setLayerMenu(null);
+                  }}
+                >
+                  <span>{targetLayer.alphaLock ? '✓ ' : ''}Travar Transparência (Alpha Lock)</span>
+                </button>
+              </>
+            )}
+            <div className="dropdown-sep" />
+            <button
+              className="dropdown-item"
+              onClick={() => {
+                setActiveLayer(targetLayer.id);
+                addLayer();
+                setLayerMenu(null);
+              }}
+            >
+              <span>Nova Camada Acima</span>
+              <span style={{ color: '#888' }}>Ctrl+R</span>
+            </button>
+            <button
+              className="dropdown-item"
+              onClick={() => {
+                duplicateLayer(targetLayer.id);
+                setLayerMenu(null);
+              }}
+            >
+              <span>Duplicar Camada</span>
+            </button>
+            <div className="dropdown-sep" />
+            <button
+              className="dropdown-item"
+              style={{ color: '#f87171' }}
+              onClick={() => {
+                deleteSelectedLayers();
+                setLayerMenu(null);
+              }}
+            >
+              <span>Excluir Camada{selectedLayerIds.length > 1 ? `s (${selectedLayerIds.length})` : ''}</span>
+              <span style={{ color: '#888' }}>Del</span>
+            </button>
+          </div>
+        );
+      })()}
 
       {/* Floating Cel Hover Thumbnail Preview */}
       {hoverPreview && !isScrubbing && !draggingOnion && !resizingCel && !movingCel && (() => {

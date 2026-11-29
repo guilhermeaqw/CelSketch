@@ -106,6 +106,7 @@ export interface HarmonyState {
   activeTool: ToolId;
   lastSelectionTool: ToolId;
   lastShapeTool: ToolId;
+  lastFillTool: ToolId;
   activeBrushPreset: BrushPresetId;
   activeArtLayer: ArtLayerId;
   activeColor: string;
@@ -128,6 +129,7 @@ export interface HarmonyState {
   activeSelectionInverted: boolean;
   invertSelectionTrigger: number;
   shapeFilled: boolean;
+  polygonSides: number;
   gradientMode: 'linear' | 'radial';
   gradientToTransparent: boolean;
   bucketReference: 'all' | 'active';
@@ -135,7 +137,7 @@ export interface HarmonyState {
   bucketExpand: number;
   bucketCloseGap: number;
   bucketBehind: boolean;
-  liquifyMode: 'push' | 'expand' | 'pinch';
+  liquifyMode: 'push' | 'expand' | 'pinch' | 'twirl_cw' | 'twirl_ccw';
   liquifySize: number;
   liquifyStrength: number;
   referenceWindowOpen: boolean;
@@ -221,6 +223,7 @@ export interface HarmonyState {
   setActiveSelectionPoly: (poly: Point[] | null, inverted?: boolean, polys?: Point[][] | null) => void;
   requestInvertSelection: () => void;
   setShapeFilled: (filled: boolean) => void;
+  setPolygonSides: (sides: number) => void;
   setGradientMode: (mode: 'linear' | 'radial') => void;
   setGradientToTransparent: (toTransparent: boolean) => void;
   setBucketReference: (ref: 'all' | 'active') => void;
@@ -228,7 +231,7 @@ export interface HarmonyState {
   setBucketExpand: (px: number) => void;
   setBucketCloseGap: (px: number) => void;
   setBucketBehind: (behind: boolean) => void;
-  setLiquifyMode: (mode: 'push' | 'expand' | 'pinch') => void;
+  setLiquifyMode: (mode: 'push' | 'expand' | 'pinch' | 'twirl_cw' | 'twirl_ccw') => void;
   setLiquifySize: (size: number) => void;
   setLiquifyStrength: (strength: number) => void;
   toggleReferenceWindow: () => void;
@@ -310,6 +313,7 @@ export interface HarmonyState {
   toggleCameraEffect: (layerId: string, effectId: string) => void;
   duplicateLayer: (id: string) => void;
   mergeLayerDown: (id: string) => void;
+  mergeSelectedLayers: () => void;
   importImageLayer: (name: string, dataUrl: string, x: number, y: number, w: number, h: number, opacity?: number) => void;
   importArtworkLayersBatch: (items: ImportedLayerSpec[]) => void;
   deleteLayer: (id: string) => void;

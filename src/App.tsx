@@ -244,11 +244,24 @@ export const App: React.FC = () => {
               swatches: snapshotSwatches,
               postProcess: snapshotPost
             };
+            // If Auto-Save saved directly to the real project file (like Ctrl+S), clear dirty flag if nothing changed mid-save!
+            if (res.savedToProject && fresh.projectPath) {
+              const latest = useHarmonyStore.getState();
+              if (
+                latest.projectPath === fresh.projectPath &&
+                latest.layers === snapshotLayers &&
+                latest.swatches === snapshotSwatches &&
+                latest.postProcess === snapshotPost
+              ) {
+                latest.setProjectMeta(latest.projectName, latest.projectPath);
+              }
+              saveProjectThumbnail(fresh.projectPath);
+            }
             const now = new Date();
             const hh = String(now.getHours()).padStart(2, '0');
             const mm = String(now.getMinutes()).padStart(2, '0');
             const ss = String(now.getSeconds()).padStart(2, '0');
-            setLastAutoSaveTime(`${hh}:${mm}:${ss}`);
+            setLastAutoSaveTime(res.savedToProject ? `${hh}:${mm}:${ss} (Salvo)` : `${hh}:${mm}:${ss}`);
           }
         } catch (err) {
           console.error('Auto-save error:', err);
@@ -312,6 +325,21 @@ export const App: React.FC = () => {
           if (e.repeat) return;
           e.preventDefault();
           s.addLayer();
+        } else if (k === 'e' && !e.shiftKey && !e.altKey) {
+          if (e.repeat) return;
+          e.preventDefault();
+          const selDrawing = s.layers.filter(
+            (l) => s.selectedLayerIds.includes(l.id) && l.type === 'drawing' && !l.locked
+          );
+          if (selDrawing.length >= 2) {
+            s.mergeSelectedLayers();
+          } else {
+            s.mergeLayerDown(s.activeLayerId);
+          }
+        } else if (k === 'g' && e.altKey) {
+          if (e.repeat) return;
+          e.preventDefault();
+          s.toggleLayerClippingMask(s.activeLayerId);
         } else if (k === 'o') {
           if (e.repeat) return;
           e.preventDefault();
