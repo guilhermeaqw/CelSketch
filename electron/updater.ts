@@ -21,6 +21,7 @@ const fsp = rawFs.promises;
 export const GITHUB_OWNER = 'guilhermeaqw';
 export const GITHUB_REPO = 'CelSketch';
 export const RELEASES_PAGE_URL = `https://github.com/${GITHUB_OWNER}/${GITHUB_REPO}/releases/latest`;
+const LATEST_MANIFEST_URL = `https://github.com/${GITHUB_OWNER}/${GITHUB_REPO}/releases/latest/download/latest.json`;
 const API_LATEST_URL = `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/releases/latest`;
 
 export type InstallMode = 'installed' | 'portable' | 'unpacked' | 'dev';
@@ -113,7 +114,7 @@ function sanitizeAssetFilename(name: string): string {
   return base.replace(/[<>:"/\\|?*\x00-\x1f]/g, '_') || 'CelSketch-Update.exe';
 }
 
-function fetchJson(urlStr: string, timeoutMs = 12000): Promise<any> {
+function fetchJson(urlStr: string, timeoutMs = 12000, redirectsLeft = 6): Promise<any> {
   return new Promise((resolve, reject) => {
     let parsed: URL;
     try {
@@ -127,21 +128,29 @@ function fetchJson(urlStr: string, timeoutMs = 12000): Promise<any> {
       return;
     }
 
+    const isApi = parsed.hostname.toLowerCase() === 'api.github.com';
+    const headers: Record<string, string> = {
+      'User-Agent': `CelSketch-Launcher/${app.getVersion()}`,
+      Accept: isApi ? 'application/vnd.github+json' : 'application/json, */*'
+    };
+    if (isApi) headers['X-GitHub-Api-Version'] = '2022-11-28';
+
     const req = https.get(
       parsed,
       {
-        headers: {
-          'User-Agent': `CelSketch-Launcher/${app.getVersion()}`,
-          Accept: 'application/vnd.github+json',
-          'X-GitHub-Api-Version': '2022-11-28'
-        },
+        headers,
         timeout: timeoutMs
       },
       (res) => {
         const status = res.statusCode || 0;
         if (status >= 300 && status < 400 && res.headers.location) {
           res.resume();
-          fetchJson(res.headers.location, timeoutMs).then(resolve, reject);
+          if (redirectsLeft <= 0) {
+            reject(new Error('Muitos redirecionamentos ao verificar atualizações.'));
+            return;
+          }
+          const nextUrl = new URL(res.headers.location, parsed).toString();
+          fetchJson(nextUrl, timeoutMs, redirectsLeft - 1).then(resolve, reject);
           return;
         }
         let body = '';
@@ -183,6 +192,39 @@ function fetchJson(urlStr: string, timeoutMs = 12000): Promise<any> {
   });
 }
 
+/**
+ * Resolves the latest release tag via GitHub web redirect (`github.com/.../releases/latest` -> `.../releases/tag/vX.Y.Z`).
+ * Completely immune to the 60/hour `api.github.com` unauthenticated rate limit!
+ */
+function fetchLatestTagViaRedirect(timeoutMs = 10000): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const parsed = new URL(RELEASES_PAGE_URL);
+    const req = https.request(
+      parsed,
+      {
+        method: 'HEAD',
+        headers: {
+          'User-Agent': `CelSketch-Launcher/${app.getVersion()}`
+        },
+        timeout: timeoutMs
+      },
+      (res) => {
+        res.resume();
+        const loc = res.headers.location || '';
+        const match = /\/releases\/tag\/([^/?#]+)/i.exec(loc);
+        if (match && match[1]) {
+          resolve(decodeURIComponent(match[1]));
+          return;
+        }
+        reject(new Error(`Redirecionamento inesperado (${res.statusCode || 0})`));
+      }
+    );
+    req.on('timeout', () => req.destroy(new Error('Tempo limite excedido ao conectar ao GitHub.')));
+    req.on('error', (err) => reject(err));
+    req.end();
+  });
+}
+
 interface GithubAsset {
   name: string;
   browser_download_url: string;
@@ -219,37 +261,80 @@ function pickBestAsset(assets: GithubAsset[], installMode: InstallMode): GithubA
   return appImage || deb || null;
 }
 
+function buildReleaseResult(
+  data: any,
+  currentVersion: string,
+  installMode: InstallMode
+): UpdateCheckResult {
+  const tagName = String(data.tag_name || data.tag || '').trim();
+  const latestVersion = String(data.version || tagName.replace(/^v/i, '') || currentVersion).replace(/^v/i, '');
+  const updateAvailable = compareSemver(latestVersion, currentVersion) > 0;
+  const asset = pickBestAsset(data.assets || [], installMode);
+
+  let assetSha256: string | null = null;
+  if (asset?.digest && typeof asset.digest === 'string') {
+    const m = /^sha256:([a-f0-9]{64})$/i.exec(asset.digest.trim());
+    if (m) assetSha256 = m[1].toLowerCase();
+  }
+
+  return {
+    currentVersion,
+    latestVersion,
+    updateAvailable,
+    installMode,
+    releaseName: String(data.name || `CelSketch v${latestVersion}`),
+    releaseNotes: String(data.body || data.notes || ''),
+    publishedAt: String(data.published_at || data.publishedAt || ''),
+    htmlUrl: String(data.html_url || data.htmlUrl || `https://github.com/${GITHUB_OWNER}/${GITHUB_REPO}/releases/tag/v${latestVersion}`),
+    assetName: asset?.name || null,
+    assetUrl: asset?.browser_download_url || null,
+    assetSize: Number(asset?.size) || 0,
+    assetSha256
+  };
+}
+
 export async function checkForUpdates(): Promise<UpdateCheckResult> {
   const currentVersion = app.getVersion();
   const installMode = detectInstallMode();
 
+  // Tier 1: Direct GitHub Releases CDN manifest (`latest.json`) — UNLIMITED requests, ZERO API rate limit!
+  try {
+    const manifest = await fetchJson(LATEST_MANIFEST_URL, 10000);
+    if (manifest && (manifest.version || manifest.tag_name || manifest.tag)) {
+      return buildReleaseResult(manifest, currentVersion, installMode);
+    }
+  } catch {
+    // Fall through to Tier 2 (web redirect) if latest.json isn't present
+  }
+
+  // Tier 2: GitHub web redirect (`releases/latest` -> `releases/tag/vX.Y.Z`) — ALSO ZERO API rate limit!
+  try {
+    const tag = await fetchLatestTagViaRedirect(10000);
+    const ver = tag.replace(/^v/i, '');
+    if (ver) {
+      const base = `https://github.com/${GITHUB_OWNER}/${GITHUB_REPO}/releases/download/${encodeURIComponent(tag)}`;
+      const syntheticData = {
+        tag_name: tag,
+        name: `CelSketch v${ver}`,
+        body: `Nova versão CelSketch v${ver} disponível no GitHub Releases.`,
+        published_at: '',
+        html_url: `https://github.com/${GITHUB_OWNER}/${GITHUB_REPO}/releases/tag/${encodeURIComponent(tag)}`,
+        assets: [
+          { name: 'celsketch-app.asar', browser_download_url: `${base}/celsketch-app.asar`, size: 0 },
+          { name: `CelSketch.Setup.${ver}.exe`, browser_download_url: `${base}/CelSketch.Setup.${ver}.exe`, size: 0 },
+          { name: `CelSketch.${ver}.exe`, browser_download_url: `${base}/CelSketch.${ver}.exe`, size: 0 }
+        ]
+      };
+      return buildReleaseResult(syntheticData, currentVersion, installMode);
+    }
+  } catch {
+    // Fall through to Tier 3 (GitHub REST API)
+  }
+
+  // Tier 3: Legacy GitHub REST API fallback
   try {
     const data = await fetchJson(API_LATEST_URL, 12000);
-    const tagName = String(data.tag_name || '').trim();
-    const latestVersion = tagName.replace(/^v/i, '') || currentVersion;
-    const updateAvailable = compareSemver(latestVersion, currentVersion) > 0;
-    const asset = pickBestAsset(data.assets || [], installMode);
-
-    let assetSha256: string | null = null;
-    if (asset?.digest && typeof asset.digest === 'string') {
-      const m = /^sha256:([a-f0-9]{64})$/i.exec(asset.digest.trim());
-      if (m) assetSha256 = m[1].toLowerCase();
-    }
-
-    return {
-      currentVersion,
-      latestVersion,
-      updateAvailable,
-      installMode,
-      releaseName: String(data.name || `CelSketch v${latestVersion}`),
-      releaseNotes: String(data.body || ''),
-      publishedAt: String(data.published_at || ''),
-      htmlUrl: String(data.html_url || RELEASES_PAGE_URL),
-      assetName: asset?.name || null,
-      assetUrl: asset?.browser_download_url || null,
-      assetSize: Number(asset?.size) || 0,
-      assetSha256
-    };
+    return buildReleaseResult(data, currentVersion, installMode);
   } catch (err: any) {
     const msg =
       err?.code === 'ENOTFOUND' || err?.code === 'EAI_AGAIN' || err?.code === 'ENETUNREACH'
