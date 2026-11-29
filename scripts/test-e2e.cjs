@@ -279,9 +279,16 @@ app.whenReady().then(async () => {
           liquifyWorked = beforeUrl !== afterUrl;
         }
 
-        // v1.7.0: Smart Enclose & Fill (Fechar e Preencher) flyout + real enclosed shape auto-fill!
+        // v1.7.2: Comprehensive real-world Smart Fill tests:
+        //  (1) Empty Color Layer above Line Art Layer + Enclose & Fill Lasso
+        //  (2) Open Sketchy Lineart with ~18px gap (Auto-Gap Rescue!)
+        //  (3) 1-Click Full-Frame Silhouette Fill button
+        //  (4) Smart Fill Brush (Pincel Mágico) sweeping across enclosed area!
         let fillFlyoutHasEnclose = false;
-        let encloseFillWorked = false;
+        let encloseFillOnEmptyLayerWorked = false;
+        let encloseFillOpenGapWorked = false;
+        let oneClickSilhouetteWorked = false;
+        let smartFillBrushWorked = false;
         if (fillGroupBtn) {
           fillGroupBtn.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
           await sleep(120);
@@ -297,27 +304,132 @@ app.whenReady().then(async () => {
           const rect = stageCanvas.getBoundingClientRect();
           const cx = rect.left + rect.width * 0.5;
           const cy = rect.top + rect.height * 0.5;
-          // Create a fresh layer, draw a closed Rectangle outline (U), then loosely circle around it with Enclose & Fill!
+          const dragPath = async (pts, pid) => {
+            stageCanvas.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: pts[0][0], clientY: pts[0][1], buttons: 1, pointerId: pid, pointerType: 'mouse' }));
+            await sleep(45);
+            for (let i = 1; i < pts.length; i++) {
+              stageCanvas.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: pts[i][0], clientY: pts[i][1], buttons: 1, pointerId: pid, pointerType: 'mouse' }));
+            }
+            await sleep(30);
+            const last = pts[pts.length - 1];
+            stageCanvas.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, clientX: last[0], clientY: last[1], buttons: 0, pointerId: pid, pointerType: 'mouse' }));
+            await sleep(80);
+          };
+          const sampleStagePixel = (clientX, clientY) => {
+            const r = stageCanvas.getBoundingClientRect();
+            const dpr = stageCanvas.width / Math.max(1, r.width);
+            const px = Math.max(0, Math.min(stageCanvas.width - 1, Math.round((clientX - r.left) * dpr)));
+            const py = Math.max(0, Math.min(stageCanvas.height - 1, Math.round((clientY - r.top) * dpr)));
+            const ctx = stageCanvas.getContext('2d');
+            return Array.from(ctx.getImageData(px, py, 1, 1).data);
+          };
+
+          // Test 1: Draw closed Rectangle Line Art on Layer A, create EMPTY Layer B, circle with Enclose & Fill!
           window.dispatchEvent(new KeyboardEvent('keydown', { key: 'r', ctrlKey: true, bubbles: true }));
-          await sleep(100);
-          window.dispatchEvent(new KeyboardEvent('keydown', { key: 'u', bubbles: true }));
-          await sleep(60);
-          stageCanvas.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: cx - 35, clientY: cy - 35, buttons: 1, pointerId: 3, pointerType: 'mouse' }));
-          stageCanvas.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: cx + 35, clientY: cy + 35, buttons: 1, pointerId: 3, pointerType: 'mouse' }));
-          stageCanvas.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, clientX: cx + 35, clientY: cy + 35, buttons: 0, pointerId: 3, pointerType: 'mouse' }));
-          await sleep(120);
-          const beforeEncloseUrl = stageCanvas.toDataURL();
+          await sleep(90);
+          // Explicitly pick Rectangle from Shapes flyout so we know it's a crisp rectangle outline
+          const sBtn = document.querySelector('[data-tool-group="shapes"] button');
+          if (sBtn) {
+            sBtn.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+            await sleep(80);
+            const sf = document.querySelector('[data-tools-flyout="shapes"]');
+            const rectTool = sf && Array.from(sf.querySelectorAll('button')).find(b => /Retângulo/i.test(b.textContent || ''));
+            rectTool && rectTool.click();
+            await sleep(60);
+          }
+          await dragPath([[cx - 42, cy - 42], [cx + 42, cy + 42]], 3);
+          // Add EMPTY Color Layer above Line Art!
+          window.dispatchEvent(new KeyboardEvent('keydown', { key: 'r', ctrlKey: true, bubbles: true }));
+          await sleep(90);
+          const centerBefore1 = sampleStagePixel(cx, cy);
+          const outsideBefore1 = sampleStagePixel(cx - 120, cy - 120);
           window.dispatchEvent(new KeyboardEvent('keydown', { key: 'F', shiftKey: true, bubbles: true }));
           await sleep(60);
-          // Loosely circle OUTSIDE the rectangle!
-          stageCanvas.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: cx - 75, clientY: cy - 75, buttons: 1, pointerId: 4, pointerType: 'mouse' }));
-          stageCanvas.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: cx + 75, clientY: cy - 75, buttons: 1, pointerId: 4, pointerType: 'mouse' }));
-          stageCanvas.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: cx + 75, clientY: cy + 75, buttons: 1, pointerId: 4, pointerType: 'mouse' }));
-          stageCanvas.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: cx - 75, clientY: cy + 75, buttons: 1, pointerId: 4, pointerType: 'mouse' }));
-          stageCanvas.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, clientX: cx - 75, clientY: cy + 75, buttons: 0, pointerId: 4, pointerType: 'mouse' }));
-          await sleep(180);
-          const afterEncloseUrl = stageCanvas.toDataURL();
-          encloseFillWorked = beforeEncloseUrl !== afterEncloseUrl;
+          await dragPath([
+            [cx - 72, cy - 72],
+            [cx + 72, cy - 72],
+            [cx + 72, cy + 72],
+            [cx - 72, cy + 72]
+          ], 4);
+          await sleep(220);
+          const centerAfter1 = sampleStagePixel(cx, cy);
+          const outsideAfter1 = sampleStagePixel(cx - 120, cy - 120);
+          // Center must become dark filled AND outside must remain white (no leak!)
+          encloseFillOnEmptyLayerWorked =
+            centerBefore1[0] > 200 && centerAfter1[0] < 80 && outsideAfter1[0] > 200;
+
+          // Undo fill, then Test 2: Open hand-drawn shape with ~14px gap on right side (Auto-Gap Rescue!)
+          window.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true }));
+          await sleep(90);
+          window.dispatchEvent(new KeyboardEvent('keydown', { key: 'l', bubbles: true }));
+          await sleep(60);
+          const ox = cx + 135;
+          const oy = cy;
+          await dragPath([[ox - 32, oy - 32], [ox + 32, oy - 32]], 5);
+          await dragPath([[ox - 32, oy - 32], [ox - 32, oy + 32]], 6);
+          await dragPath([[ox - 32, oy + 32], [ox + 32, oy + 32]], 7);
+          await dragPath([[ox + 32, oy - 32], [ox + 32, oy - 9]], 8);
+          await dragPath([[ox + 32, oy + 9], [ox + 32, oy + 32]], 9);
+          await sleep(100);
+          const gapCenterBefore = sampleStagePixel(ox, oy);
+          window.dispatchEvent(new KeyboardEvent('keydown', { key: 'F', shiftKey: true, bubbles: true }));
+          await sleep(60);
+          await dragPath([
+            [ox - 55, oy - 55],
+            [ox + 55, oy - 55],
+            [ox + 55, oy + 55],
+            [ox - 55, oy + 55]
+          ], 10);
+          await sleep(240);
+          const gapCenterAfter = sampleStagePixel(ox, oy);
+          const gapOutsideAfter = sampleStagePixel(ox + 70, oy);
+          encloseFillOpenGapWorked =
+            gapCenterBefore[0] > 200 && gapCenterAfter[0] < 80 && gapOutsideAfter[0] > 200;
+
+          // Undo, open Tool Properties tab, Test 3: 1-Click Full-Frame Silhouette Fill button!
+          window.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true }));
+          await sleep(100);
+          const propTab = Array.from(document.querySelectorAll('.panel-tab')).find(b => /Properties/i.test(b.textContent || ''));
+          propTab && propTab.click();
+          await sleep(120);
+          const centerBeforeOneClick = sampleStagePixel(cx, cy);
+          const oneClickBtn = document.querySelector('[data-auto-fill-silhouette="true"]');
+          const oneClickBtnFound = Boolean(oneClickBtn);
+          oneClickBtn && oneClickBtn.click();
+          await sleep(320);
+          const oneClickToast = document.querySelector('[data-fill-toast]')?.textContent || 'none';
+          const oneClickBbox = document.querySelector('[data-fill-toast]')?.getAttribute('data-fill-bbox') || '';
+          const centerAfterOneClick = sampleStagePixel(cx, cy);
+          const outsideAfterOneClick = sampleStagePixel(cx - 120, cy - 120);
+          oneClickSilhouetteWorked =
+            centerBeforeOneClick[0] > 200 && centerAfterOneClick[0] < 80 && outsideAfterOneClick[0] > 200;
+
+          // Undo, Test 4: Switch to Smart Fill Brush (Pincel Mágico) and sweep from outside -> across rectangle -> outside!
+          window.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true }));
+          await sleep(120);
+          const brushModeBtn = document.querySelector('[data-enclose-mode="brush"]');
+          const brushModeBtnFound = Boolean(brushModeBtn);
+          brushModeBtn && brushModeBtn.click();
+          await sleep(90);
+          const centerBeforeBrush = sampleStagePixel(cx, cy);
+          await dragPath([[cx - 90, cy], [cx, cy], [cx + 90, cy]], 11);
+          await sleep(320);
+          const smartBrushToast = document.querySelector('[data-fill-toast]')?.textContent || 'none';
+          const centerAfterBrush = sampleStagePixel(cx, cy);
+          const outsideAfterBrush = sampleStagePixel(cx - 120, cy - 120);
+          smartFillBrushWorked =
+            centerBeforeBrush[0] > 200 && centerAfterBrush[0] < 80 && outsideAfterBrush[0] > 200;
+          window.__smartFillDebug = {
+            oneClickBtnFound,
+            oneClickToast,
+            oneClickBbox,
+            brushModeBtnFound,
+            smartBrushToast,
+            centerAfter1: centerAfter1[0],
+            gapCenterAfter: gapCenterAfter[0],
+            centerAfterOneClick: centerAfterOneClick[0],
+            centerAfterBrush: centerAfterBrush[0]
+          };
         }
 
         // Test Horizontal Timeline Virtualization with 600 frames!
@@ -354,7 +466,11 @@ app.whenReady().then(async () => {
           mergedSelectedOk,
           liquifyWorked,
           fillFlyoutHasEnclose,
-          encloseFillWorked,
+          encloseFillOnEmptyLayerWorked,
+          encloseFillOpenGapWorked,
+          oneClickSilhouetteWorked,
+          smartFillBrushWorked,
+          smartFillDebug: window.__smartFillDebug || null,
           renderedRulerFramesFor600: renderedRulerFrames,
           timelineVirtualized: renderedRulerFrames > 10 && renderedRulerFrames < 140
         };
@@ -500,7 +616,10 @@ app.whenReady().then(async () => {
       report.editor.mergedSelectedOk &&
       report.editor.liquifyWorked &&
       report.editor.fillFlyoutHasEnclose &&
-      report.editor.encloseFillWorked &&
+      report.editor.encloseFillOnEmptyLayerWorked &&
+      report.editor.encloseFillOpenGapWorked &&
+      report.editor.oneClickSilhouetteWorked &&
+      report.editor.smartFillBrushWorked &&
       report.editor.timelineVirtualized &&
       report.zipCodec.isValidZipHeader &&
       report.webglBenchmark.hasWebGL2 &&

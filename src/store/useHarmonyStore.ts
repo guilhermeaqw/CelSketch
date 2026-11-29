@@ -86,12 +86,23 @@ export const useHarmonyStore = create<HarmonyState>((set, get) => ({
   polygonSides: typeof savedPrefs.polygonSides === 'number' ? Math.max(3, Math.min(16, savedPrefs.polygonSides)) : 6,
   gradientMode: 'linear',
   gradientToTransparent: true,
-  bucketReference: savedPrefs.bucketReference === 'all' ? 'all' : 'active',
+  bucketReference:
+    savedPrefs.smartFillPrefsV2 &&
+    (savedPrefs.bucketReference === 'active' || savedPrefs.bucketReference === 'other' || savedPrefs.bucketReference === 'all')
+      ? savedPrefs.bucketReference
+      : 'all',
   bucketTolerance: typeof savedPrefs.bucketTolerance === 'number' ? savedPrefs.bucketTolerance : 32,
   bucketExpand: typeof savedPrefs.bucketExpand === 'number' ? savedPrefs.bucketExpand : 1,
-  bucketCloseGap: typeof savedPrefs.bucketCloseGap === 'number' ? savedPrefs.bucketCloseGap : 4,
+  bucketCloseGap:
+    savedPrefs.smartFillPrefsV2 && typeof savedPrefs.bucketCloseGap === 'number'
+      ? savedPrefs.bucketCloseGap
+      : typeof savedPrefs.bucketCloseGap === 'number'
+        ? Math.max(10, savedPrefs.bucketCloseGap)
+        : 10,
   bucketBehind: typeof savedPrefs.bucketBehind === 'boolean' ? savedPrefs.bucketBehind : false,
+  encloseMode: savedPrefs.encloseMode === 'brush' ? 'brush' : 'lasso',
   encloseBridgeLines: typeof savedPrefs.encloseBridgeLines === 'boolean' ? savedPrefs.encloseBridgeLines : true,
+  encloseAutoRescueGap: typeof savedPrefs.encloseAutoRescueGap === 'boolean' ? savedPrefs.encloseAutoRescueGap : true,
   autoFillSilhouetteTrigger: 0,
   liquifyMode:
     savedPrefs.liquifyMode === 'expand' ||
@@ -262,9 +273,11 @@ export const useHarmonyStore = create<HarmonyState>((set, get) => ({
   setBucketReference: (bucketReference) => set({ bucketReference }),
   setBucketTolerance: (bucketTolerance) => set({ bucketTolerance: Math.max(0, Math.min(150, bucketTolerance)) }),
   setBucketExpand: (bucketExpand) => set({ bucketExpand: Math.max(0, Math.min(4, bucketExpand)) }),
-  setBucketCloseGap: (bucketCloseGap) => set({ bucketCloseGap: Math.max(0, Math.min(24, Math.round(bucketCloseGap))) }),
+  setBucketCloseGap: (bucketCloseGap) => set({ bucketCloseGap: Math.max(0, Math.min(48, Math.round(bucketCloseGap))) }),
   setBucketBehind: (bucketBehind) => set({ bucketBehind }),
+  setEncloseMode: (encloseMode) => set({ encloseMode }),
   setEncloseBridgeLines: (encloseBridgeLines) => set({ encloseBridgeLines }),
+  setEncloseAutoRescueGap: (encloseAutoRescueGap) => set({ encloseAutoRescueGap }),
   requestAutoFillSilhouette: () => set((s) => ({ autoFillSilhouetteTrigger: s.autoFillSilhouetteTrigger + 1 })),
   setLiquifyMode: (liquifyMode) => set({ liquifyMode }),
   setLiquifySize: (liquifySize) => set({ liquifySize: Math.max(20, Math.min(300, Math.round(liquifySize))) }),
@@ -937,7 +950,7 @@ useHarmonyStore.subscribe((s, prev) => {
   prefsSaveTimer = window.setTimeout(() => {
     try {
       const cur = useHarmonyStore.getState();
-      const prefs: Record<string, any> = {};
+      const prefs: Record<string, any> = { smartFillPrefsV2: true };
       for (const key of PREF_KEYS) {
         prefs[key] = cur[key];
       }

@@ -35,6 +35,7 @@ import {
   getLayerEffectiveOpacity,
   getInterpolatedLayerTransform,
   performEncloseAndFill,
+  performSmartBrushFill,
   performFloodFill,
   performMagicWandPolygon,
   renderFrameToCanvas,
@@ -181,6 +182,7 @@ export const CanvasStage: React.FC = () => {
       if (liveRafRef.current !== null) window.cancelAnimationFrame(liveRafRef.current);
       if (pickedToastTimerRef.current !== null) window.clearTimeout(pickedToastTimerRef.current);
       if (brushSizeHudTimerRef.current !== null) window.clearTimeout(brushSizeHudTimerRef.current);
+      if (fillToastTimerRef.current !== null) window.clearTimeout(fillToastTimerRef.current);
       for (const entry of layerBitmapCacheRef.current.values()) {
         entry.canvas.width = 0;
         entry.canvas.height = 0;
@@ -215,6 +217,17 @@ export const CanvasStage: React.FC = () => {
   const liquifySessionRef = useRef<LiquifySession | null>(null);
   const liquifyLastPtRef = useRef<Point | null>(null);
   const enclosePointsRef = useRef<Point[]>([]);
+  const encloseActiveRef = useRef<boolean>(false);
+  const [fillToast, setFillToast] = useState<{ text: string; ok: boolean; bbox?: string } | null>(null);
+  const fillToastTimerRef = useRef<number | null>(null);
+  const showFillToast = useCallback((text: string, ok: boolean, bbox?: string) => {
+    setFillToast({ text, ok, bbox });
+    if (fillToastTimerRef.current !== null) window.clearTimeout(fillToastTimerRef.current);
+    fillToastTimerRef.current = window.setTimeout(() => {
+      setFillToast(null);
+      fillToastTimerRef.current = null;
+    }, ok ? 2200 : 3400);
+  }, []);
   const [dHeld, setDHeld] = useState(false);
   const [pickedLayerToast, setPickedLayerToast] = useState<{ name: string; x: number; y: number } | null>(null);
   const pickedToastTimerRef = useRef<number | null>(null);
@@ -308,7 +321,9 @@ export const CanvasStage: React.FC = () => {
     bucketExpand,
     bucketCloseGap,
     bucketBehind,
+    encloseMode,
     encloseBridgeLines,
+    encloseAutoRescueGap,
     autoFillSilhouetteTrigger,
     liquifyMode,
     liquifySize,
@@ -377,7 +392,9 @@ export const CanvasStage: React.FC = () => {
       bucketExpand: s.bucketExpand,
       bucketCloseGap: s.bucketCloseGap,
       bucketBehind: s.bucketBehind,
+      encloseMode: s.encloseMode,
       encloseBridgeLines: s.encloseBridgeLines,
+      encloseAutoRescueGap: s.encloseAutoRescueGap,
       autoFillSilhouetteTrigger: s.autoFillSilhouetteTrigger,
       liquifyMode: s.liquifyMode,
       liquifySize: s.liquifySize,
@@ -528,6 +545,7 @@ export const CanvasStage: React.FC = () => {
       }
       liquifyLastPtRef.current = null;
       enclosePointsRef.current = [];
+      encloseActiveRef.current = false;
       setSelectShapeStart(null);
     }
     if (activeTool !== 'text' && textDraft) {
@@ -565,8 +583,11 @@ export const CanvasStage: React.FC = () => {
     if (autoFillSilhouetteTrigger === 0) return;
     const state = useHarmonyStore.getState();
     const activeLayer = state.layers.find((l) => l.id === state.activeLayerId);
-    if (!activeLayer || activeLayer.locked || activeLayer.type !== 'drawing' || !activeLayer.visible) return;
-    const fillRes = performEncloseAndFill(
+    if (!activeLayer || activeLayer.locked || activeLayer.type !== 'drawing' || !activeLayer.visible) {
+      showFillToast('Selecione uma camada de desenho visível e desbloqueada.', false);
+      return;
+    }
+    const outcome = performEncloseAndFill(
       state.layers,
       state.activeLayerId,
       state.bucketReference,
@@ -580,9 +601,11 @@ export const CanvasStage: React.FC = () => {
       state.bucketCloseGap,
       state.encloseBridgeLines,
       lassoClosed && selectionPolys.length > 0 ? selectionPolys : null,
-      lassoInverted
+      lassoInverted,
+      state.encloseAutoRescueGap
     );
-    if (fillRes) {
+    if (outcome.fill) {
+      const fillRes = outcome.fill;
       const swatch = state.swatches.find((sw) => sw.id === state.activeSwatchId) || state.swatches[0];
       state.pushRecentColor(state.activeColor);
       state.addStroke(
@@ -605,8 +628,11 @@ export const CanvasStage: React.FC = () => {
         state.bucketBehind
       );
       captureTimelapseStep();
+      showFillToast(outcome.message, true, `${fillRes.x},${fillRes.y},${fillRes.w}x${fillRes.h}`);
+    } else {
+      showFillToast(outcome.message, false);
     }
-  }, [autoFillSilhouetteTrigger]);
+  }, [autoFillSilhouetteTrigger, showFillToast]);
 
   const sceneStepCounterRef = useRef<Record<string, number>>({});
   const sceneStepInitPromiseRef = useRef<Record<string, Promise<number>>>({});
@@ -2189,7 +2215,7 @@ export const CanvasStage: React.FC = () => {
       activeCamState
     });
 
-    // Live Smart Enclose & Fill glowing loop overlay (0 React re-renders while circling!)
+    // Live Smart Enclose & Fill / Smart Fill Brush overlay (0 React re-renders while dragging!)
     const enclosePts = enclosePointsRef.current;
     if (activeTool === 'enclosefill' && enclosePts.length >= 2) {
       ctx.save();
@@ -2198,13 +2224,24 @@ export const CanvasStage: React.FC = () => {
       for (let i = 1; i < enclosePts.length; i++) {
         ctx.lineTo(enclosePts[i].x, enclosePts[i].y);
       }
-      ctx.closePath();
-      ctx.fillStyle = 'rgba(16, 185, 129, 0.16)';
-      ctx.fill();
-      ctx.lineWidth = Math.max(1.5, 2 / Math.max(0.15, zoom));
-      ctx.strokeStyle = '#34d399';
-      ctx.setLineDash([6 / Math.max(0.15, zoom), 4 / Math.max(0.15, zoom)]);
-      ctx.stroke();
+      if (encloseMode === 'brush') {
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.lineWidth = Math.max(8, 12 / Math.max(0.15, zoom));
+        ctx.strokeStyle = 'rgba(52, 211, 153, 0.45)';
+        ctx.stroke();
+        ctx.lineWidth = Math.max(1.5, 2 / Math.max(0.15, zoom));
+        ctx.strokeStyle = '#34d399';
+        ctx.stroke();
+      } else {
+        ctx.closePath();
+        ctx.fillStyle = 'rgba(16, 185, 129, 0.16)';
+        ctx.fill();
+        ctx.lineWidth = Math.max(1.5, 2 / Math.max(0.15, zoom));
+        ctx.strokeStyle = '#34d399';
+        ctx.setLineDash([6 / Math.max(0.15, zoom), 4 / Math.max(0.15, zoom)]);
+        ctx.stroke();
+      }
       ctx.restore();
     }
 
@@ -2243,6 +2280,7 @@ export const CanvasStage: React.FC = () => {
     lassoInverted,
     lassoCursor,
     activeTool,
+    encloseMode,
     cropMode,
     cropRect,
     transformActive,
@@ -2762,9 +2800,14 @@ export const CanvasStage: React.FC = () => {
       return;
     }
 
-    // Smart Enclose & Fill (Fechar e Preencher — Shift+F): loose loop automatically fills enclosed lineart!
+    // Smart Enclose & Fill (Fechar e Preencher — Shift+F): loose loop or Smart Brush automatically fills enclosed lineart!
     if (effectiveTool === 'enclosefill') {
+      if (activeLayer.alphaLock && getEffectiveFrameStrokes(activeLayer, currentFrame).length === 0) {
+        showFillToast('Camada vazia com Alpha Lock ativo — desative o cadeado de transparência.', false);
+        return;
+      }
       enclosePointsRef.current = [pt];
+      encloseActiveRef.current = true;
       setIsDrawing(true);
       scheduleLivePaint();
       return;
@@ -2853,6 +2896,7 @@ export const CanvasStage: React.FC = () => {
     const eyedropperHover = !transformActive && !cropMode && ((altHeld && !isAltBlockedTool) || activeTool === 'eyedropper');
     if (
       !isDrawing &&
+      !encloseActiveRef.current &&
       !eyedropperHover &&
       !isRotating &&
       !isPanning &&
@@ -3156,8 +3200,8 @@ export const CanvasStage: React.FC = () => {
       return;
     }
 
-    // Smart Enclose & Fill loose loop tracing (ZERO React re-renders per move!)
-    if (activeTool === 'enclosefill' && isDrawing && enclosePointsRef.current.length > 0) {
+    // Smart Enclose & Fill loose loop / Smart Brush tracing (ZERO React re-renders per move!)
+    if (activeTool === 'enclosefill' && encloseActiveRef.current && enclosePointsRef.current.length > 0) {
       const pts = enclosePointsRef.current;
       const last = pts[pts.length - 1];
       if (Math.hypot(pt.x - last.x, pt.y - last.y) >= 3) {
@@ -3346,29 +3390,65 @@ export const CanvasStage: React.FC = () => {
       setIsDrawing(false);
       return;
     }
-    if (activeTool === 'enclosefill' && isDrawing) {
+    if (activeTool === 'enclosefill' && encloseActiveRef.current) {
       const poly = enclosePointsRef.current;
       enclosePointsRef.current = [];
+      encloseActiveRef.current = false;
       setIsDrawing(false);
-      if (poly.length >= 3) {
-        pushRecentColor(activeColor);
-        const fillRes = performEncloseAndFill(
-          layers,
-          activeLayerId,
-          bucketReference,
-          currentFrame,
-          canvasWidth,
-          canvasHeight,
-          poly,
-          activeColor,
-          bucketTolerance,
-          bucketExpand,
-          bucketCloseGap,
-          encloseBridgeLines,
-          lassoClosed && selectionPolys.length > 0 ? selectionPolys : null,
-          lassoInverted
-        );
-        if (fillRes) {
+      if (poly.length >= 1) {
+        const outcome =
+          encloseMode === 'brush'
+            ? performSmartBrushFill(
+                layers,
+                activeLayerId,
+                bucketReference,
+                currentFrame,
+                canvasWidth,
+                canvasHeight,
+                poly,
+                activeColor,
+                bucketTolerance,
+                bucketExpand,
+                bucketCloseGap,
+                lassoClosed && selectionPolys.length > 0 ? selectionPolys : null,
+                lassoInverted
+              )
+            : poly.length >= 3
+              ? performEncloseAndFill(
+                  layers,
+                  activeLayerId,
+                  bucketReference,
+                  currentFrame,
+                  canvasWidth,
+                  canvasHeight,
+                  poly,
+                  activeColor,
+                  bucketTolerance,
+                  bucketExpand,
+                  bucketCloseGap,
+                  encloseBridgeLines,
+                  lassoClosed && selectionPolys.length > 0 ? selectionPolys : null,
+                  lassoInverted,
+                  encloseAutoRescueGap
+                )
+              : performSmartBrushFill(
+                  layers,
+                  activeLayerId,
+                  bucketReference,
+                  currentFrame,
+                  canvasWidth,
+                  canvasHeight,
+                  poly,
+                  activeColor,
+                  bucketTolerance,
+                  bucketExpand,
+                  bucketCloseGap,
+                  lassoClosed && selectionPolys.length > 0 ? selectionPolys : null,
+                  lassoInverted
+                );
+        if (outcome.fill) {
+          const fillRes = outcome.fill;
+          pushRecentColor(activeColor);
           addStroke(
             {
               id: `st-enclose-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -3389,6 +3469,9 @@ export const CanvasStage: React.FC = () => {
             bucketBehind
           );
           captureTimelapseStep();
+          showFillToast(outcome.message, true);
+        } else {
+          showFillToast(outcome.message, false);
         }
       }
       scheduleLivePaint();
@@ -3476,6 +3559,7 @@ export const CanvasStage: React.FC = () => {
     }
     liquifyLastPtRef.current = null;
     enclosePointsRef.current = [];
+    encloseActiveRef.current = false;
     setSelectShapeStart(null);
     draftStrokeRef.current = null;
     stabilizerCursorRef.current = null;
@@ -4007,6 +4091,33 @@ export const CanvasStage: React.FC = () => {
               Cancelar (Esc)
             </button>
           </div>
+        </div>
+      )}
+
+      {/* Smart Fill Feedback Toast */}
+      {fillToast && (
+        <div
+          data-fill-toast={fillToast.ok ? 'ok' : 'warn'}
+          data-fill-bbox={fillToast.bbox || ''}
+          style={{
+            position: 'absolute',
+            left: '50%',
+            bottom: 36,
+            transform: 'translateX(-50%)',
+            background: fillToast.ok ? 'rgba(16, 48, 36, 0.94)' : 'rgba(54, 34, 16, 0.95)',
+            border: `1px solid ${fillToast.ok ? '#34d399' : '#f59e0b'}`,
+            borderRadius: 6,
+            padding: '5px 12px',
+            fontSize: 11.5,
+            fontWeight: 600,
+            color: fillToast.ok ? '#d1fae5' : '#fef3c7',
+            pointerEvents: 'none',
+            zIndex: 65,
+            boxShadow: '0 6px 18px rgba(0,0,0,0.48)',
+            whiteSpace: 'nowrap'
+          }}
+        >
+          {fillToast.text}
         </div>
       )}
 
