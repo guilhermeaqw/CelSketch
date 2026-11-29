@@ -3,7 +3,13 @@ import { getCachedImage, getEffectiveCelSourceFrame, getEffectiveFrameStrokes, g
 import { getProceduralTip, hash2d, renderVariableWidthRibbon, resampleByDistance, smoothPoints, subdivideCurve } from './brushGeometry';
 export { getEffectiveCelSourceFrame, getEffectiveFrameStrokes, getInterpolatedLayerTransform, getLayerEffectiveOpacity, isLayerEffectivelyVisible, preloadFrameImages };
 export { performFloodFill, performMagicWandPolygon } from './floodFill';
-export { performEncloseAndFill, performSmartBrushFill, type SmartFillReference, type SmartFillOutcome } from './smartFill';
+export {
+  performEncloseAndFill,
+  performOutsideClickSilhouetteFill,
+  performSmartBrushFill,
+  type SmartFillReference,
+  type SmartFillOutcome
+} from './smartFill';
 import { LINE_SUT_TIP_URL, SKETCH_SUT_TIP_URL, SKETCH_SUT_PAPER_URL } from './customBrushAssets';
 import { applyHslToCanvas, HsvAdjustment } from './hsvUtils';
 import { applyLevelsToCanvas, LevelsAdjustment } from './levelsUtils';

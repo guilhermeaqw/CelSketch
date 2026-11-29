@@ -137,7 +137,7 @@ export interface HarmonyState {
   bucketExpand: number;
   bucketCloseGap: number;
   bucketBehind: boolean;
-  encloseMode: 'lasso' | 'brush';
+  encloseMode: 'silhouette' | 'lasso' | 'brush';
   encloseBridgeLines: boolean;
   encloseAutoRescueGap: boolean;
   autoFillSilhouetteTrigger: number;
@@ -235,7 +235,7 @@ export interface HarmonyState {
   setBucketExpand: (px: number) => void;
   setBucketCloseGap: (px: number) => void;
   setBucketBehind: (behind: boolean) => void;
-  setEncloseMode: (mode: 'lasso' | 'brush') => void;
+  setEncloseMode: (mode: 'silhouette' | 'lasso' | 'brush') => void;
   setEncloseBridgeLines: (bridge: boolean) => void;
   setEncloseAutoRescueGap: (rescue: boolean) => void;
   requestAutoFillSilhouette: () => void;

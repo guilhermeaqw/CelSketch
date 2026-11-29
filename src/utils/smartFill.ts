@@ -628,13 +628,14 @@ export function performEncloseAndFill(
         }
       }
 
-      // Anti-halo edge expansion clamped strictly to `!outside`
-      const exMinX = Math.max(0, fMinX - expandPx);
-      const exMinY = Math.max(0, fMinY - expandPx);
-      const exMaxX = Math.min(bw - 1, fMaxX + expandPx);
-      const exMaxY = Math.min(bh - 1, fMaxY + expandPx);
+      // Anti-halo edge expansion (at least 2px) clamped strictly to `!outside` so it tucks cleanly under lineart!
+      const effectiveExpand = Math.max(2, expandPx);
+      const exMinX = Math.max(0, fMinX - effectiveExpand);
+      const exMinY = Math.max(0, fMinY - effectiveExpand);
+      const exMaxX = Math.min(bw - 1, fMaxX + effectiveExpand);
+      const exMaxY = Math.min(bh - 1, fMaxY + effectiveExpand);
 
-      for (let pass = 0; pass < expandPx; pass++) {
+      for (let pass = 0; pass < effectiveExpand; pass++) {
         const nextMask = new Uint8Array(mask);
         const yStart = Math.max(1, exMinY);
         const yEnd = Math.min(bh - 2, exMaxY);
@@ -841,13 +842,14 @@ export function performSmartBrushFill(
 
     if (filledCount === 0 || fMaxX < fMinX || fMaxY < fMinY) continue;
 
-    // Anti-halo edge expansion clamped strictly to `!outside`
-    const exMinX = Math.max(0, fMinX - expandPx);
-    const exMinY = Math.max(0, fMinY - expandPx);
-    const exMaxX = Math.min(width - 1, fMaxX + expandPx);
-    const exMaxY = Math.min(height - 1, fMaxY + expandPx);
+    // Anti-halo edge expansion clamped strictly to `!outside` (tucks cleanly under anti-aliased lineart with ZERO bleed!)
+    const effectiveExpand = Math.max(2, expandPx);
+    const exMinX = Math.max(0, fMinX - effectiveExpand);
+    const exMinY = Math.max(0, fMinY - effectiveExpand);
+    const exMaxX = Math.min(width - 1, fMaxX + effectiveExpand);
+    const exMaxY = Math.min(height - 1, fMaxY + effectiveExpand);
 
-    for (let pass = 0; pass < expandPx; pass++) {
+    for (let pass = 0; pass < effectiveExpand; pass++) {
       const nextMask = new Uint8Array(mask);
       const yStart = Math.max(1, exMinY);
       const yEnd = Math.min(height - 2, exMaxY);
@@ -892,5 +894,317 @@ export function performSmartBrushFill(
   return {
     fill: null,
     message: 'Passe o pincel por dentro de uma área fechada (ou aumente Fechar Lacunas).'
+  };
+}
+
+/**
+ * Outside-Click Silhouette Fill ("Silhueta — Clicar Fora"):
+ *  - Click OUTSIDE the drawing (anywhere in empty background) -> floods the exact background from
+ *    your click, INVERTS it, automatically rescues open sketch gaps up to 46px, and fills the
+ *    ENTIRE solid character silhouette tucked cleanly under the lineart (ZERO halos, ZERO outer bleed)!
+ *  - Click INSIDE an enclosed part (hair, shirt, eye) -> automatically fills just that enclosed part!
+ */
+export function performOutsideClickSilhouetteFill(
+  layers: DrawingLayer[],
+  activeLayerId: string,
+  reference: SmartFillReference,
+  frame: number,
+  width: number,
+  height: number,
+  clickX: number,
+  clickY: number,
+  fillHex: string,
+  closeGapPx = 12,
+  clipPolys?: Point[][] | Point[] | null,
+  clipInverted = false
+): SmartFillOutcome {
+  if (width <= 0 || height <= 0) {
+    return { fill: null, message: 'Canvas inválido.' };
+  }
+  const cx0 = Math.max(0, Math.min(width - 1, Math.round(clickX)));
+  const cy0 = Math.max(0, Math.min(height - 1, Math.round(clickY)));
+  const total = width * height;
+  const clipMask = buildClipMaskLocal(clipPolys, clipInverted, width, height, 0, 0, width, height);
+
+  const strategies: Array<{ ref: SmartFillReference; darkLines: boolean; tag?: string }> = [
+    { ref: reference, darkLines: false }
+  ];
+  if (reference === 'active') {
+    strategies.push({ ref: 'other', darkLines: false, tag: 'lendo outras camadas' });
+  } else if (reference === 'all') {
+    strategies.push({ ref: 'other', darkLines: false, tag: 'lendo lineart' });
+  }
+  strategies.push({ ref: reference === 'active' ? 'all' : reference, darkLines: true, tag: 'traço escuro' });
+
+  const baseGap = Math.max(0, Math.round(closeGapPx));
+  const gapSchedule: number[] = [baseGap];
+  for (const g of [Math.max(baseGap + 8, 20), 32, 46]) {
+    if (g > gapSchedule[gapSchedule.length - 1]) gapSchedule.push(g);
+  }
+
+  let sawAnyBarrier = false;
+
+  for (const strat of strategies) {
+    const srcData = renderReferencePixels(layers, activeLayerId, strat.ref, frame, width, height, 0, 0, width, height);
+    if (!srcData) continue;
+
+    const { rawBarrier, barrierCount } = buildBarrierMask(srcData, width, height, 32, strat.darkLines);
+    if (barrierCount === 0) continue;
+    sawAnyBarrier = true;
+
+    for (let gIdx = 0; gIdx < gapSchedule.length; gIdx++) {
+      const tryGap = gapSchedule[gIdx];
+      const closedBarrier = tryGap > 0 ? chamferMorphClose(rawBarrier, width, height, tryGap) : rawBarrier;
+
+      // Find nearest clear seed pixel within 8px of click (in case user clicked right on a line edge)
+      let seedX = -1;
+      let seedY = -1;
+      if (closedBarrier[cy0 * width + cx0] === 0) {
+        seedX = cx0;
+        seedY = cy0;
+      } else {
+        outer: for (let r = 1; r <= 8; r++) {
+          for (let dy = -r; dy <= r; dy++) {
+            for (let dx = -r; dx <= r; dx++) {
+              const nx = cx0 + dx;
+              const ny = cy0 + dy;
+              if (nx >= 0 && ny >= 0 && nx < width && ny < height && closedBarrier[ny * width + nx] === 0) {
+                seedX = nx;
+                seedY = ny;
+                break outer;
+              }
+            }
+          }
+        }
+      }
+      if (seedX < 0) continue;
+
+      // Flood-fill starting directly from the user's click point!
+      const reached = new Uint8Array(total);
+      const stack: number[] = [seedX, seedY];
+      reached[seedY * width + seedX] = 1;
+      let reachedBorder = false;
+      let reachedCount = 0;
+      let rMinX = width;
+      let rMinY = height;
+      let rMaxX = -1;
+      let rMaxY = -1;
+
+      while (stack.length > 0) {
+        const y = stack.pop()!;
+        const x = stack.pop()!;
+        let lx = x;
+        while (lx > 0 && !reached[y * width + lx - 1] && closedBarrier[y * width + lx - 1] === 0) {
+          lx--;
+          reached[y * width + lx] = 1;
+        }
+        let rx = x;
+        while (rx < width - 1 && !reached[y * width + rx + 1] && closedBarrier[y * width + rx + 1] === 0) {
+          rx++;
+          reached[y * width + rx] = 1;
+        }
+        reachedCount += rx - lx + 1;
+        if (lx === 0 || rx === width - 1 || y === 0 || y === height - 1) {
+          reachedBorder = true;
+        }
+        if (lx < rMinX) rMinX = lx;
+        if (rx > rMaxX) rMaxX = rx;
+        if (y < rMinY) rMinY = y;
+        if (y > rMaxY) rMaxY = y;
+
+        let spanUp = false;
+        let spanDn = false;
+        for (let cx = lx; cx <= rx; cx++) {
+          if (y > 0) {
+            const up = (y - 1) * width + cx;
+            const ok = !reached[up] && closedBarrier[up] === 0;
+            if (!spanUp && ok) {
+              reached[up] = 1;
+              stack.push(cx, y - 1);
+              spanUp = true;
+            } else if (spanUp && !ok) {
+              spanUp = false;
+            }
+          }
+          if (y < height - 1) {
+            const dn = (y + 1) * width + cx;
+            const ok = !reached[dn] && closedBarrier[dn] === 0;
+            if (!spanDn && ok) {
+              reached[dn] = 1;
+              stack.push(cx, y + 1);
+              spanDn = true;
+            } else if (spanDn && !ok) {
+              spanDn = false;
+            }
+          }
+        }
+      }
+
+      if (reachedBorder) {
+        // User clicked OUTSIDE the drawing -> INVERT `reached` to fill the ENTIRE character silhouette!
+        const outside = reached;
+        let mask = new Uint8Array(total);
+        let rawEmptyCount = 0;
+        let fMinX = width;
+        let fMinY = height;
+        let fMaxX = -1;
+        let fMaxY = -1;
+
+        for (let y = 0; y < height; y++) {
+          const row = y * width;
+          for (let x = 0; x < width; x++) {
+            const idx = row + x;
+            if (outside[idx] || rawBarrier[idx] !== 0) continue;
+            if (clipMask && !clipMask[idx]) continue;
+            mask[idx] = 1;
+            rawEmptyCount++;
+            if (x < fMinX) fMinX = x;
+            if (x > fMaxX) fMaxX = x;
+            if (y < fMinY) fMinY = y;
+            if (y > fMaxY) fMaxY = y;
+          }
+        }
+
+        // If outside flood leaked into the whole drawing (gap too wide for this tryGap), escalate to next tryGap!
+        if (rawEmptyCount < 16 || (gIdx > 0 && rawEmptyCount > Math.floor(total * 0.92))) {
+          continue;
+        }
+
+        // Solid silhouette: bridge internal lineart strokes that don't touch the outside background
+        for (let y = 1; y < height - 1; y++) {
+          const row = y * width;
+          for (let x = 1; x < width - 1; x++) {
+            const idx = row + x;
+            if (mask[idx] || outside[idx]) continue;
+            if (clipMask && !clipMask[idx]) continue;
+            const touchesOut =
+              outside[idx - 1] ||
+              outside[idx + 1] ||
+              outside[idx - width] ||
+              outside[idx + width] ||
+              outside[idx - width - 1] ||
+              outside[idx - width + 1] ||
+              outside[idx + width - 1] ||
+              outside[idx + width + 1];
+            if (!touchesOut) {
+              mask[idx] = 1;
+              if (x < fMinX) fMinX = x;
+              if (x > fMaxX) fMaxX = x;
+              if (y < fMinY) fMinY = y;
+              if (y > fMaxY) fMaxY = y;
+            }
+          }
+        }
+
+        // Smart 2px anti-halo tuck strictly inside `!outside` (ZERO white halo inside, ZERO bleed outside!)
+        const expandPx = 2;
+        const exMinX = Math.max(0, fMinX - expandPx);
+        const exMinY = Math.max(0, fMinY - expandPx);
+        const exMaxX = Math.min(width - 1, fMaxX + expandPx);
+        const exMaxY = Math.min(height - 1, fMaxY + expandPx);
+        for (let pass = 0; pass < expandPx; pass++) {
+          const nextMask = new Uint8Array(mask);
+          const yStart = Math.max(1, exMinY);
+          const yEnd = Math.min(height - 2, exMaxY);
+          const xStart = Math.max(1, exMinX);
+          const xEnd = Math.min(width - 2, exMaxX);
+          for (let y = yStart; y <= yEnd; y++) {
+            const row = y * width;
+            for (let x = xStart; x <= xEnd; x++) {
+              const i = row + x;
+              if (!mask[i]) continue;
+              if (!outside[i - 1] && (!clipMask || clipMask[i - 1])) nextMask[i - 1] = 1;
+              if (!outside[i + 1] && (!clipMask || clipMask[i + 1])) nextMask[i + 1] = 1;
+              if (!outside[i - width] && (!clipMask || clipMask[i - width])) nextMask[i - width] = 1;
+              if (!outside[i + width] && (!clipMask || clipMask[i + width])) nextMask[i + width] = 1;
+            }
+          }
+          mask = nextMask;
+        }
+
+        const exported = exportCroppedMaskPng(
+          mask,
+          width,
+          height,
+          0,
+          0,
+          exMinX,
+          exMinY,
+          exMaxX,
+          exMaxY,
+          fillHex,
+          tryGap,
+          strat.tag
+        );
+        if (exported) {
+          const note = gIdx > 0 ? ` (lacunas fechadas: ${tryGap}px)` : '';
+          return {
+            fill: exported,
+            message: `Silhueta preenchida${note}!`
+          };
+        }
+      } else {
+        // User clicked INSIDE an enclosed region -> fill that enclosed region cleanly!
+        if (reachedCount < 4) continue;
+        let mask = reached;
+        if (clipMask) {
+          for (let i = 0; i < total; i++) {
+            if (mask[i] && !clipMask[i]) mask[i] = 0;
+          }
+        }
+        const expandPx = 2;
+        const exMinX = Math.max(0, rMinX - expandPx);
+        const exMinY = Math.max(0, rMinY - expandPx);
+        const exMaxX = Math.min(width - 1, rMaxX + expandPx);
+        const exMaxY = Math.min(height - 1, rMaxY + expandPx);
+        for (let pass = 0; pass < expandPx; pass++) {
+          const nextMask = new Uint8Array(mask);
+          const yStart = Math.max(1, exMinY);
+          const yEnd = Math.min(height - 2, exMaxY);
+          const xStart = Math.max(1, exMinX);
+          const xEnd = Math.min(width - 2, exMaxX);
+          for (let y = yStart; y <= yEnd; y++) {
+            const row = y * width;
+            for (let x = xStart; x <= xEnd; x++) {
+              const i = row + x;
+              if (!mask[i]) continue;
+              if (!clipMask || clipMask[i - 1]) nextMask[i - 1] = 1;
+              if (!clipMask || clipMask[i + 1]) nextMask[i + 1] = 1;
+              if (!clipMask || clipMask[i - width]) nextMask[i - width] = 1;
+              if (!clipMask || clipMask[i + width]) nextMask[i + width] = 1;
+            }
+          }
+          mask = nextMask;
+        }
+        const exported = exportCroppedMaskPng(
+          mask,
+          width,
+          height,
+          0,
+          0,
+          exMinX,
+          exMinY,
+          exMaxX,
+          exMaxY,
+          fillHex,
+          tryGap,
+          strat.tag
+        );
+        if (exported) {
+          return {
+            fill: exported,
+            message: 'Área preenchida!'
+          };
+        }
+      }
+    }
+  }
+
+  if (!sawAnyBarrier) {
+    return { fill: null, message: 'Nenhum traço encontrado neste frame.' };
+  }
+  return {
+    fill: null,
+    message: 'Desenho com abertura grande — aumente "Fechar Lacunas" ou feche a ponta.'
   };
 }

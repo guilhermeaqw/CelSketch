@@ -46,8 +46,6 @@ export const RightPanel: React.FC = () => {
     bucketCloseGap,
     bucketBehind,
     encloseMode,
-    encloseBridgeLines,
-    encloseAutoRescueGap,
     liquifyMode,
     liquifySize,
     liquifyStrength,
@@ -88,8 +86,6 @@ export const RightPanel: React.FC = () => {
       bucketCloseGap: s.bucketCloseGap,
       bucketBehind: s.bucketBehind,
       encloseMode: s.encloseMode,
-      encloseBridgeLines: s.encloseBridgeLines,
-      encloseAutoRescueGap: s.encloseAutoRescueGap,
       liquifyMode: s.liquifyMode,
       liquifySize: s.liquifySize,
       liquifyStrength: s.liquifyStrength,
@@ -141,8 +137,6 @@ export const RightPanel: React.FC = () => {
     setBucketCloseGap,
     setBucketBehind,
     setEncloseMode,
-    setEncloseBridgeLines,
-    setEncloseAutoRescueGap,
     requestAutoFillSilhouette,
     setLiquifyMode,
     setLiquifySize,
@@ -719,43 +713,49 @@ export const RightPanel: React.FC = () => {
                 Arraste no canvas para aplicar o degradê (Shift trava em 45°). Respeita Seleção Ativa e Alpha Lock!
               </div>
             </div>
-          ) : activeTool === 'paint' || activeTool === 'enclosefill' || activeTool === 'magicwand' ? (
+          ) : activeTool === 'enclosefill' ? (
             <div className="prop-group">
-              <div style={{ fontSize: 11, fontWeight: 600, color: '#eee', marginBottom: 6 }}>
-                {activeTool === 'magicwand'
-                  ? 'Varinha Mágica (W)'
-                  : activeTool === 'enclosefill'
-                    ? 'Fechar e Preencher (Shift+F)'
-                    : 'Balde de Tinta (G)'}
+              <div style={{ fontSize: 11, fontWeight: 600, color: '#eee', marginBottom: 8 }}>
+                Preenchimento Inteligente (Shift+F)
               </div>
 
-              {activeTool === 'enclosefill' && (
-                <>
-                  <div style={{ display: 'flex', gap: 4, marginBottom: 8 }}>
-                    <button
-                      data-enclose-mode="lasso"
-                      onClick={() => setEncloseMode('lasso')}
-                      className={`icon-btn ${encloseMode === 'lasso' ? 'active' : ''}`}
-                      style={{ flex: 1, justifyContent: 'center', fontSize: 10.5 }}
-                    >
-                      Laço (Circular)
-                    </button>
-                    <button
-                      data-enclose-mode="brush"
-                      onClick={() => setEncloseMode('brush')}
-                      className={`icon-btn ${encloseMode === 'brush' ? 'active' : ''}`}
-                      style={{ flex: 1, justifyContent: 'center', fontSize: 10.5 }}
-                    >
-                      Pincel Mágico
-                    </button>
-                  </div>
-                  <div style={{ fontSize: 10.5, color: '#9ca3af', lineHeight: 1.45, marginBottom: 10 }}>
-                    {encloseMode === 'lasso'
-                      ? 'Circule livremente em volta do desenho — identifica e preenche automaticamente todo o interior da lineart (mesmo com pequenas frestas!).'
-                      : 'Passe o pincel por cima das áreas fechadas (mechas, dobras, roupas) — preenche tudo que tocar sem vazar para o fundo!'}
-                  </div>
-                </>
-              )}
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 4, marginBottom: 8 }}>
+                <button
+                  data-enclose-mode="silhouette"
+                  onClick={() => setEncloseMode('silhouette')}
+                  className={`icon-btn ${encloseMode === 'silhouette' ? 'active' : ''}`}
+                  style={{ justifyContent: 'center', fontSize: 10.5, padding: '4px 2px' }}
+                  title="Clique fora do desenho para preencher a silhueta inteira (ou dentro de uma área fechada)"
+                >
+                  Clicar Fora
+                </button>
+                <button
+                  data-enclose-mode="lasso"
+                  onClick={() => setEncloseMode('lasso')}
+                  className={`icon-btn ${encloseMode === 'lasso' ? 'active' : ''}`}
+                  style={{ justifyContent: 'center', fontSize: 10.5, padding: '4px 2px' }}
+                  title="Circule solto em volta do desenho ou de uma parte"
+                >
+                  Circular
+                </button>
+                <button
+                  data-enclose-mode="brush"
+                  onClick={() => setEncloseMode('brush')}
+                  className={`icon-btn ${encloseMode === 'brush' ? 'active' : ''}`}
+                  style={{ justifyContent: 'center', fontSize: 10.5, padding: '4px 2px' }}
+                  title="Passe o risco por cima das áreas fechadas sem vazar para o fundo"
+                >
+                  Pincel
+                </button>
+              </div>
+
+              <div style={{ fontSize: 10.5, color: '#9ca3af', lineHeight: 1.45, marginBottom: 12 }}>
+                {encloseMode === 'silhouette'
+                  ? 'Clique fora do desenho (no fundo vazio) para preencher a silhueta inteira de uma vez — ou clique dentro de uma parte para preencher só ela.'
+                  : encloseMode === 'lasso'
+                    ? 'Circule solto em volta do desenho ou de uma parte para preencher o interior automaticamente.'
+                    : 'Passe o pincel por cima das áreas (mechas, roupas, dobras) — preenche tudo sem vazar para fora.'}
+              </div>
 
               <div className="prop-label">
                 <span>Referência</span>
@@ -763,32 +763,82 @@ export const RightPanel: React.FC = () => {
               <div style={{ display: 'flex', gap: 4, marginBottom: 10 }}>
                 <button
                   onClick={() => setBucketReference('all')}
-                  className={`icon-btn ${bucketReference === 'all' ? 'active' : ''}`}
-                  style={{ flex: 1, justifyContent: 'center', fontSize: 10.5 }}
-                  title="Lê todas as camadas visíveis"
+                  className={`icon-btn ${bucketReference !== 'active' ? 'active' : ''}`}
+                  style={{ flex: 1, justifyContent: 'center', fontSize: 11 }}
+                  title="Lê a lineart de todas as camadas visíveis"
                 >
-                  Todas
-                </button>
-                <button
-                  onClick={() => setBucketReference('other')}
-                  className={`icon-btn ${bucketReference === 'other' ? 'active' : ''}`}
-                  style={{ flex: 1, justifyContent: 'center', fontSize: 10.5 }}
-                  title="Lê apenas a lineart das outras camadas (ignora a camada de cor atual!)"
-                >
-                  Outras
+                  Todas as Camadas
                 </button>
                 <button
                   onClick={() => setBucketReference('active')}
                   className={`icon-btn ${bucketReference === 'active' ? 'active' : ''}`}
-                  style={{ flex: 1, justifyContent: 'center', fontSize: 10.5 }}
+                  style={{ flex: 1, justifyContent: 'center', fontSize: 11 }}
                   title="Lê apenas a camada selecionada"
                 >
-                  Ativa
+                  Só Ativa
                 </button>
               </div>
 
               <div className="prop-label">
-                <span>{activeTool === 'enclosefill' ? 'Sensibilidade da Linha' : 'Tolerância'}</span>
+                <span>Fechar Lacunas</span>
+                <span>{bucketCloseGap === 0 ? 'Off' : `${bucketCloseGap} px`}</span>
+              </div>
+              <input
+                type="range"
+                min={0}
+                max={48}
+                value={bucketCloseGap}
+                onChange={(e) => setBucketCloseGap(Number(e.target.value))}
+                className="harmony-slider"
+              />
+
+              <label
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  marginTop: 10,
+                  fontSize: 11,
+                  color: '#bbb',
+                  cursor: 'pointer'
+                }}
+              >
+                <span>Pintar por Trás da Linha</span>
+                <input
+                  type="checkbox"
+                  checked={bucketBehind}
+                  onChange={(e) => setBucketBehind(e.target.checked)}
+                />
+              </label>
+            </div>
+          ) : activeTool === 'paint' || activeTool === 'magicwand' ? (
+            <div className="prop-group">
+              <div style={{ fontSize: 11, fontWeight: 600, color: '#eee', marginBottom: 8 }}>
+                {activeTool === 'magicwand' ? 'Varinha Mágica (W)' : 'Balde de Tinta (G)'}
+              </div>
+
+              <div className="prop-label">
+                <span>Referência</span>
+              </div>
+              <div style={{ display: 'flex', gap: 4, marginBottom: 10 }}>
+                <button
+                  onClick={() => setBucketReference('all')}
+                  className={`icon-btn ${bucketReference !== 'active' ? 'active' : ''}`}
+                  style={{ flex: 1, justifyContent: 'center', fontSize: 11 }}
+                >
+                  Todas
+                </button>
+                <button
+                  onClick={() => setBucketReference('active')}
+                  className={`icon-btn ${bucketReference === 'active' ? 'active' : ''}`}
+                  style={{ flex: 1, justifyContent: 'center', fontSize: 11 }}
+                >
+                  Layer Ativa
+                </button>
+              </div>
+
+              <div className="prop-label">
+                <span>Tolerância</span>
                 <span>{bucketTolerance}</span>
               </div>
               <input
@@ -801,7 +851,7 @@ export const RightPanel: React.FC = () => {
               />
 
               <div className="prop-label" style={{ marginTop: 8 }}>
-                <span>Fechar Lacunas (Close Gap)</span>
+                <span>Fechar Lacunas</span>
                 <span>{bucketCloseGap === 0 ? 'Off' : `${bucketCloseGap} px`}</span>
               </div>
               <input
@@ -814,7 +864,7 @@ export const RightPanel: React.FC = () => {
               />
 
               <div className="prop-label" style={{ marginTop: 8 }}>
-                <span>{activeTool === 'magicwand' ? 'Expandir Seleção' : 'Expandir Borda (Anti-halo)'}</span>
+                <span>{activeTool === 'magicwand' ? 'Expandir Seleção' : 'Expandir Borda'}</span>
                 <span>{bucketExpand} px</span>
               </div>
               <input
@@ -826,56 +876,14 @@ export const RightPanel: React.FC = () => {
                 className="harmony-slider"
               />
 
-              {activeTool === 'paint' || activeTool === 'enclosefill' ? (
+              {activeTool === 'paint' ? (
                 <>
-                  {activeTool === 'enclosefill' && (
-                    <>
-                      <label
-                        style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'space-between',
-                          marginTop: 10,
-                          fontSize: 11,
-                          color: '#bbb',
-                          cursor: 'pointer'
-                        }}
-                        title="Se houver frestas um pouco maiores na lineart, fecha automaticamente (até 42px)"
-                      >
-                        <span>Fechar Lacunas Auto (Rascunho)</span>
-                        <input
-                          type="checkbox"
-                          checked={encloseAutoRescueGap}
-                          onChange={(e) => setEncloseAutoRescueGap(e.target.checked)}
-                        />
-                      </label>
-                      <label
-                        style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'space-between',
-                          marginTop: 8,
-                          fontSize: 11,
-                          color: '#bbb',
-                          cursor: 'pointer'
-                        }}
-                        title="Preenche por baixo de linhas internas (olhos, dobras, detalhes) evitando frestas na cor base"
-                      >
-                        <span>Base Sólida (Cobrir Linhas Internas)</span>
-                        <input
-                          type="checkbox"
-                          checked={encloseBridgeLines}
-                          onChange={(e) => setEncloseBridgeLines(e.target.checked)}
-                        />
-                      </label>
-                    </>
-                  )}
                   <label
                     style={{
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'space-between',
-                      marginTop: 8,
+                      marginTop: 10,
                       fontSize: 11,
                       color: '#bbb',
                       cursor: 'pointer'
@@ -895,15 +903,15 @@ export const RightPanel: React.FC = () => {
                     style={{
                       width: '100%',
                       justifyContent: 'center',
-                      marginTop: 12,
+                      marginTop: 10,
                       height: 28,
                       fontWeight: 600,
                       gap: 6
                     }}
-                    title="Identifica e preenche automaticamente toda a silhueta fechada do frame atual em 1 clique!"
+                    title="Preenche automaticamente toda a silhueta fechada do frame em 1 clique!"
                   >
                     <Sparkles size={13} />
-                    <span>Preencher Desenho Inteiro (1 Clique)</span>
+                    <span>Preencher Silhueta (1 Clique)</span>
                   </button>
                 </>
               ) : (

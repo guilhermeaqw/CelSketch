@@ -294,8 +294,8 @@ app.whenReady().then(async () => {
           await sleep(120);
           const fillFlyout = document.querySelector('[data-tools-flyout="fill"]');
           if (fillFlyout) {
-            fillFlyoutHasEnclose = /Fechar e Preencher/i.test(fillFlyout.innerText);
-            const encBtn = Array.from(fillFlyout.querySelectorAll('button')).find(b => /Fechar e Preencher/i.test(b.textContent || ''));
+            fillFlyoutHasEnclose = /Preenchimento Inteligente/i.test(fillFlyout.innerText);
+            const encBtn = Array.from(fillFlyout.querySelectorAll('button')).find(b => /Preenchimento Inteligente/i.test(b.textContent || ''));
             encBtn && encBtn.click();
             await sleep(80);
           }
@@ -324,10 +324,9 @@ app.whenReady().then(async () => {
             return Array.from(ctx.getImageData(px, py, 1, 1).data);
           };
 
-          // Test 1: Draw closed Rectangle Line Art on Layer A, create EMPTY Layer B, circle with Enclose & Fill!
+          // Draw closed Rectangle Line Art on Layer A, then create EMPTY Color Layer B above it!
           window.dispatchEvent(new KeyboardEvent('keydown', { key: 'r', ctrlKey: true, bubbles: true }));
           await sleep(90);
-          // Explicitly pick Rectangle from Shapes flyout so we know it's a crisp rectangle outline
           const sBtn = document.querySelector('[data-tool-group="shapes"] button');
           if (sBtn) {
             sBtn.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
@@ -338,27 +337,34 @@ app.whenReady().then(async () => {
             await sleep(60);
           }
           await dragPath([[cx - 42, cy - 42], [cx + 42, cy + 42]], 3);
-          // Add EMPTY Color Layer above Line Art!
           window.dispatchEvent(new KeyboardEvent('keydown', { key: 'r', ctrlKey: true, bubbles: true }));
           await sleep(90);
-          const centerBefore1 = sampleStagePixel(cx, cy);
-          const outsideBefore1 = sampleStagePixel(cx - 120, cy - 120);
-          window.dispatchEvent(new KeyboardEvent('keydown', { key: 'F', shiftKey: true, bubbles: true }));
-          await sleep(60);
-          await dragPath([
-            [cx - 72, cy - 72],
-            [cx + 72, cy - 72],
-            [cx + 72, cy + 72],
-            [cx - 72, cy + 72]
-          ], 4);
-          await sleep(220);
-          const centerAfter1 = sampleStagePixel(cx, cy);
-          const outsideAfter1 = sampleStagePixel(cx - 120, cy - 120);
-          // Center must become dark filled AND outside must remain white (no leak!)
-          encloseFillOnEmptyLayerWorked =
-            centerBefore1[0] > 200 && centerAfter1[0] < 80 && outsideAfter1[0] > 200;
 
-          // Undo fill, then Test 2: Open hand-drawn shape with ~14px gap on right side (Auto-Gap Rescue!)
+          // Open Tool Properties tab so we can switch between the 3 clean modes!
+          const propTab = Array.from(document.querySelectorAll('.panel-tab')).find(b => /Properties/i.test(b.textContent || ''));
+          propTab && propTab.click();
+          await sleep(100);
+          window.dispatchEvent(new KeyboardEvent('keydown', { key: 'F', shiftKey: true, bubbles: true }));
+          await sleep(80);
+
+          // Test 1: OUTSIDE-CLICK SILHOUETTE (Clicar Fora — default!) on EMPTY Layer B!
+          const silBtn = document.querySelector('[data-enclose-mode="silhouette"]');
+          silBtn && silBtn.click();
+          await sleep(80);
+          const centerBeforeOneClick = sampleStagePixel(cx, cy);
+          // Click OUTSIDE the drawing in empty white background at (cx - 120, cy - 120)!
+          stageCanvas.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: cx - 120, clientY: cy - 120, buttons: 1, pointerId: 4, pointerType: 'mouse' }));
+          stageCanvas.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, clientX: cx - 120, clientY: cy - 120, buttons: 0, pointerId: 4, pointerType: 'mouse' }));
+          await sleep(320);
+          const oneClickToast = document.querySelector('[data-fill-toast]')?.textContent || 'none';
+          const oneClickBbox = document.querySelector('[data-fill-toast]')?.getAttribute('data-fill-bbox') || '';
+          const centerAfterOneClick = sampleStagePixel(cx, cy);
+          const outsideAfterOneClick = sampleStagePixel(cx - 120, cy - 120);
+          oneClickSilhouetteWorked =
+            centerBeforeOneClick[0] > 200 && centerAfterOneClick[0] < 80 && outsideAfterOneClick[0] > 200;
+          encloseFillOnEmptyLayerWorked = oneClickSilhouetteWorked;
+
+          // Undo, Test 2: Switch to Circular (Lasso) and fill an open hand-drawn shape with ~18px gap!
           window.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true }));
           await sleep(90);
           window.dispatchEvent(new KeyboardEvent('keydown', { key: 'l', bubbles: true }));
@@ -374,37 +380,22 @@ app.whenReady().then(async () => {
           const gapCenterBefore = sampleStagePixel(ox, oy);
           window.dispatchEvent(new KeyboardEvent('keydown', { key: 'F', shiftKey: true, bubbles: true }));
           await sleep(60);
+          const lassoModeBtn = document.querySelector('[data-enclose-mode="lasso"]');
+          lassoModeBtn && lassoModeBtn.click();
+          await sleep(80);
           await dragPath([
             [ox - 55, oy - 55],
             [ox + 55, oy - 55],
             [ox + 55, oy + 55],
             [ox - 55, oy + 55]
           ], 10);
-          await sleep(240);
+          await sleep(260);
           const gapCenterAfter = sampleStagePixel(ox, oy);
           const gapOutsideAfter = sampleStagePixel(ox + 70, oy);
           encloseFillOpenGapWorked =
             gapCenterBefore[0] > 200 && gapCenterAfter[0] < 80 && gapOutsideAfter[0] > 200;
 
-          // Undo, open Tool Properties tab, Test 3: 1-Click Full-Frame Silhouette Fill button!
-          window.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true }));
-          await sleep(100);
-          const propTab = Array.from(document.querySelectorAll('.panel-tab')).find(b => /Properties/i.test(b.textContent || ''));
-          propTab && propTab.click();
-          await sleep(120);
-          const centerBeforeOneClick = sampleStagePixel(cx, cy);
-          const oneClickBtn = document.querySelector('[data-auto-fill-silhouette="true"]');
-          const oneClickBtnFound = Boolean(oneClickBtn);
-          oneClickBtn && oneClickBtn.click();
-          await sleep(320);
-          const oneClickToast = document.querySelector('[data-fill-toast]')?.textContent || 'none';
-          const oneClickBbox = document.querySelector('[data-fill-toast]')?.getAttribute('data-fill-bbox') || '';
-          const centerAfterOneClick = sampleStagePixel(cx, cy);
-          const outsideAfterOneClick = sampleStagePixel(cx - 120, cy - 120);
-          oneClickSilhouetteWorked =
-            centerBeforeOneClick[0] > 200 && centerAfterOneClick[0] < 80 && outsideAfterOneClick[0] > 200;
-
-          // Undo, Test 4: Switch to Smart Fill Brush (Pincel Mágico) and sweep from outside -> across rectangle -> outside!
+          // Undo, Test 3: Switch to Pincel (Smart Fill Brush) and sweep across the rectangle from outside to outside!
           window.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true }));
           await sleep(120);
           const brushModeBtn = document.querySelector('[data-enclose-mode="brush"]');
@@ -420,12 +411,10 @@ app.whenReady().then(async () => {
           smartFillBrushWorked =
             centerBeforeBrush[0] > 200 && centerAfterBrush[0] < 80 && outsideAfterBrush[0] > 200;
           window.__smartFillDebug = {
-            oneClickBtnFound,
             oneClickToast,
             oneClickBbox,
             brushModeBtnFound,
             smartBrushToast,
-            centerAfter1: centerAfter1[0],
             gapCenterAfter: gapCenterAfter[0],
             centerAfterOneClick: centerAfterOneClick[0],
             centerAfterBrush: centerAfterBrush[0]

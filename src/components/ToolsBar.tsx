@@ -70,7 +70,7 @@ const SELECTION_TOOLS: ToolItem[] = [
 
 const FILL_TOOLS: ToolItem[] = [
   { id: 'paint', label: 'Balde de Tinta', shortcut: 'G', icon: <PaintBucket size={16} /> },
-  { id: 'enclosefill', label: 'Fechar e Preencher (Auto)', shortcut: 'Shift+F', icon: <Sparkles size={15} /> },
+  { id: 'enclosefill', label: 'Preenchimento Inteligente', shortcut: 'Shift+F', icon: <Sparkles size={15} /> },
   { id: 'gradient', label: 'Degradê (Gradiente)', shortcut: 'K', icon: <Contrast size={16} /> }
 ];
 

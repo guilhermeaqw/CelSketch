@@ -35,6 +35,7 @@ import {
   getLayerEffectiveOpacity,
   getInterpolatedLayerTransform,
   performEncloseAndFill,
+  performOutsideClickSilhouetteFill,
   performSmartBrushFill,
   performFloodFill,
   performMagicWandPolygon,
@@ -2800,10 +2801,57 @@ export const CanvasStage: React.FC = () => {
       return;
     }
 
-    // Smart Enclose & Fill (Fechar e Preencher — Shift+F): loose loop or Smart Brush automatically fills enclosed lineart!
+    // Smart Fill (Preenchimento Inteligente — Shift+F):
+    //  - 'silhouette': 1 click OUTSIDE fills the entire character silhouette (or click INSIDE fills that part!)
+    //  - 'lasso': loose loop fills all enclosed areas inside
+    //  - 'brush': swipe across multiple closed areas without leaking to background
     if (effectiveTool === 'enclosefill') {
       if (activeLayer.alphaLock && getEffectiveFrameStrokes(activeLayer, currentFrame).length === 0) {
         showFillToast('Camada vazia com Alpha Lock ativo — desative o cadeado de transparência.', false);
+        return;
+      }
+      if (encloseMode === 'silhouette') {
+        const outcome = performOutsideClickSilhouetteFill(
+          layers,
+          activeLayerId,
+          bucketReference,
+          currentFrame,
+          canvasWidth,
+          canvasHeight,
+          pt.x,
+          pt.y,
+          activeColor,
+          bucketCloseGap,
+          lassoClosed && selectionPolys.length > 0 ? selectionPolys : null,
+          lassoInverted
+        );
+        if (outcome.fill) {
+          const fillRes = outcome.fill;
+          pushRecentColor(activeColor);
+          addStroke(
+            {
+              id: `st-enclose-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+              tool: 'image',
+              artLayer: activeArtLayer,
+              swatchId: activeSwatch.id,
+              color: activeColor,
+              size: 1,
+              opacity: brushOpacity,
+              smoothing: 0,
+              points: [{ x: fillRes.x, y: fillRes.y }],
+              imageDataUrl: fillRes.dataUrl,
+              imageX: fillRes.x,
+              imageY: fillRes.y,
+              imageW: fillRes.w,
+              imageH: fillRes.h
+            },
+            bucketBehind
+          );
+          captureTimelapseStep();
+          showFillToast(outcome.message, true, `${fillRes.x},${fillRes.y},${fillRes.w}x${fillRes.h}`);
+        } else {
+          showFillToast(outcome.message, false);
+        }
         return;
       }
       enclosePointsRef.current = [pt];

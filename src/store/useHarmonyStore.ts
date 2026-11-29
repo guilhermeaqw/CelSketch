@@ -100,7 +100,10 @@ export const useHarmonyStore = create<HarmonyState>((set, get) => ({
         ? Math.max(10, savedPrefs.bucketCloseGap)
         : 10,
   bucketBehind: typeof savedPrefs.bucketBehind === 'boolean' ? savedPrefs.bucketBehind : false,
-  encloseMode: savedPrefs.encloseMode === 'brush' ? 'brush' : 'lasso',
+  encloseMode:
+    savedPrefs.encloseMode === 'lasso' || savedPrefs.encloseMode === 'brush'
+      ? savedPrefs.encloseMode
+      : 'silhouette',
   encloseBridgeLines: typeof savedPrefs.encloseBridgeLines === 'boolean' ? savedPrefs.encloseBridgeLines : true,
   encloseAutoRescueGap: typeof savedPrefs.encloseAutoRescueGap === 'boolean' ? savedPrefs.encloseAutoRescueGap : true,
   autoFillSilhouetteTrigger: 0,
