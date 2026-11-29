@@ -34,6 +34,7 @@ import {
   isLayerEffectivelyVisible,
   getLayerEffectiveOpacity,
   getInterpolatedLayerTransform,
+  performEncloseAndFill,
   performFloodFill,
   performMagicWandPolygon,
   renderFrameToCanvas,
@@ -213,6 +214,7 @@ export const CanvasStage: React.FC = () => {
   const [textDraft, setTextDraft] = useState<{ canvasX: number; canvasY: number; screenX: number; screenY: number; value: string } | null>(null);
   const liquifySessionRef = useRef<LiquifySession | null>(null);
   const liquifyLastPtRef = useRef<Point | null>(null);
+  const enclosePointsRef = useRef<Point[]>([]);
   const [dHeld, setDHeld] = useState(false);
   const [pickedLayerToast, setPickedLayerToast] = useState<{ name: string; x: number; y: number } | null>(null);
   const pickedToastTimerRef = useRef<number | null>(null);
@@ -306,6 +308,8 @@ export const CanvasStage: React.FC = () => {
     bucketExpand,
     bucketCloseGap,
     bucketBehind,
+    encloseBridgeLines,
+    autoFillSilhouetteTrigger,
     liquifyMode,
     liquifySize,
     liquifyStrength,
@@ -373,6 +377,8 @@ export const CanvasStage: React.FC = () => {
       bucketExpand: s.bucketExpand,
       bucketCloseGap: s.bucketCloseGap,
       bucketBehind: s.bucketBehind,
+      encloseBridgeLines: s.encloseBridgeLines,
+      autoFillSilhouetteTrigger: s.autoFillSilhouetteTrigger,
       liquifyMode: s.liquifyMode,
       liquifySize: s.liquifySize,
       liquifyStrength: s.liquifyStrength,
@@ -521,6 +527,7 @@ export const CanvasStage: React.FC = () => {
         liquifySessionRef.current = null;
       }
       liquifyLastPtRef.current = null;
+      enclosePointsRef.current = [];
       setSelectShapeStart(null);
     }
     if (activeTool !== 'text' && textDraft) {
@@ -552,6 +559,54 @@ export const CanvasStage: React.FC = () => {
       setLassoInverted((v) => !v);
     }
   }, [invertSelectionTrigger]);
+
+  // Respond to 1-Click "Preencher Desenho Inteiro (Silhueta)" button in RightPanel
+  useEffect(() => {
+    if (autoFillSilhouetteTrigger === 0) return;
+    const state = useHarmonyStore.getState();
+    const activeLayer = state.layers.find((l) => l.id === state.activeLayerId);
+    if (!activeLayer || activeLayer.locked || activeLayer.type !== 'drawing' || !activeLayer.visible) return;
+    const fillRes = performEncloseAndFill(
+      state.layers,
+      state.activeLayerId,
+      state.bucketReference,
+      state.currentFrame,
+      state.canvasWidth,
+      state.canvasHeight,
+      null,
+      state.activeColor,
+      state.bucketTolerance,
+      state.bucketExpand,
+      state.bucketCloseGap,
+      state.encloseBridgeLines,
+      lassoClosed && selectionPolys.length > 0 ? selectionPolys : null,
+      lassoInverted
+    );
+    if (fillRes) {
+      const swatch = state.swatches.find((sw) => sw.id === state.activeSwatchId) || state.swatches[0];
+      state.pushRecentColor(state.activeColor);
+      state.addStroke(
+        {
+          id: `st-enclose-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          tool: 'image',
+          artLayer: state.activeArtLayer,
+          swatchId: swatch.id,
+          color: state.activeColor,
+          size: 1,
+          opacity: state.brushOpacity,
+          smoothing: 0,
+          points: [{ x: fillRes.x, y: fillRes.y }],
+          imageDataUrl: fillRes.dataUrl,
+          imageX: fillRes.x,
+          imageY: fillRes.y,
+          imageW: fillRes.w,
+          imageH: fillRes.h
+        },
+        state.bucketBehind
+      );
+      captureTimelapseStep();
+    }
+  }, [autoFillSilhouetteTrigger]);
 
   const sceneStepCounterRef = useRef<Record<string, number>>({});
   const sceneStepInitPromiseRef = useRef<Record<string, Promise<number>>>({});
@@ -2134,6 +2189,25 @@ export const CanvasStage: React.FC = () => {
       activeCamState
     });
 
+    // Live Smart Enclose & Fill glowing loop overlay (0 React re-renders while circling!)
+    const enclosePts = enclosePointsRef.current;
+    if (activeTool === 'enclosefill' && enclosePts.length >= 2) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(enclosePts[0].x, enclosePts[0].y);
+      for (let i = 1; i < enclosePts.length; i++) {
+        ctx.lineTo(enclosePts[i].x, enclosePts[i].y);
+      }
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(16, 185, 129, 0.16)';
+      ctx.fill();
+      ctx.lineWidth = Math.max(1.5, 2 / Math.max(0.15, zoom));
+      ctx.strokeStyle = '#34d399';
+      ctx.setLineDash([6 / Math.max(0.15, zoom), 4 / Math.max(0.15, zoom)]);
+      ctx.stroke();
+      ctx.restore();
+    }
+
     } finally {
       ctx.restore();
     }
@@ -2688,6 +2762,14 @@ export const CanvasStage: React.FC = () => {
       return;
     }
 
+    // Smart Enclose & Fill (Fechar e Preencher — Shift+F): loose loop automatically fills enclosed lineart!
+    if (effectiveTool === 'enclosefill') {
+      enclosePointsRef.current = [pt];
+      setIsDrawing(true);
+      scheduleLivePaint();
+      return;
+    }
+
     // Text Tool (T): click anywhere on canvas to place a styled live text editor with PC fonts!
     if (effectiveTool === 'text') {
       const rect = containerRef.current?.getBoundingClientRect();
@@ -3074,6 +3156,17 @@ export const CanvasStage: React.FC = () => {
       return;
     }
 
+    // Smart Enclose & Fill loose loop tracing (ZERO React re-renders per move!)
+    if (activeTool === 'enclosefill' && isDrawing && enclosePointsRef.current.length > 0) {
+      const pts = enclosePointsRef.current;
+      const last = pts[pts.length - 1];
+      if (Math.hypot(pt.x - last.x, pt.y - last.y) >= 3) {
+        pts.push(pt);
+        scheduleLivePaint();
+      }
+      return;
+    }
+
     // Freehand lasso / Lasso Fill drawing
     if ((activeTool === 'lasso' || activeTool === 'lassofill') && isDrawing && !lassoClosed) {
       setLassoPoints((prev) => [...prev, pt]);
@@ -3253,6 +3346,54 @@ export const CanvasStage: React.FC = () => {
       setIsDrawing(false);
       return;
     }
+    if (activeTool === 'enclosefill' && isDrawing) {
+      const poly = enclosePointsRef.current;
+      enclosePointsRef.current = [];
+      setIsDrawing(false);
+      if (poly.length >= 3) {
+        pushRecentColor(activeColor);
+        const fillRes = performEncloseAndFill(
+          layers,
+          activeLayerId,
+          bucketReference,
+          currentFrame,
+          canvasWidth,
+          canvasHeight,
+          poly,
+          activeColor,
+          bucketTolerance,
+          bucketExpand,
+          bucketCloseGap,
+          encloseBridgeLines,
+          lassoClosed && selectionPolys.length > 0 ? selectionPolys : null,
+          lassoInverted
+        );
+        if (fillRes) {
+          addStroke(
+            {
+              id: `st-enclose-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+              tool: 'image',
+              artLayer: activeArtLayer,
+              swatchId: activeSwatch.id,
+              color: activeColor,
+              size: 1,
+              opacity: brushOpacity,
+              smoothing: 0,
+              points: [{ x: fillRes.x, y: fillRes.y }],
+              imageDataUrl: fillRes.dataUrl,
+              imageX: fillRes.x,
+              imageY: fillRes.y,
+              imageW: fillRes.w,
+              imageH: fillRes.h
+            },
+            bucketBehind
+          );
+          captureTimelapseStep();
+        }
+      }
+      scheduleLivePaint();
+      return;
+    }
     if (activeTool === 'lassofill' && isDrawing) {
       setIsDrawing(false);
       if (lassoPoints.length >= 3) {
@@ -3334,6 +3475,7 @@ export const CanvasStage: React.FC = () => {
       liquifySessionRef.current = null;
     }
     liquifyLastPtRef.current = null;
+    enclosePointsRef.current = [];
     setSelectShapeStart(null);
     draftStrokeRef.current = null;
     stabilizerCursorRef.current = null;

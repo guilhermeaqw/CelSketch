@@ -5,6 +5,8 @@ import {
   Trash2,
   X,
   FlipHorizontal2,
+  RotateCcw,
+  RotateCw,
   Type,
   ExternalLink,
   Pin,
@@ -23,6 +25,7 @@ export interface RefToolbarProps {
   standalone: boolean;
   selectedCount: number;
   selectedHasGrouped: boolean;
+  selectedRotation: number | null;
   singleSelectedText: RefItem | null;
   dropperMode: boolean;
   grayscaleBoard: boolean;
@@ -37,6 +40,8 @@ export interface RefToolbarProps {
   onGroupSelected: () => void;
   onUngroupSelected: () => void;
   onFlipSelected: () => void;
+  onRotateSelected: (deltaDeg: number) => void;
+  onResetRotationSelected: () => void;
   onDeleteSelected: () => void;
   onAutoPackGrid: () => void;
   onFitAll: () => void;
@@ -51,6 +56,7 @@ export const RefToolbar: React.FC<RefToolbarProps> = ({
   standalone,
   selectedCount,
   selectedHasGrouped,
+  selectedRotation,
   singleSelectedText,
   dropperMode,
   grayscaleBoard,
@@ -65,6 +71,8 @@ export const RefToolbar: React.FC<RefToolbarProps> = ({
   onGroupSelected,
   onUngroupSelected,
   onFlipSelected,
+  onRotateSelected,
+  onResetRotationSelected,
   onDeleteSelected,
   onAutoPackGrid,
   onFitAll,
@@ -145,7 +153,7 @@ export const RefToolbar: React.FC<RefToolbarProps> = ({
         <button
           className={`icon-btn ${dropperMode ? 'active' : ''}`}
           onClick={onToggleDropper}
-          title="Conta-gotas (ou Alt+Clique em qualquer Imagem, GIF ou Vídeo)"
+          title="Conta-gotas (I ou Alt+Clique em qualquer Imagem, GIF ou Vídeo)"
           style={{ height: 22, padding: '0 5px' }}
         >
           <Pipette size={12.5} />
@@ -183,11 +191,37 @@ export const RefToolbar: React.FC<RefToolbarProps> = ({
             <button
               className="icon-btn"
               onClick={onFlipSelected}
-              title="Espelhar selecionados (H)"
+              title="Espelhar Horizontalmente (F1 ou H)"
               style={{ height: 22, padding: '0 5px' }}
             >
               <FlipHorizontal2 size={12.5} />
             </button>
+            <button
+              className="icon-btn"
+              onClick={() => onRotateSelected(-15)}
+              title="Girar -15° ([ ou segure R e arraste)"
+              style={{ height: 22, padding: '0 4px' }}
+            >
+              <RotateCcw size={12} />
+            </button>
+            <button
+              className="icon-btn"
+              onClick={() => onRotateSelected(15)}
+              title="Girar +15° (] ou segure R e arraste)"
+              style={{ height: 22, padding: '0 4px' }}
+            >
+              <RotateCw size={12} />
+            </button>
+            {selectedRotation !== null && Math.abs(selectedRotation) >= 0.5 && (
+              <button
+                className="icon-btn active"
+                onClick={onResetRotationSelected}
+                title="Resetar rotação para 0° (Shift+R)"
+                style={{ height: 22, padding: '0 5px', fontSize: 10, fontFamily: 'monospace' }}
+              >
+                {Math.round(selectedRotation)}°
+              </button>
+            )}
             <button
               className="icon-btn"
               onClick={onDeleteSelected}
@@ -212,7 +246,7 @@ export const RefToolbar: React.FC<RefToolbarProps> = ({
         <button
           className="icon-btn"
           onClick={onFitAll}
-          title="Enquadrar tudo (F)"
+          title="Enquadrar / Resetar Vista (5 ou F)"
           style={{ height: 22, padding: '0 5px' }}
         >
           <Maximize2 size={11.5} />

@@ -18,10 +18,57 @@ export interface RefItem {
   w: number;
   h: number;
   flipX?: boolean;
+  rotation?: number;
   groupId?: string | null;
   text?: string;
   noteColor?: string;
   fontSize?: number;
+}
+
+/**
+ * Maps a screen pointer position (clientX, clientY) back into normalized [0..1] media UV
+ * coordinates inside a rotated + object-fit:contain element.
+ */
+export function mapClientToMediaUV(
+  el: HTMLElement,
+  clientX: number,
+  clientY: number,
+  boxScreenW: number,
+  boxScreenH: number,
+  natW: number,
+  natH: number,
+  rotationDeg = 0,
+  flipX = false
+): { u: number; v: number } | null {
+  if (boxScreenW <= 0 || boxScreenH <= 0 || natW <= 0 || natH <= 0) return null;
+  const rect = el.getBoundingClientRect();
+  const cx = rect.left + rect.width / 2;
+  const cy = rect.top + rect.height / 2;
+  const dx = clientX - cx;
+  const dy = clientY - cy;
+  const rad = (-rotationDeg * Math.PI) / 180;
+  const cos = Math.cos(rad);
+  const sin = Math.sin(rad);
+  const lx = dx * cos - dy * sin + boxScreenW / 2;
+  const ly = dx * sin + dy * cos + boxScreenH / 2;
+
+  const natAspect = natW / natH;
+  const boxAspect = boxScreenW / boxScreenH;
+  let drawW = boxScreenW;
+  let drawH = boxScreenH;
+  let drawLeft = 0;
+  let drawTop = 0;
+  if (natAspect > boxAspect) {
+    drawH = boxScreenW / natAspect;
+    drawTop = (boxScreenH - drawH) / 2;
+  } else {
+    drawW = boxScreenH * natAspect;
+    drawLeft = (boxScreenW - drawW) / 2;
+  }
+  const rawU = (lx - drawLeft) / Math.max(1, drawW);
+  const rawV = (ly - drawTop) / Math.max(1, drawH);
+  if (rawU < 0 || rawU > 1 || rawV < 0 || rawV > 1) return null;
+  return { u: flipX ? 1 - rawU : rawU, v: rawV };
 }
 
 export interface PersistedBoardState {

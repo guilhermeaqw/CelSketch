@@ -711,3 +711,456 @@ export function performMagicWandPolygon(
   };
 }
 
+/**
+ * Separable O(W*H) morphological closing (dilate + erode) on a local binary barrier buffer.
+ * Seals small lineart gaps up to ~2*radius px without thickening the lineart.
+ */
+function morphCloseLocal(barrier: Uint8Array, w: number, h: number, radius: number): Uint8Array {
+  const total = w * h;
+  const r = Math.max(1, radius);
+  const dilateH = new Uint8Array(total);
+  for (let y = 0; y < h; y++) {
+    const row = y * w;
+    let count = 0;
+    for (let x = 0; x <= Math.min(r, w - 1); x++) count += barrier[row + x];
+    for (let x = 0; x < w; x++) {
+      dilateH[row + x] = count > 0 ? 1 : 0;
+      const rem = x - r;
+      const add = x + r + 1;
+      if (rem >= 0) count -= barrier[row + rem];
+      if (add < w) count += barrier[row + add];
+    }
+  }
+  const dilateV = new Uint8Array(total);
+  for (let x = 0; x < w; x++) {
+    let count = 0;
+    for (let y = 0; y <= Math.min(r, h - 1); y++) count += dilateH[y * w + x];
+    for (let y = 0; y < h; y++) {
+      dilateV[y * w + x] = count > 0 ? 1 : 0;
+      const rem = y - r;
+      const add = y + r + 1;
+      if (rem >= 0) count -= dilateH[rem * w + x];
+      if (add < h) count += dilateH[add * w + x];
+    }
+  }
+  const erodeH = new Uint8Array(total);
+  for (let y = 0; y < h; y++) {
+    const row = y * w;
+    let zeros = 0;
+    for (let x = 0; x <= Math.min(r, w - 1); x++) zeros += dilateV[row + x] === 0 ? 1 : 0;
+    for (let x = 0; x < w; x++) {
+      erodeH[row + x] = zeros === 0 ? 1 : 0;
+      const rem = x - r;
+      const add = x + r + 1;
+      if (rem >= 0 && dilateV[row + rem] === 0) zeros--;
+      if (add < w && dilateV[row + add] === 0) zeros++;
+    }
+  }
+  const erodeV = new Uint8Array(total);
+  for (let x = 0; x < w; x++) {
+    let zeros = 0;
+    for (let y = 0; y <= Math.min(r, h - 1); y++) zeros += erodeH[y * w + x] === 0 ? 1 : 0;
+    for (let y = 0; y < h; y++) {
+      erodeV[y * w + x] = zeros === 0 ? 1 : 0;
+      const rem = y - r;
+      const add = y + r + 1;
+      if (rem >= 0 && erodeH[rem * w + x] === 0) zeros--;
+      if (add < h && erodeH[add * w + x] === 0) zeros++;
+    }
+  }
+  return erodeV;
+}
+
+/**
+ * Smart "Enclose and Fill" (Fechar e Preencher — Clip Studio Paint style!)
+ *
+ * The artist draws a loose loop around any drawn character/region (or passes `lassoPoly = null`
+ * for 1-click full-frame silhouette fill!). The algorithm:
+ *  1. Detects lineart/artwork barriers (works on BOTH transparent layers AND opaque paper/images).
+ *  2. Applies fast separable morphological Close Gap (`closeGapPx`) so open sketch lines stay sealed.
+ *  3. Flood-fills inward from the exterior boundary of the lasso ("outside sea").
+ *  4. Fills every enclosed interior region + optionally bridges internal lineart cracks,
+ *     expanding `expandPx` strictly inside the silhouette (ZERO bleed outside, ZERO white halos!).
+ */
+export function performEncloseAndFill(
+  layers: DrawingLayer[],
+  activeLayerId: string,
+  reference: 'all' | 'active',
+  frame: number,
+  width: number,
+  height: number,
+  lassoPoly: Point[] | null,
+  fillHex: string,
+  tolerance = 32,
+  expandPx = 1,
+  closeGapPx = 6,
+  bridgeInternalLines = true,
+  clipPolys?: Point[][] | Point[] | null,
+  clipInverted = false
+): { dataUrl: string; x: number; y: number; w: number; h: number } | null {
+  if (width <= 0 || height <= 0) return null;
+  const fullFrameMode = !lassoPoly || lassoPoly.length < 3;
+
+  // Compute local working bounding box (with padding for outside sea + closeGap)
+  const gapRadius = closeGapPx > 0 ? Math.max(1, Math.ceil(closeGapPx / 2)) : 0;
+  const pad = gapRadius + Math.max(2, expandPx) + 3;
+  let bx0 = 0;
+  let by0 = 0;
+  let bx1 = width - 1;
+  let by1 = height - 1;
+  if (!fullFrameMode && lassoPoly) {
+    let minX = width;
+    let minY = height;
+    let maxX = -1;
+    let maxY = -1;
+    for (const p of lassoPoly) {
+      if (p.x < minX) minX = p.x;
+      if (p.y < minY) minY = p.y;
+      if (p.x > maxX) maxX = p.x;
+      if (p.y > maxY) maxY = p.y;
+    }
+    if (maxX - minX < 2 || maxY - minY < 2) return null;
+    bx0 = Math.max(0, Math.floor(minX) - pad);
+    by0 = Math.max(0, Math.floor(minY) - pad);
+    bx1 = Math.min(width - 1, Math.ceil(maxX) + pad);
+    by1 = Math.min(height - 1, Math.ceil(maxY) + pad);
+  }
+  const bw = bx1 - bx0 + 1;
+  const bh = by1 - by0 + 1;
+  if (bw < 3 || bh < 3) return null;
+
+  // 1. Render reference artwork onto a transparent canvas so transparent lineart is detected cleanly!
+  const targetLayers = reference === 'active' ? layers.filter((l) => l.id === activeLayerId) : layers;
+  const srcCanvas = document.createElement('canvas');
+  srcCanvas.width = width;
+  srcCanvas.height = height;
+  const sctx = srcCanvas.getContext('2d', { willReadFrequently: true });
+  if (!sctx) return null;
+
+  if (reference === 'all') {
+    renderFrameToCanvas(srcCanvas, targetLayers, frame, width, height, null, false);
+  } else {
+    sctx.clearRect(0, 0, width, height);
+    const active = targetLayers[0];
+    if (active) {
+      const strokes = getEffectiveFrameStrokes(active, frame);
+      const kf = getInterpolatedLayerTransform(active, frame);
+      sctx.save();
+      sctx.translate(width / 2 + kf.x, height / 2 + kf.y);
+      sctx.rotate((kf.rotation * Math.PI) / 180);
+      sctx.scale(kf.scale, kf.scale);
+      sctx.translate(-width / 2, -height / 2);
+      for (const st of strokes) {
+        renderStroke(sctx, st);
+      }
+      sctx.restore();
+    }
+  }
+  const srcData = sctx.getImageData(bx0, by0, bw, bh).data;
+
+  // 2. Rasterize lasso enclosure mask inside local bbox
+  const localTotal = bw * bh;
+  const inLasso = new Uint8Array(localTotal);
+  if (fullFrameMode) {
+    inLasso.fill(1);
+  } else if (lassoPoly) {
+    const lc = document.createElement('canvas');
+    lc.width = bw;
+    lc.height = bh;
+    const lctx = lc.getContext('2d', { willReadFrequently: true });
+    if (!lctx) return null;
+    lctx.fillStyle = '#fff';
+    lctx.beginPath();
+    lctx.moveTo(lassoPoly[0].x - bx0, lassoPoly[0].y - by0);
+    for (let i = 1; i < lassoPoly.length; i++) {
+      lctx.lineTo(lassoPoly[i].x - bx0, lassoPoly[i].y - by0);
+    }
+    lctx.closePath();
+    lctx.fill('evenodd');
+    const ld = lctx.getImageData(0, 0, bw, bh).data;
+    for (let i = 0; i < localTotal; i++) {
+      if (ld[i * 4 + 3] > 127) inLasso[i] = 1;
+    }
+  }
+
+  // Optional active user selection clip mask
+  let clipMask: Uint8Array | null = null;
+  const normalizedClipPolys: Point[][] =
+    !clipPolys || clipPolys.length === 0
+      ? []
+      : Array.isArray(clipPolys[0])
+        ? (clipPolys as Point[][])
+        : [clipPolys as Point[]];
+  if (normalizedClipPolys.length > 0 && normalizedClipPolys.some((p) => p.length >= 3)) {
+    const mc = document.createElement('canvas');
+    mc.width = width;
+    mc.height = height;
+    const mctx = mc.getContext('2d', { willReadFrequently: true });
+    if (mctx) {
+      mctx.fillStyle = '#fff';
+      traceSelectionPath(mctx, normalizedClipPolys, clipInverted, width, height);
+      mctx.fill('evenodd');
+      const md = mctx.getImageData(bx0, by0, bw, bh).data;
+      clipMask = new Uint8Array(localTotal);
+      for (let i = 0; i < localTotal; i++) {
+        if (md[i * 4 + 3] > 127) clipMask[i] = 1;
+      }
+    }
+  }
+
+  // 3. Auto-detect whether background is transparent (normal 2D layers) or opaque paper (scanned/imported)
+  let borderSamples = 0;
+  let opaqueBorderSamples = 0;
+  let sumR = 0;
+  let sumG = 0;
+  let sumB = 0;
+  const sampleBorder = (idx: number) => {
+    borderSamples++;
+    const p = idx * 4;
+    if (srcData[p + 3] >= 240) {
+      opaqueBorderSamples++;
+      sumR += srcData[p];
+      sumG += srcData[p + 1];
+      sumB += srcData[p + 2];
+    }
+  };
+  for (let x = 0; x < bw; x += 2) {
+    sampleBorder(x);
+    sampleBorder((bh - 1) * bw + x);
+  }
+  for (let y = 0; y < bh; y += 2) {
+    sampleBorder(y * bw);
+    sampleBorder(y * bw + (bw - 1));
+  }
+  const isOpaqueBg = borderSamples > 0 && opaqueBorderSamples / borderSamples >= 0.6;
+  const bgR = opaqueBorderSamples > 0 ? Math.round(sumR / opaqueBorderSamples) : 255;
+  const bgG = opaqueBorderSamples > 0 ? Math.round(sumG / opaqueBorderSamples) : 255;
+  const bgB = opaqueBorderSamples > 0 ? Math.round(sumB / opaqueBorderSamples) : 255;
+
+  // Build raw lineart/artwork barrier mask
+  const rawBarrier = new Uint8Array(localTotal);
+  const alphaThreshold = Math.max(20, Math.min(220, Math.round(40 + tolerance * 0.75)));
+  const colorTol = Math.max(16, tolerance);
+  let barrierCount = 0;
+  for (let i = 0; i < localTotal; i++) {
+    const p = i * 4;
+    let isBar: boolean;
+    if (isOpaqueBg) {
+      isBar =
+        srcData[p + 3] < 200 ||
+        Math.abs(srcData[p] - bgR) > colorTol ||
+        Math.abs(srcData[p + 1] - bgG) > colorTol ||
+        Math.abs(srcData[p + 2] - bgB) > colorTol;
+    } else {
+      isBar = srcData[p + 3] >= alphaThreshold;
+    }
+    if (isBar) {
+      rawBarrier[i] = 1;
+      barrierCount++;
+    }
+  }
+  if (barrierCount === 0) return null;
+
+  // 4. Seal small open gaps in lineart via fast separable morphological closing
+  const closedBarrier = gapRadius > 0 ? morphCloseLocal(rawBarrier, bw, bh, gapRadius) : rawBarrier;
+
+  // 5. Flood-fill the "outside sea" from every non-barrier pixel outside `inLasso` or on the bbox border
+  const outside = new Uint8Array(localTotal);
+  const stack: number[] = [];
+  const seedOutside = (x: number, y: number) => {
+    const idx = y * bw + x;
+    if (!outside[idx] && closedBarrier[idx] === 0) {
+      outside[idx] = 1;
+      stack.push(x, y);
+    }
+  };
+
+  // Seed outer perimeter of bbox
+  for (let x = 0; x < bw; x++) {
+    seedOutside(x, 0);
+    seedOutside(x, bh - 1);
+  }
+  for (let y = 1; y < bh - 1; y++) {
+    seedOutside(0, y);
+    seedOutside(bw - 1, y);
+  }
+  // In lasso mode, every non-barrier pixel OUTSIDE the lasso is also part of the exterior sea!
+  if (!fullFrameMode) {
+    for (let y = 1; y < bh - 1; y++) {
+      const row = y * bw;
+      for (let x = 1; x < bw - 1; x++) {
+        const idx = row + x;
+        if (!inLasso[idx] && closedBarrier[idx] === 0 && !outside[idx]) {
+          outside[idx] = 1;
+          stack.push(x, y);
+        }
+      }
+    }
+  }
+
+  // Fast 4-connected scanline flood-fill of the outside sea
+  while (stack.length > 0) {
+    const y = stack.pop()!;
+    const x = stack.pop()!;
+    let lx = x;
+    while (lx > 0 && !outside[y * bw + lx - 1] && closedBarrier[y * bw + lx - 1] === 0) {
+      lx--;
+      outside[y * bw + lx] = 1;
+    }
+    let rx = x;
+    while (rx < bw - 1 && !outside[y * bw + rx + 1] && closedBarrier[y * bw + rx + 1] === 0) {
+      rx++;
+      outside[y * bw + rx] = 1;
+    }
+    let spanUp = false;
+    let spanDn = false;
+    for (let cx = lx; cx <= rx; cx++) {
+      if (y > 0) {
+        const up = (y - 1) * bw + cx;
+        const ok = !outside[up] && closedBarrier[up] === 0;
+        if (!spanUp && ok) {
+          outside[up] = 1;
+          stack.push(cx, y - 1);
+          spanUp = true;
+        } else if (spanUp && !ok) {
+          spanUp = false;
+        }
+      }
+      if (y < bh - 1) {
+        const dn = (y + 1) * bw + cx;
+        const ok = !outside[dn] && closedBarrier[dn] === 0;
+        if (!spanDn && ok) {
+          outside[dn] = 1;
+          stack.push(cx, y + 1);
+          spanDn = true;
+        } else if (spanDn && !ok) {
+          spanDn = false;
+        }
+      }
+    }
+  }
+
+  // 6. Build the enclosed fill mask:
+  //    a) First collect every non-barrier interior pixel inside `inLasso` that the outside sea couldn't reach.
+  //    b) Only if at least 1 real enclosed interior pixel exists (preventing false fills on lone open lines!)
+  //       AND `bridgeInternalLines` is true, also include strictly interior lineart pixels that do NOT touch
+  //       the outside sea (eliminates hairline cracks under eyes/folds/internal details while NEVER bleeding out!).
+  let mask = new Uint8Array(localTotal);
+  let filledCount = 0;
+  let fMinX = bw;
+  let fMinY = bh;
+  let fMaxX = -1;
+  let fMaxY = -1;
+
+  for (let y = 1; y < bh - 1; y++) {
+    const row = y * bw;
+    for (let x = 1; x < bw - 1; x++) {
+      const idx = row + x;
+      if (!inLasso[idx] || outside[idx] || rawBarrier[idx] !== 0) continue;
+      if (clipMask && !clipMask[idx]) continue;
+      mask[idx] = 1;
+      filledCount++;
+      if (x < fMinX) fMinX = x;
+      if (x > fMaxX) fMaxX = x;
+      if (y < fMinY) fMinY = y;
+      if (y > fMaxY) fMaxY = y;
+    }
+  }
+
+  if (filledCount === 0 || fMaxX < fMinX || fMaxY < fMinY) return null;
+
+  if (bridgeInternalLines) {
+    for (let y = 1; y < bh - 1; y++) {
+      const row = y * bw;
+      for (let x = 1; x < bw - 1; x++) {
+        const idx = row + x;
+        if (mask[idx] || !inLasso[idx] || outside[idx]) continue;
+        if (clipMask && !clipMask[idx]) continue;
+        const touchesOut =
+          outside[idx - 1] ||
+          outside[idx + 1] ||
+          outside[idx - bw] ||
+          outside[idx + bw] ||
+          outside[idx - bw - 1] ||
+          outside[idx - bw + 1] ||
+          outside[idx + bw - 1] ||
+          outside[idx + bw + 1];
+        if (!touchesOut) {
+          mask[idx] = 1;
+          filledCount++;
+          if (x < fMinX) fMinX = x;
+          if (x > fMaxX) fMaxX = x;
+          if (y < fMinY) fMinY = y;
+          if (y > fMaxY) fMaxY = y;
+        }
+      }
+    }
+  }
+
+  // 7. Anti-halo edge expansion (clamped strictly to `!outside` so it tucks cleanly under lineart without leaking out!)
+  const exMinX = Math.max(0, fMinX - expandPx);
+  const exMinY = Math.max(0, fMinY - expandPx);
+  const exMaxX = Math.min(bw - 1, fMaxX + expandPx);
+  const exMaxY = Math.min(bh - 1, fMaxY + expandPx);
+
+  for (let pass = 0; pass < expandPx; pass++) {
+    const nextMask = new Uint8Array(mask);
+    const yStart = Math.max(1, exMinY);
+    const yEnd = Math.min(bh - 2, exMaxY);
+    const xStart = Math.max(1, exMinX);
+    const xEnd = Math.min(bw - 2, exMaxX);
+    for (let y = yStart; y <= yEnd; y++) {
+      const row = y * bw;
+      for (let x = xStart; x <= xEnd; x++) {
+        const i = row + x;
+        if (!mask[i]) continue;
+        if (!outside[i - 1] && inLasso[i - 1] && (!clipMask || clipMask[i - 1])) nextMask[i - 1] = 1;
+        if (!outside[i + 1] && inLasso[i + 1] && (!clipMask || clipMask[i + 1])) nextMask[i + 1] = 1;
+        if (!outside[i - bw] && inLasso[i - bw] && (!clipMask || clipMask[i - bw])) nextMask[i - bw] = 1;
+        if (!outside[i + bw] && inLasso[i + bw] && (!clipMask || clipMask[i + bw])) nextMask[i + bw] = 1;
+      }
+    }
+    mask = nextMask;
+  }
+
+  // 8. Export tightly cropped PNG
+  const clean = fillHex.replace('#', '');
+  const fr = parseInt(clean.substring(0, 2) || '00', 16);
+  const fg = parseInt(clean.substring(2, 4) || '00', 16);
+  const fb = parseInt(clean.substring(4, 6) || '00', 16);
+
+  const outW = exMaxX - exMinX + 1;
+  const outH = exMaxY - exMinY + 1;
+  const outCanvas = document.createElement('canvas');
+  outCanvas.width = outW;
+  outCanvas.height = outH;
+  const octx = outCanvas.getContext('2d');
+  if (!octx) return null;
+  const outImg = octx.createImageData(outW, outH);
+  const outData = outImg.data;
+
+  for (let y = 0; y < outH; y++) {
+    const srcRow = (exMinY + y) * bw + exMinX;
+    const dstRow = y * outW;
+    for (let x = 0; x < outW; x++) {
+      if (mask[srcRow + x]) {
+        const p = (dstRow + x) * 4;
+        outData[p] = fr;
+        outData[p + 1] = fg;
+        outData[p + 2] = fb;
+        outData[p + 3] = 255;
+      }
+    }
+  }
+
+  octx.putImageData(outImg, 0, 0);
+  return {
+    dataUrl: outCanvas.toDataURL('image/png'),
+    x: bx0 + exMinX,
+    y: by0 + exMinY,
+    w: outW,
+    h: outH
+  };
+}
+
+

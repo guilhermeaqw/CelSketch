@@ -503,6 +503,7 @@ export const App: React.FC = () => {
       if (matchesShortcutCombo(e, sc.tool_eraser)) { s.setTool('eraser'); return; }
       if (matchesShortcutCombo(e, sc.tool_pencil)) { s.setTool('pencil'); return; }
       if (matchesShortcutCombo(e, sc.tool_paint)) { s.setTool('paint'); return; }
+      if (matchesShortcutCombo(e, sc.tool_enclosefill)) { s.setTool('enclosefill'); return; }
       if (matchesShortcutCombo(e, sc.tool_gradient)) { s.setTool('gradient'); return; }
       if (matchesShortcutCombo(e, sc.tool_lasso)) { s.setTool('lasso'); return; }
       if (matchesShortcutCombo(e, sc.tool_magicwand)) { s.setTool('magicwand'); return; }

@@ -14,10 +14,10 @@ app.on('window-all-closed', () => {
 // Minimal IPC stubs so the renderer boots cleanly in headless test mode
 ipcMain.handle('file:getLaunchFile', () => null);
 ipcMain.handle('file:checkRecovery', () => ({ exists: false }));
-ipcMain.handle('app:getInfo', () => ({ version: '1.6.0', installMode: 'installed', platform: process.platform, editorOpen: false }));
+ipcMain.handle('app:getInfo', () => ({ version: '1.7.0', installMode: 'installed', platform: process.platform, editorOpen: false }));
 ipcMain.handle('launcher:getPrefs', () => ({ autoLaunchIfUpToDate: false }));
 ipcMain.handle('launcher:setPrefs', (_e, p) => ({ autoLaunchIfUpToDate: Boolean(p?.autoLaunchIfUpToDate) }));
-ipcMain.handle('updater:check', () => ({ updateAvailable: false, currentVersion: '1.6.0', latestVersion: '1.6.0' }));
+ipcMain.handle('updater:check', () => ({ updateAvailable: false, currentVersion: '1.7.0', latestVersion: '1.7.0' }));
 ipcMain.handle('updater:getLastCheck', () => null);
 ipcMain.handle('window:setDirty', () => {});
 ipcMain.handle('system:listFonts', () => ['Segoe UI', 'Arial']);
@@ -279,6 +279,47 @@ app.whenReady().then(async () => {
           liquifyWorked = beforeUrl !== afterUrl;
         }
 
+        // v1.7.0: Smart Enclose & Fill (Fechar e Preencher) flyout + real enclosed shape auto-fill!
+        let fillFlyoutHasEnclose = false;
+        let encloseFillWorked = false;
+        if (fillGroupBtn) {
+          fillGroupBtn.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+          await sleep(120);
+          const fillFlyout = document.querySelector('[data-tools-flyout="fill"]');
+          if (fillFlyout) {
+            fillFlyoutHasEnclose = /Fechar e Preencher/i.test(fillFlyout.innerText);
+            const encBtn = Array.from(fillFlyout.querySelectorAll('button')).find(b => /Fechar e Preencher/i.test(b.textContent || ''));
+            encBtn && encBtn.click();
+            await sleep(80);
+          }
+        }
+        if (stageCanvas) {
+          const rect = stageCanvas.getBoundingClientRect();
+          const cx = rect.left + rect.width * 0.5;
+          const cy = rect.top + rect.height * 0.5;
+          // Create a fresh layer, draw a closed Rectangle outline (U), then loosely circle around it with Enclose & Fill!
+          window.dispatchEvent(new KeyboardEvent('keydown', { key: 'r', ctrlKey: true, bubbles: true }));
+          await sleep(100);
+          window.dispatchEvent(new KeyboardEvent('keydown', { key: 'u', bubbles: true }));
+          await sleep(60);
+          stageCanvas.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: cx - 35, clientY: cy - 35, buttons: 1, pointerId: 3, pointerType: 'mouse' }));
+          stageCanvas.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: cx + 35, clientY: cy + 35, buttons: 1, pointerId: 3, pointerType: 'mouse' }));
+          stageCanvas.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, clientX: cx + 35, clientY: cy + 35, buttons: 0, pointerId: 3, pointerType: 'mouse' }));
+          await sleep(120);
+          const beforeEncloseUrl = stageCanvas.toDataURL();
+          window.dispatchEvent(new KeyboardEvent('keydown', { key: 'F', shiftKey: true, bubbles: true }));
+          await sleep(60);
+          // Loosely circle OUTSIDE the rectangle!
+          stageCanvas.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: cx - 75, clientY: cy - 75, buttons: 1, pointerId: 4, pointerType: 'mouse' }));
+          stageCanvas.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: cx + 75, clientY: cy - 75, buttons: 1, pointerId: 4, pointerType: 'mouse' }));
+          stageCanvas.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: cx + 75, clientY: cy + 75, buttons: 1, pointerId: 4, pointerType: 'mouse' }));
+          stageCanvas.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: cx - 75, clientY: cy + 75, buttons: 1, pointerId: 4, pointerType: 'mouse' }));
+          stageCanvas.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, clientX: cx - 75, clientY: cy + 75, buttons: 0, pointerId: 4, pointerType: 'mouse' }));
+          await sleep(180);
+          const afterEncloseUrl = stageCanvas.toDataURL();
+          encloseFillWorked = beforeEncloseUrl !== afterEncloseUrl;
+        }
+
         // Test Horizontal Timeline Virtualization with 600 frames!
         const numInputs = Array.from(document.querySelectorAll('.timeline-num-input'));
         // Total frames input is the 4th numeric input (FPS, In, Out, Total)
@@ -312,6 +353,8 @@ app.whenReady().then(async () => {
           contextMenuHasMerge,
           mergedSelectedOk,
           liquifyWorked,
+          fillFlyoutHasEnclose,
+          encloseFillWorked,
           renderedRulerFramesFor600: renderedRulerFrames,
           timelineVirtualized: renderedRulerFrames > 10 && renderedRulerFrames < 140
         };
@@ -396,7 +439,29 @@ app.whenReady().then(async () => {
         await sleep(150);
         const groupDuplicated = document.body.innerText.includes('Grupo 1 (cópia) (2)');
 
-        return { rendered: Boolean(host), hasImageDecoder, decodedGifFrames, groupCreated, groupDuplicated };
+        // v1.7.0: ReferenceWindow F1 Flip + Rotation handle + ] / Shift+R shortcuts!
+        const hasRotateHandle = Boolean(document.querySelector('[data-ref-rotate-handle="true"]'));
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'F1', bubbles: true }));
+        await sleep(100);
+        const flippedWithF1 = Boolean(document.querySelector('[data-ref-item][data-flipx="true"]'));
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: ']', code: 'BracketRight', bubbles: true }));
+        await sleep(100);
+        const rotated15 = Boolean(document.querySelector('[data-ref-item][data-rotation="15"]'));
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'R', shiftKey: true, bubbles: true }));
+        await sleep(100);
+        const resetRot0 = !document.querySelector('[data-ref-item][data-rotation="15"]');
+
+        return {
+          rendered: Boolean(host),
+          hasImageDecoder,
+          decodedGifFrames,
+          groupCreated,
+          groupDuplicated,
+          hasRotateHandle,
+          flippedWithF1,
+          rotated15,
+          resetRot0
+        };
       })()
     `);
     refWin.destroy();
@@ -434,10 +499,16 @@ app.whenReady().then(async () => {
       report.editor.contextMenuHasMerge &&
       report.editor.mergedSelectedOk &&
       report.editor.liquifyWorked &&
+      report.editor.fillFlyoutHasEnclose &&
+      report.editor.encloseFillWorked &&
       report.editor.timelineVirtualized &&
       report.zipCodec.isValidZipHeader &&
       report.webglBenchmark.hasWebGL2 &&
       report.reference.rendered &&
+      report.reference.hasRotateHandle &&
+      report.reference.flippedWithF1 &&
+      report.reference.rotated15 &&
+      report.reference.resetRot0 &&
       report.reference.decodedGifFrames === 2 &&
       report.reference.groupCreated &&
       report.reference.groupDuplicated;

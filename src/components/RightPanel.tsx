@@ -45,6 +45,7 @@ export const RightPanel: React.FC = () => {
     bucketExpand,
     bucketCloseGap,
     bucketBehind,
+    encloseBridgeLines,
     liquifyMode,
     liquifySize,
     liquifyStrength,
@@ -84,6 +85,7 @@ export const RightPanel: React.FC = () => {
       bucketExpand: s.bucketExpand,
       bucketCloseGap: s.bucketCloseGap,
       bucketBehind: s.bucketBehind,
+      encloseBridgeLines: s.encloseBridgeLines,
       liquifyMode: s.liquifyMode,
       liquifySize: s.liquifySize,
       liquifyStrength: s.liquifyStrength,
@@ -134,6 +136,8 @@ export const RightPanel: React.FC = () => {
     setBucketExpand,
     setBucketCloseGap,
     setBucketBehind,
+    setEncloseBridgeLines,
+    requestAutoFillSilhouette,
     setLiquifyMode,
     setLiquifySize,
     setLiquifyStrength,
@@ -709,11 +713,21 @@ export const RightPanel: React.FC = () => {
                 Arraste no canvas para aplicar o degradê (Shift trava em 45°). Respeita Seleção Ativa e Alpha Lock!
               </div>
             </div>
-          ) : activeTool === 'paint' || activeTool === 'magicwand' ? (
+          ) : activeTool === 'paint' || activeTool === 'enclosefill' || activeTool === 'magicwand' ? (
             <div className="prop-group">
-              <div style={{ fontSize: 11, fontWeight: 600, color: '#eee', marginBottom: 8 }}>
-                {activeTool === 'magicwand' ? 'Varinha Mágica (W)' : 'Balde de Tinta (G)'}
+              <div style={{ fontSize: 11, fontWeight: 600, color: '#eee', marginBottom: 6 }}>
+                {activeTool === 'magicwand'
+                  ? 'Varinha Mágica (W)'
+                  : activeTool === 'enclosefill'
+                    ? 'Fechar e Preencher (Shift+F)'
+                    : 'Balde de Tinta (G)'}
               </div>
+
+              {activeTool === 'enclosefill' && (
+                <div style={{ fontSize: 10.5, color: '#9ca3af', lineHeight: 1.45, marginBottom: 10 }}>
+                  Circule livremente em volta do desenho — identifica automaticamente todo o interior da lineart sem precisar clicar em cada espaço!
+                </div>
+              )}
 
               <div className="prop-label">
                 <span>Referência</span>
@@ -736,7 +750,7 @@ export const RightPanel: React.FC = () => {
               </div>
 
               <div className="prop-label">
-                <span>Tolerância</span>
+                <span>{activeTool === 'enclosefill' ? 'Sensibilidade da Linha' : 'Tolerância'}</span>
                 <span>{bucketTolerance}</span>
               </div>
               <input
@@ -762,7 +776,7 @@ export const RightPanel: React.FC = () => {
               />
 
               <div className="prop-label" style={{ marginTop: 8 }}>
-                <span>{activeTool === 'magicwand' ? 'Expandir Seleção' : 'Expandir Borda'}</span>
+                <span>{activeTool === 'magicwand' ? 'Expandir Seleção' : 'Expandir Borda (Anti-halo)'}</span>
                 <span>{bucketExpand} px</span>
               </div>
               <input
@@ -774,25 +788,65 @@ export const RightPanel: React.FC = () => {
                 className="harmony-slider"
               />
 
-              {activeTool === 'paint' ? (
-                <label
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    marginTop: 10,
-                    fontSize: 11,
-                    color: '#bbb',
-                    cursor: 'pointer'
-                  }}
-                >
-                  <span>Pintar por Trás da Linha</span>
-                  <input
-                    type="checkbox"
-                    checked={bucketBehind}
-                    onChange={(e) => setBucketBehind(e.target.checked)}
-                  />
-                </label>
+              {activeTool === 'paint' || activeTool === 'enclosefill' ? (
+                <>
+                  {activeTool === 'enclosefill' && (
+                    <label
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        marginTop: 10,
+                        fontSize: 11,
+                        color: '#bbb',
+                        cursor: 'pointer'
+                      }}
+                      title="Preenche por baixo de linhas internas (olhos, dobras, detalhes) evitando frestas na cor base"
+                    >
+                      <span>Base Sólida (Cobrir Linhas Internas)</span>
+                      <input
+                        type="checkbox"
+                        checked={encloseBridgeLines}
+                        onChange={(e) => setEncloseBridgeLines(e.target.checked)}
+                      />
+                    </label>
+                  )}
+                  <label
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      marginTop: 8,
+                      fontSize: 11,
+                      color: '#bbb',
+                      cursor: 'pointer'
+                    }}
+                  >
+                    <span>Pintar por Trás da Linha</span>
+                    <input
+                      type="checkbox"
+                      checked={bucketBehind}
+                      onChange={(e) => setBucketBehind(e.target.checked)}
+                    />
+                  </label>
+                  <button
+                    data-auto-fill-silhouette="true"
+                    className="icon-btn active"
+                    onClick={() => requestAutoFillSilhouette()}
+                    style={{
+                      width: '100%',
+                      justifyContent: 'center',
+                      marginTop: 12,
+                      height: 28,
+                      fontWeight: 600,
+                      gap: 6
+                    }}
+                    title="Identifica e preenche automaticamente toda a silhueta fechada do frame atual em 1 clique!"
+                  >
+                    <Sparkles size={13} />
+                    <span>Preencher Desenho Inteiro (1 Clique)</span>
+                  </button>
+                </>
               ) : (
                 <>
                   <button

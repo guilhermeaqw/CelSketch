@@ -3,6 +3,7 @@ export type ShortcutActionId =
   | 'tool_eraser'
   | 'tool_pencil'
   | 'tool_paint'
+  | 'tool_enclosefill'
   | 'tool_gradient'
   | 'tool_lasso'
   | 'tool_magicwand'
@@ -38,6 +39,7 @@ export const SHORTCUT_DEFINITIONS: ShortcutDefinition[] = [
   { id: 'tool_eraser', label: 'Borracha (Eraser)', category: 'Ferramentas', defaultKey: 'e' },
   { id: 'tool_pencil', label: 'Lápis (Pencil)', category: 'Ferramentas', defaultKey: 'p' },
   { id: 'tool_paint', label: 'Balde de Tinta (Paint Bucket)', category: 'Ferramentas', defaultKey: 'g' },
+  { id: 'tool_enclosefill', label: 'Fechar e Preencher (Enclose & Fill)', category: 'Ferramentas', defaultKey: 'shift+f' },
   { id: 'tool_gradient', label: 'Degradê (Gradiente)', category: 'Ferramentas', defaultKey: 'k' },
   { id: 'tool_lasso', label: 'Laço de Seleção', category: 'Ferramentas', defaultKey: 'q' },
   { id: 'tool_magicwand', label: 'Varinha Mágica', category: 'Ferramentas', defaultKey: 'w' },

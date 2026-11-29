@@ -91,6 +91,8 @@ export const useHarmonyStore = create<HarmonyState>((set, get) => ({
   bucketExpand: typeof savedPrefs.bucketExpand === 'number' ? savedPrefs.bucketExpand : 1,
   bucketCloseGap: typeof savedPrefs.bucketCloseGap === 'number' ? savedPrefs.bucketCloseGap : 4,
   bucketBehind: typeof savedPrefs.bucketBehind === 'boolean' ? savedPrefs.bucketBehind : false,
+  encloseBridgeLines: typeof savedPrefs.encloseBridgeLines === 'boolean' ? savedPrefs.encloseBridgeLines : true,
+  autoFillSilhouetteTrigger: 0,
   liquifyMode:
     savedPrefs.liquifyMode === 'expand' ||
     savedPrefs.liquifyMode === 'pinch' ||
@@ -159,7 +161,7 @@ export const useHarmonyStore = create<HarmonyState>((set, get) => ({
     set((s) => {
       const selGroup: ToolId[] = ['lasso', 'polylasso', 'lassofill', 'polylassofill', 'rectselect', 'ellipseselect'];
       const shapeGroup: ToolId[] = ['line', 'rectangle', 'ellipse', 'polygon', 'star', 'arrow'];
-      const fillGroup: ToolId[] = ['paint', 'gradient'];
+      const fillGroup: ToolId[] = ['paint', 'enclosefill', 'gradient'];
       return {
         activeTool,
         lastSelectionTool: selGroup.includes(activeTool) ? activeTool : s.lastSelectionTool,
@@ -262,6 +264,8 @@ export const useHarmonyStore = create<HarmonyState>((set, get) => ({
   setBucketExpand: (bucketExpand) => set({ bucketExpand: Math.max(0, Math.min(4, bucketExpand)) }),
   setBucketCloseGap: (bucketCloseGap) => set({ bucketCloseGap: Math.max(0, Math.min(24, Math.round(bucketCloseGap))) }),
   setBucketBehind: (bucketBehind) => set({ bucketBehind }),
+  setEncloseBridgeLines: (encloseBridgeLines) => set({ encloseBridgeLines }),
+  requestAutoFillSilhouette: () => set((s) => ({ autoFillSilhouetteTrigger: s.autoFillSilhouetteTrigger + 1 })),
   setLiquifyMode: (liquifyMode) => set({ liquifyMode }),
   setLiquifySize: (liquifySize) => set({ liquifySize: Math.max(20, Math.min(300, Math.round(liquifySize))) }),
   setLiquifyStrength: (liquifyStrength) => set({ liquifyStrength: Math.max(10, Math.min(100, Math.round(liquifyStrength))) }),

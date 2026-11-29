@@ -137,6 +137,8 @@ export interface HarmonyState {
   bucketExpand: number;
   bucketCloseGap: number;
   bucketBehind: boolean;
+  encloseBridgeLines: boolean;
+  autoFillSilhouetteTrigger: number;
   liquifyMode: 'push' | 'expand' | 'pinch' | 'twirl_cw' | 'twirl_ccw';
   liquifySize: number;
   liquifyStrength: number;
@@ -231,6 +233,8 @@ export interface HarmonyState {
   setBucketExpand: (px: number) => void;
   setBucketCloseGap: (px: number) => void;
   setBucketBehind: (behind: boolean) => void;
+  setEncloseBridgeLines: (bridge: boolean) => void;
+  requestAutoFillSilhouette: () => void;
   setLiquifyMode: (mode: 'push' | 'expand' | 'pinch' | 'twirl_cw' | 'twirl_ccw') => void;
   setLiquifySize: (size: number) => void;
   setLiquifyStrength: (strength: number) => void;

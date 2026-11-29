@@ -21,7 +21,8 @@ import {
   Wand2,
   Waves,
   Type,
-  Contrast
+  Contrast,
+  Sparkles
 } from 'lucide-react';
 import { useHarmonyStore } from '../store/useHarmonyStore';
 import { ToolId } from '../types/harmony';
@@ -42,6 +43,7 @@ const TOOL_SHORTCUT_ACTION: Partial<Record<ToolId, ShortcutActionId>> = {
   eraser: 'tool_eraser',
   liquify: 'tool_liquify',
   paint: 'tool_paint',
+  enclosefill: 'tool_enclosefill',
   gradient: 'tool_gradient',
   line: 'tool_line',
   rectangle: 'tool_rectangle',
@@ -68,7 +70,8 @@ const SELECTION_TOOLS: ToolItem[] = [
 
 const FILL_TOOLS: ToolItem[] = [
   { id: 'paint', label: 'Balde de Tinta', shortcut: 'G', icon: <PaintBucket size={16} /> },
-  { id: 'gradient', label: 'Degradê (Gradiente)', shortcut: 'Shift+G', icon: <Contrast size={16} /> }
+  { id: 'enclosefill', label: 'Fechar e Preencher (Auto)', shortcut: 'Shift+F', icon: <Sparkles size={15} /> },
+  { id: 'gradient', label: 'Degradê (Gradiente)', shortcut: 'K', icon: <Contrast size={16} /> }
 ];
 
 const SHAPE_TOOLS: ToolItem[] = [

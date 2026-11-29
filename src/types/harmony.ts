@@ -13,6 +13,7 @@ export type ToolId =
   | 'eraser'
   | 'liquify'
   | 'paint'
+  | 'enclosefill'
   | 'gradient'
   | 'line'
   | 'rectangle'

@@ -1,11 +1,12 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
-import { ImagePlus } from 'lucide-react';
+import { ImagePlus, RotateCw } from 'lucide-react';
 import { useHarmonyStore } from '../store/useHarmonyStore';
 import { isTextEditingTarget } from '../utils/appUtils';
 import {
   GROUP_COLORS,
   REF_BOARD_STORAGE_KEY,
   getNoteStyle,
+  mapClientToMediaUV,
   type PersistedBoardState,
   type RefGroup,
   type RefItem
@@ -43,6 +44,8 @@ export const ReferenceWindow: React.FC<{ standalone?: boolean }> = ({ standalone
   const [isDragOver, setIsDragOver] = useState(false);
   const [isHovered, setIsHovered] = useState(false);
   const [isDomFocused, setIsDomFocused] = useState(false);
+  const [rHeld, setRHeld] = useState(false);
+  const [spaceHeld, setSpaceHeld] = useState(false);
   const [marqueeBox, setMarqueeBox] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
 
   const [stepSignal, setStepSignal] = useState<{ id: string; delta: number; seq: number } | null>(null);
@@ -488,12 +491,136 @@ export const ReferenceWindow: React.FC<{ standalone?: boolean }> = ({ standalone
     return () => window.removeEventListener('paste', onPaste, { capture: true });
   }, [isVisible, standalone, isFocused, isDomFocused, readFiles, pasteInternalItems, addTextNote]);
 
+  const flipActiveOrAll = useCallback(() => {
+    const sel = selectedIdsRef.current;
+    const targets = sel.length > 0 ? new Set(sel) : new Set(itemsRef.current.map((it) => it.id));
+    if (targets.size === 0) return;
+    setItems((prev) => prev.map((it) => (targets.has(it.id) ? { ...it, flipX: !it.flipX } : it)));
+    showToast(sel.length > 0 ? 'Espelhado horizontalmente (F1)' : 'Referências espelhadas (F1)');
+  }, [showToast]);
+
+  const rotateSelectedBy = useCallback(
+    (deltaDeg: number) => {
+      const sel = selectedIdsRef.current;
+      const targets = sel.length > 0 ? new Set(sel) : itemsRef.current.length === 1 ? new Set([itemsRef.current[0].id]) : null;
+      if (!targets || targets.size === 0) return;
+      let nextAngle = 0;
+      setItems((prev) =>
+        prev.map((it) => {
+          if (!targets.has(it.id)) return it;
+          const raw = ((it.rotation || 0) + deltaDeg) % 360;
+          const norm = raw > 180 ? raw - 360 : raw <= -180 ? raw + 360 : raw;
+          nextAngle = Math.round(norm);
+          return { ...it, rotation: norm };
+        })
+      );
+      showToast(`Rotação: ${nextAngle}°`);
+    },
+    [showToast]
+  );
+
+  const resetRotationSelected = useCallback(() => {
+    const sel = selectedIdsRef.current;
+    const targets = sel.length > 0 ? new Set(sel) : new Set(itemsRef.current.map((it) => it.id));
+    if (targets.size === 0) return;
+    setItems((prev) => prev.map((it) => (targets.has(it.id) ? { ...it, rotation: 0 } : it)));
+    showToast('Rotação resetada (0°)');
+  }, [showToast]);
+
   useEffect(() => {
-    if (!isVisible || (!standalone && !isDomFocused)) return;
+    if (!isVisible || (!standalone && !isFocused)) {
+      setRHeld(false);
+      setSpaceHeld(false);
+      return;
+    }
     const onKeyDown = (e: KeyboardEvent) => {
       if (isTextEditingTarget(e.target)) return;
       const ctrl = e.ctrlKey || e.metaKey;
       const key = e.key.toLowerCase();
+
+      // CelSketch-matching F1 -> Flip Horizontal (also H as PureRef alias!)
+      if (!ctrl && !e.altKey && (e.key === 'F1' || key === 'h')) {
+        if (itemsRef.current.length > 0) {
+          e.preventDefault();
+          e.stopPropagation();
+          flipActiveOrAll();
+        }
+        return;
+      }
+
+      // CelSketch-matching R + Drag -> Free Rotate selected item(s); Shift+R -> Reset Rotation to 0°!
+      if (!ctrl && !e.altKey && key === 'r') {
+        if (e.shiftKey) {
+          e.preventDefault();
+          e.stopPropagation();
+          resetRotationSelected();
+          return;
+        }
+        if (standalone || isDomFocused) {
+          e.preventDefault();
+          e.stopPropagation();
+          setRHeld(true);
+        }
+        return;
+      }
+
+      // Require focus (or standalone) for remaining board shortcuts so we never steal keys from main canvas when merely passing cursor over Ref!
+      if (!standalone && !isDomFocused) return;
+
+      if (!ctrl && !e.altKey && e.code === 'BracketLeft') {
+        e.preventDefault();
+        e.stopPropagation();
+        rotateSelectedBy(-15);
+        return;
+      }
+      if (!ctrl && !e.altKey && e.code === 'BracketRight') {
+        e.preventDefault();
+        e.stopPropagation();
+        rotateSelectedBy(15);
+        return;
+      }
+      if (!ctrl && !e.altKey && key === 'i') {
+        e.preventDefault();
+        e.stopPropagation();
+        setDropperMode((d) => !d);
+        return;
+      }
+      if (!ctrl && !e.altKey && (key === '5' || key === 'f')) {
+        e.preventDefault();
+        e.stopPropagation();
+        fitAllItems();
+        return;
+      }
+      if (!ctrl && !e.altKey && (e.key === '+' || e.key === '=')) {
+        e.preventDefault();
+        e.stopPropagation();
+        const nextZ = Math.min(6, boardZoomRef.current * 1.15);
+        boardZoomRef.current = nextZ;
+        setBoardZoom(nextZ);
+        return;
+      }
+      if (!ctrl && !e.altKey && e.key === '-') {
+        e.preventDefault();
+        e.stopPropagation();
+        const nextZ = Math.max(0.15, boardZoomRef.current * 0.87);
+        boardZoomRef.current = nextZ;
+        setBoardZoom(nextZ);
+        return;
+      }
+      if (!ctrl && !e.altKey && e.key === ' ') {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!e.repeat) {
+          setSpaceHeld(true);
+          if (selectedIdsRef.current.length === 1) {
+            const active = itemsRef.current.find((it) => it.id === selectedIdsRef.current[0]);
+            if (active && (active.kind === 'gif' || active.kind === 'video')) {
+              setTogglePlaySignal({ id: active.id, seq: Date.now() });
+            }
+          }
+        }
+        return;
+      }
 
       if (ctrl && key === 'c' && selectedIdsRef.current.length > 0) {
         e.preventDefault();
@@ -525,54 +652,56 @@ export const ReferenceWindow: React.FC<{ standalone?: boolean }> = ({ standalone
         setSelectedIds([]);
         return;
       }
-      if (!ctrl && key === 'h' && selectedIdsRef.current.length > 0) {
-        e.preventDefault();
-        e.stopPropagation();
-        const selSet = new Set(selectedIdsRef.current);
-        setItems((prev) => prev.map((it) => (selSet.has(it.id) ? { ...it, flipX: !it.flipX } : it)));
-        return;
-      }
-      if (!ctrl && key === 'f') {
-        e.preventDefault();
-        e.stopPropagation();
-        fitAllItems();
-        return;
-      }
-      if (!ctrl && (e.key === ',' || e.key === '.' || e.key === ' ') && selectedIdsRef.current.length === 1) {
+      if (!ctrl && (e.key === ',' || e.key === '.') && selectedIdsRef.current.length === 1) {
         const active = itemsRef.current.find((it) => it.id === selectedIdsRef.current[0]);
         if (active && (active.kind === 'gif' || active.kind === 'video')) {
           e.preventDefault();
           e.stopPropagation();
-          if (e.key === ' ') setTogglePlaySignal({ id: active.id, seq: Date.now() });
-          else setStepSignal({ id: active.id, delta: e.key === ',' ? -1 : 1, seq: Date.now() });
+          setStepSignal({ id: active.id, delta: e.key === ',' ? -1 : 1, seq: Date.now() });
         }
       }
     };
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() === 'r') setRHeld(false);
+      if (e.key === ' ') setSpaceHeld(false);
+    };
     window.addEventListener('keydown', onKeyDown, { capture: true });
-    return () => window.removeEventListener('keydown', onKeyDown, { capture: true });
-  }, [isVisible, standalone, isDomFocused, copySelectedItems, groupSelected, ungroupSelected, fitAllItems]);
+    window.addEventListener('keyup', onKeyUp, { capture: true });
+    return () => {
+      window.removeEventListener('keydown', onKeyDown, { capture: true });
+      window.removeEventListener('keyup', onKeyUp, { capture: true });
+    };
+  }, [
+    isVisible,
+    standalone,
+    isFocused,
+    isDomFocused,
+    copySelectedItems,
+    groupSelected,
+    ungroupSelected,
+    fitAllItems,
+    flipActiveOrAll,
+    rotateSelectedBy,
+    resetRotationSelected
+  ]);
 
   const sampleFromRefImage = (item: RefItem, imgEl: HTMLImageElement, clientX: number, clientY: number) => {
     if (!imgEl.naturalWidth || !imgEl.naturalHeight) return;
-    const rect = imgEl.getBoundingClientRect();
-    const natAspect = imgEl.naturalWidth / imgEl.naturalHeight;
-    const boxAspect = rect.width / Math.max(1, rect.height);
-    let drawW = rect.width,
-      drawH = rect.height,
-      drawLeft = rect.left,
-      drawTop = rect.top;
-    if (natAspect > boxAspect) {
-      drawH = rect.width / natAspect;
-      drawTop = rect.top + (rect.height - drawH) / 2;
-    } else {
-      drawW = rect.height * natAspect;
-      drawLeft = rect.left + (rect.width - drawW) / 2;
-    }
-    const u = (clientX - drawLeft) / Math.max(1, drawW);
-    const v = (clientY - drawTop) / Math.max(1, drawH);
-    if (u < 0 || u > 1 || v < 0 || v > 1) return;
-    const px = Math.max(0, Math.min(imgEl.naturalWidth - 1, Math.floor((item.flipX ? 1 - u : u) * imgEl.naturalWidth)));
-    const py = Math.max(0, Math.min(imgEl.naturalHeight - 1, Math.floor(v * imgEl.naturalHeight)));
+    const z = boardZoomRef.current || 1;
+    const uv = mapClientToMediaUV(
+      imgEl,
+      clientX,
+      clientY,
+      item.w * z,
+      item.h * z,
+      imgEl.naturalWidth,
+      imgEl.naturalHeight,
+      item.rotation || 0,
+      Boolean(item.flipX)
+    );
+    if (!uv) return;
+    const px = Math.max(0, Math.min(imgEl.naturalWidth - 1, Math.floor(uv.u * imgEl.naturalWidth)));
+    const py = Math.max(0, Math.min(imgEl.naturalHeight - 1, Math.floor(uv.v * imgEl.naturalHeight)));
     const off = document.createElement('canvas');
     off.width = 1;
     off.height = 1;
@@ -668,7 +797,7 @@ export const ReferenceWindow: React.FC<{ standalone?: boolean }> = ({ standalone
     setEditingNoteId(null);
     setEditingGroupId(null);
 
-    if (e.button === 1 || e.button === 2) {
+    if (e.button === 1 || e.button === 2 || (e.button === 0 && spaceHeld)) {
       e.preventDefault();
       const startX = e.clientX,
         startY = e.clientY;
@@ -687,6 +816,14 @@ export const ReferenceWindow: React.FC<{ standalone?: boolean }> = ({ standalone
       window.addEventListener('pointerup', onUp);
       window.addEventListener('pointercancel', onUp);
       return;
+    }
+
+    if (e.button === 0 && rHeld && selectedIdsRef.current.length > 0) {
+      const target = itemsRef.current.find((it) => it.id === selectedIdsRef.current[0]);
+      if (target) {
+        startItemRotate(target, e, selectedIdsRef.current);
+        return;
+      }
     }
 
     if (e.button === 0 && !dropperMode) {
@@ -814,10 +951,59 @@ export const ReferenceWindow: React.FC<{ standalone?: boolean }> = ({ standalone
     window.addEventListener('pointercancel', onUp);
   };
 
+  const startItemRotate = (anchorItem: RefItem, e: React.PointerEvent, targetIds?: string[]) => {
+    if (e.button !== 0) return;
+    e.stopPropagation();
+    e.preventDefault();
+    const rect = boardRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const z = boardZoomRef.current || 1;
+    const p = boardPanRef.current;
+    const centerScreenX = rect.left + p.x + (anchorItem.x + anchorItem.w / 2) * z;
+    const centerScreenY = rect.top + p.y + (anchorItem.y + anchorItem.h / 2) * z;
+    const startAngle = Math.atan2(e.clientY - centerScreenY, e.clientX - centerScreenX);
+    const ids = new Set(targetIds && targetIds.length > 0 ? targetIds : [anchorItem.id]);
+    const origRot = new Map<string, number>();
+    for (const it of itemsRef.current) {
+      if (ids.has(it.id)) origRot.set(it.id, it.rotation || 0);
+    }
+
+    const onMove = (ev: PointerEvent) => {
+      const curAngle = Math.atan2(ev.clientY - centerScreenY, ev.clientX - centerScreenX);
+      const deltaDeg = ((curAngle - startAngle) * 180) / Math.PI;
+      let displayDeg = 0;
+      setItems((prev) =>
+        prev.map((it) => {
+          const base = origRot.get(it.id);
+          if (base === undefined) return it;
+          let next = base + deltaDeg;
+          if (ev.shiftKey) next = Math.round(next / 15) * 15;
+          next = ((next + 180) % 360 + 360) % 360 - 180;
+          displayDeg = Math.round(next);
+          return { ...it, rotation: next };
+        })
+      );
+      showToast(`Rotação: ${displayDeg}°${ev.shiftKey ? ' (15°)' : ''}`);
+    };
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+      activeCleanupRef.current = null;
+    };
+    activeCleanupRef.current?.();
+    activeCleanupRef.current = onUp;
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+  };
+
   if (!isVisible) return null;
 
   const selectedSet = new Set(selectedIds);
   const selectedHasGrouped = items.some((it) => selectedSet.has(it.id) && it.groupId);
+  const firstSelectedItem = selectedIds.length > 0 ? items.find((it) => it.id === selectedIds[0]) || null : null;
+  const selectedRotation = firstSelectedItem ? firstSelectedItem.rotation || 0 : null;
   const singleSelectedText =
     selectedIds.length === 1 ? items.find((it) => it.id === selectedIds[0] && it.kind === 'text') || null : null;
 
@@ -874,6 +1060,7 @@ export const ReferenceWindow: React.FC<{ standalone?: boolean }> = ({ standalone
         standalone={standalone}
         selectedCount={selectedIds.length}
         selectedHasGrouped={selectedHasGrouped}
+        selectedRotation={selectedRotation}
         singleSelectedText={singleSelectedText}
         dropperMode={dropperMode}
         grayscaleBoard={grayscaleBoard}
@@ -887,10 +1074,9 @@ export const ReferenceWindow: React.FC<{ standalone?: boolean }> = ({ standalone
         onToggleGrayscale={() => setGrayscaleBoard((g) => !g)}
         onGroupSelected={groupSelected}
         onUngroupSelected={ungroupSelected}
-        onFlipSelected={() => {
-          const sel = new Set(selectedIds);
-          setItems((prev) => prev.map((it) => (sel.has(it.id) ? { ...it, flipX: !it.flipX } : it)));
-        }}
+        onFlipSelected={flipActiveOrAll}
+        onRotateSelected={rotateSelectedBy}
+        onResetRotationSelected={resetRotationSelected}
         onDeleteSelected={() => {
           const del = new Set(selectedIds);
           const next = items.filter((it) => !del.has(it.id));
@@ -929,7 +1115,7 @@ export const ReferenceWindow: React.FC<{ standalone?: boolean }> = ({ standalone
           background: '#16181e',
           backgroundImage: 'radial-gradient(rgba(255,255,255,0.045) 1px, transparent 1px)',
           backgroundSize: '20px 20px',
-          cursor: dropperMode ? 'crosshair' : 'default',
+          cursor: dropperMode ? 'crosshair' : rHeld ? 'alias' : spaceHeld ? 'grab' : 'default',
           touchAction: 'none'
         }}
       >
@@ -954,10 +1140,10 @@ export const ReferenceWindow: React.FC<{ standalone?: boolean }> = ({ standalone
             <div style={{ fontWeight: 600, color: '#cbd5e1', fontSize: 12.5 }}>
               Arraste Imagens, GIFs ou Vídeos MP4 — ou dê Ctrl + V
             </div>
-            <div style={{ fontSize: 10.5, lineHeight: 1.5, maxWidth: 320 }}>
-              Scroll: Zoom • Botão Direito: Mover quadro • Arraste no vazio: Selecionar vários
+            <div style={{ fontSize: 10.5, lineHeight: 1.5, maxWidth: 340 }}>
+              F1: Espelhar • R+Arrastar ou alça topo: Rotacionar • 5: Centralizar • Espaço/Dir: Mover
               <br />
-              Ctrl+G: Agrupar • Ctrl+C/V: Copiar/Colar • Alt+Clique: Pegar cor • Vídeos/GIFs: , e . quadro a quadro
+              I ou Alt+Clique: Conta-gotas • Ctrl+G: Agrupar • Vídeos/GIFs: , e . quadro a quadro
             </div>
           </div>
         )}
@@ -1000,7 +1186,11 @@ export const ReferenceWindow: React.FC<{ standalone?: boolean }> = ({ standalone
             return (
               <div
                 key={item.id}
+                data-ref-item={item.id}
+                data-flipx={item.flipX ? 'true' : 'false'}
+                data-rotation={Math.round(item.rotation || 0)}
                 onPointerDown={(e) => {
+                  if (spaceHeld) return; // let board handle Space+Drag pan
                   if (item.kind === 'image' && (dropperMode || e.altKey)) {
                     e.stopPropagation();
                     const imgEl = e.currentTarget.querySelector('img');
@@ -1030,7 +1220,11 @@ export const ReferenceWindow: React.FC<{ standalone?: boolean }> = ({ standalone
                     nextDragIds = [item.id];
                     setSelectedIds(nextDragIds);
                   }
-                  startItemsDrag(nextDragIds, e);
+                  if (rHeld) {
+                    startItemRotate(item, e, nextDragIds);
+                  } else {
+                    startItemsDrag(nextDragIds, e);
+                  }
                 }}
                 onDoubleClick={(e) => {
                   if (item.kind === 'text') {
@@ -1045,10 +1239,12 @@ export const ReferenceWindow: React.FC<{ standalone?: boolean }> = ({ standalone
                   top: item.y,
                   width: item.w,
                   height: item.h,
+                  transform: item.rotation ? `rotate(${item.rotation}deg)` : undefined,
+                  transformOrigin: 'center center',
                   outline: isSel ? '2px solid #3a86ff' : 'none',
                   outlineOffset: 1,
                   borderRadius: item.kind === 'text' ? 7 : 3,
-                  cursor: dropperMode ? 'crosshair' : isEditingText ? 'text' : 'move',
+                  cursor: dropperMode ? 'crosshair' : rHeld ? 'alias' : isEditingText ? 'text' : 'move',
                   touchAction: 'none',
                   userSelect: isEditingText ? 'text' : 'none'
                 }}
@@ -1136,23 +1332,69 @@ export const ReferenceWindow: React.FC<{ standalone?: boolean }> = ({ standalone
                 )}
 
                 {isSel && !dropperMode && !isEditingText && (
-                  <div
-                    onPointerDown={(e) => startItemResize(item, e)}
-                    title="Arraste para redimensionar"
-                    style={{
-                      position: 'absolute',
-                      right: -5,
-                      bottom: -5,
-                      width: 11,
-                      height: 11,
-                      background: '#3a86ff',
-                      border: '1.5px solid #fff',
-                      borderRadius: 2,
-                      cursor: 'nwse-resize',
-                      touchAction: 'none',
-                      zIndex: 5
-                    }}
-                  />
+                  <>
+                    {/* Top-Center Rotation Handle (drag to rotate freely, Shift = 15° snap, double-click = 0°) */}
+                    <div
+                      style={{
+                        position: 'absolute',
+                        left: '50%',
+                        top: -12,
+                        width: 1.5,
+                        height: 11,
+                        background: '#3a86ff',
+                        transform: 'translateX(-50%)',
+                        pointerEvents: 'none',
+                        zIndex: 5
+                      }}
+                    />
+                    <div
+                      data-ref-rotate-handle="true"
+                      onPointerDown={(e) => startItemRotate(item, e, selectedSet.has(item.id) ? selectedIds : [item.id])}
+                      onDoubleClick={(e) => {
+                        e.stopPropagation();
+                        resetRotationSelected();
+                      }}
+                      title="Arraste para rotacionar (Shift = 15° • Duplo clique = 0°)"
+                      style={{
+                        position: 'absolute',
+                        left: '50%',
+                        top: -27,
+                        width: 18,
+                        height: 18,
+                        transform: 'translateX(-50%)',
+                        background: '#1f2937',
+                        border: '1.5px solid #60a5fa',
+                        borderRadius: '50%',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        color: '#e0f2fe',
+                        cursor: 'grab',
+                        touchAction: 'none',
+                        boxShadow: '0 2px 8px rgba(0,0,0,0.55)',
+                        zIndex: 6
+                      }}
+                    >
+                      <RotateCw size={10} />
+                    </div>
+                    <div
+                      onPointerDown={(e) => startItemResize(item, e)}
+                      title="Arraste para redimensionar"
+                      style={{
+                        position: 'absolute',
+                        right: -5,
+                        bottom: -5,
+                        width: 11,
+                        height: 11,
+                        background: '#3a86ff',
+                        border: '1.5px solid #fff',
+                        borderRadius: 2,
+                        cursor: 'nwse-resize',
+                        touchAction: 'none',
+                        zIndex: 5
+                      }}
+                    />
+                  </>
                 )}
               </div>
             );
