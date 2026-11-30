@@ -14,10 +14,25 @@ app.on('window-all-closed', () => {
 // Minimal IPC stubs so the renderer boots cleanly in headless test mode
 ipcMain.handle('file:getLaunchFile', () => null);
 ipcMain.handle('file:checkRecovery', () => ({ exists: false }));
-ipcMain.handle('app:getInfo', () => ({ version: '1.9.3', installMode: 'installed', platform: process.platform, editorOpen: false }));
+let offerUpdate = false;
+let editorRunning = false;
+let downloadCount = 0;
+const installRequests = [];
+ipcMain.handle('app:getInfo', () => ({ version: '1.9.3', installMode: 'installed', platform: process.platform, editorOpen: editorRunning }));
 ipcMain.handle('launcher:getPrefs', () => ({ autoLaunchIfUpToDate: false }));
 ipcMain.handle('launcher:setPrefs', (_e, p) => ({ autoLaunchIfUpToDate: Boolean(p?.autoLaunchIfUpToDate) }));
-ipcMain.handle('updater:check', () => ({ updateAvailable: false, currentVersion: '1.9.3', latestVersion: '1.9.3' }));
+ipcMain.handle('updater:check', () => ({
+  updateAvailable: offerUpdate, currentVersion: '1.9.3', latestVersion: offerUpdate ? '1.9.4' : '1.9.3',
+  installMode: 'installed', assetUrl: 'https://example.invalid/test.asar', assetName: 'test.asar'
+}));
+ipcMain.handle('updater:download', () => {
+  downloadCount++;
+  return { ok: true, filePath: 'test.asar' };
+});
+ipcMain.handle('updater:install', (_event, args) => {
+  installRequests.push(args);
+  return { ok: true };
+});
 ipcMain.handle('updater:getLastCheck', () => null);
 ipcMain.handle('window:setDirty', () => {});
 ipcMain.handle('system:listFonts', () => ['Segoe UI', 'Arial']);
@@ -89,6 +104,27 @@ app.whenReady().then(async () => {
         hasTabs: Boolean(document.querySelector('[data-launcher-tab="general"]') && document.querySelector('[data-launcher-tab="news"]'))
       }))()
     `);
+    offerUpdate = true;
+    editorRunning = true;
+    await launcherWin.loadFile(distHtml, { query: { mode: 'launcher' } });
+    const waitUntil = async (condition) => {
+      for (let i = 0; i < 100; i++) {
+        if (await condition()) return;
+        await new Promise(resolve => setTimeout(resolve, 80));
+      }
+      throw new Error('Launcher update state timed out');
+    };
+    await waitUntil(() => launcherWin.webContents.executeJavaScript(
+      "document.querySelector('[role=status]')?.textContent.includes('ao fechar o editor')"
+    ));
+    if (downloadCount !== 1 || installRequests.length) throw new Error('Update interrupted the editor');
+    editorRunning = false;
+    await waitUntil(() => installRequests.length > 0);
+    if (installRequests.length !== 1 || !installRequests[0].automatic || installRequests[0].filePath !== 'test.asar') {
+      throw new Error('Expected one automatic installation after editor close');
+    }
+    report.launcher.automaticUpdate = true;
+    offerUpdate = false;
     launcherWin.destroy();
 
     // 2. Editor Window + Lazy Modals + WebGL2 GPU Post-Process check

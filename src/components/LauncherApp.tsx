@@ -137,7 +137,7 @@ const ReleaseNotesBody: React.FC<{ notes: string }> = ({ notes }) => {
 };
 
 export const LauncherApp: React.FC = () => {
-  const [appVersion, setAppVersion] = useState('1.11.0');
+  const [appVersion, setAppVersion] = useState('1.11.1');
   const [installMode, setInstallMode] = useState<InstallMode>('installed');
   const [editorOpen, setEditorOpen] = useState(false);
 
@@ -152,6 +152,9 @@ export const LauncherApp: React.FC = () => {
   const [autoLaunchPref, setAutoLaunchPref] = useState(false);
   const [autoLaunchCountdown, setAutoLaunchCountdown] = useState<number | null>(null);
   const autoLaunchCancelledRef = useRef(false);
+  const attemptedVersion = useRef<string | null>(null);
+  const downloading = useRef(false);
+  const installing = useRef(false);
   const recentCards = useMemo(() => loadRecentCards(), []);
 
   const runUpdateCheck = async (allowAutoLaunch = false) => {
@@ -160,6 +163,7 @@ export const LauncherApp: React.FC = () => {
       setPhase('up-to-date');
       return;
     }
+    setAutoLaunchCountdown(null);
     setPhase('checking');
     setErrorMsg(null);
     setProgress(null);
@@ -271,6 +275,9 @@ export const LauncherApp: React.FC = () => {
       window.harmonyAPI?.openExternal(updateInfo?.htmlUrl || RELEASES_URL);
       return;
     }
+    if (downloading.current) return;
+    downloading.current = true;
+    attemptedVersion.current = updateInfo.latestVersion;
     setPhase('downloading');
     setErrorMsg(null);
     setProgress({
@@ -281,54 +288,85 @@ export const LauncherApp: React.FC = () => {
       stage: 'downloading'
     });
 
-    const res = await window.harmonyAPI.downloadUpdate(
-      updateInfo.assetUrl,
-      updateInfo.assetName,
-      updateInfo.assetSha256
-    );
+    try {
+      const res = await window.harmonyAPI.downloadUpdate(
+        updateInfo.assetUrl,
+        updateInfo.assetName,
+        updateInfo.assetSha256
+      );
 
-    if (res.canceled) {
-      setPhase('available');
-      setProgress(null);
-      return;
-    }
-    if (!res.ok || !res.filePath) {
-      setErrorMsg(res.error || 'Falha ao baixar atualização.');
-      setPhase('error');
-      return;
-    }
-
-    setDownloadedPath(res.filePath);
-
-    if (window.harmonyAPI?.installUpdate) {
-      setPhase('installing');
-      const installRes = await window.harmonyAPI.installUpdate(res.filePath, installMode);
-      if (!installRes.ok) {
-        setErrorMsg(installRes.error || 'Não foi possível aplicar a atualização.');
-        setPhase(installRes.needsSave ? 'ready' : 'error');
+      if (res.canceled) {
+        setPhase('available');
+        setProgress(null);
+        return;
       }
-      return;
+      if (!res.ok || !res.filePath) {
+        setErrorMsg(res.error || 'Falha ao baixar atualização.');
+        setPhase('error');
+        return;
+      }
+      setDownloadedPath(res.filePath);
+      setPhase('ready');
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Falha ao baixar atualização.');
+      setPhase('error');
+    } finally {
+      downloading.current = false;
     }
-
-    setPhase('ready');
   };
+
+  useEffect(() => {
+    if (phase !== 'available' || installMode === 'dev' || launching ||
+        !updateInfo?.assetUrl || !updateInfo.assetName || !window.harmonyAPI?.downloadUpdate ||
+        attemptedVersion.current === updateInfo.latestVersion) return;
+    void handleDownloadUpdate();
+  }, [phase, installMode, launching, updateInfo]);
 
   const handleCancelDownload = async () => {
     await window.harmonyAPI?.cancelDownload?.();
-    setPhase('available');
-    setProgress(null);
   };
 
-  const handleInstallNow = async () => {
-    if (!downloadedPath || !window.harmonyAPI?.installUpdate) return;
+  const handleInstallNow = async (automatic: boolean) => {
+    if (installing.current || !downloadedPath || !window.harmonyAPI?.installUpdate) return;
+    installing.current = true;
     setPhase('installing');
     setErrorMsg(null);
-    const res = await window.harmonyAPI.installUpdate(downloadedPath, installMode);
-    if (!res.ok) {
-      setErrorMsg(res.error || 'Não foi possível aplicar a atualização.');
-      setPhase(res.needsSave ? 'ready' : 'error');
+    try {
+      const res = await window.harmonyAPI.installUpdate(downloadedPath, installMode, automatic);
+      if (!res.ok) {
+        setErrorMsg(res.error || 'Não foi possível aplicar a atualização.');
+        setPhase(res.needsSave ? 'ready' : 'error');
+      }
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Falha ao instalar atualização.');
+      setPhase('error');
+    } finally {
+      installing.current = false;
     }
   };
+
+  useEffect(() => {
+    const api = window.harmonyAPI;
+    if (phase !== 'ready' || !downloadedPath || !api?.getAppInfo || !api.installUpdate) return;
+    let active = true;
+    let timer: number;
+    const installWhenIdle = async () => {
+      try {
+        const info = await api.getAppInfo!();
+        if (!active) return;
+        setEditorOpen(info.editorOpen);
+        if (info.editorOpen) {
+          timer = window.setTimeout(installWhenIdle, 1500);
+        } else {
+          await handleInstallNow(true);
+        }
+      } catch {
+        if (active) setErrorMsg('Não foi possível verificar se o editor está aberto.');
+      }
+    };
+    void installWhenIdle();
+    return () => { active = false; window.clearTimeout(timer); };
+  }, [phase, downloadedPath, installMode]);
 
   const isBusyUpdating = phase === 'downloading' || phase === 'installing';
 
@@ -339,7 +377,7 @@ export const LauncherApp: React.FC = () => {
     available: `Versão ${version} disponível`,
     downloading: progress?.stage === 'verifying' ? 'Verificando arquivo…' : 'Baixando atualização…',
     installing: 'Aplicando atualização…',
-    ready: `Versão ${version} pronta para instalar`,
+    ready: editorOpen ? `A versão ${version} será instalada ao fechar o editor` : `Versão ${version} pronta para instalar`,
     error: 'Falha na atualização'
   }[phase];
 
@@ -393,7 +431,7 @@ export const LauncherApp: React.FC = () => {
                   <button onClick={handleCancelDownload}>Cancelar</button>
                 </div>
               </>}
-              {phase === 'ready' && <button className="launcher-update-action" onClick={handleInstallNow}>Instalar agora</button>}
+              {phase === 'ready' && <button className="launcher-update-action" onClick={() => handleInstallNow(false)}>Instalar agora</button>}
             </section>
             <section className="launcher-recents">
               <h2>Projetos recentes</h2>

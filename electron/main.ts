@@ -526,7 +526,10 @@ ipcMain.handle('updater:cancelDownload', () => {
 
 ipcMain.handle(
   'updater:install',
-  async (_event, { filePath, installMode }: { filePath: string; installMode: InstallMode }) => {
+  async (_event, { filePath, installMode, automatic }: { filePath: string; installMode: InstallMode; automatic?: boolean }) => {
+    if (automatic && mainWindow) {
+      return { ok: false, needsSave: true, error: 'A atualização será instalada ao fechar o editor.' };
+    }
     if (mainWindow && hasUnsavedChanges) {
       return {
         ok: false,

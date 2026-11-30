@@ -360,7 +360,8 @@ declare global {
       cancelDownload?: () => Promise<{ ok: boolean }>;
       installUpdate?: (
         filePath: string,
-        installMode: InstallMode
+        installMode: InstallMode,
+        automatic?: boolean
       ) => Promise<{ ok: boolean; needsSave?: boolean; error?: string }>;
       onUpdateProgress?: (callback: (progress: UpdateDownloadProgress) => void) => () => void;
       onUpdateStatusChanged?: (callback: (result: UpdateCheckResult) => void) => () => void;

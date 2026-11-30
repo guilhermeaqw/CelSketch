@@ -56,8 +56,8 @@ contextBridge.exposeInMainWorld('harmonyAPI', {
   downloadUpdate: (assetUrl: string, assetName: string, expectedSha256: string | null) =>
     ipcRenderer.invoke('updater:download', { assetUrl, assetName, expectedSha256 }),
   cancelDownload: () => ipcRenderer.invoke('updater:cancelDownload'),
-  installUpdate: (filePath: string, installMode: string) =>
-    ipcRenderer.invoke('updater:install', { filePath, installMode }),
+  installUpdate: (filePath: string, installMode: string, automatic = false) =>
+    ipcRenderer.invoke('updater:install', { filePath, installMode, automatic }),
   onUpdateProgress: (callback: (progress: any) => void) => {
     const listener = (_event: Electron.IpcRendererEvent, progress: any) => callback(progress);
     ipcRenderer.on('updater:progress', listener);
