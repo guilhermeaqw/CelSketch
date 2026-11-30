@@ -69,7 +69,7 @@ function formatParentFolder(fp: string): string {
 }
 
 export const WelcomeScreen: React.FC = () => {
-  const { createNewScene, createWarmupScene, loadProjectData, setShowWelcome, setNewProjectModalOpen } = useHarmonyStore();
+  const { createWarmupScene, loadProjectData, setShowWelcome, setNewProjectModalOpen } = useHarmonyStore();
   const [recentProjects, setRecentProjects] = useState<string[]>(() => loadRecentPaths());
   const [recentThumbs, setRecentThumbs] = useState<Record<string, string>>(() => loadRecentThumbs());
   const [recentAnimData, setRecentAnimData] = useState<Record<string, CachedAnimPreview>>({});
@@ -598,140 +598,6 @@ export const WelcomeScreen: React.FC = () => {
             overflow: 'hidden'
           }}
         >
-          {recentProjects.length === 0 ? (
-            /* Intuitive Onboarding for New Users (Zero Clutter, 1-Click Start!) */
-            <div
-              style={{
-                flex: 1,
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                justifyContent: 'center',
-                maxWidth: 660,
-                margin: '0 auto',
-                width: '100%',
-                gap: 22
-              }}
-            >
-              <div style={{ textAlign: 'center' }}>
-                <h1 style={{ fontSize: 20, fontWeight: 700, color: '#f8fafc', margin: 0, letterSpacing: '-0.3px' }}>
-                  Início Rápido
-                </h1>
-              </div>
-
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12, width: '100%' }}>
-                <button
-                  onClick={() => createNewScene('Cena_01', 1920, 1080, 24)}
-                  style={{
-                    background: '#222631',
-                    border: '1px solid #32394a',
-                    borderRadius: 10,
-                    padding: '18px 14px',
-                    cursor: 'pointer',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    alignItems: 'flex-start',
-                    gap: 10,
-                    color: '#e5e7eb',
-                    textAlign: 'left'
-                  }}
-                >
-                  <div
-                    style={{
-                      width: 34,
-                      height: 34,
-                      borderRadius: 8,
-                      background: 'rgba(58, 134, 255, 0.18)',
-                      color: '#60a5fa',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center'
-                    }}
-                  >
-                    <Film size={18} />
-                  </div>
-                  <div>
-                    <div style={{ fontSize: 13, fontWeight: 700, color: '#fff' }}>Animação Full HD</div>
-                    <div style={{ fontSize: 11, color: '#8b95a7', marginTop: 3 }}>1920×1080 • 24 FPS</div>
-                  </div>
-                </button>
-
-                <button
-                  onClick={() => createNewScene('Shorts_01', 1080, 1920, 24)}
-                  style={{
-                    background: '#222631',
-                    border: '1px solid #32394a',
-                    borderRadius: 10,
-                    padding: '18px 14px',
-                    cursor: 'pointer',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    alignItems: 'flex-start',
-                    gap: 10,
-                    color: '#e5e7eb',
-                    textAlign: 'left'
-                  }}
-                >
-                  <div
-                    style={{
-                      width: 34,
-                      height: 34,
-                      borderRadius: 8,
-                      background: 'rgba(168, 85, 247, 0.18)',
-                      color: '#c084fc',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center'
-                    }}
-                  >
-                    <Smartphone size={18} />
-                  </div>
-                  <div>
-                    <div style={{ fontSize: 13, fontWeight: 700, color: '#fff' }}>Vertical 9:16</div>
-                    <div style={{ fontSize: 11, color: '#8b95a7', marginTop: 3 }}>1080×1920 • Reels / Shorts</div>
-                  </div>
-                </button>
-
-                <button
-                  onClick={() => createWarmupScene()}
-                  style={{
-                    background: '#222631',
-                    border: '1px solid rgba(245, 158, 11, 0.35)',
-                    borderRadius: 10,
-                    padding: '18px 14px',
-                    cursor: 'pointer',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    alignItems: 'flex-start',
-                    gap: 10,
-                    color: '#e5e7eb',
-                    textAlign: 'left'
-                  }}
-                >
-                  <div
-                    style={{
-                      width: 34,
-                      height: 34,
-                      borderRadius: 8,
-                      background: 'rgba(245, 158, 11, 0.18)',
-                      color: '#fbbf24',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center'
-                    }}
-                  >
-                    <Flame size={18} />
-                  </div>
-                  <div>
-                    <div style={{ fontSize: 13, fontWeight: 700, color: '#fef3c7' }}>Aquecimento</div>
-                    <div style={{ fontSize: 11, color: '#b79e6b', marginTop: 3 }}>Elipses, retas e curvas</div>
-                  </div>
-                </button>
-              </div>
-            </div>
-          ) : (
-            /* Spacious Recent Projects Gallery */
-            <>
               <div
                 style={{
                   display: 'flex',
@@ -784,6 +650,7 @@ export const WelcomeScreen: React.FC = () => {
                     gap: 16
                   }}
                 >
+                  {recentProjects.length === 0 && <p style={{ color: '#aab1bd' }}>Os projetos que você abrir ou salvar aparecerão aqui.</p>}
                   {recentProjects.map((fp, idx) => {
                     const title = formatProjectTitle(fp);
                     const folder = formatParentFolder(fp);
@@ -955,8 +822,7 @@ export const WelcomeScreen: React.FC = () => {
                   })}
                 </div>
               </div>
-            </>
-          )}
+
         </main>
       </div>
 

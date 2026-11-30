@@ -154,7 +154,7 @@ const ReleaseNotesBody: React.FC<{ notes: string }> = ({ notes }) => {
 };
 
 export const LauncherApp: React.FC = () => {
-  const [appVersion, setAppVersion] = useState('1.9.4');
+  const [appVersion, setAppVersion] = useState('1.9.5');
   const [installMode, setInstallMode] = useState<InstallMode>('installed');
   const [editorOpen, setEditorOpen] = useState(false);
 
@@ -583,67 +583,15 @@ export const LauncherApp: React.FC = () => {
                 position: 'relative',
                 borderRadius: 16,
                 padding: '20px 24px 20px',
-                background:
-                  'radial-gradient(circle at 86% 20%, rgba(56, 189, 248, 0.34) 0%, rgba(59, 130, 246, 0.20) 36%, transparent 66%), linear-gradient(128deg, rgba(29, 63, 122, 0.86) 0%, rgba(22, 41, 84, 0.84) 50%, rgba(15, 25, 52, 0.88) 100%)',
-                backdropFilter: 'blur(12px)',
-                border: '1px solid rgba(147, 197, 253, 0.20)',
-                boxShadow: '0 18px 44px rgba(2, 6, 23, 0.52)',
+                background: '#182237',
+                border: '1px solid #303e54',
                 overflow: 'hidden',
                 display: 'flex',
                 flexDirection: 'column',
                 justifyContent: 'space-between',
-                minHeight: 184
+                minHeight: 150
               }}
             >
-              {/* Subtle Pure-Vector 2D Animation Grid & Timeline Graphic (Right Side Decorative Geometry) */}
-              <svg
-                aria-hidden="true"
-                viewBox="0 0 360 220"
-                style={{
-                  position: 'absolute',
-                  right: -6,
-                  top: 0,
-                  height: '100%',
-                  width: 340,
-                  opacity: 0.28,
-                  pointerEvents: 'none'
-                }}
-              >
-                <defs>
-                  <linearGradient id="cs-arc" x1="0" y1="0" x2="1" y2="1">
-                    <stop offset="0%" stopColor="#38bdf8" stopOpacity="0.9" />
-                    <stop offset="100%" stopColor="#6366f1" stopOpacity="0.1" />
-                  </linearGradient>
-                </defs>
-                {/* 12-Field Animation Perspective Grid */}
-                <g stroke="#93c5fd" strokeOpacity="0.22" strokeWidth="1" fill="none">
-                  <rect x="74" y="24" width="248" height="140" rx="10" />
-                  <line x1="74" y1="94" x2="322" y2="94" strokeDasharray="4 4" />
-                  <line x1="198" y1="24" x2="198" y2="164" strokeDasharray="4 4" />
-                  <rect x="114" y="46" width="168" height="96" rx="6" strokeOpacity="0.32" />
-                </g>
-                {/* Onion-Skin Arc Keyframes */}
-                <path d="M96 142 Q 186 38 296 92" fill="none" stroke="url(#cs-arc)" strokeWidth="2.5" strokeLinecap="round" />
-                <circle cx="134" cy="108" r="14" fill="none" stroke="#38bdf8" strokeOpacity="0.32" strokeWidth="1.5" />
-                <circle cx="188" cy="79" r="16" fill="none" stroke="#60a5fa" strokeOpacity="0.52" strokeWidth="1.8" />
-                <circle cx="246" cy="80" r="18" fill="rgba(56,189,248,0.14)" stroke="#93c5fd" strokeWidth="2" />
-                {/* Stylized Minimal Timeline Strip */}
-                <g transform="translate(86, 178)">
-                  {[0, 26, 52, 78, 104, 130, 156, 182, 208].map((x, idx) => (
-                    <rect
-                      key={x}
-                      x={x}
-                      y={0}
-                      width={20}
-                      height={14}
-                      rx={3}
-                      fill={idx === 2 || idx === 5 ? '#3b82f6' : 'rgba(148,163,184,0.2)'}
-                      fillOpacity={idx === 2 || idx === 5 ? 0.75 : 0.4}
-                    />
-                  ))}
-                </g>
-              </svg>
-
               {/* Top Hero Row: Icon Badge + Live Update Status Pill */}
               <div style={{ position: 'relative', zIndex: 2, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -930,7 +878,7 @@ export const LauncherApp: React.FC = () => {
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                   <span style={{ fontSize: 13.5, fontWeight: 700, color: '#f1f5f9' }}>
-                    {recentCards.length > 0 ? 'Continuar cenas' : 'Acesso rápido'}
+                    Projetos recentes
                   </span>
                   {recentCards.length > 0 && (
                     <span
@@ -1058,89 +1006,9 @@ export const LauncherApp: React.FC = () => {
                         </div>
                       </button>
                     ))}
-                    {recentCards.length < 3 &&
-                      Array.from({ length: 3 - recentCards.length }).map((_, idx) => (
-                        <button
-                          key={`slot-${idx}`}
-                          className="cs-card"
-                          disabled={launching || isBusyUpdating}
-                          onClick={idx === 0 ? () => handleLaunchEditor(null) : handlePickProject}
-                          style={{
-                            borderRadius: 12,
-                            border: '1px dashed rgba(148, 163, 184, 0.22)',
-                            background: 'rgba(15, 23, 42, 0.45)',
-                            color: '#94a3b8',
-                            display: 'flex',
-                            flexDirection: 'column',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            gap: 7,
-                            padding: 12
-                          }}
-                        >
-                          {idx === 0 ? <FilePlus size={20} color="#60a5fa" /> : <FolderOpen size={20} color="#60a5fa" />}
-                          <span style={{ fontSize: 11.5, fontWeight: 600, color: '#cbd5e1' }}>
-                            {idx === 0 ? 'Nova Cena' : 'Abrir .celsketch'}
-                          </span>
-                        </button>
-                      ))}
                   </>
                 ) : (
-                  <>
-                    <button
-                      className="cs-card"
-                      disabled={launching || isBusyUpdating}
-                      onClick={() => handleLaunchEditor(null)}
-                      style={{
-                        borderRadius: 12,
-                        border: '1px solid rgba(148, 163, 184, 0.14)',
-                        background: 'linear-gradient(145deg, rgba(30, 58, 138, 0.34), rgba(15, 23, 42, 0.72))',
-                        padding: '14px 15px',
-                        textAlign: 'left',
-                        display: 'flex',
-                        flexDirection: 'column',
-                        justifyContent: 'space-between'
-                      }}
-                    >
-                      <FilePlus size={20} color="#60a5fa" />
-                      <div style={{ fontSize: 13, fontWeight: 700, color: '#f8fafc' }}>Nova Cena</div>
-                    </button>
-                    <button
-                      className="cs-card"
-                      disabled={launching || isBusyUpdating}
-                      onClick={handlePickProject}
-                      style={{
-                        borderRadius: 12,
-                        border: '1px solid rgba(148, 163, 184, 0.14)',
-                        background: 'rgba(17, 25, 44, 0.72)',
-                        padding: '14px 15px',
-                        textAlign: 'left',
-                        display: 'flex',
-                        flexDirection: 'column',
-                        justifyContent: 'space-between'
-                      }}
-                    >
-                      <FolderOpen size={20} color="#38bdf8" />
-                      <div style={{ fontSize: 13, fontWeight: 700, color: '#f8fafc' }}>Abrir .celsketch</div>
-                    </button>
-                    <button
-                      className="cs-card"
-                      onClick={() => setActiveTab('news')}
-                      style={{
-                        borderRadius: 12,
-                        border: '1px solid rgba(148, 163, 184, 0.14)',
-                        background: 'rgba(17, 25, 44, 0.72)',
-                        padding: '14px 15px',
-                        textAlign: 'left',
-                        display: 'flex',
-                        flexDirection: 'column',
-                        justifyContent: 'space-between'
-                      }}
-                    >
-                      <Sparkles size={20} color="#818cf8" />
-                      <div style={{ fontSize: 13, fontWeight: 700, color: '#f8fafc' }}>Novidades v{appVersion}</div>
-                    </button>
-                  </>
+                  <p style={{ color: '#aab1bd', gridColumn: '1 / -1' }}>Seus últimos projetos aparecerão aqui.</p>
                 )}
               </div>
             </section>

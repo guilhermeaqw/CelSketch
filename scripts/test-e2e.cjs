@@ -105,7 +105,7 @@ app.whenReady().then(async () => {
         // v1.8.3: Verify Welcome Screen has zero duplicate New/Open buttons and Warmup is in left sidebar
         const sidebar = document.querySelector('[data-welcome-sidebar="true"]');
         const welcomeCleanSidebar = Boolean(
-          sidebar &&
+          sidebar && /Projetos recentes/i.test(document.querySelector('main')?.textContent || '') &&
           document.querySelectorAll('[data-welcome-new="true"]').length === 1 &&
           document.querySelectorAll('[data-welcome-open="true"]').length === 1 &&
           document.querySelectorAll('[data-welcome-warmup="true"]').length === 1 &&
@@ -120,6 +120,17 @@ app.whenReady().then(async () => {
           await sleep(400);
         }
         const newProjectModalOpened = Boolean(document.querySelector('[data-new-project-modal="true"]'));
+        const form = document.querySelector('.project-form');
+        if (!form || form.querySelector('details').open) throw new Error('Expected compact new project form');
+        const format = form.querySelector('select');
+        format.value = 'reels';
+        format.dispatchEvent(new Event('change', { bubbles: true }));
+        await sleep(40);
+        form.querySelector('summary').click();
+        if (form.querySelector('[data-new-project-height]').value !== '1920') throw new Error('Preset dimensions');
+        format.value = 'fhd-24';
+        format.dispatchEvent(new Event('change', { bubbles: true }));
+        await sleep(40);
         if (document.querySelectorAll('.menu-btn').length === 0) {
           const b2 = document.querySelector('[data-new-project-create="true"]') || Array.from(document.querySelectorAll('button')).find(b => /Criar Cena|Criar/i.test(b.textContent || ''));
           if (b2) { b2.click(); await sleep(400); }
@@ -481,7 +492,13 @@ app.whenReady().then(async () => {
           const panel = document.getElementById(trigger.getAttribute('popovertarget'));
           if (panel.getClientRects().length) throw new Error('Timeline menu initially visible');
           trigger.click();
+          await sleep(80);
           const rect = panel.getBoundingClientRect();
+          const anchor = trigger.getBoundingClientRect();
+          const verticalGap = Math.min(Math.abs(rect.bottom - anchor.top), Math.abs(rect.top - anchor.bottom));
+          if (verticalGap > 5 || rect.right < anchor.left || rect.left > anchor.right) {
+            throw new Error('Timeline menu detached from ' + trigger.textContent);
+          }
           if (!panel.matches(':popover-open') || rect.width < 1 || rect.left < 0 ||
               rect.right > innerWidth || rect.top < 0 || rect.bottom > innerHeight) {
             throw new Error('Timeline menu outside viewport: ' + trigger.textContent);

@@ -376,10 +376,10 @@ textarea {
 .timeline-popover {
   position: fixed;
   inset: auto;
-  position-area: top span-right;
-  position-try-fallbacks: flip-inline, flip-block, flip-block flip-inline;
-  justify-self: start;
-  margin: 4px 0;
+  margin: 0;
+  max-height: calc(100vh - 8px);
+  max-width: calc(100vw - 8px);
+  overflow: auto;
   padding: 6px;
   background: #282828;
   border: 1px solid #484848;
@@ -399,3 +399,47 @@ textarea {
 .timeline-popover label {
   justify-content: space-between;
 }
+
+.project-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: grid;
+  place-items: center;
+  background: #0009;
+}
+.project-form {
+  width: min(392px, calc(100vw - 24px));
+  max-height: calc(100vh - 24px);
+  overflow: auto;
+  display: grid;
+  gap: 16px;
+  padding: 24px;
+  border: 1px solid #414855;
+  border-radius: 10px;
+  color: #e8ebef;
+  background: #22262e;
+  font-size: 13px;
+}
+.project-form h2, .project-form p { margin: 0; }
+.project-form p { color: #afb7c5; font-size: 12px; }
+.project-form label { display: grid; gap: 5px; min-width: 0; }
+.project-form input, .project-form select, .project-form footer button {
+  padding: 7px 10px;
+  border: 1px solid #49515f;
+  border-radius: 4px;
+  background: #171b22;
+  color: inherit;
+  font: inherit;
+  min-width: 0;
+}
+.project-form summary { cursor: pointer; }
+.project-fields {
+  margin-top: 12px;
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  align-items: end;
+  gap: 10px;
+}
+.project-form footer { display: flex; justify-content: flex-end; gap: 8px; }
+.project-form footer button[type=submit] { background: #315eb0; border-color: #467ad0; }
