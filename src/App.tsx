@@ -1,5 +1,6 @@
+import { FocusBrushControls } from './components/FocusBrushControls';
 import React, { Suspense, lazy, useEffect, useState } from 'react';
-import { Plus, X } from 'lucide-react';
+import { Maximize2, Plus, X } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { TitleBar, saveProjectThumbnail } from './components/TitleBar';
 import { ToolsBar } from './components/ToolsBar';
@@ -103,6 +104,7 @@ const StatusBarFrame: React.FC = () => {
 };
 
 export const App: React.FC = () => {
+  const [focused, setFocused] = useState(false);
   const [recoveryOffer, setRecoveryOffer] = useState<{ content?: string; bytes?: Uint8Array; mtimeMs: number } | null>(null);
   const [closeConfirmOpen, setCloseConfirmOpen] = useState(false);
   const closeConfirmOpenRef = React.useRef(false);
@@ -560,6 +562,11 @@ export const App: React.FC = () => {
 
       // Customizable shortcuts (Settings -> Atalhos)
       const sc = s.customShortcuts;
+      if (matchesShortcutCombo(e, sc.drawing_focus)) {
+        e.preventDefault();
+        if (!e.repeat) setFocused(value => !value);
+        return;
+      }
       if (matchesShortcutCombo(e, sc.brush_size_inc)) {
         e.preventDefault();
         if (s.activeTool === 'eraser') s.setEraserSize(s.eraserSize + (s.eraserSize >= 20 ? 4 : 2));
@@ -806,7 +813,7 @@ export const App: React.FC = () => {
   }
 
   return (
-    <div className="app-shell">
+    <div className="app-shell" data-drawing-focus={focused}>
       <TitleBar />
 
       <div className="workspace-main">
@@ -881,8 +888,12 @@ export const App: React.FC = () => {
             >
               <Plus size={13} />
             </button>
+            <button className="icon-btn focus-enter" onClick={() => setFocused(true)} title="Modo de desenho focado">
+              <Maximize2 size={14} />
+            </button>
           </div>
 
+          {focused && <FocusBrushControls onExit={() => setFocused(false)} />}
           <CanvasStage />
         </div>
 
@@ -925,7 +936,7 @@ export const App: React.FC = () => {
         defaultFloatPos={{ x: 140, y: 520 }}
         defaultFloatSize={{ w: 860, h: 240 }}
       >
-        <TimelinePanel />
+        <TimelinePanel hidden={focused} />
       </DockablePanel>
       <Suspense fallback={null}>
         <LazyModalHost closeConfirmOpen={closeConfirmOpen} onCloseConfirm={() => setCloseConfirmOpen(false)} />

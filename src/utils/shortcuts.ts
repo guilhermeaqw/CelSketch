@@ -24,6 +24,7 @@ export type ShortcutActionId =
   | 'toggle_play'
   | 'toggle_onion'
   | 'toggle_light_table'
+  | 'drawing_focus'
   | 'toggle_ref'
   | 'toggle_notes';
 
@@ -58,6 +59,7 @@ export const SHORTCUT_DEFINITIONS: ShortcutDefinition[] = [
   { id: 'brush_size_inc', label: 'Aumentar Tamanho do Pincel', category: 'Pincel & Tela', defaultKey: 'BracketRight' },
   { id: 'swap_colors', label: 'Trocar Cor Principal / Secundária', category: 'Pincel & Tela', defaultKey: 'x' },
   { id: 'crop_mode', label: 'Recortar / Redimensionar Tela', category: 'Pincel & Tela', defaultKey: 'c' },
+  { id: 'drawing_focus', label: 'Modo de desenho focado', category: 'Pincel & Tela', defaultKey: 'f8' },
   { id: 'flip_x', label: 'Espelhar Tela Horizontalmente', category: 'Pincel & Tela', defaultKey: 'f1' },
   { id: 'reset_view', label: 'Resetar Zoom / Visualização', category: 'Pincel & Tela', defaultKey: '5' },
 

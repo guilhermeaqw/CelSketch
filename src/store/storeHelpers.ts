@@ -102,21 +102,7 @@ export function splitCelDurationsAt(
  * Explicit blank frames (`layer.frames[frame] = []`) stop earlier celDurations & holdFrames,
  * matching `getEffectiveFrameStrokes` in `layerResolver.ts`!
  */
-export function resolveEffectiveStrokes(layer: DrawingLayer, frame: number): Stroke[] {
-  if (layer.frames[frame] !== undefined) {
-    return layer.frames[frame];
-  }
-  for (let f = frame - 1; f >= 1; f--) {
-    if (layer.frames[f] !== undefined) {
-      const dur = Math.max(1, layer.celDurations?.[f] ?? 1);
-      if (f + dur - 1 >= frame || layer.holdFrames) {
-        return layer.frames[f];
-      }
-      return [];
-    }
-  }
-  return [];
-}
+export { getEffectiveFrameStrokes as resolveEffectiveStrokes } from '../utils/frameIndex';
 
 export function normalizeCelDurations(
   frames: Record<number, Stroke[]>,

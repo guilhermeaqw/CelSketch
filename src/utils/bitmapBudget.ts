@@ -1,0 +1,18 @@
+const MIB = 1024 * 1024;
+
+// A single working bitmap is necessary even when its dimensions exceed the cache budget.
+function bitmapCapacity(width: number, height: number, budgetMiB: number, limit: number) {
+  const bytesPerBitmap = Math.max(1, width * height * 4);
+  return Math.max(1, Math.min(limit, Math.floor(budgetMiB * MIB / bytesPerBitmap)));
+}
+
+export function layerCacheCapacity(width: number, height: number, eco: boolean) {
+  return bitmapCapacity(width, height, eco ? 48 : 96, eco ? 8 : 14);
+}
+
+export function playbackCacheLayout(width: number, height: number, eco: boolean) {
+  const scale = Math.min(1, (eco ? 960 : 1280) / Math.max(width, height));
+  const cw = Math.max(1, Math.round(width * scale));
+  const ch = Math.max(1, Math.round(height * scale));
+  return { cw, ch, maxPlaybackFrames: bitmapCapacity(cw, ch, eco ? 80 : 200, 120) };
+}

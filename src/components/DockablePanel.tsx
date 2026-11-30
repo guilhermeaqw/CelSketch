@@ -186,7 +186,7 @@ export const DockablePanel: React.FC<DockablePanelProps> = ({
     : { height: dockedSize, display: 'flex', flexDirection: 'column', position: 'relative', flexShrink: 0 };
 
   return (
-    <div style={outerStyle} onPointerDown={isFloating ? bringToFront : undefined}>
+    <div data-dock-panel={title} style={outerStyle} onPointerDown={isFloating ? bringToFront : undefined}>
       {!isFloating && dockSide === 'right' && (
         <div
           onPointerDown={startDockResize}

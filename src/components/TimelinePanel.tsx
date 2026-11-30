@@ -1,3 +1,4 @@
+import { indexFrames, lowerBound } from '../utils/frameIndex';
 import React, { useEffect, useState, useRef, useCallback } from 'react';
 import {
   Play,
@@ -80,7 +81,8 @@ function TimelinePopover({ label, children }: { label: string; children: React.R
   );
 }
 
-export const TimelinePanel: React.FC = () => {
+export const TimelinePanel: React.FC<{ hidden?: boolean }> = ({ hidden = false }) => {
+  const [rowWindow, setRowWindow] = useState({ first: 0, end: 14 });
   const [showTimecode, setShowTimecode] = useState(false);
   const [dragLayerIdx, setDragLayerIdx] = useState<number | null>(null);
   const [editingLayerId, setEditingLayerId] = useState<string | null>(null);
@@ -500,7 +502,7 @@ export const TimelinePanel: React.FC = () => {
   // Delete key: deletes hovered frame, OR selected layer(s) when layer list is focused, OR selected frame(s)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.defaultPrevented) return;
+      if (hidden || e.defaultPrevented) return;
       if (hasAnyBlockingModal(useHarmonyStore.getState())) return;
       if (
         e.target instanceof HTMLInputElement ||
@@ -537,19 +539,22 @@ export const TimelinePanel: React.FC = () => {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [hoveredCell, timelineFocus, selRange, deleteFrameRange, deleteSelectedLayers]);
+  }, [hidden, hoveredCell, timelineFocus, selRange, deleteFrameRange, deleteSelectedLayers]);
 
   // Sync horizontal virtualized frame window on scroll, resize, zoom, or totalFrames change
   const syncVisibleFrames = useCallback(() => {
     const el = scrollContainerRef.current;
-    if (!el) return;
+    if (!el || hidden) return;
     const viewW = Math.max(320, el.clientWidth - LAYER_COLUMN_WIDTH);
+    const first = Math.max(0, Math.floor(el.scrollTop / 26) - 3);
+    const rowEnd = first + Math.ceil(el.clientHeight / 26) + 7;
+    setRowWindow(prev => prev.first === first && prev.end === rowEnd ? prev : { first, end: rowEnd });
     const scrollX = Math.max(0, el.scrollLeft);
     const overscan = 12;
     const start = Math.max(1, Math.floor(scrollX / timelineCellWidth) + 1 - overscan);
     const end = Math.min(totalFrames, Math.ceil((scrollX + viewW) / timelineCellWidth) + 1 + overscan);
     setVisRange((prev) => (prev.start === start && prev.end === end ? prev : { start, end }));
-  }, [timelineCellWidth, totalFrames]);
+  }, [timelineCellWidth, totalFrames, hidden]);
 
   useEffect(() => {
     syncVisibleFrames();
@@ -579,8 +584,10 @@ export const TimelinePanel: React.FC = () => {
   }, [syncVisibleFrames]);
 
   // Filter out children of collapsed folders
-  const collapsedFolders = new Set(layers.filter((l) => l.type === 'folder' && l.collapsed).map((l) => l.id));
-  const visibleRows = layers.filter((l) => !l.parentId || !collapsedFolders.has(l.parentId));
+  const visibleRows = React.useMemo(() => {
+    const collapsed = new Set(layers.filter(l => l.type === 'folder' && l.collapsed).map(l => l.id));
+    return layers.map((layer, origIndex) => ({layer, origIndex})).filter(({layer}) => !layer.parentId || !collapsed.has(layer.parentId));
+  }, [layers]);
 
   const visStart = Math.max(1, Math.min(totalFrames, visRange.start));
   const visEnd = Math.max(visStart, Math.min(totalFrames, visRange.end));
@@ -1095,8 +1102,8 @@ export const TimelinePanel: React.FC = () => {
           />
 
           {/* Synchronized Layer + Frames Rows (100% locked together on scroll!) */}
-          {visibleRows.map((layer) => {
-            const origIndex = layers.findIndex((l) => l.id === layer.id);
+          <div style={{ height: Math.min(rowWindow.first, visibleRows.length) * 26 }} />
+          {hidden ? <div style={{height: Math.max(0, Math.min(rowWindow.end, visibleRows.length) - rowWindow.first) * 26}} /> : visibleRows.slice(rowWindow.first, rowWindow.end).map(({layer, origIndex}) => {
             const isActive = layer.id === activeLayerId;
             const isSelected = selectedLayerIds.includes(layer.id);
             const isChild = Boolean(layer.parentId);
@@ -1121,21 +1128,13 @@ export const TimelinePanel: React.FC = () => {
             }
 
             // Compute Cel Exposure blocks for this layer (sorted & clamped to both nextStart AND totalFrames!)
-            const sortedEntries = Object.entries(layer.frames)
-              .map(([fKey, strokes]) => ({ start: Number(fKey), hasStrokes: strokes.length > 0 }))
-              .filter((entry) => entry.start >= 1 && entry.start <= totalFrames)
-              .sort((a, b) => a.start - b.start);
-            const celBlocks: { start: number; dur: number; hasStrokes: boolean }[] = sortedEntries.map(
-              (entry, idx) => {
-                const rawDur = layer.celDurations?.[entry.start] || 1;
-                const nextStart = sortedEntries[idx + 1]?.start;
-                const maxByTotal = Math.max(1, totalFrames - entry.start + 1);
-                const maxByNext = nextStart ? Math.max(1, nextStart - entry.start) : maxByTotal;
-                const clampedDur = Math.max(1, Math.min(rawDur, maxByNext, maxByTotal));
-                return { start: entry.start, dur: clampedDur, hasStrokes: entry.hasStrokes };
-              }
-            );
-
+            const { starts } = indexFrames(layer.frames);
+            const firstCel = Math.max(0, lowerBound(starts, visStart) - 1);
+            const celBlocks = starts.slice(firstCel, lowerBound(starts, visEnd + 1)).map((start, offset) => {
+              const next = starts[firstCel + offset + 1] ?? totalFrames + 1;
+              const dur = Math.max(1, Math.min(layer.celDurations?.[start] || 1, next - start, totalFrames - start + 1));
+              return { start, dur, hasStrokes: layer.frames[start].length > 0 };
+            });
             return (
               <div
                 key={`row-${layer.id}`}
@@ -1525,19 +1524,10 @@ export const TimelinePanel: React.FC = () => {
                   {(() => {
                     let holdUntil = 0;
                     let heldByFlag = false;
-                    if (visStart > 1) {
-                      for (let i = 0; i < sortedEntries.length; i++) {
-                        const entry = sortedEntries[i];
-                        if (entry.start >= visStart) break;
-                        if (entry.hasStrokes) {
-                          const dur = layer.celDurations?.[entry.start] || 1;
-                          holdUntil = dur > 1 ? entry.start + dur - 1 : 0;
-                          heldByFlag = Boolean(layer.holdFrames);
-                        } else {
-                          holdUntil = 0;
-                          heldByFlag = false;
-                        }
-                      }
+                    const previous = celBlocks[0];
+                    if (previous?.hasStrokes && previous.start < visStart) {
+                      holdUntil = previous.start + previous.dur - 1;
+                      heldByFlag = Boolean(layer.holdFrames);
                     }
                     return visibleFrames.map((f) => {
                       const hasDirectDrawing = (layer.frames[f]?.length || 0) > 0;
@@ -1861,6 +1851,7 @@ export const TimelinePanel: React.FC = () => {
               </div>
             );
           })}
+          <div style={{ height: Math.max(0, visibleRows.length - rowWindow.end) * 26 }} />
           {/* Aligned Audio Track & Waveform Row (locked 1:1 with frame grid & scroll!) */}
           {audioTrack && (
             <div

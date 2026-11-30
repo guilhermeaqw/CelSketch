@@ -636,3 +636,18 @@ textarea {
 .bucket-probe-hint { margin-bottom: 6px; color: #bbb; }
 
 .active-brush-sample[data-light-ink=true] canvas { background: #343434; }
+
+.focus-enter { margin-left: auto; }
+[data-drawing-focus=true] [data-dock-panel],
+[data-drawing-focus=true] > .top-toolbar,
+[data-drawing-focus=true] > .status-bar,
+[data-drawing-focus=true] .center-pane > .panel-tabs,
+[data-drawing-focus=true] .stage-status { display: none !important; }
+.focus-brush-controls {
+  position: absolute; z-index: 30; right: 12px; bottom: 12px;
+  display: flex; align-items: center; gap: 7px; padding: 4px 6px;
+  background: #292929; border: 1px solid #4b4b4b; border-radius: 4px;
+}
+.focus-brush-controls input { color: inherit; background: #202020; border: 1px solid #484848; }
+.focus-brush-controls input[type=color] { width: 24px; height: 21px; padding: 0; }
+.focus-brush-controls input[type=number] { width: 42px; }

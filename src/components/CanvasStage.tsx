@@ -1,3 +1,5 @@
+import { layerCacheCapacity, playbackCacheLayout } from '../utils/bitmapBudget';
+import { indexFrames, lowerBound } from '../utils/frameIndex';
 import {
   applyLiquifyStrokeSegment,
   commitLiquifySessionToStroke,
@@ -114,7 +116,6 @@ export const CanvasStage: React.FC = () => {
       {
         strokesRef: Stroke[];
         count: number;
-        lastStrokeId: string | null;
         width: number;
         height: number;
         imgTick: number;
@@ -1702,7 +1703,7 @@ export const CanvasStage: React.FC = () => {
         return existing.canvas;
       }
 
-      // Fast O(1) incremental append: if strokes only had new non-image/non-eraser stroke(s) pushed at the end,
+      // Incremental append: if strokes only had new non-image/non-eraser stroke(s) pushed at the end,
       // stamp ONLY the newly added stroke(s) instead of re-rendering 100+ older strokes!
       const hasAsyncOrDestructiveAppend =
         existing &&
@@ -1718,7 +1719,7 @@ export const CanvasStage: React.FC = () => {
         existing.imgTick === imageTick &&
         existing.count > 0 &&
         strokes.length > existing.count &&
-        strokes[existing.count - 1]?.id === existing.lastStrokeId
+        existing.strokesRef.every((stroke, index) => strokes[index] === stroke)
       ) {
         const bctx = existing.canvas.getContext('2d')!;
         for (let i = existing.count; i < strokes.length; i++) {
@@ -1726,17 +1727,13 @@ export const CanvasStage: React.FC = () => {
         }
         existing.strokesRef = strokes;
         existing.count = strokes.length;
-        existing.lastStrokeId = strokes[strokes.length - 1]?.id || null;
         cache.delete(cacheKey);
         cache.set(cacheKey, existing);
         return existing.canvas;
       }
 
       let bmpCanvas = existing?.canvas;
-      // Smart VRAM budget (~96 MB max GPU textures across cached layers)
-      const bytesPerCanvas = Math.max(1, canvasWidth * canvasHeight * 4);
-      const budgetEntries = Math.floor((96 * 1024 * 1024) / bytesPerCanvas);
-      const maxCacheEntries = Math.max(4, Math.min(isEcoMode ? 8 : 14, budgetEntries));
+      const maxCacheEntries = layerCacheCapacity(canvasWidth, canvasHeight, isEcoMode);
       if (!bmpCanvas) {
         while (cache.size >= maxCacheEntries) {
           const oldestKey = cache.keys().next().value;
@@ -1764,7 +1761,6 @@ export const CanvasStage: React.FC = () => {
       cache.set(cacheKey, {
         strokesRef: strokes,
         count: strokes.length,
-        lastStrokeId: strokes.length > 0 ? strokes[strokes.length - 1].id : null,
         width: canvasWidth,
         height: canvasHeight,
         imgTick: imageTick,
@@ -2130,16 +2126,11 @@ export const CanvasStage: React.FC = () => {
 
         if (onionSkin && !isPlaying && !layer.holdFrames) {
           // Drawing-aware Onion Skin: step through distinct drawn cels (works cleanly on 2s/3s & celDurations!)
-          const drawnFrames = Object.entries(layer.frames)
-            .filter(([, st]) => st && st.length > 0)
-            .map(([k]) => Number(k))
-            .sort((a, b) => a - b);
-          const effectiveSrc = getEffectiveCelSourceFrame(layer, currentFrame);
-          const activeCelStart = effectiveSrc !== null ? effectiveSrc : currentFrame;
-          const prevDrawn = drawnFrames.filter((f) => f < activeCelStart);
-          const nextDrawn = drawnFrames.filter((f) => f > activeCelStart);
-
-          const prevSlice = prevDrawn.slice(-onionPrev);
+          const { drawn } = indexFrames(layer.frames);
+          const start = getEffectiveCelSourceFrame(layer, currentFrame) || currentFrame;
+          const pos = lowerBound(drawn, start);
+          const next = drawn[pos] === start ? pos + 1 : pos;
+          const prevSlice = drawn.slice(Math.max(0, pos - onionPrev), pos);
           for (let i = 0; i < prevSlice.length; i++) {
             const f = prevSlice[i];
             const stepDist = prevSlice.length - i;
@@ -2155,7 +2146,7 @@ export const CanvasStage: React.FC = () => {
             stageCtx.drawImage(bmp, -canvasWidth / 2, -canvasHeight / 2);
             stageCtx.restore();
           }
-          const nextSlice = nextDrawn.slice(0, onionNext);
+          const nextSlice = drawn.slice(next, next + onionNext);
           for (let i = 0; i < nextSlice.length; i++) {
             const f = nextSlice[i];
             const stepDist = i + 1;
@@ -2251,11 +2242,7 @@ export const CanvasStage: React.FC = () => {
 
         // Store crisp viewport-sized snapshot in Playback RAM Cache so Loop #2+ plays at locked FPS!
         if (canUsePlaybackCache) {
-          const maxEdge = isEcoMode ? 960 : 1280;
-          const scale = Math.min(1, maxEdge / Math.max(canvasWidth, canvasHeight));
-          const cw = Math.max(64, Math.round(canvasWidth * scale));
-          const ch = Math.max(64, Math.round(canvasHeight * scale));
-          const maxPlaybackFrames = Math.max(24, Math.min(120, Math.floor((200 * 1024 * 1024) / Math.max(1, cw * ch * 4))));
+          const { cw, ch, maxPlaybackFrames } = playbackCacheLayout(canvasWidth, canvasHeight, isEcoMode);
           const pCache = playbackFrameCacheRef.current;
           while (pCache.size >= maxPlaybackFrames) {
             const oldestF = pCache.keys().next().value;
@@ -3965,11 +3952,7 @@ export const CanvasStage: React.FC = () => {
       }
 
       const maxWarmFrames = Math.min(6, Math.max(0, totalFrames - 1));
-      const maxEdge = isEcoMode ? 960 : 1280;
-      const scale = Math.min(1, maxEdge / Math.max(canvasWidth, canvasHeight));
-      const cw = Math.max(1, Math.round(canvasWidth * scale));
-      const ch = Math.max(1, Math.round(canvasHeight * scale));
-      const maxPlaybackFrames = Math.max(8, Math.min(48, Math.floor((200 * 1024 * 1024) / Math.max(1, cw * ch * 4))));
+      const { cw, ch, maxPlaybackFrames } = playbackCacheLayout(canvasWidth, canvasHeight, isEcoMode);
       let stepIdx = 1;
       const warmNext = () => {
         if (cancelled || stepIdx > maxWarmFrames) return;
@@ -4447,7 +4430,7 @@ export const CanvasStage: React.FC = () => {
       )}
 
       {/* Bottom-left Zoom / Frame / Pen Pressure HUD */}
-      <div
+      <div className="stage-status"
         style={{
           position: 'absolute',
           left: 10,
