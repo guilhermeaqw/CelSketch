@@ -11,8 +11,7 @@ import {
   FileImage,
   Flame,
   Play,
-  Film,
-  Smartphone
+  Film
 } from 'lucide-react';
 import { useHarmonyStore } from '../store/useHarmonyStore';
 import { unpackProjectPayload } from '../utils/projectCodec';
@@ -225,7 +224,6 @@ export const WelcomeScreen: React.FC = () => {
 
   const startRecentDrag = (idx: number, e: React.PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
-    if ((e.target as HTMLElement).closest('button')) return;
     const startX = e.clientX;
     const startY = e.clientY;
     let active = false;
@@ -366,20 +364,8 @@ export const WelcomeScreen: React.FC = () => {
   }, [setNewProjectModalOpen]);
 
   return (
-    <div
-      data-welcome-screen="true"
-      style={{
-        width: '100vw',
-        height: '100vh',
-        background: '#1a1d24',
-        color: '#e2e8f0',
-        display: 'flex',
-        flexDirection: 'column',
-        overflow: 'hidden'
-      }}
-    >
-      {/* Clean Top Window Bar (no duplicate hero buttons!) */}
-      <div className="title-bar drag-region" style={{ background: '#14171d', borderBottom: '1px solid #242936' }}>
+    <div data-welcome-screen="true" className="studio-home">
+      <div className="title-bar drag-region">
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <img
             src="./icon.png"
@@ -401,256 +387,42 @@ export const WelcomeScreen: React.FC = () => {
         </div>
       </div>
 
-      {/* Clean, Uncluttered 2-Column Studio Home */}
-      <div style={{ flex: 1, display: 'flex', minHeight: 0, overflow: 'hidden' }}>
-        {/* Left Sidebar: Brand + ALL Main Actions (Novo Projeto, Abrir, Aquecimento) + Utilities */}
-        <aside
-          data-welcome-sidebar="true"
-          style={{
-            width: 262,
-            flexShrink: 0,
-            background: '#171a21',
-            borderRight: '1px solid #262b38',
-            padding: '24px 18px 18px',
-            display: 'flex',
-            flexDirection: 'column',
-            justifyContent: 'space-between',
-            gap: 20
-          }}
-        >
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 22 }}>
-            {/* Studio Brand */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '0 2px' }}>
-              <img
-                src="./icon.png"
-                alt="CelSketch"
-                style={{
-                  width: 42,
-                  height: 42,
-                  borderRadius: 10,
-                  boxShadow: '0 6px 18px rgba(58, 134, 255, 0.25)'
-                }}
-              />
-              <div>
-                <div style={{ fontSize: 18, fontWeight: 700, color: '#ffffff', letterSpacing: '-0.2px', lineHeight: 1.15 }}>
-                  CelSketch
-                </div>
-              </div>
-            </div>
-
-            {/* Primary Actions — One Single Clear Place (Zero Duplication!) */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
-              <button
-                data-welcome-new="true"
-                onClick={() => setNewProjectModalOpen(true)}
-                style={{
-                  width: '100%',
-                  background: 'linear-gradient(135deg, #2563eb, #3a86ff)',
-                  border: '1px solid #60a5fa',
-                  color: '#fff',
-                  padding: '11px 13px',
-                  borderRadius: 8,
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: 10,
-                  textAlign: 'left',
-                  boxShadow: '0 6px 18px rgba(37, 99, 235, 0.28)'
-                }}
-              >
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10, fontSize: 13, fontWeight: 700 }}>
-                  <FilePlus size={17} strokeWidth={2} />
-                  <span>Novo Projeto</span>
-                </span>
-                <span style={{ fontSize: 10.5, color: 'rgba(255,255,255,0.72)' }}>Ctrl+N</span>
-              </button>
-
-              <button
-                data-welcome-open="true"
-                onClick={handleOpenExisting}
-                style={{
-                  width: '100%',
-                  background: '#202531',
-                  border: '1px solid #30384a',
-                  color: '#e5e7eb',
-                  padding: '10px 13px',
-                  borderRadius: 8,
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: 10,
-                  textAlign: 'left'
-                }}
-              >
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10, fontSize: 12.5, fontWeight: 600 }}>
-                  <FolderOpen size={16} color="#93c5fd" />
-                  <span>Abrir Projeto</span>
-                </span>
-                <span style={{ fontSize: 10.5, color: '#7c879c' }}>Ctrl+O</span>
-              </button>
-
-              <button
-                data-welcome-warmup="true"
-                onClick={() => createWarmupScene()}
-                title="Criar folha de exercícios: elipses, pontos para conectar, linhas retas H/V e curvas em S"
-                style={{
-                  width: '100%',
-                  background: 'rgba(245, 158, 11, 0.12)',
-                  border: '1px solid rgba(245, 158, 11, 0.42)',
-                  color: '#fef3c7',
-                  padding: '10px 13px',
-                  borderRadius: 8,
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 10,
-                  fontSize: 12.5,
-                  fontWeight: 600,
-                  textAlign: 'left'
-                }}
-              >
-                <Flame size={16} color="#fbbf24" style={{ flexShrink: 0 }} />
-                <span>Modo Aquecimento</span>
-              </button>
-            </div>
+      <div className="studio-layout">
+        <aside data-welcome-sidebar="true" className="studio-sidebar">
+          <div className="studio-brand"><img src="./icon.png" alt="" />CelSketch</div>
+          <div className="studio-actions">
+            <button data-welcome-new="true" onClick={() => setNewProjectModalOpen(true)}>
+              <FilePlus size={16} />Novo projeto<kbd>Ctrl+N</kbd>
+            </button>
+            <button data-welcome-open="true" onClick={handleOpenExisting}>
+              <FolderOpen size={16} />Abrir projeto<kbd>Ctrl+O</kbd>
+            </button>
+            <button data-welcome-warmup="true" onClick={() => createWarmupScene()}>
+              <Flame size={16} />Aquecimento
+            </button>
           </div>
-
-          {/* Subtle Bottom Utilities */}
-          <div style={{ borderTop: '1px solid #242936', paddingTop: 12, display: 'flex', flexDirection: 'column', gap: 4 }}>
-            <button
-              onClick={() => setShowShortcutsModal(true)}
-              style={{
-                background: 'transparent',
-                border: 'none',
-                color: '#a3adc2',
-                display: 'flex',
-                alignItems: 'center',
-                gap: 9,
-                cursor: 'pointer',
-                fontSize: 11.5,
-                padding: '6px 6px',
-                borderRadius: 6,
-                textAlign: 'left'
-              }}
-            >
-              <Keyboard size={14} color="#7c879c" />
-              <span>Atalhos do teclado</span>
-            </button>
-
-            <button
-              onClick={() => window.harmonyAPI?.openLauncher?.()}
-              style={{
-                background: 'transparent',
-                border: 'none',
-                color: '#a3adc2',
-                display: 'flex',
-                alignItems: 'center',
-                gap: 9,
-                cursor: 'pointer',
-                fontSize: 11.5,
-                padding: '6px 6px',
-                borderRadius: 6,
-                textAlign: 'left'
-              }}
-            >
-              <Download size={14} color="#7c879c" />
-              <span>Launcher &amp; Atualizações</span>
-            </button>
-
-            <button
-              onClick={() =>
-                window.harmonyAPI?.openExternal
-                  ? window.harmonyAPI.openExternal('https://github.com/guilhermeaqw/CelSketch')
-                  : window.harmonyAPI?.openPath('https://github.com/guilhermeaqw/CelSketch')
-              }
-              style={{
-                background: 'transparent',
-                border: 'none',
-                color: '#7c879c',
-                display: 'flex',
-                alignItems: 'center',
-                gap: 9,
-                cursor: 'pointer',
-                fontSize: 11,
-                padding: '5px 6px',
-                borderRadius: 6,
-                textAlign: 'left'
-              }}
-            >
-              <Code2 size={13} color="#647086" />
-              <span>GitHub (Open Source)</span>
+          <div className="studio-utilities">
+            <button onClick={() => setShowShortcutsModal(true)}><Keyboard size={15} />Atalhos do teclado</button>
+            <button onClick={() => window.harmonyAPI?.openLauncher?.()}><Download size={15} />Launcher e atualizações</button>
+            <button onClick={() => window.harmonyAPI?.openExternal
+              ? window.harmonyAPI.openExternal('https://github.com/guilhermeaqw/CelSketch')
+              : window.harmonyAPI?.openPath('https://github.com/guilhermeaqw/CelSketch')}>
+              <Code2 size={15} />GitHub
             </button>
           </div>
         </aside>
-
-        {/* Main Right Workspace: Recent Projects Gallery OR Intuitive First-Run Quick Start */}
-        <main
-          style={{
-            flex: 1,
-            minWidth: 0,
-            minHeight: 0,
-            background: '#1d2028',
-            padding: '24px 28px',
-            display: 'flex',
-            flexDirection: 'column',
-            overflow: 'hidden'
-          }}
-        >
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  marginBottom: 16,
-                  flexShrink: 0
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                  <h2 style={{ fontSize: 16, fontWeight: 700, color: '#f1f5f9', margin: 0 }}>
-                    Projetos Recentes
-                  </h2>
-                  <span
-                    style={{
-                      fontSize: 10.5,
-                      fontWeight: 700,
-                      padding: '1px 7px',
-                      borderRadius: 99,
-                      background: '#262b38',
-                      color: '#94a3b8'
-                    }}
-                  >
-                    {recentProjects.length}
-                  </span>
-                </div>
-
-                <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-                  <button
-                    onClick={handleClearRecents}
-                    style={{
-                      background: 'none',
-                      border: 'none',
-                      color: '#8b95a7',
-                      fontSize: 11,
-                      cursor: 'pointer',
-                      padding: '2px 4px'
-                    }}
-                  >
-                    Limpar lista
-                  </button>
-                </div>
-              </div>
-
-              <div style={{ flex: 1, overflowY: 'auto', paddingRight: 4 }}>
-                <div
-                  style={{
-                    display: 'grid',
-                    gridTemplateColumns: 'repeat(auto-fill, minmax(218px, 1fr))',
-                    gap: 16
-                  }}
-                >
-                  {recentProjects.length === 0 && <p style={{ color: '#aab1bd' }}>Os projetos que você abrir ou salvar aparecerão aqui.</p>}
+        <main className="studio-gallery">
+          <header><h1>Projetos recentes</h1>
+            {recentProjects.length > 0 && <button onClick={handleClearRecents}>Limpar lista</button>}
+          </header>
+          {recentProjects.length === 0 && (
+            <div className="studio-empty">
+              <div className="studio-sheet" aria-hidden="true"><i /><i /><i /></div>
+              <h2>Nenhum projeto recente</h2>
+              <p>Abra ou salve uma cena para encontrá-la aqui.</p>
+            </div>
+          )}
+          <div className="studio-scroll"><div className="studio-grid">
                   {recentProjects.map((fp, idx) => {
                     const title = formatProjectTitle(fp);
                     const folder = formatParentFolder(fp);
@@ -676,35 +448,15 @@ export const WelcomeScreen: React.FC = () => {
                         onMouseEnter={() => setHoveredPath(fp)}
                         onMouseLeave={() => setHoveredPath(null)}
                         title={`${fp}\nClique para abrir • Arraste para reorganizar`}
-                        style={{
-                          position: 'relative',
-                          cursor: isBeingDragged ? 'grabbing' : 'pointer',
-                          display: 'flex',
-                          flexDirection: 'column',
-                          background: isDropTarget ? 'rgba(58, 134, 255, 0.14)' : '#232733',
-                          border: `1px solid ${isHovered ? '#3a86ff' : isDropTarget ? '#3a86ff' : '#2f3545'}`,
-                          borderRadius: 9,
-                          overflow: 'hidden',
-                          opacity: isBeingDragged ? 0.45 : 1,
-                          boxShadow: isHovered ? '0 8px 22px rgba(0, 0, 0, 0.38)' : '0 2px 6px rgba(0, 0, 0, 0.2)',
-                          transition: 'border-color 0.14s, box-shadow 0.14s, opacity 0.12s',
-                          touchAction: 'none',
-                          userSelect: 'none'
-                        }}
+                        className="studio-card"
+                        data-dragged={isBeingDragged}
+                        data-target={isDropTarget}
                       >
-                        {/* Thumbnail / Instant Animated Preview */}
-                        <div
-                          style={{
-                            position: 'relative',
-                            width: '100%',
-                            aspectRatio: '16 / 9',
-                            background: '#161920',
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            overflow: 'hidden'
-                          }}
-                        >
+                        <button className="studio-card-open" aria-label={`Abrir ${title}`} onClick={e => {
+                          e.stopPropagation();
+                          handleOpenRecent(fp);
+                        }} />
+                        <div className="studio-preview">
                           {activeSrc ? (
                             <img
                               src={activeSrc}
@@ -721,32 +473,10 @@ export const WelcomeScreen: React.FC = () => {
                             <FileImage size={34} strokeWidth={1.3} color="#5a6478" />
                           )}
 
-                          {/* Hover Remove Button */}
-                          {isHovered && (
-                            <button
-                              onClick={(e) => handleRemoveRecent(e, fp)}
-                              title="Remover dos recentes"
-                              style={{
-                                position: 'absolute',
-                                top: 7,
-                                right: 7,
-                                width: 22,
-                                height: 22,
-                                borderRadius: '50%',
-                                border: '1px solid rgba(255,255,255,0.16)',
-                                background: 'rgba(15, 23, 42, 0.82)',
-                                color: '#e2e8f0',
-                                cursor: 'pointer',
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                                zIndex: 5
-                              }}
-                            >
-                              <X size={12} />
-                            </button>
-                          )}
-
+                          <button className="studio-remove" onPointerDown={e => e.stopPropagation()}
+                            onClick={e => handleRemoveRecent(e, fp)} title="Remover dos recentes">
+                            <X size={13} />
+                          </button>
                           {/* Animated FPS Badge or Subtle Loading Indicator */}
                           {isAnimated && animInfo ? (
                             <span
@@ -789,33 +519,9 @@ export const WelcomeScreen: React.FC = () => {
                           ) : null}
                         </div>
 
-                        {/* Clean Card Meta Footer */}
-                        <div style={{ padding: '9px 11px', display: 'flex', flexDirection: 'column', gap: 2 }}>
-                          <span
-                            style={{
-                              fontSize: 12.5,
-                              fontWeight: 600,
-                              color: '#f1f5f9',
-                              overflow: 'hidden',
-                              textOverflow: 'ellipsis',
-                              whiteSpace: 'nowrap'
-                            }}
-                          >
-                            {title}
-                          </span>
-                          {folder && (
-                            <span
-                              style={{
-                                fontSize: 10.5,
-                                color: '#788296',
-                                overflow: 'hidden',
-                                textOverflow: 'ellipsis',
-                                whiteSpace: 'nowrap'
-                              }}
-                            >
-                              {folder}
-                            </span>
-                          )}
+                        <div className="studio-caption">
+                          <Film size={16} aria-hidden="true" />
+                          <div><strong>{title}</strong>{folder && <small>{folder}</small>}</div>
                         </div>
                       </div>
                     );

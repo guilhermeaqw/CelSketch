@@ -522,3 +522,59 @@ textarea {
   background: currentColor;
 }
 .timeline-onion-range.next::after { left: auto; right: 0; }
+
+.studio-home {
+  height: 100vh; display: flex; flex-direction: column;
+  background: var(--bg-app); color: var(--text-main);
+}
+.studio-layout { flex: 1; min-height: 0; display: flex; }
+.studio-sidebar {
+  width: clamp(185px, 22vw, 238px); flex: none; overflow-y: auto;
+  display: flex; flex-direction: column; gap: 26px;
+  padding: 28px 15px 16px; background: var(--bg-panel);
+  border-right: 1px solid var(--border-dark);
+}
+.studio-brand { display: flex; align-items: center; gap: 10px; padding: 0 7px; color: #fafafa; font-size: 20px; font-weight: 650; }
+.studio-brand img { width: 33px; height: 33px; border-radius: 7px; }
+.studio-actions, .studio-utilities { display: grid; gap: 4px; }
+.studio-home button { font-family: inherit; }
+.studio-actions button, .studio-utilities button, .studio-gallery header button {
+  display: flex; align-items: center; gap: 9px; background: transparent; color: inherit;
+  border: 1px solid transparent; border-radius: 4px; padding: 9px 10px; text-align: left; cursor: pointer;
+}
+.studio-actions button:hover, .studio-utilities button:hover, .studio-gallery header button:hover { background: #373737; color: white; }
+.studio-actions [data-welcome-new] { background: #294368; color: #e9f2ff; border-color: #456796; }
+.studio-actions [data-welcome-new]:hover { background: #345780; }
+.studio-actions kbd { margin-left: auto; opacity: .68; font: 10px 'Segoe UI', sans-serif; }
+.studio-utilities { margin-top: auto; padding-top: 12px; border-top: 1px solid #424242; color: #b3b3b3; }
+.studio-utilities button { font-size: 12px; padding: 6px 9px; }
+.studio-gallery {
+  flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column;
+  padding: clamp(16px, 3vw, 40px); background: #202020;
+}
+.studio-gallery header { display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #393939; padding-bottom: 13px; margin-bottom: 19px; }
+.studio-gallery h1 { font-size: clamp(19px, 2vw, 26px); font-weight: 600; letter-spacing: -.5px; }
+.studio-gallery header button { font-size: 12px; color: #b3b3b3; }
+.studio-scroll { overflow-y: auto; min-height: 0; }
+.studio-grid { display: grid; grid-template-columns: repeat(auto-fill,minmax(min(100%,215px),1fr)); gap: 16px; padding: 2px; }
+.studio-card { position: relative; background: #2c2c2c; border: 1px solid #424242; border-radius: 5px; overflow: hidden; touch-action: none; cursor: pointer; }
+.studio-card:hover, .studio-card:focus-within, .studio-card[data-target=true] { border-color: #79a5df; }
+.studio-card[data-dragged=true] { opacity: .5; cursor: grabbing; }
+.studio-card-open { position: absolute; inset: 0; z-index: 1; background: transparent; border: 0; cursor: inherit; }
+.studio-card-open:focus-visible { outline: 2px solid #92beff; outline-offset: -2px; }
+.studio-preview { position: relative; aspect-ratio: 16 / 9; display: grid; place-items: center; background: #262626; overflow: hidden; }
+.studio-caption { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-top: 1px solid #414141; }
+.studio-caption svg { flex: none; color: #99a5b6; }
+.studio-caption div { min-width: 0; }
+.studio-caption strong, .studio-caption small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.studio-caption strong { font-size: 13px; }
+.studio-caption small { color: #b4b4b4; font-size: 11px; margin-top: 2px; }
+.studio-remove { position: absolute; z-index: 2; right: 6px; top: 6px; width: 24px; height: 24px; display: grid; place-items: center; border: 1px solid #747474; border-radius: 4px; background: #262626; color: white; opacity: 0; pointer-events: none; cursor: pointer; }
+.studio-card:hover .studio-remove, .studio-card:focus-within .studio-remove { opacity: 1; pointer-events: auto; }
+.studio-empty { flex: 1; display: grid; align-content: center; justify-items: center; text-align: center; padding: 12px; }
+.studio-empty h2 { font-size: 17px; font-weight: 600; margin: 22px 0 5px; }
+.studio-empty p { color: #aaa; font-size: 13px; }
+.studio-sheet { position: relative; width: 120px; height: 78px; border-radius: 3px; border: 1px solid #60656d; background: repeating-linear-gradient(0deg,transparent 0 14px,#393b3e 14px 15px),#303236; box-shadow: -4px 4px #2d2d2d,-5px 5px #555,-9px 9px #2b2b2b,-10px 10px #454545; }
+.studio-sheet i { position: absolute; width: 21px; height: 21px; border: 2px solid #91b9ed; border-radius: 50%; top: 39px; left: 15px; opacity: .3; }
+.studio-sheet i:nth-child(2) { left: 45px; top: 20px; opacity: .6; }
+.studio-sheet i:last-child { left: 77px; top: 13px; opacity: 1; }
