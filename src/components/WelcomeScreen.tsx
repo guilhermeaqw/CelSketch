@@ -12,8 +12,7 @@ import {
   Flame,
   Play,
   Film,
-  Smartphone,
-  Sparkles
+  Smartphone
 } from 'lucide-react';
 import { useHarmonyStore } from '../store/useHarmonyStore';
 import { unpackProjectPayload } from '../utils/projectCodec';
@@ -448,9 +447,6 @@ export const WelcomeScreen: React.FC = () => {
                 <div style={{ fontSize: 18, fontWeight: 700, color: '#ffffff', letterSpacing: '-0.2px', lineHeight: 1.15 }}>
                   CelSketch
                 </div>
-                <div style={{ fontSize: 11, color: '#7e889b', marginTop: 2 }}>
-                  Animação 2D &amp; Desenho
-                </div>
               </div>
             </div>
 
@@ -469,18 +465,17 @@ export const WelcomeScreen: React.FC = () => {
                   cursor: 'pointer',
                   display: 'flex',
                   alignItems: 'center',
-                  gap: 11,
+                  justifyContent: 'space-between',
+                  gap: 10,
                   textAlign: 'left',
                   boxShadow: '0 6px 18px rgba(37, 99, 235, 0.28)'
                 }}
               >
-                <FilePlus size={18} strokeWidth={2} style={{ flexShrink: 0 }} />
-                <div style={{ minWidth: 0, flex: 1 }}>
-                  <div style={{ fontSize: 13, fontWeight: 700, lineHeight: 1.2 }}>Novo Projeto</div>
-                  <div style={{ fontSize: 10.5, color: 'rgba(255,255,255,0.78)', marginTop: 2 }}>
-                    Nova cena em branco • Ctrl+N
-                  </div>
-                </div>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10, fontSize: 13, fontWeight: 700 }}>
+                  <FilePlus size={17} strokeWidth={2} />
+                  <span>Novo Projeto</span>
+                </span>
+                <span style={{ fontSize: 10.5, color: 'rgba(255,255,255,0.72)' }}>Ctrl+N</span>
               </button>
 
               <button
@@ -496,17 +491,16 @@ export const WelcomeScreen: React.FC = () => {
                   cursor: 'pointer',
                   display: 'flex',
                   alignItems: 'center',
-                  gap: 11,
+                  justifyContent: 'space-between',
+                  gap: 10,
                   textAlign: 'left'
                 }}
               >
-                <FolderOpen size={17} color="#93c5fd" style={{ flexShrink: 0 }} />
-                <div style={{ minWidth: 0, flex: 1 }}>
-                  <div style={{ fontSize: 12.5, fontWeight: 600, lineHeight: 1.2 }}>Abrir Projeto</div>
-                  <div style={{ fontSize: 10.5, color: '#8b95a7', marginTop: 2 }}>
-                    Arquivo .celsketch • Ctrl+O
-                  </div>
-                </div>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10, fontSize: 12.5, fontWeight: 600 }}>
+                  <FolderOpen size={16} color="#93c5fd" />
+                  <span>Abrir Projeto</span>
+                </span>
+                <span style={{ fontSize: 10.5, color: '#7c879c' }}>Ctrl+O</span>
               </button>
 
               <button
@@ -517,25 +511,20 @@ export const WelcomeScreen: React.FC = () => {
                   width: '100%',
                   background: 'rgba(245, 158, 11, 0.12)',
                   border: '1px solid rgba(245, 158, 11, 0.42)',
-                  color: '#fde68a',
+                  color: '#fef3c7',
                   padding: '10px 13px',
                   borderRadius: 8,
                   cursor: 'pointer',
                   display: 'flex',
                   alignItems: 'center',
-                  gap: 11,
+                  gap: 10,
+                  fontSize: 12.5,
+                  fontWeight: 600,
                   textAlign: 'left'
                 }}
               >
-                <Flame size={17} color="#fbbf24" style={{ flexShrink: 0 }} />
-                <div style={{ minWidth: 0, flex: 1 }}>
-                  <div style={{ fontSize: 12.5, fontWeight: 600, lineHeight: 1.2, color: '#fef3c7' }}>
-                    Modo Aquecimento
-                  </div>
-                  <div style={{ fontSize: 10.5, color: '#d6b46c', marginTop: 2 }}>
-                    Treino de traço e soltura
-                  </div>
-                </div>
+                <Flame size={16} color="#fbbf24" style={{ flexShrink: 0 }} />
+                <span>Modo Aquecimento</span>
               </button>
             </div>
           </div>
@@ -633,30 +622,9 @@ export const WelcomeScreen: React.FC = () => {
               }}
             >
               <div style={{ textAlign: 'center' }}>
-                <div
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 6,
-                    fontSize: 11,
-                    fontWeight: 600,
-                    color: '#93c5fd',
-                    background: 'rgba(58, 134, 255, 0.14)',
-                    border: '1px solid rgba(58, 134, 255, 0.32)',
-                    padding: '3px 10px',
-                    borderRadius: 99,
-                    marginBottom: 12
-                  }}
-                >
-                  <Sparkles size={12} />
-                  <span>Bem-vindo ao CelSketch</span>
-                </div>
-                <h1 style={{ fontSize: 22, fontWeight: 700, color: '#f8fafc', margin: 0, letterSpacing: '-0.3px' }}>
-                  O que você quer criar hoje?
+                <h1 style={{ fontSize: 20, fontWeight: 700, color: '#f8fafc', margin: 0, letterSpacing: '-0.3px' }}>
+                  Início Rápido
                 </h1>
-                <p style={{ fontSize: 12.5, color: '#8b95a7', margin: '8px 0 0', lineHeight: 1.5 }}>
-                  Escolha um modelo rápido abaixo para começar com 1 clique, ou use o menu à esquerda para personalizar sua cena.
-                </p>
               </div>
 
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12, width: '100%' }}>
@@ -800,9 +768,6 @@ export const WelcomeScreen: React.FC = () => {
                 </div>
 
                 <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-                  <span style={{ fontSize: 11, color: '#6b7588' }}>
-                    Passe o mouse para pré-visualizar{recentProjects.length > 1 ? ' • Arraste para ordenar' : ''}
-                  </span>
                   <button
                     onClick={handleClearRecents}
                     style={{

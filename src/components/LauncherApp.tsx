@@ -582,7 +582,7 @@ export const LauncherApp: React.FC = () => {
               style={{
                 position: 'relative',
                 borderRadius: 16,
-                padding: '22px 24px 20px',
+                padding: '20px 24px 20px',
                 background:
                   'radial-gradient(circle at 88% 24%, rgba(56, 189, 248, 0.28) 0%, rgba(37, 99, 235, 0.16) 36%, transparent 64%), linear-gradient(128deg, #1b3668 0%, #152548 48%, #101930 100%)',
                 border: '1px solid rgba(147, 197, 253, 0.20)',
@@ -591,7 +591,7 @@ export const LauncherApp: React.FC = () => {
                 display: 'flex',
                 flexDirection: 'column',
                 justifyContent: 'space-between',
-                minHeight: 218
+                minHeight: 184
               }}
             >
               {/* Subtle Pure-Vector 2D Animation Grid & Timeline Graphic (Right Side Decorative Geometry) */}
@@ -725,14 +725,11 @@ export const LauncherApp: React.FC = () => {
                 )}
               </div>
 
-              {/* Center Hero Title & Description */}
-              <div style={{ position: 'relative', zIndex: 2, maxWidth: 440, margin: '10px 0 14px' }}>
-                <div style={{ fontSize: 28, fontWeight: 800, color: '#ffffff', letterSpacing: '-0.5px', lineHeight: 1.1 }}>
+              {/* Center Hero Title */}
+              <div style={{ position: 'relative', zIndex: 2, margin: '14px 0 16px' }}>
+                <div style={{ fontSize: 30, fontWeight: 800, color: '#ffffff', letterSpacing: '-0.6px', lineHeight: 1.05 }}>
                   CelSketch
                 </div>
-                <p style={{ margin: '7px 0 0', fontSize: 12.5, color: '#bfd2ee', lineHeight: 1.5 }}>
-                  Estúdio de animação 2D e desenho digital com preenchimento inteligente, timeline fluida, câmera 2D e referências por cena.
-                </p>
               </div>
 
               {/* Bottom Hero CTA Row (Ankama signature cobalt blue button + status/secondary) */}
@@ -1105,10 +1102,7 @@ export const LauncherApp: React.FC = () => {
                       }}
                     >
                       <FilePlus size={20} color="#60a5fa" />
-                      <div>
-                        <div style={{ fontSize: 12.5, fontWeight: 700, color: '#f8fafc' }}>Nova Cena</div>
-                        <div style={{ fontSize: 10.5, color: '#94a3b8', marginTop: 2 }}>Abrir tela inicial do estúdio</div>
-                      </div>
+                      <div style={{ fontSize: 13, fontWeight: 700, color: '#f8fafc' }}>Nova Cena</div>
                     </button>
                     <button
                       className="cs-card"
@@ -1126,10 +1120,7 @@ export const LauncherApp: React.FC = () => {
                       }}
                     >
                       <FolderOpen size={20} color="#38bdf8" />
-                      <div>
-                        <div style={{ fontSize: 12.5, fontWeight: 700, color: '#f8fafc' }}>Abrir .celsketch</div>
-                        <div style={{ fontSize: 10.5, color: '#94a3b8', marginTop: 2 }}>Escolher cena no computador</div>
-                      </div>
+                      <div style={{ fontSize: 13, fontWeight: 700, color: '#f8fafc' }}>Abrir .celsketch</div>
                     </button>
                     <button
                       className="cs-card"
@@ -1146,10 +1137,7 @@ export const LauncherApp: React.FC = () => {
                       }}
                     >
                       <Sparkles size={20} color="#818cf8" />
-                      <div>
-                        <div style={{ fontSize: 12.5, fontWeight: 700, color: '#f8fafc' }}>Notas da Versão</div>
-                        <div style={{ fontSize: 10.5, color: '#94a3b8', marginTop: 2 }}>Ver melhorias da v{appVersion}</div>
-                      </div>
+                      <div style={{ fontSize: 13, fontWeight: 700, color: '#f8fafc' }}>Novidades v{appVersion}</div>
                     </button>
                   </>
                 )}

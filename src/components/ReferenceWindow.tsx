@@ -124,8 +124,9 @@ export const ReferenceWindow: React.FC<{ standalone?: boolean }> = ({ standalone
   // Embedded mode: bind 1:1 with the active scene's `referenceBoard` in Zustand (each .celsketch file has its own board!)
   useEffect(() => {
     if (standalone) return;
+    const sceneChanged = lastSceneIdRef.current !== activeSceneId;
     // If user switched tabs before the short debounce fired, flush pending edits to the PREVIOUS scene tab!
-    if (lastSceneIdRef.current !== activeSceneId) {
+    if (sceneChanged) {
       const pending = pendingSaveRef.current;
       if (pending && pending.sceneId === lastSceneIdRef.current) {
         pendingSaveRef.current = null;
@@ -142,7 +143,8 @@ export const ReferenceWindow: React.FC<{ standalone?: boolean }> = ({ standalone
       groups: sceneReferenceBoard?.groups || [],
       grayscale: Boolean(sceneReferenceBoard?.grayscale)
     });
-    if (incomingJson === lastPushedJsonRef.current && hydratedRef.current) return;
+    // Always apply incoming board on scene switch so un-flushed local items from previous scene never leak into the new scene!
+    if (!sceneChanged && incomingJson === lastPushedJsonRef.current && hydratedRef.current) return;
     applyIncomingBoard(sceneReferenceBoard);
   }, [standalone, activeSceneId, sceneReferenceBoard, applyIncomingBoard]);
 
