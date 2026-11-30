@@ -14,19 +14,26 @@ app.on('window-all-closed', () => {
 // Minimal IPC stubs so the renderer boots cleanly in headless test mode
 ipcMain.handle('file:getLaunchFile', () => null);
 ipcMain.handle('file:checkRecovery', () => ({ exists: false }));
-ipcMain.handle('app:getInfo', () => ({ version: '1.8.0', installMode: 'installed', platform: process.platform, editorOpen: false }));
+ipcMain.handle('app:getInfo', () => ({ version: '1.8.1', installMode: 'installed', platform: process.platform, editorOpen: false }));
 ipcMain.handle('launcher:getPrefs', () => ({ autoLaunchIfUpToDate: false }));
 ipcMain.handle('launcher:setPrefs', (_e, p) => ({ autoLaunchIfUpToDate: Boolean(p?.autoLaunchIfUpToDate) }));
-ipcMain.handle('updater:check', () => ({ updateAvailable: false, currentVersion: '1.8.0', latestVersion: '1.8.0' }));
+ipcMain.handle('updater:check', () => ({ updateAvailable: false, currentVersion: '1.8.1', latestVersion: '1.8.1' }));
 ipcMain.handle('updater:getLastCheck', () => null);
 ipcMain.handle('window:setDirty', () => {});
 ipcMain.handle('system:listFonts', () => ['Segoe UI', 'Arial']);
 let sharedBoard = null;
 let lastSavedPayload = null;
 let lastAutoSavePath = null;
+let lastExportedGifBytes = null;
 ipcMain.handle('file:saveProject', (_e, { content }) => {
   lastSavedPayload = content;
   return { canceled: false, filePath: 'C:\\Temp\\test_scene.celsketch' };
+});
+ipcMain.handle('file:saveBinaryFile', (_e, { defaultName, bytes }) => {
+  if (/\.gif$/i.test(defaultName || '')) {
+    lastExportedGifBytes = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes || []);
+  }
+  return { canceled: false, filePath: `C:\\Temp\\${defaultName || 'out.bin'}` };
 });
 ipcMain.handle('file:autoSave', (_e, { currentPath }) => {
   lastAutoSavePath = currentPath || null;
@@ -221,10 +228,16 @@ app.whenReady().then(async () => {
           rowsAfterInsert.length === rowsBeforeInsert.length + 1 &&
           bottomIdxAfter >= 2; // inserted right above bottom, NOT at index 0!
 
-        // v1.6.0: Clipping Mask Ctrl+Alt+G
+        // v1.6.0 + v1.8.1: Clipping Mask Ctrl+Alt+G + Unmistakable Visual Feedback (badge, toolbar button, status pill, HUD toast!)
         window.dispatchEvent(new KeyboardEvent('keydown', { key: 'g', ctrlKey: true, altKey: true, bubbles: true }));
-        await sleep(140);
+        await sleep(160);
         const clipMaskToggled = Boolean(document.querySelector('[data-layer-row][data-clipping="true"]'));
+        const clipMaskVisualFeedback = Boolean(
+          document.querySelector('[data-clipping-badge="true"]') &&
+          document.querySelector('[data-status-clipping="true"]') &&
+          document.querySelector('[data-clipping-toast="true"]') &&
+          /Clip ON/i.test(document.querySelector('[data-clipping-toolbar-btn="true"]')?.textContent || '')
+        );
         // Toggle back off so merge test stays clean
         window.dispatchEvent(new KeyboardEvent('keydown', { key: 'g', ctrlKey: true, altKey: true, bubbles: true }));
         await sleep(100);
@@ -539,6 +552,54 @@ app.whenReady().then(async () => {
           await sleep(80);
         }
 
+        // v1.8.1 Test: GIF Export 0-100% Optimization Slider + Full-Res 256-color GIF89a export!
+        let gifOptSliderWorked = false;
+        const exportBtn = Array.from(document.querySelectorAll('.top-toolbar button')).find(b => /Exportar/i.test(b.textContent || ''));
+        if (exportBtn) {
+          exportBtn.click();
+          await sleep(180);
+          const gifFmtBtn = Array.from(document.querySelectorAll('button')).find(b => /GIF Animado/i.test(b.textContent || ''));
+          gifFmtBtn && gifFmtBtn.click();
+          await sleep(100);
+          const slider = document.querySelector('[data-gif-opt-slider="true"]');
+          const specsAt0 = document.querySelector('[data-gif-opt-specs="true"]')?.textContent || '';
+          const nativeSetter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+          let specsAt85 = '';
+          if (slider) {
+            nativeSetter.call(slider, '85');
+            slider.dispatchEvent(new Event('input', { bubbles: true }));
+            slider.dispatchEvent(new Event('change', { bubbles: true }));
+            await sleep(80);
+            specsAt85 = document.querySelector('[data-gif-opt-specs="true"]')?.textContent || '';
+            // Set back to 0% (Original) and export 2 frames so we verify GIF89a output quickly
+            nativeSetter.call(slider, '0');
+            slider.dispatchEvent(new Event('input', { bubbles: true }));
+            slider.dispatchEvent(new Event('change', { bubbles: true }));
+            await sleep(60);
+          }
+          // Limit end frame to 2 for a super fast E2E encode test
+          const numInputsExp = Array.from(document.querySelectorAll('input[type="number"]'));
+          const endInputExp = numInputsExp[numInputsExp.length - 1];
+          if (endInputExp) {
+            nativeSetter.call(endInputExp, '2');
+            endInputExp.dispatchEvent(new Event('input', { bubbles: true }));
+            endInputExp.dispatchEvent(new Event('change', { bubbles: true }));
+            await sleep(40);
+          }
+          const runExpBtn = Array.from(document.querySelectorAll('button')).reverse().find(b => b.textContent?.trim() === 'Exportar');
+          runExpBtn && runExpBtn.click();
+          await sleep(900);
+          gifOptSliderWorked = Boolean(
+            slider &&
+            /1920×1080/.test(specsAt0) &&
+            /256 cores/.test(specsAt0) &&
+            !/1920×1080/.test(specsAt85)
+          );
+          const closeExpBtn = Array.from(document.querySelectorAll('button')).find(b => b.textContent?.trim() === 'Fechar');
+          closeExpBtn && closeExpBtn.click();
+          await sleep(100);
+        }
+
         // Trigger Ctrl+S one more time so the saved ZIP includes our scene notes & per-scene referenceBoard!
         window.dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true, bubbles: true }));
         await sleep(260);
@@ -558,6 +619,7 @@ app.whenReady().then(async () => {
           shapesFlyoutHasNewTools,
           insertedAboveActive,
           clipMaskToggled,
+          clipMaskVisualFeedback,
           contextMenuHasMerge,
           mergedSelectedOk,
           liquifyWorked,
@@ -570,6 +632,7 @@ app.whenReady().then(async () => {
           specificLayerRefWorked,
           notesChecklistWorked,
           perSceneRefBoardIsolated,
+          gifOptSliderWorked,
           smartFillDebug: window.__smartFillDebug || null,
           renderedRulerFramesFor600: renderedRulerFrames,
           timelineVirtualized: renderedRulerFrames > 10 && renderedRulerFrames < 140
@@ -698,6 +761,16 @@ app.whenReady().then(async () => {
       byteLength: savedBytes ? savedBytes.length : 0
     };
 
+    report.gifExport = {
+      exported: Boolean(lastExportedGifBytes && lastExportedGifBytes.length > 64),
+      isValidGif89a: Boolean(
+        lastExportedGifBytes &&
+          lastExportedGifBytes.length > 64 &&
+          String.fromCharCode(...lastExportedGifBytes.slice(0, 6)) === 'GIF89a'
+      ),
+      byteLength: lastExportedGifBytes ? lastExportedGifBytes.length : 0
+    };
+
     report.ok =
       report.errors.length === 0 &&
       report.launcher.hasTitle &&
@@ -714,6 +787,7 @@ app.whenReady().then(async () => {
       report.editor.shapesFlyoutHasNewTools &&
       report.editor.insertedAboveActive &&
       report.editor.clipMaskToggled &&
+      report.editor.clipMaskVisualFeedback &&
       report.editor.contextMenuHasMerge &&
       report.editor.mergedSelectedOk &&
       report.editor.liquifyWorked &&
@@ -726,6 +800,8 @@ app.whenReady().then(async () => {
       report.editor.specificLayerRefWorked &&
       report.editor.notesChecklistWorked &&
       report.editor.perSceneRefBoardIsolated &&
+      report.editor.gifOptSliderWorked &&
+      report.gifExport.isValidGif89a &&
       report.editor.timelineVirtualized &&
       report.zipCodec.isValidZipHeader &&
       report.webglBenchmark.hasWebGL2 &&

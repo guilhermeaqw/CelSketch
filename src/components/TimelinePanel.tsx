@@ -755,6 +755,51 @@ export const TimelinePanel: React.FC = () => {
                   style={{ width: 48, accentColor: '#3a86ff' }}
                 />
               </label>
+
+              {activeLayer.type === 'drawing' && (
+                <button
+                  data-clipping-toolbar-btn="true"
+                  className="icon-btn"
+                  onClick={() => toggleLayerClippingMask(activeLayer.id)}
+                  title={
+                    activeLayer.clippingMask
+                      ? 'Clipping Mask ATIVO — clique ou aperte Ctrl+Alt+G para desativar'
+                      : 'Ativar Clipping Mask na camada abaixo (Ctrl+Alt+G)'
+                  }
+                  style={
+                    activeLayer.clippingMask
+                      ? {
+                          height: 20,
+                          padding: '0 6px',
+                          gap: 3,
+                          background: 'rgba(244, 63, 94, 0.28)',
+                          borderColor: '#f43f5e',
+                          color: '#ffe4e6',
+                          fontWeight: 700,
+                          fontSize: 10,
+                          boxShadow: '0 0 8px rgba(244, 63, 94, 0.35)'
+                        }
+                      : {
+                          height: 20,
+                          padding: '0 6px',
+                          gap: 3,
+                          fontSize: 10,
+                          color: '#9ca3af'
+                        }
+                  }
+                >
+                  <svg width="11" height="11" viewBox="0 0 12 12" fill="none">
+                    <path
+                      d="M3 2v4.5A1.5 1.5 0 0 0 4.5 8H9M9 8l-2-2M9 8l-2 2"
+                      stroke="currentColor"
+                      strokeWidth="1.5"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                  <span>{activeLayer.clippingMask ? 'Clip ON' : 'Clip'}</span>
+                </button>
+              )}
             </div>
           )}
 
@@ -1083,6 +1128,25 @@ export const TimelinePanel: React.FC = () => {
             const isActive = layer.id === activeLayerId;
             const isSelected = selectedLayerIds.includes(layer.id);
             const isChild = Boolean(layer.parentId);
+            const isClipped = layer.type === 'drawing' && Boolean(layer.clippingMask);
+            let clipBaseLayer: (typeof layers)[number] | null = null;
+            if (isClipped && origIndex >= 0) {
+              for (let k = origIndex + 1; k < layers.length; k++) {
+                if (layers[k].type !== 'drawing') continue;
+                if (!layers[k].clippingMask) {
+                  clipBaseLayer = layers[k];
+                  break;
+                }
+              }
+            }
+            let isClipBase = false;
+            if (layer.type === 'drawing' && !layer.clippingMask && origIndex > 0) {
+              for (let k = origIndex - 1; k >= 0; k--) {
+                if (layers[k].type !== 'drawing') continue;
+                isClipBase = Boolean(layers[k].clippingMask);
+                break;
+              }
+            }
 
             // Compute Cel Exposure blocks for this layer (sorted & clamped to both nextStart AND totalFrames!)
             const sortedEntries = Object.entries(layer.frames)
@@ -1163,7 +1227,15 @@ export const TimelinePanel: React.FC = () => {
                     }
                     setLayerMenu({ x: e.clientX, y: e.clientY, layerId: layer.id });
                   }}
-                  title="Botão direito: Mesclar/Clipping Mask • Arraste para reordenar • Shift+Clique intervalo • Ctrl+Clique várias"
+                  title={
+                    isClipped
+                      ? clipBaseLayer
+                        ? `Clipping Mask ATIVO → recortado em "${clipBaseLayer.name}" (Ctrl+Alt+G para desativar)`
+                        : 'Clipping Mask ATIVO, mas sem camada de desenho abaixo!'
+                      : isClipBase
+                      ? 'Camada base de Clipping Mask • Botão direito: opções • Arraste para reordenar'
+                      : 'Botão direito: Mesclar/Clipping Mask • Arraste para reordenar • Shift+Clique intervalo • Ctrl+Clique várias'
+                  }
                   style={{
                     width: 262,
                     height: 26,
@@ -1173,9 +1245,24 @@ export const TimelinePanel: React.FC = () => {
                     zIndex: 15,
                     display: 'flex',
                     alignItems: 'center',
-                    padding: `0 6px 0 ${isChild ? 20 : 6}px`,
-                    gap: 5,
-                    background: isActive ? '#2d4b75' : isSelected ? '#263b59' : '#262626',
+                    padding: `0 6px 0 ${(isChild ? 20 : 6) + (isClipped ? 4 : 0)}px`,
+                    gap: 4,
+                    background: isClipped
+                      ? isActive
+                        ? 'linear-gradient(90deg, rgba(244, 63, 94, 0.34) 0%, #2d4b75 44%)'
+                        : isSelected
+                        ? 'linear-gradient(90deg, rgba(244, 63, 94, 0.25) 0%, #263b59 44%)'
+                        : 'linear-gradient(90deg, rgba(244, 63, 94, 0.17) 0%, #262626 52%)'
+                      : isActive
+                      ? '#2d4b75'
+                      : isSelected
+                      ? '#263b59'
+                      : '#262626',
+                    boxShadow: isClipped
+                      ? clipBaseLayer
+                        ? 'inset 4px 0 0 #f43f5e'
+                        : 'inset 4px 0 0 #f59e0b'
+                      : undefined,
                     borderRight: '1px solid #181818',
                     cursor: 'grab'
                   }}
@@ -1284,6 +1371,44 @@ export const TimelinePanel: React.FC = () => {
                       <button
                         onClick={(e) => {
                           e.stopPropagation();
+                          toggleLayerClippingMask(layer.id);
+                        }}
+                        style={{
+                          background: isClipped ? '#f43f5e' : 'transparent',
+                          border: `1px solid ${isClipped ? '#fda4af' : '#444'}`,
+                          borderRadius: 2,
+                          width: 15,
+                          height: 15,
+                          padding: 0,
+                          cursor: 'pointer',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          color: isClipped ? '#fff' : '#777',
+                          boxShadow: isClipped ? '0 0 6px rgba(244, 63, 94, 0.65)' : undefined,
+                          flexShrink: 0
+                        }}
+                        title={
+                          isClipped
+                            ? clipBaseLayer
+                              ? `Clipping Mask ATIVO → recortado em "${clipBaseLayer.name}" (Ctrl+Alt+G)`
+                              : 'Clipping Mask ATIVO (sem camada base abaixo)'
+                            : 'Ativar Clipping Mask na camada abaixo (Ctrl+Alt+G)'
+                        }
+                      >
+                        <svg width="10" height="10" viewBox="0 0 12 12" fill="none">
+                          <path
+                            d="M2.5 2v4.5A1.5 1.5 0 0 0 4 8h5M9 8L6.8 5.8M9 8l-2.2 2.2"
+                            stroke="currentColor"
+                            strokeWidth="1.6"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          />
+                        </svg>
+                      </button>
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
                           toggleLayerHold(layer.id);
                         }}
                         style={{
@@ -1297,6 +1422,22 @@ export const TimelinePanel: React.FC = () => {
                         <Pin size={11} />
                       </button>
                     </>
+                  )}
+
+                  {isClipped && (
+                    <span
+                      style={{
+                        color: clipBaseLayer ? '#fb7185' : '#fbbf24',
+                        fontSize: 11,
+                        fontWeight: 800,
+                        lineHeight: 1,
+                        flexShrink: 0,
+                        marginLeft: 1
+                      }}
+                      title={clipBaseLayer ? `Recortado em "${clipBaseLayer.name}"` : 'Sem camada base abaixo'}
+                    >
+                      ⤵
+                    </span>
                   )}
 
                   <span
@@ -1331,24 +1472,60 @@ export const TimelinePanel: React.FC = () => {
                       style={{ flex: 1, height: 20, fontSize: 11 }}
                     />
                   ) : (
-                    <span
-                      onDoubleClick={(e) => {
-                        e.stopPropagation();
-                        setEditingLayerId(layer.id);
-                        setEditingName(layer.name);
-                      }}
-                      title="Duplo-clique para renomear"
-                      style={{
-                        fontSize: 11,
-                        color: isActive ? '#fff' : '#ccc',
-                        overflow: 'hidden',
-                        textOverflow: 'ellipsis',
-                        whiteSpace: 'nowrap',
-                        flex: 1
-                      }}
-                    >
-                      {layer.type === 'folder' ? `📁 ${layer.name}` : layer.name}
-                    </span>
+                    <>
+                      <span
+                        onDoubleClick={(e) => {
+                          e.stopPropagation();
+                          setEditingLayerId(layer.id);
+                          setEditingName(layer.name);
+                        }}
+                        title={isClipBase ? 'Camada base de Clipping Mask • Duplo-clique para renomear' : 'Duplo-clique para renomear'}
+                        style={{
+                          fontSize: 11,
+                          color: isActive ? '#fff' : isClipped ? '#ffe4e6' : '#ccc',
+                          fontWeight: isClipped ? 600 : undefined,
+                          textDecoration: isClipBase ? 'underline' : undefined,
+                          textDecorationStyle: isClipBase ? 'dashed' : undefined,
+                          textDecorationColor: isClipBase ? '#fb7185' : undefined,
+                          textUnderlineOffset: isClipBase ? 2 : undefined,
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          whiteSpace: 'nowrap',
+                          flex: 1
+                        }}
+                      >
+                        {layer.type === 'folder' ? `📁 ${layer.name}` : layer.name}
+                      </span>
+                      {isClipped && (
+                        <span
+                          data-clipping-badge="true"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            toggleLayerClippingMask(layer.id);
+                          }}
+                          title={
+                            clipBaseLayer
+                              ? `Clipping Mask ativo em "${clipBaseLayer.name}" — clique para desativar`
+                              : 'Sem camada de desenho abaixo — clique para desativar'
+                          }
+                          style={{
+                            fontSize: 8.5,
+                            fontWeight: 800,
+                            letterSpacing: '0.03em',
+                            padding: '1px 4px',
+                            borderRadius: 3,
+                            background: clipBaseLayer ? 'rgba(244, 63, 94, 0.30)' : 'rgba(245, 158, 11, 0.28)',
+                            border: `1px solid ${clipBaseLayer ? '#f43f5e' : '#f59e0b'}`,
+                            color: clipBaseLayer ? '#ffe4e6' : '#fde68a',
+                            flexShrink: 0,
+                            cursor: 'pointer',
+                            lineHeight: '11px'
+                          }}
+                        >
+                          {clipBaseLayer ? 'CLIP' : 'SEM BASE'}
+                        </span>
+                      )}
+                    </>
                   )}
                 </div>
 
@@ -1358,7 +1535,9 @@ export const TimelinePanel: React.FC = () => {
                     display: 'flex',
                     width: gridWidth,
                     height: 26,
-                    position: 'relative'
+                    position: 'relative',
+                    background: isClipped ? 'rgba(244, 63, 94, 0.05)' : undefined,
+                    boxShadow: isClipped ? 'inset 2px 0 0 rgba(244, 63, 94, 0.55)' : undefined
                   }}
                 >
                   {/* Background Grid Cells — Horizontally Virtualized + O(visible) exposure scan! */}

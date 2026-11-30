@@ -4,7 +4,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { useHarmonyStore } from '../store/useHarmonyStore';
 import { preloadFrameImages, renderFrameToCanvas } from '../utils/canvasRenderer';
 import {
-  computeGifDimensions,
+  computeGifExportProfile,
   exportPngSequence,
   exportGifAnimation,
   exportVideoAnimation,
@@ -48,12 +48,33 @@ export const ExportModal: React.FC = () => {
   const [startFrame, setStartFrame] = useState(playStart);
   const [endFrame, setEndFrame] = useState(playEnd);
   const [transparentBg, setTransparentBg] = useState(false);
+  const [gifOptimization, setGifOptimization] = useState<number>(() => {
+    try {
+      const saved = Number(localStorage.getItem('celsketch_gif_opt'));
+      return Number.isFinite(saved) && saved >= 0 && saved <= 100 ? Math.round(saved) : 0;
+    } catch {
+      return 0;
+    }
+  });
   const [status, setStatus] = useState('');
   const [isError, setIsError] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const videoCodec = useMemo(() => pickSupportedVideoCodec(), []);
-  const gifDims = useMemo(() => computeGifDimensions(canvasWidth, canvasHeight), [canvasWidth, canvasHeight]);
+  const gifProfile = useMemo(
+    () => computeGifExportProfile(canvasWidth, canvasHeight, fps, gifOptimization),
+    [canvasWidth, canvasHeight, fps, gifOptimization]
+  );
+
+  const updateGifOpt = (val: number) => {
+    const clamped = Math.max(0, Math.min(100, Math.round(val)));
+    setGifOptimization(clamped);
+    try {
+      localStorage.setItem('celsketch_gif_opt', String(clamped));
+    } catch {
+      // ignore
+    }
+  };
 
   useEffect(() => {
     if (exportModalOpen) {
@@ -137,13 +158,21 @@ export const ExportModal: React.FC = () => {
           canvasHeight,
           projectName,
           setStatus,
-          postProcess
+          postProcess,
+          gifOptimization
         );
         if (res.error) {
           setIsError(true);
           setStatus(`Erro: ${res.error}`);
+        } else if (res.canceled) {
+          setStatus('');
         } else {
-          setStatus(res.canceled ? '' : 'GIF animado exportado!');
+          const sizeLabel = res.byteLength
+            ? res.byteLength >= 1024 * 1024
+              ? ` (${(res.byteLength / (1024 * 1024)).toFixed(2)} MB)`
+              : ` (${Math.max(1, Math.round(res.byteLength / 1024))} KB)`
+            : '';
+          setStatus(`GIF animado exportado!${sizeLabel}`);
         }
       } else if (format === 'mp4') {
         const res = await exportVideoAnimation(
@@ -290,10 +319,99 @@ export const ExportModal: React.FC = () => {
             </label>
           )}
 
-          <div style={{ fontSize: 11, color: '#999' }}>
-            Resolução:{' '}
-            {format === 'gif' ? `${gifDims.gifW}×${gifDims.gifH} (otimizado)` : `${canvasWidth}×${canvasHeight}`} •{' '}
-            {fps} FPS {format !== 'png' ? `• ${safeEnd - safeStart + 1} frames` : ''}
+          {format === 'gif' && (
+            <div
+              style={{
+                background: '#222630',
+                border: '1px solid #353c4d',
+                borderRadius: 6,
+                padding: '9px 10px',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 7
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                <span style={{ fontSize: 11.5, fontWeight: 600, color: '#e5e7eb' }}>
+                  Otimização do GIF
+                </span>
+                <span
+                  style={{
+                    fontSize: 10.5,
+                    fontWeight: 700,
+                    padding: '1px 7px',
+                    borderRadius: 99,
+                    background:
+                      gifOptimization <= 25
+                        ? 'rgba(16, 185, 129, 0.2)'
+                        : gifOptimization <= 65
+                        ? 'rgba(56, 189, 248, 0.2)'
+                        : 'rgba(245, 158, 11, 0.2)',
+                    color:
+                      gifOptimization <= 25
+                        ? '#6ee7b7'
+                        : gifOptimization <= 65
+                        ? '#7dd3fc'
+                        : '#fcd34d'
+                  }}
+                >
+                  {gifOptimization}% — {gifProfile.qualityLabel}
+                </span>
+              </div>
+
+              <input
+                data-gif-opt-slider="true"
+                type="range"
+                min={0}
+                max={100}
+                step={1}
+                value={gifOptimization}
+                disabled={busy}
+                onChange={(e) => updateGifOpt(Number(e.target.value))}
+                style={{ width: '100%', accentColor: '#3a86ff', cursor: 'pointer', margin: '2px 0' }}
+              />
+
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10, color: '#9ca3af' }}>
+                <span>0% Qualidade Máxima</span>
+                <span>100% Arquivo Menor</span>
+              </div>
+
+              <div style={{ display: 'flex', gap: 4, marginTop: 1 }}>
+                {[
+                  { v: 0, label: '0% Original' },
+                  { v: 25, label: '25% Alta' },
+                  { v: 50, label: '50% Média' },
+                  { v: 85, label: '85% Leve' }
+                ].map((preset) => (
+                  <button
+                    key={preset.v}
+                    type="button"
+                    disabled={busy}
+                    onClick={() => updateGifOpt(preset.v)}
+                    className={`icon-btn ${gifOptimization === preset.v ? 'active' : ''}`}
+                    style={{ flex: 1, height: 22, fontSize: 10, justifyContent: 'center', padding: '0 4px' }}
+                  >
+                    {preset.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div data-gif-opt-specs="true" style={{ fontSize: 11, color: '#9ca3af', lineHeight: 1.45 }}>
+            {format === 'gif' ? (
+              <>
+                Resolução: <strong style={{ color: '#e5e7eb' }}>{gifProfile.gifW}×{gifProfile.gifH}</strong> ({gifProfile.scalePercent}%) •{' '}
+                {gifProfile.maxColors} cores • {gifProfile.effectiveFps} FPS •{' '}
+                {gifProfile.ditherStrength > 0.5 ? 'Dithering Suave' : gifProfile.ditherStrength > 0 ? 'Dithering Leve' : 'Sem Dithering'} •{' '}
+                {safeEnd - safeStart + 1} frames
+              </>
+            ) : (
+              <>
+                Resolução: {canvasWidth}×{canvasHeight} • {fps} FPS{' '}
+                {format !== 'png' ? `• ${safeEnd - safeStart + 1} frames` : ''}
+              </>
+            )}
           </div>
 
           {status && (
