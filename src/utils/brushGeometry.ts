@@ -1,27 +1,92 @@
 import type { Point } from '../types/harmony';
 
+function hexToRgbTuple(hex: string): [number, number, number] {
+  const clean = hex.replace('#', '').trim();
+  if (clean.length === 3) {
+    const r = parseInt(clean[0] + clean[0], 16);
+    const g = parseInt(clean[1] + clean[1], 16);
+    const b = parseInt(clean[2] + clean[2], 16);
+    if (!Number.isNaN(r) && !Number.isNaN(g) && !Number.isNaN(b)) return [r, g, b];
+  } else if (clean.length === 6) {
+    const r = parseInt(clean.slice(0, 2), 16);
+    const g = parseInt(clean.slice(2, 4), 16);
+    const b = parseInt(clean.slice(4, 6), 16);
+    if (!Number.isNaN(r) && !Number.isNaN(g) && !Number.isNaN(b)) return [r, g, b];
+  }
+  return [0, 0, 0];
+}
+
+export function hexToRgba(hex: string, alpha: number): string {
+  const [r, g, b] = hexToRgbTuple(hex);
+  return `rgba(${r},${g},${b},${alpha})`;
+}
+
+/**
+ * Trim tiny pen-liftoff / touchdown micro-hooks (1–3px backward jitters common on Windows Wacom/Huion drivers)
+ * so stroke tips stay crisp and never curl into a fishhook.
+ */
+export function trimEndpointHooks(pts: Point[]): Point[] {
+  if (pts.length < 4) return pts;
+  let start = 0;
+  let end = pts.length;
+
+  // Trim tiny backward hook on pen-up (last point jumping < 3.5px against incoming tangent)
+  if (end - start >= 4) {
+    const pLast = pts[end - 1];
+    const pPrev = pts[end - 2];
+    const pPrev2 = pts[end - 3];
+    const d1x = pPrev.x - pPrev2.x;
+    const d1y = pPrev.y - pPrev2.y;
+    const d2x = pLast.x - pPrev.x;
+    const d2y = pLast.y - pPrev.y;
+    const l1 = Math.hypot(d1x, d1y);
+    const l2 = Math.hypot(d2x, d2y);
+    if (l2 < 3.5 && l1 > 0.5 && (d1x * d2x + d1y * d2y) / (l1 * Math.max(0.001, l2)) < -0.15) {
+      end -= 1;
+    }
+  }
+
+  // Trim tiny backward hook on touchdown
+  if (end - start >= 4) {
+    const p0 = pts[start];
+    const p1 = pts[start + 1];
+    const p2 = pts[start + 2];
+    const d1x = p1.x - p0.x;
+    const d1y = p1.y - p0.y;
+    const d2x = p2.x - p1.x;
+    const d2y = p2.y - p1.y;
+    const l1 = Math.hypot(d1x, d1y);
+    const l2 = Math.hypot(d2x, d2y);
+    if (l1 < 3.0 && l2 > 0.5 && (d1x * d2x + d1y * d2y) / (Math.max(0.001, l1) * l2) < -0.15) {
+      start += 1;
+    }
+  }
+
+  return start === 0 && end === pts.length ? pts : pts.slice(start, end);
+}
+
 export function smoothPoints(pts: Point[], strength: number, maxPassesOverride?: number): Point[] {
-  if (pts.length < 3 || strength <= 0) return pts;
+  const cleaned = trimEndpointHooks(pts);
+  if (cleaned.length < 3 || strength <= 0) return cleaned;
 
   // Normalize point spacing first so 240Hz tablets and 60Hz mice smooth identically!
-  const spaced: Point[] = [pts[0]];
+  const spaced: Point[] = [cleaned[0]];
   let acc = 0;
-  const targetStep = 3.0;
-  for (let i = 1; i < pts.length; i++) {
-    const a = pts[i - 1];
-    const b = pts[i];
+  const targetStep = 2.6;
+  for (let i = 1; i < cleaned.length; i++) {
+    const a = cleaned[i - 1];
+    const b = cleaned[i];
     const d = Math.hypot(b.x - a.x, b.y - a.y);
     if (d < 0.001) continue;
     acc += d;
-    if (acc >= targetStep || i === pts.length - 1) {
+    if (acc >= targetStep || i === cleaned.length - 1) {
       spaced.push(b);
       acc = 0;
     }
   }
   if (spaced.length < 3) return spaced;
 
-  // Gentle micro-smoothing (1-2 passes max) since the live stabilizer already smooths pointer input in real time.
-  // Never over-smooths or shrinks corners on pen-up!
+  // Gentle micro-smoothing (1-2 passes max) preserving endpoints and sharp intentional corners
   const rawPasses = strength > 50 ? 2 : 1;
   const passes = maxPassesOverride !== undefined ? Math.min(rawPasses, maxPassesOverride) : rawPasses;
   let cur = spaced.map((p) => ({ x: p.x, y: p.y, pressure: p.pressure ?? 1 }));
@@ -37,9 +102,19 @@ export function smoothPoints(pts: Point[], strength: number, maxPassesOverride?:
     next[last].pressure = cur[last].pressure;
 
     for (let i = 1; i < last; i++) {
-      next[i].x = cur[i - 1].x * 0.25 + cur[i].x * 0.5 + cur[i + 1].x * 0.25;
-      next[i].y = cur[i - 1].y * 0.25 + cur[i].y * 0.5 + cur[i + 1].y * 0.25;
-      next[i].pressure = cur[i - 1].pressure * 0.2 + cur[i].pressure * 0.6 + cur[i + 1].pressure * 0.2;
+      // Preserve sharp intentional V-corners (like anime hair / fold creases) instead of rounding them away
+      const v1x = cur[i].x - cur[i - 1].x;
+      const v1y = cur[i].y - cur[i - 1].y;
+      const v2x = cur[i + 1].x - cur[i].x;
+      const v2y = cur[i + 1].y - cur[i].y;
+      const l1 = Math.hypot(v1x, v1y);
+      const l2 = Math.hypot(v2x, v2y);
+      const cosAng = l1 > 0.01 && l2 > 0.01 ? (v1x * v2x + v1y * v2y) / (l1 * l2) : 1;
+      const w = cosAng < 0.15 ? 0.06 : 0.25;
+      const centerW = 1 - w * 2;
+      next[i].x = cur[i - 1].x * w + cur[i].x * centerW + cur[i + 1].x * w;
+      next[i].y = cur[i - 1].y * w + cur[i].y * centerW + cur[i + 1].y * w;
+      next[i].pressure = cur[i - 1].pressure * 0.22 + cur[i].pressure * 0.56 + cur[i + 1].pressure * 0.22;
     }
     const tmp = cur;
     cur = next;
@@ -56,20 +131,26 @@ export function subdivideCurve(pts: Point[]): Point[] {
   const result: Point[] = [pts[0]];
 
   for (let i = 1; i < pts.length - 1; i++) {
-    const p0 = i === 1 ? pts[0] : {
-      x: (pts[i - 1].x + pts[i].x) / 2,
-      y: (pts[i - 1].y + pts[i].y) / 2,
-      pressure: ((pts[i - 1].pressure ?? 1) + (pts[i].pressure ?? 1)) / 2
-    };
+    const p0 =
+      i === 1
+        ? pts[0]
+        : {
+            x: (pts[i - 1].x + pts[i].x) / 2,
+            y: (pts[i - 1].y + pts[i].y) / 2,
+            pressure: ((pts[i - 1].pressure ?? 1) + (pts[i].pressure ?? 1)) / 2
+          };
     const p1 = pts[i];
-    const p2 = i === pts.length - 2 ? pts[pts.length - 1] : {
-      x: (pts[i].x + pts[i + 1].x) / 2,
-      y: (pts[i].y + pts[i + 1].y) / 2,
-      pressure: ((pts[i].pressure ?? 1) + (pts[i + 1].pressure ?? 1)) / 2
-    };
+    const p2 =
+      i === pts.length - 2
+        ? pts[pts.length - 1]
+        : {
+            x: (pts[i].x + pts[i + 1].x) / 2,
+            y: (pts[i].y + pts[i + 1].y) / 2,
+            pressure: ((pts[i].pressure ?? 1) + (pts[i + 1].pressure ?? 1)) / 2
+          };
 
     const dist = Math.hypot(p2.x - p0.x, p2.y - p0.y);
-    const steps = Math.max(2, Math.min(12, Math.ceil(dist / 3)));
+    const steps = Math.max(2, Math.min(12, Math.ceil(dist / 2.5)));
 
     for (let s = 1; s <= steps; s++) {
       const t = s / steps;
@@ -99,7 +180,7 @@ export function resampleByDistance(pts: Point[], spacing: number): ResampledPoin
   if (pts.length === 1) {
     return [{ ...pts[0], angle: 0, t: 0 }];
   }
-  const step = Math.max(0.75, spacing);
+  const step = Math.max(0.65, spacing);
   const out: ResampledPoint[] = [];
   let totalDist = 0;
   for (let i = 1; i < pts.length; i++) {
@@ -143,7 +224,10 @@ export function resampleByDistance(pts: Point[], spacing: number): ResampledPoin
 
   const last = pts[pts.length - 1];
   const prev = pts[pts.length - 2];
-  out.push({ ...last, angle: Math.atan2(last.y - prev.y, last.x - prev.x), t: 1 });
+  const lastDist = Math.hypot(last.x - out[out.length - 1].x, last.y - out[out.length - 1].y);
+  if (lastDist > step * 0.2) {
+    out.push({ ...last, angle: Math.atan2(last.y - prev.y, last.x - prev.x), t: 1 });
+  }
 
   // Smooth centered tangent angles over a ±2 neighbor window for zero angle jitter
   if (out.length >= 3) {
@@ -167,7 +251,24 @@ export function hash2d(x: number, y: number): number {
 }
 
 /**
- * Cached procedural tinted brush tip canvases (Graphite Grain, Bristle Tufts, Soft Gaussian, Watercolor Ring)
+ * Smooth 2D value noise for organic pencil/watercolor paper-tooth grain (zero blocky 2x2 squares!)
+ */
+function smoothNoise2d(x: number, y: number): number {
+  const xi = Math.floor(x);
+  const yi = Math.floor(y);
+  const xf = x - xi;
+  const yf = y - yi;
+  const u = xf * xf * (3 - 2 * xf);
+  const v = yf * yf * (3 - 2 * yf);
+  const a = hash2d(xi, yi);
+  const b = hash2d(xi + 1, yi);
+  const c = hash2d(xi, yi + 1);
+  const d = hash2d(xi + 1, yi + 1);
+  return (a + (b - a) * u) + ((c + (d - c) * u) - (a + (b - a) * u)) * v;
+}
+
+/**
+ * Cached procedural tinted brush tip canvases (Graphite Grain, 2B Pencil, Bristle Tufts, True Gaussian Soft, Organic Watercolor)
  */
 const tipCache = new Map<string, HTMLCanvasElement>();
 
@@ -176,82 +277,104 @@ export function getProceduralTip(kind: 'graphite' | 'pencil' | 'bristle' | 'soft
   const cached = tipCache.get(key);
   if (cached) return cached;
 
-  // Cap cache size to prevent unbounded growth
-  if (tipCache.size > 160) {
+  if (tipCache.size > 180) {
     const firstKey = tipCache.keys().next().value;
     if (firstKey) tipCache.delete(firstKey);
   }
 
-  const S = 64;
+  const S = kind === 'graphite' || kind === 'pencil' || kind === 'water' ? 96 : 64;
   const c = document.createElement('canvas');
   c.width = S;
   c.height = S;
   const ctx = c.getContext('2d')!;
   const half = S / 2;
+  const [cr, cg, cb] = hexToRgbTuple(color);
 
   if (kind === 'soft') {
+    // True Gaussian bell-curve falloff using same-RGB zero-alpha outer stop (ZERO gray halo on light colors!)
     const g = ctx.createRadialGradient(half, half, 0, half, half, half);
-    g.addColorStop(0, color);
-    g.addColorStop(0.35, color);
-    g.addColorStop(1, 'rgba(0,0,0,0)');
+    g.addColorStop(0, `rgba(${cr},${cg},${cb},1)`);
+    g.addColorStop(0.22, `rgba(${cr},${cg},${cb},0.82)`);
+    g.addColorStop(0.48, `rgba(${cr},${cg},${cb},0.42)`);
+    g.addColorStop(0.74, `rgba(${cr},${cg},${cb},0.13)`);
+    g.addColorStop(1, `rgba(${cr},${cg},${cb},0)`);
     ctx.fillStyle = g;
     ctx.beginPath();
     ctx.arc(half, half, half, 0, Math.PI * 2);
     ctx.fill();
   } else if (kind === 'water') {
-    // Soft translucent center + subtle darker wet-edge pigment ring
-    const g = ctx.createRadialGradient(half, half, 0, half, half, half);
-    g.addColorStop(0, color);
-    g.addColorStop(0.7, color);
-    g.addColorStop(0.88, color);
-    g.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.globalAlpha = 0.55;
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.arc(half, half, half, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.globalAlpha = 0.35;
-    ctx.strokeStyle = color;
-    ctx.lineWidth = 2.5;
-    ctx.beginPath();
-    ctx.arc(half, half, half * 0.84, 0, Math.PI * 2);
-    ctx.stroke();
-  } else if (kind === 'bristle') {
-    // Organic painterly multi-bristle tuft (18 fine hair fibers)
-    ctx.fillStyle = color;
-    for (let i = 0; i < 20; i++) {
-      const a = hash2d(i, 1.7) * Math.PI * 2;
-      const dist = Math.sqrt(hash2d(i, 3.1)) * (half * 0.78);
-      const bx = half + Math.cos(a) * dist;
-      const by = half + Math.sin(a) * dist;
-      const rx = 3.2 + hash2d(i, 5.3) * 5.5;
-      const ry = 1.6 + hash2d(i, 7.9) * 3.2;
-      ctx.globalAlpha = 0.32 + hash2d(i, 9.2) * 0.55;
-      ctx.beginPath();
-      ctx.ellipse(bx, by, rx, ry, (hash2d(i, 11.4) - 0.5) * 0.35, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  } else {
-    // Graphite / Pencil: authentic organic paper-tooth grain mask
-    const density = kind === 'graphite' ? 0.52 : 0.68;
-    ctx.fillStyle = color;
-    for (let py = 0; py < S; py += 2) {
-      for (let px = 0; px < S; px += 2) {
+    // Organic feathered wet watercolor dab (ZERO hard wireframe rings, ZERO stacked-coin caterpillar!)
+    const imgData = ctx.createImageData(S, S);
+    const data = imgData.data;
+    for (let py = 0; py < S; py++) {
+      for (let px = 0; px < S; px++) {
         const dx = (px - half) / half;
         const dy = (py - half) / half;
         const r = Math.hypot(dx, dy);
-        if (r > 0.96) continue;
-        const falloff = Math.pow(1 - r, kind === 'graphite' ? 0.75 : 0.55);
-        const grain = hash2d(px * 0.73, py * 0.73);
-        const fine = hash2d(px * 1.9 + 13, py * 1.9 + 7);
-        const v = (grain * 0.65 + fine * 0.35) * falloff;
-        if (v > 1 - density) {
-          ctx.globalAlpha = Math.min(1, (v - (1 - density)) * 2.6);
-          ctx.fillRect(px, py, 2, 2);
-        }
+        if (r >= 0.98) continue;
+        // Organic edge wobble + subtle cold-press paper granulation
+        const edgeWarp = (smoothNoise2d(px * 0.08 + 3.1, py * 0.08 + 7.4) - 0.5) * 0.16;
+        const nr = Math.min(1, Math.max(0, r + edgeWarp));
+        if (nr >= 0.96) continue;
+        // Soft smoothstep fade at outer edge + subtle pigment texture inside
+        const edgeFade = 1 - Math.pow(nr / 0.96, 2.4);
+        const paper = 0.78 + 0.22 * smoothNoise2d(px * 0.24, py * 0.24);
+        const alpha = Math.max(0, Math.min(1, edgeFade * paper * 0.72));
+        const idx = (py * S + px) * 4;
+        data[idx] = cr;
+        data[idx + 1] = cg;
+        data[idx + 2] = cb;
+        data[idx + 3] = Math.round(alpha * 255);
       }
     }
+    ctx.putImageData(imgData, 0, 0);
+  } else if (kind === 'bristle') {
+    // Organic painterly multi-bristle tuft (tapered soft fibers, zero hard blocky stamps)
+    ctx.fillStyle = color;
+    for (let i = 0; i < 24; i++) {
+      const a = hash2d(i, 1.7) * Math.PI * 2;
+      const dist = Math.sqrt(hash2d(i, 3.1)) * (half * 0.72);
+      const bx = half + Math.cos(a) * dist;
+      const by = half + Math.sin(a) * dist;
+      const rx = 2.8 + hash2d(i, 5.3) * 4.8;
+      const ry = 1.4 + hash2d(i, 7.9) * 2.6;
+      const radialAtten = 1 - (dist / half) * 0.45;
+      ctx.globalAlpha = (0.28 + hash2d(i, 9.2) * 0.52) * radialAtten;
+      ctx.beginPath();
+      ctx.ellipse(bx, by, rx, ry, (hash2d(i, 11.4) - 0.5) * 0.25, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else {
+    // High-res 96x96 authentic 2B Pencil / Graphite tip: crisp fine paper-tooth grain (distinct dry-media texture, ZERO blocky 2x2 confetti!)
+    const imgData = ctx.createImageData(S, S);
+    const data = imgData.data;
+    const isGraphite = kind === 'graphite';
+    for (let py = 0; py < S; py++) {
+      for (let px = 0; px < S; px++) {
+        const dx = (px - half) / half;
+        const dy = (py - half) / half;
+        const r = Math.hypot(dx, dy);
+        if (r >= 0.96) continue;
+        // Organic toothy edge + crisp graphite paper grain
+        const edgeWobble = (smoothNoise2d(px * 0.14 + 2.1, py * 0.14 + 8.3) - 0.5) * 0.14;
+        const nr = Math.min(1, Math.max(0, r + edgeWobble));
+        if (nr >= 0.94) continue;
+        const core = Math.pow(Math.max(0, 1 - nr / 0.94), isGraphite ? 0.85 : 0.72);
+        const toothMed = smoothNoise2d(px * 0.42 + 1.3, py * 0.42 + 5.7);
+        const toothFine = hash2d(px * 0.95 + 11.1, py * 0.95 + 3.9);
+        const tooth = toothMed * 0.52 + toothFine * 0.48;
+        const threshold = isGraphite ? 0.44 : 0.36;
+        const grain = Math.max(0, (tooth - threshold) / (1 - threshold));
+        // Strong visible paper tooth throughout, slightly denser in the center lead core
+        const alpha = Math.max(0, Math.min(1, core * (0.18 + 0.95 * grain) + core * core * 0.22));
+        const idx = (py * S + px) * 4;
+        data[idx] = cr;
+        data[idx + 1] = cg;
+        data[idx + 2] = cb;
+        data[idx + 3] = Math.round(alpha * 255);
+      }
+    }
+    ctx.putImageData(imgData, 0, 0);
   }
 
   tipCache.set(key, c);
@@ -259,7 +382,98 @@ export function getProceduralTip(kind: 'graphite' | 'pencil' | 'bristle' | 'soft
 }
 
 /**
- * Render a silky-smooth filled variable-width ribbon polygon (zero jaggies, zero dot overlap)
+ * Cached crisp aliased pixel-circle stamps for Binary Pen (uniform width at all angles, round pixel tips!)
+ */
+const binaryCircleCache = new Map<string, HTMLCanvasElement>();
+
+export function getBinaryCircleStamp(diameter: number, color: string): HTMLCanvasElement {
+  const sz = Math.max(1, Math.min(256, Math.round(diameter)));
+  const key = `${sz}:${color}`;
+  const hit = binaryCircleCache.get(key);
+  if (hit) return hit;
+
+  if (binaryCircleCache.size > 200) {
+    const first = binaryCircleCache.keys().next().value;
+    if (first) binaryCircleCache.delete(first);
+  }
+
+  const c = document.createElement('canvas');
+  c.width = sz;
+  c.height = sz;
+  const ctx = c.getContext('2d')!;
+  const [cr, cg, cb] = hexToRgbTuple(color);
+  const img = ctx.createImageData(sz, sz);
+  const data = img.data;
+  const center = (sz - 1) / 2;
+  const radSq = (sz / 2) * (sz / 2);
+
+  for (let y = 0; y < sz; y++) {
+    const dy = y - center;
+    for (let x = 0; x < sz; x++) {
+      const dx = x - center;
+      if (dx * dx + dy * dy <= radSq + 0.01) {
+        const idx = (y * sz + x) * 4;
+        data[idx] = cr;
+        data[idx + 1] = cg;
+        data[idx + 2] = cb;
+        data[idx + 3] = 255;
+      }
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  binaryCircleCache.set(key, c);
+  return c;
+}
+
+/**
+ * Draw the exact convex-hull capsule of two circles (c0, r0) and (c1, r1).
+ * Guaranteed 100% C1-tangent-continuous, ZERO concave notches, ZERO pinched bulbs, ZERO hairpin bowties!
+ */
+export function fillTwoCircleCapsule(
+  ctx: CanvasRenderingContext2D,
+  x0: number,
+  y0: number,
+  r0: number,
+  x1: number,
+  y1: number,
+  r1: number
+): void {
+  const dx = x1 - x0;
+  const dy = y1 - y0;
+  const d = Math.hypot(dx, dy);
+
+  if (d <= 0.001 || d + r1 <= r0) {
+    ctx.beginPath();
+    ctx.arc(x0, y0, r0, 0, Math.PI * 2);
+    ctx.fill();
+    return;
+  }
+  if (d + r0 <= r1) {
+    ctx.beginPath();
+    ctx.arc(x1, y1, r1, 0, Math.PI * 2);
+    ctx.fill();
+    return;
+  }
+
+  const alpha = Math.atan2(dy, dx);
+  const cosPhi = Math.max(-0.9999, Math.min(0.9999, (r0 - r1) / d));
+  const phi = Math.acos(cosPhi);
+
+  // In Y-down Canvas 2D: clockwise (false) from (alpha+phi) to (alpha-phi) sweeps outward around c0,
+  // and clockwise (false) from (alpha-phi) to (alpha+phi) sweeps outward around c1!
+  ctx.beginPath();
+  ctx.arc(x0, y0, r0, alpha + phi, alpha - phi, false);
+  ctx.arc(x1, y1, r1, alpha - phi, alpha + phi, false);
+  ctx.closePath();
+  ctx.fill();
+}
+
+/**
+ * Render an ultra-clean variable-width stroke using Exact Circle-Envelope Capsules.
+ * Eliminates EVERY ribbon artifact: zero concave end-notches, zero hairpin bowties/bevels,
+ * zero pinched bulb tips, and C1-smooth round or needle-sharp tips at any pressure!
+ * Note: For strokes with `opacity < 1`, callers should render into a scratch canvas at alpha=1
+ * and composite once so overlapping segment capsules never darken!
  */
 export function renderVariableWidthRibbon(
   ctx: CanvasRenderingContext2D,
@@ -269,11 +483,11 @@ export function renderVariableWidthRibbon(
 ) {
   if (rawPts.length === 0) return;
 
-  // Deduplicate near-identical consecutive points so tangents/normals never flip or collapse!
+  // Deduplicate near-identical consecutive points so micro-clusters never create artifacts
   const pts: Point[] = [rawPts[0]];
   for (let i = 1; i < rawPts.length; i++) {
     const prev = pts[pts.length - 1];
-    if (Math.hypot(rawPts[i].x - prev.x, rawPts[i].y - prev.y) >= 0.35) {
+    if (Math.hypot(rawPts[i].x - prev.x, rawPts[i].y - prev.y) >= 0.35 || i === rawPts.length - 1) {
       pts.push(rawPts[i]);
     }
   }
@@ -286,70 +500,34 @@ export function renderVariableWidthRibbon(
     return;
   }
 
-  const leftSide: { x: number; y: number }[] = [];
-  const rightSide: { x: number; y: number }[] = [];
-  let prevNx = 0;
-  let prevNy = -1;
-
-  for (let i = 0; i < pts.length; i++) {
-    const curr = pts[i];
-    const prev = pts[Math.max(0, i - 1)];
-    const next = pts[Math.min(pts.length - 1, i + 1)];
-
-    const dx = next.x - prev.x;
-    const dy = next.y - prev.y;
-    const len = Math.hypot(dx, dy);
-
-    let nx = prevNx;
-    let ny = prevNy;
-    if (chiselAngleRad !== undefined) {
-      nx = Math.cos(chiselAngleRad);
-      ny = Math.sin(chiselAngleRad);
-    } else if (len > 0.01) {
-      nx = -dy / len;
-      ny = dx / len;
-      // Keep normal orientation continuous on sharp hairpin turns to avoid bowtie self-intersection
-      if (i > 0 && nx * prevNx + ny * prevNy < -0.5) {
-        const sdx = curr.x - prev.x;
-        const sdy = curr.y - prev.y;
-        const slen = Math.hypot(sdx, sdy);
-        if (slen > 0.01) {
-          nx = -sdy / slen;
-          ny = sdx / slen;
-        }
-      }
-      prevNx = nx;
-      prevNy = ny;
+  if (chiselAngleRad !== undefined) {
+    // Fixed-angle calligraphy chisel ribbon
+    const nx = Math.cos(chiselAngleRad);
+    const ny = Math.sin(chiselAngleRad);
+    const leftSide: { x: number; y: number }[] = [];
+    const rightSide: { x: number; y: number }[] = [];
+    for (let i = 0; i < pts.length; i++) {
+      const r = calcRadius(pts[i].pressure ?? 1, i, pts.length);
+      leftSide.push({ x: pts[i].x + nx * r, y: pts[i].y + ny * r });
+      rightSide.push({ x: pts[i].x - nx * r, y: pts[i].y - ny * r });
     }
-
-    const r = calcRadius(curr.pressure ?? 1, i, pts.length);
-    leftSide.push({ x: curr.x + nx * r, y: curr.y + ny * r });
-    rightSide.push({ x: curr.x - nx * r, y: curr.y - ny * r });
+    ctx.beginPath();
+    ctx.moveTo(leftSide[0].x, leftSide[0].y);
+    for (let i = 1; i < leftSide.length; i++) ctx.lineTo(leftSide[i].x, leftSide[i].y);
+    for (let i = rightSide.length - 1; i >= 0; i--) ctx.lineTo(rightSide[i].x, rightSide[i].y);
+    ctx.closePath();
+    ctx.fill();
+    return;
   }
 
-  // Single closed path combining ribbon + smooth round end-caps (zero double-composite blobs when opacity < 1!)
-  ctx.beginPath();
-  ctx.moveTo(leftSide[0].x, leftSide[0].y);
-  for (let i = 1; i < leftSide.length; i++) {
-    ctx.lineTo(leftSide[i].x, leftSide[i].y);
+  // Compute radii along the stroke and render exact C1-smooth convex 2-circle capsules
+  const n = pts.length;
+  const radii = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    radii[i] = calcRadius(pts[i].pressure ?? 1, i, n);
   }
-  if (chiselAngleRad === undefined) {
-    const lastIdx = pts.length - 1;
-    const rEnd = calcRadius(pts[lastIdx].pressure ?? 1, lastIdx, pts.length);
-    const endLeftAng = Math.atan2(leftSide[lastIdx].y - pts[lastIdx].y, leftSide[lastIdx].x - pts[lastIdx].x);
-    const endRightAng = Math.atan2(rightSide[lastIdx].y - pts[lastIdx].y, rightSide[lastIdx].x - pts[lastIdx].x);
-    ctx.arc(pts[lastIdx].x, pts[lastIdx].y, rEnd, endLeftAng, endRightAng, true);
+
+  for (let i = 0; i < n - 1; i++) {
+    fillTwoCircleCapsule(ctx, pts[i].x, pts[i].y, radii[i], pts[i + 1].x, pts[i + 1].y, radii[i + 1]);
   }
-  for (let i = rightSide.length - 1; i >= 0; i--) {
-    ctx.lineTo(rightSide[i].x, rightSide[i].y);
-  }
-  if (chiselAngleRad === undefined) {
-    const rStart = calcRadius(pts[0].pressure ?? 1, 0, pts.length);
-    const startRightAng = Math.atan2(rightSide[0].y - pts[0].y, rightSide[0].x - pts[0].x);
-    const startLeftAng = Math.atan2(leftSide[0].y - pts[0].y, leftSide[0].x - pts[0].x);
-    ctx.arc(pts[0].x, pts[0].y, rStart, startRightAng, startLeftAng, true);
-  }
-  ctx.closePath();
-  ctx.fill();
 }
-

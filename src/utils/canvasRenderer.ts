@@ -1,6 +1,15 @@
 import { DrawingLayer, Point, PostProcessSettings, Stroke } from '../types/harmony';
 import { getCachedImage, getEffectiveCelSourceFrame, getEffectiveFrameStrokes, getInterpolatedLayerTransform, getLayerEffectiveOpacity, isLayerEffectivelyVisible, preloadFrameImages } from './layerResolver';
-import { getProceduralTip, hash2d, renderVariableWidthRibbon, resampleByDistance, smoothPoints, subdivideCurve } from './brushGeometry';
+import {
+  getBinaryCircleStamp,
+  getProceduralTip,
+  hash2d,
+  renderVariableWidthRibbon,
+  resampleByDistance,
+  smoothPoints,
+  subdivideCurve,
+  trimEndpointHooks
+} from './brushGeometry';
 export { getEffectiveCelSourceFrame, getEffectiveFrameStrokes, getInterpolatedLayerTransform, getLayerEffectiveOpacity, isLayerEffectivelyVisible, preloadFrameImages };
 export { performFloodFill, performMagicWandPolygon } from './floodFill';
 export {
@@ -229,6 +238,39 @@ function getTintedSutTip(kind: 'line' | 'sketch', color: string): HTMLCanvasElem
   cctx.globalCompositeOperation = 'source-in';
   cctx.fillStyle = color;
   cctx.fillRect(0, 0, c.width, c.height);
+
+  // Softly round/taper the raw PNG borders so square cut-off ends NEVER appear on stroke tips or corners!
+  cctx.globalCompositeOperation = 'destination-in';
+  if (kind === 'line') {
+    // Preserve 100% of the organic textured sides while rounding the flat top/bottom of the 23x91 nib
+    const cx = c.width / 2;
+    const cy = c.height / 2;
+    cctx.save();
+    cctx.translate(cx, cy);
+    cctx.scale(cx, cy);
+    const rg = cctx.createRadialGradient(0, 0, 0.42, 0, 0, 1.0);
+    rg.addColorStop(0, 'rgba(0,0,0,1)');
+    rg.addColorStop(0.74, 'rgba(0,0,0,0.96)');
+    rg.addColorStop(0.92, 'rgba(0,0,0,0.45)');
+    rg.addColorStop(1, 'rgba(0,0,0,0)');
+    cctx.fillStyle = rg;
+    cctx.beginPath();
+    cctx.arc(0, 0, 1.0, 0, Math.PI * 2);
+    cctx.fill();
+    cctx.restore();
+  } else {
+    // Subtle outer vignette on Sketch.sut so the bottom edge of the triangular chalk stamp doesn't leave sharp cuts
+    const cx = c.width / 2;
+    const cy = c.height / 2;
+    const maxR = Math.max(cx, cy);
+    const rg = cctx.createRadialGradient(cx, cy, maxR * 0.45, cx, cy, maxR * 0.98);
+    rg.addColorStop(0, 'rgba(0,0,0,1)');
+    rg.addColorStop(0.8, 'rgba(0,0,0,0.92)');
+    rg.addColorStop(1, 'rgba(0,0,0,0)');
+    cctx.fillStyle = rg;
+    cctx.fillRect(0, 0, c.width, c.height);
+  }
+  cctx.globalCompositeOperation = 'source-over';
   tintedSutCache.set(key, c);
   return c;
 }
@@ -242,10 +284,13 @@ export interface LiveDabState {
   carry: number;
   dabIndex: number;
   lastPtIdx: number;
+  dirX: number;
+  dirY: number;
+  hasDir: boolean;
 }
 
 export function createLiveDabState(): LiveDabState {
-  return { started: false, carry: 0, dabIndex: 0, lastPtIdx: 0 };
+  return { started: false, carry: 0, dabIndex: 0, lastPtIdx: 0, dirX: 1, dirY: 0, hasDir: false };
 }
 
 interface SteppedDab {
@@ -254,34 +299,40 @@ interface SteppedDab {
   pressure: number;
   angle: number;
   index: number;
+  isDot?: boolean;
 }
 
 /**
- * Deterministic stateful arc-length dab walker.
- * Running this incrementally as points arrive (live drawing) produces the EXACT same
- * sequence of dabs (position, pressure, angle, index) as running it once on pen-up!
+ * Deterministic stateful arc-length dab walker with smoothed tangent direction.
+ * - Defers dab #0 until initial stroke direction is known (eliminating sideways T-bar artifacts!).
+ * - Smooths tangent vector with EMA so 1–2px quantized pointer steps never twist elongated nibs!
+ * - Flushes the final endpoint cleanly on pen-up (`finalize = true`).
  */
 function stepDabsIncremental(
   pts: Point[],
   spacing: number,
   state: LiveDabState,
-  emit: (dab: SteppedDab) => void
+  emit: (dab: SteppedDab) => void,
+  finalize = false
 ): void {
   if (pts.length === 0) return;
-  const step = Math.max(0.75, spacing);
+  const step = Math.max(0.65, spacing);
 
-  if (!state.started) {
-    emit({
-      x: pts[0].x,
-      y: pts[0].y,
-      pressure: pts[0].pressure ?? 1,
-      angle: 0,
-      index: 0
-    });
-    state.started = true;
-    state.carry = 0;
-    state.dabIndex = 1;
-    state.lastPtIdx = 0;
+  // If single point / tap on finalize, emit a clean dot at pts[0]
+  if (!state.started && pts.length === 1) {
+    if (finalize) {
+      emit({
+        x: pts[0].x,
+        y: pts[0].y,
+        pressure: pts[0].pressure ?? 1,
+        angle: 0,
+        index: 0,
+        isDot: true
+      });
+      state.started = true;
+      state.dabIndex = 1;
+    }
+    return;
   }
 
   for (let i = Math.max(1, state.lastPtIdx + 1); i < pts.length; i++) {
@@ -293,7 +344,41 @@ function stepDabsIncremental(
     state.lastPtIdx = i;
     if (segLen < 0.0001) continue;
 
-    const angle = Math.atan2(dy, dx);
+    const ux = dx / segLen;
+    const uy = dy / segLen;
+    if (!state.hasDir) {
+      state.dirX = ux;
+      state.dirY = uy;
+      state.hasDir = true;
+    } else {
+      // Smooth tangent vector (faster adaptation on longer segments, calm on 1px micro-jitter)
+      const blend = Math.min(0.65, Math.max(0.18, segLen / 8));
+      const nx = state.dirX * (1 - blend) + ux * blend;
+      const ny = state.dirY * (1 - blend) + uy * blend;
+      const nl = Math.hypot(nx, ny);
+      if (nl > 0.001) {
+        state.dirX = nx / nl;
+        state.dirY = ny / nl;
+      } else {
+        state.dirX = ux;
+        state.dirY = uy;
+      }
+    }
+    const angle = Math.atan2(state.dirY, state.dirX);
+
+    if (!state.started) {
+      emit({
+        x: pts[0].x,
+        y: pts[0].y,
+        pressure: pts[0].pressure ?? 1,
+        angle,
+        index: 0
+      });
+      state.started = true;
+      state.carry = 0;
+      state.dabIndex = 1;
+    }
+
     const pa = a.pressure ?? 1;
     const pb = b.pressure ?? 1;
     let d = step - state.carry;
@@ -309,6 +394,31 @@ function stepDabsIncremental(
       d += step;
     }
     state.carry = segLen - (d - step);
+  }
+
+  if (finalize) {
+    const last = pts[pts.length - 1];
+    if (!state.started) {
+      emit({
+        x: pts[0].x,
+        y: pts[0].y,
+        pressure: pts[0].pressure ?? 1,
+        angle: 0,
+        index: 0,
+        isDot: true
+      });
+      state.started = true;
+      state.dabIndex = 1;
+    } else if (state.carry > step * 0.18) {
+      emit({
+        x: last.x,
+        y: last.y,
+        pressure: last.pressure ?? 1,
+        angle: Math.atan2(state.dirY, state.dirX),
+        index: state.dabIndex++
+      });
+      state.carry = 0;
+    }
   }
 }
 
@@ -342,23 +452,23 @@ export function liveIncrementalUsesScratch(stroke: Stroke): boolean {
 function getIncrementalDabSpacing(preset: string, size: number, ecoMult: number): number {
   switch (preset) {
     case 'csp_line':
-      return Math.max(1.5, size * 0.18) * ecoMult;
+      return Math.max(1.1, size * 0.11) * ecoMult;
     case 'sai_airbrush':
-      return Math.max(2.0, size * 0.22) * ecoMult;
+      return Math.max(1.6, size * 0.16) * ecoMult;
     case 'sai_water':
-      return Math.max(1.5, size * 0.16) * ecoMult;
-    case 'sai_brush':
       return Math.max(1.2, size * 0.11) * ecoMult;
+    case 'sai_brush':
+      return Math.max(1.0, size * 0.10) * ecoMult;
     case 'sai_marker':
-      return Math.max(1.0, size * 0.08) * ecoMult;
+      return Math.max(0.9, size * 0.07) * ecoMult;
     case 'sai_binary':
-      return Math.max(1, Math.round(size) * 0.35);
+      return Math.max(0.75, Math.min(1.5, Math.round(size) * 0.22));
     case 'sketch_graphite':
-      return Math.max(1.0, size * 0.14) * ecoMult;
+      return Math.max(0.9, size * 0.11) * ecoMult;
     case 'sai_pencil':
-      return Math.max(1.0, size * 0.12) * ecoMult;
+      return Math.max(0.85, size * 0.095) * ecoMult;
     default:
-      return Math.max(1.5, size * 0.18) * ecoMult;
+      return Math.max(1.2, size * 0.14) * ecoMult;
   }
 }
 
@@ -372,12 +482,14 @@ function renderIncrementalDabsWithState(
   state: LiveDabState,
   tipColor: string,
   baseOpacity: number,
-  isScratchAlphaOne: boolean
+  isScratchAlphaOne: boolean,
+  finalize = false
 ): void {
   const preset = stroke.preset || 'sai_pen';
   const minRatio = stroke.minSizeRatio ?? 0.05;
   const ecoMult = globalEcoMode ? 1.55 : 1;
   const spacing = getIncrementalDabSpacing(preset, stroke.size, ecoMult);
+  const srcPts = finalize ? trimEndpointHooks(stroke.points) : stroke.points;
 
   const calcDabRadius = (pressure: number) => {
     if (minRatio >= 0.99) return Math.max(0.4, stroke.size / 2);
@@ -389,86 +501,146 @@ function renderIncrementalDabsWithState(
   if (preset === 'csp_line') {
     const tip = getTintedSutTip('line', tipColor);
     if (!tip) return;
-    const aspect = tip.height / Math.max(1, tip.width);
     ctx.globalAlpha = isScratchAlphaOne ? 1 : baseOpacity;
-    stepDabsIncremental(stroke.points, spacing, state, (pt) => {
-      const p = minRatio >= 0.99 ? 1 : Math.max(0.03, Math.min(1, pt.pressure));
-      const diam =
-        minRatio >= 0.99
-          ? Math.max(1.2, stroke.size)
-          : Math.max(1.2, stroke.size * (minRatio + (1 - minRatio) * Math.pow(p, 1.38)));
-      const w = diam * 0.85;
-      const h = Math.max(w * 1.15, Math.min(diam * 2.2, w * aspect * 0.45));
-      ctx.save();
-      ctx.translate(pt.x, pt.y);
-      ctx.rotate(pt.angle + Math.PI / 2);
-      ctx.drawImage(tip, -w / 2, -h / 2, w, h);
-      ctx.restore();
-    });
+    stepDabsIncremental(
+      srcPts,
+      spacing,
+      state,
+      (pt) => {
+        const p = minRatio >= 0.99 ? 1 : Math.max(0.02, Math.min(1, pt.pressure));
+        const diam =
+          minRatio >= 0.99
+            ? Math.max(1.0, stroke.size)
+            : Math.max(0.9, stroke.size * (minRatio + (1 - minRatio) * Math.pow(p, 1.38)));
+        if (pt.isDot) {
+          ctx.fillStyle = tipColor;
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, diam * 0.5, 0, Math.PI * 2);
+          ctx.fill();
+          return;
+        }
+        // Organic textured ink nib aligned smoothly along travel direction with rounded ends (ZERO square T-bars!)
+        const w = diam * 0.96;
+        const h = diam * 1.28;
+        ctx.save();
+        ctx.translate(pt.x, pt.y);
+        ctx.rotate(pt.angle + Math.PI / 2);
+        ctx.drawImage(tip, -w / 2, -h / 2, w, h);
+        ctx.restore();
+      },
+      finalize
+    );
   } else if (preset === 'sai_airbrush') {
     const tip = getProceduralTip('soft', tipColor);
-    stepDabsIncremental(stroke.points, spacing, state, (pt) => {
-      const p = minRatio >= 0.99 ? 1 : Math.max(0.05, Math.min(1, pt.pressure));
-      const r = Math.max(2.5, calcDabRadius(p) * 1.45);
-      ctx.globalAlpha = Math.min(1, baseOpacity * 0.11 * (0.35 + 0.65 * p));
-      ctx.drawImage(tip, pt.x - r, pt.y - r, r * 2, r * 2);
-    });
+    stepDabsIncremental(
+      srcPts,
+      spacing,
+      state,
+      (pt) => {
+        const p = minRatio >= 0.99 ? 1 : Math.max(0.04, Math.min(1, pt.pressure));
+        const r = Math.max(2.2, calcDabRadius(p) * 1.48);
+        ctx.globalAlpha = Math.min(1, baseOpacity * 0.085 * (0.35 + 0.65 * p));
+        ctx.drawImage(tip, pt.x - r, pt.y - r, r * 2, r * 2);
+      },
+      finalize
+    );
   } else if (preset === 'sai_water') {
     const tip = getProceduralTip('water', tipColor);
-    stepDabsIncremental(stroke.points, spacing, state, (pt) => {
-      const p = minRatio >= 0.99 ? 1 : Math.max(0.08, Math.min(1, pt.pressure));
-      const r = Math.max(2, calcDabRadius(p) * 1.15);
-      ctx.globalAlpha = Math.min(0.85, baseOpacity * 0.22 * (0.4 + 0.6 * p));
-      ctx.drawImage(tip, pt.x - r, pt.y - r, r * 2, r * 2);
-    });
+    stepDabsIncremental(
+      srcPts,
+      spacing,
+      state,
+      (pt) => {
+        const p = minRatio >= 0.99 ? 1 : Math.max(0.06, Math.min(1, pt.pressure));
+        const r = Math.max(1.8, calcDabRadius(p) * 1.18);
+        const rot = hash2d(pt.index, 3.71) * Math.PI * 2;
+        ctx.save();
+        ctx.translate(pt.x, pt.y);
+        ctx.rotate(rot);
+        ctx.globalAlpha = Math.min(0.85, baseOpacity * 0.13 * (0.35 + 0.65 * p));
+        ctx.drawImage(tip, -r, -r, r * 2, r * 2);
+        ctx.restore();
+      },
+      finalize
+    );
   } else if (preset === 'sai_brush') {
     const tip = getProceduralTip('bristle', tipColor);
-    stepDabsIncremental(stroke.points, spacing, state, (pt) => {
-      const p = minRatio >= 0.99 ? 1 : Math.max(0.08, Math.min(1, pt.pressure));
-      const r = Math.max(1.8, calcDabRadius(p) * 1.12);
-      ctx.save();
-      ctx.translate(pt.x, pt.y);
-      ctx.rotate(pt.angle);
-      ctx.globalAlpha = Math.min(1, baseOpacity * (0.28 + 0.55 * p));
-      ctx.drawImage(tip, -r, -r, r * 2, r * 2);
-      ctx.restore();
-    });
+    stepDabsIncremental(
+      srcPts,
+      spacing,
+      state,
+      (pt) => {
+        const p = minRatio >= 0.99 ? 1 : Math.max(0.06, Math.min(1, pt.pressure));
+        const r = Math.max(1.8, calcDabRadius(p) * 1.12);
+        ctx.save();
+        ctx.translate(pt.x, pt.y);
+        ctx.rotate(pt.angle);
+        ctx.globalAlpha = Math.min(1, baseOpacity * (0.24 + 0.55 * p));
+        ctx.drawImage(tip, -r, -r, r * 2, r * 2);
+        ctx.restore();
+      },
+      finalize
+    );
   } else if (preset === 'sai_marker') {
     ctx.fillStyle = tipColor;
-    ctx.globalAlpha = Math.min(1, baseOpacity * 0.35);
-    stepDabsIncremental(stroke.points, spacing, state, (pt) => {
-      const p = minRatio >= 0.99 ? 1 : Math.max(0.2, Math.min(1, pt.pressure));
-      const r = Math.max(1.5, calcDabRadius(p));
-      ctx.save();
-      ctx.translate(pt.x, pt.y);
-      ctx.rotate(-Math.PI / 4);
-      ctx.beginPath();
-      ctx.ellipse(0, 0, r * 1.25, r * 0.36, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    });
+    ctx.globalAlpha = Math.min(1, baseOpacity * 0.32);
+    stepDabsIncremental(
+      srcPts,
+      spacing,
+      state,
+      (pt) => {
+        const p = minRatio >= 0.99 ? 1 : Math.max(0.2, Math.min(1, pt.pressure));
+        const r = Math.max(1.5, calcDabRadius(p));
+        ctx.save();
+        ctx.translate(pt.x, pt.y);
+        ctx.rotate(-Math.PI / 4);
+        ctx.beginPath();
+        ctx.ellipse(0, 0, r * 1.25, r * 0.36, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      },
+      finalize
+    );
   } else if (preset === 'sai_binary') {
     const sz = Math.max(1, Math.round(stroke.size));
+    const stamp = sz > 1 ? getBinaryCircleStamp(sz, tipColor) : null;
+    const half = sz / 2;
     ctx.imageSmoothingEnabled = false;
     ctx.fillStyle = tipColor;
     ctx.globalAlpha = isScratchAlphaOne ? 1 : baseOpacity;
-    stepDabsIncremental(stroke.points, spacing, state, (pt) => {
-      ctx.fillRect(Math.round(pt.x - sz / 2), Math.round(pt.y - sz / 2), sz, sz);
-    });
+    stepDabsIncremental(
+      srcPts,
+      spacing,
+      state,
+      (pt) => {
+        if (stamp) {
+          ctx.drawImage(stamp, Math.round(pt.x - half), Math.round(pt.y - half));
+        } else {
+          ctx.fillRect(Math.round(pt.x), Math.round(pt.y), 1, 1);
+        }
+      },
+      finalize
+    );
   } else if (preset === 'sketch_graphite' || preset === 'sai_pencil') {
     const isGraphite = preset === 'sketch_graphite';
     const tip = getProceduralTip(isGraphite ? 'graphite' : 'pencil', tipColor);
-    stepDabsIncremental(stroke.points, spacing, state, (pt) => {
-      const p = minRatio >= 0.99 ? 1 : Math.max(0.05, Math.min(1, pt.pressure));
-      const r = Math.max(1.2, calcDabRadius(p) * (isGraphite ? 1.18 : 1.05));
-      const rot = hash2d(pt.index, Math.round(pt.x)) * Math.PI * 2;
-      ctx.save();
-      ctx.translate(pt.x, pt.y);
-      ctx.rotate(rot);
-      ctx.globalAlpha = Math.min(1, baseOpacity * (isGraphite ? 0.22 + 0.72 * p : 0.3 + 0.68 * p));
-      ctx.drawImage(tip, -r, -r, r * 2, r * 2);
-      ctx.restore();
-    });
+    stepDabsIncremental(
+      srcPts,
+      spacing,
+      state,
+      (pt) => {
+        const p = minRatio >= 0.99 ? 1 : Math.max(0.04, Math.min(1, pt.pressure));
+        const r = Math.max(1.1, calcDabRadius(p) * (isGraphite ? 1.14 : 1.05));
+        const rot = hash2d(pt.index, 7.13) * Math.PI * 2;
+        ctx.save();
+        ctx.translate(pt.x, pt.y);
+        ctx.rotate(rot);
+        ctx.globalAlpha = Math.min(1, baseOpacity * (isGraphite ? 0.2 + 0.65 * p : 0.24 + 0.66 * p));
+        ctx.drawImage(tip, -r, -r, r * 2, r * 2);
+        ctx.restore();
+      },
+      finalize
+    );
   }
 }
 
@@ -582,7 +754,7 @@ export function renderStroke(
           sctx.clearRect(0, 0, bw, bh);
           sctx.save();
           sctx.translate(-bx, -by);
-          renderIncrementalDabsWithState(sctx, stroke, createLiveDabState(), tipColor, 1, true);
+          renderIncrementalDabsWithState(sctx, stroke, createLiveDabState(), tipColor, 1, true, true);
           sctx.restore();
           if (preset === 'sai_binary') ctx.imageSmoothingEnabled = false;
           ctx.globalAlpha = baseOp;
@@ -590,41 +762,30 @@ export function renderStroke(
           return;
         }
       }
-      renderIncrementalDabsWithState(ctx, stroke, createLiveDabState(), tipColor, baseOp, false);
+      renderIncrementalDabsWithState(ctx, stroke, createLiveDabState(), tipColor, baseOp, false, true);
       return;
     }
 
     const smoothed = smoothPoints(pts, stroke.smoothing ?? 35);
     const curvePts = subdivideCurve(smoothed);
 
-    const calcRadius = (pressure: number, idx: number, total: number) => {
+    const calcRadius = (pressure: number, _idx: number, _total: number) => {
       // Uniform single size when pen pressure is disabled (minRatio >= 0.99)
       if (minRatio >= 0.99) {
         return Math.max(0.4, stroke.size / 2);
       }
+      // Clean, faithful pressure response (ZERO artificial index-pinched necks on thick starts!)
       const p = Math.max(0.02, Math.min(1, pressure));
-      const curveExp = preset === 'sai_inkpen' ? 1.72 : preset === 'sai_pen' ? 1.35 : 1.25;
-      let width = stroke.size * (minRatio + (1 - minRatio) * Math.pow(p, curveExp));
-
-      // Smooth organic taper at start and end of Pen / InkPen strokes (only when pressure is enabled)
-      if ((preset === 'sai_pen' || preset === 'sai_inkpen') && total > 8) {
-        const taperLen = Math.min(8, Math.floor(total * 0.18));
-        if (idx < taperLen) {
-          const f = idx / taperLen;
-          width *= 0.32 + 0.68 * (f * f * (3 - 2 * f));
-        } else if (idx > total - 1 - taperLen) {
-          const f = (total - 1 - idx) / taperLen;
-          width *= 0.25 + 0.75 * (f * f * (3 - 2 * f));
-        }
-      }
-      return Math.max(0.4, width / 2);
+      const curveExp = preset === 'sai_inkpen' ? 1.68 : preset === 'sai_pen' ? 1.35 : 1.25;
+      const width = stroke.size * (minRatio + (1 - minRatio) * Math.pow(p, curveExp));
+      return Math.max(0.35, width / 2);
     };
 
     if (preset === 'csp_sketch') {
       // Sketch.sut (鉛筆R): zero-allocation reusable scratch canvas + world-space paper grain
       const tip = getTintedSutTip('sketch', tipColor);
       if (tip) {
-        const spacing = Math.max(1.8, stroke.size * 0.22) * ecoMult;
+        const spacing = Math.max(1.3, stroke.size * 0.14) * ecoMult;
         const dabs = resampleByDistance(curvePts, spacing);
 
         let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
@@ -653,18 +814,18 @@ export function renderStroke(
         const aspect = tip.height / Math.max(1, tip.width);
         for (let i = 0; i < dabs.length; i++) {
           const pt = dabs[i];
-          const p = minRatio >= 0.99 ? 1 : Math.max(0.05, Math.min(1, pt.pressure ?? 1));
+          const p = minRatio >= 0.99 ? 1 : Math.max(0.04, Math.min(1, pt.pressure ?? 1));
           const diam =
             minRatio >= 0.99
-              ? Math.max(1.5, stroke.size)
-              : Math.max(1.5, stroke.size * (minRatio + (1 - minRatio) * Math.pow(p, 1.25)));
-          const w = diam * 1.15;
-          const h = diam * aspect * 0.58;
-          const randRot = (hash2d(i, Math.round(pt.x)) - 0.5) * (Math.PI * 0.5);
+              ? Math.max(1.4, stroke.size)
+              : Math.max(1.2, stroke.size * (minRatio + (1 - minRatio) * Math.pow(p, 1.25)));
+          const w = diam * 1.06;
+          const h = diam * aspect * 0.84;
+          const randRot = (hash2d(i, 5.19) - 0.5) * 0.58;
           targetCtx.save();
           targetCtx.translate(pt.x, pt.y);
           targetCtx.rotate(pt.angle + randRot);
-          targetCtx.globalAlpha = Math.min(1, 0.73 * (0.28 + 0.72 * p) * (scratch ? 1 : stroke.opacity * opacityMultiplier));
+          targetCtx.globalAlpha = Math.min(1, 0.58 * (0.28 + 0.72 * p) * (scratch ? 1 : stroke.opacity * opacityMultiplier));
           targetCtx.drawImage(tip, -w / 2, -h / 2, w, h);
           targetCtx.restore();
         }
@@ -849,44 +1010,17 @@ export function renderStroke(
         ctx.restore();
       }
     } else if (preset === 'sai_binary') {
-      // Crisp Binary Pen / Binary Eraser (distance-stepped, zero anti-aliasing, zero alpha compounding)
+      // Crisp Binary Eraser / Pen fallback (round pixel-circle stamps, zero anti-aliasing)
       const sz = Math.max(1, Math.round(stroke.size));
-      const dabs = resampleByDistance(curvePts, Math.max(1, sz * 0.35));
-      const baseOp = stroke.opacity * opacityMultiplier;
-      if (baseOp >= 0.99 || stroke.tool === 'eraser') {
-        ctx.imageSmoothingEnabled = false;
-        for (const pt of dabs) {
-          ctx.fillRect(Math.round(pt.x - sz / 2), Math.round(pt.y - sz / 2), sz, sz);
-        }
-      } else {
-        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-        for (const pt of dabs) {
-          if (pt.x < minX) minX = pt.x;
-          if (pt.y < minY) minY = pt.y;
-          if (pt.x > maxX) maxX = pt.x;
-          if (pt.y > maxY) maxY = pt.y;
-        }
-        const bx = Math.floor(minX - sz);
-        const by = Math.floor(minY - sz);
-        const bw = Math.max(1, Math.ceil(maxX - bx + sz + 1));
-        const bh = Math.max(1, Math.ceil(maxY - by + sz + 1));
-        const scratch = bw <= 3072 && bh <= 3072 ? getSketchScratch(bw, bh) : null;
-        if (scratch) {
-          const { canvas: sc, ctx: sctx } = scratch;
-          sctx.clearRect(0, 0, bw, bh);
-          sctx.imageSmoothingEnabled = false;
-          sctx.fillStyle = activeColor;
-          for (const pt of dabs) {
-            sctx.fillRect(Math.round(pt.x - sz / 2) - bx, Math.round(pt.y - sz / 2) - by, sz, sz);
-          }
-          ctx.imageSmoothingEnabled = false;
-          ctx.globalAlpha = baseOp;
-          ctx.drawImage(sc, 0, 0, bw, bh, bx, by, bw, bh);
+      const stamp = sz > 1 ? getBinaryCircleStamp(sz, tipColor) : null;
+      const half = sz / 2;
+      const dabs = resampleByDistance(curvePts, Math.max(0.75, Math.min(1.5, sz * 0.22)));
+      ctx.imageSmoothingEnabled = false;
+      for (const pt of dabs) {
+        if (stamp) {
+          ctx.drawImage(stamp, Math.round(pt.x - half), Math.round(pt.y - half));
         } else {
-          ctx.imageSmoothingEnabled = false;
-          for (const pt of dabs) {
-            ctx.fillRect(Math.round(pt.x - sz / 2), Math.round(pt.y - sz / 2), sz, sz);
-          }
+          ctx.fillRect(Math.round(pt.x), Math.round(pt.y), 1, 1);
         }
       }
     } else if (preset === 'sai_opacity_pen') {
@@ -906,7 +1040,7 @@ export function renderStroke(
           if (pt.x > maxX) maxX = pt.x;
           if (pt.y > maxY) maxY = pt.y;
         }
-        const pad = Math.ceil(r) + 4;
+        const pad = Math.ceil(r * 1.9) + 12;
         const bx = Math.floor(minX - pad);
         const by = Math.floor(minY - pad);
         const bw = Math.max(4, Math.ceil(maxX - minX + pad * 2));
@@ -940,38 +1074,101 @@ export function renderStroke(
             ctx.globalAlpha = baseOp;
             ctx.drawImage(scratch.canvas, 0, 0, bw, bh, bx, by, bw, bh);
           } else {
-            // Bucketed max-alpha hard-edge rendering: 16 clean pressure levels from lowest -> highest!
-            // Each level clears its footprint before stamping exact bucket alpha -> ZERO internal buildup & crisp hard edge!
-            const BUCKETS = 16;
-            const buckets: Array<typeof dabs> = Array.from({ length: BUCKETS }, () => []);
-            for (let i = 0; i < dabs.length; i++) {
-              const pt = dabs[i];
-              const p = Math.max(0.03, Math.min(1, pt.pressure ?? 1));
+            // PaintTool SAI-grade Hard-Edge Value/Opacity Pen:
+            // 1) Draw silky pressure-opacity gradient field across 32 tiers into canvas B (blurred gently to remove ALL circular step bands!)
+            // 2) Mask strictly with the 100% razor-sharp hard-edge stroke silhouette from canvas A -> ZERO coin rings & 100% crisp edge!
+            const maskBuf = getReusableCanvas('A', bw, bh);
+            const gradBuf = getReusableCanvas('B', bw, bh);
+            const BUCKETS = 32;
+            const segBuckets: Array<Array<{ x0: number; y0: number; x1: number; y1: number }>> = Array.from(
+              { length: BUCKETS },
+              () => []
+            );
+            const alphaBucketOf = (pressure?: number) => {
+              const p = Math.max(0.03, Math.min(1, pressure ?? 1));
               const targetAlpha = Math.min(1, baseOp * (minRatio + (1 - minRatio) * Math.pow(p, 1.3)));
-              const bi = Math.max(0, Math.min(BUCKETS - 1, Math.round(targetAlpha * (BUCKETS - 1))));
-              buckets[bi].push(pt);
+              return Math.max(0, Math.min(BUCKETS - 1, Math.round(targetAlpha * (BUCKETS - 1))));
+            };
+            if (dabs.length === 1) {
+              const bi = alphaBucketOf(dabs[0].pressure);
+              segBuckets[bi].push({ x0: dabs[0].x, y0: dabs[0].y, x1: dabs[0].x, y1: dabs[0].y });
+            } else {
+              for (let i = 0; i < dabs.length - 1; i++) {
+                const a = dabs[i];
+                const b = dabs[i + 1];
+                const bi = alphaBucketOf(((a.pressure ?? 1) + (b.pressure ?? 1)) * 0.5);
+                segBuckets[bi].push({ x0: a.x, y0: a.y, x1: b.x, y1: b.y });
+              }
             }
+
+            // Build smooth opacity field on sctx (slightly over-expanded so blur never softens outer edge)
+            const overW = r * 2 + Math.min(16, Math.max(4, r * 0.8));
+            sctx.strokeStyle = tipColor;
             sctx.fillStyle = tipColor;
+            sctx.lineWidth = overW;
+            sctx.lineCap = 'round';
+            sctx.lineJoin = 'round';
             for (let b = 0; b < BUCKETS; b++) {
-              const list = buckets[b];
-              if (list.length === 0) continue;
+              const segs = segBuckets[b];
+              if (segs.length === 0) continue;
               const bucketAlpha = (b + 1) / BUCKETS;
               sctx.beginPath();
-              for (let i = 0; i < list.length; i++) {
-                const pt = list[i];
-                sctx.moveTo(pt.x + r, pt.y);
-                sctx.arc(pt.x, pt.y, r, 0, Math.PI * 2);
+              for (let i = 0; i < segs.length; i++) {
+                const seg = segs[i];
+                if (seg.x0 === seg.x1 && seg.y0 === seg.y1) {
+                  sctx.moveTo(seg.x0 + 0.01, seg.y0);
+                  sctx.lineTo(seg.x0, seg.y0);
+                } else {
+                  sctx.moveTo(seg.x0, seg.y0);
+                  sctx.lineTo(seg.x1, seg.y1);
+                }
               }
               sctx.globalCompositeOperation = 'destination-out';
               sctx.globalAlpha = 1;
-              sctx.fill();
+              sctx.stroke();
               sctx.globalCompositeOperation = 'source-over';
               sctx.globalAlpha = bucketAlpha;
-              sctx.fill();
+              sctx.stroke();
             }
             sctx.restore();
-            ctx.globalAlpha = 1;
-            ctx.drawImage(scratch.canvas, 0, 0, bw, bh, bx, by, bw, bh);
+
+            if (maskBuf && gradBuf) {
+              const { canvas: maskC, ctx: mctx } = maskBuf;
+              const { canvas: gradC, ctx: gctx } = gradBuf;
+              // 1) Razor-sharp hard-edge stroke silhouette
+              mctx.save();
+              mctx.translate(-bx, -by);
+              mctx.fillStyle = '#000000';
+              mctx.strokeStyle = '#000000';
+              mctx.lineWidth = r * 2;
+              mctx.lineCap = 'round';
+              mctx.lineJoin = 'round';
+              mctx.beginPath();
+              if (dabs.length === 1) {
+                mctx.arc(dabs[0].x, dabs[0].y, r, 0, Math.PI * 2);
+                mctx.fill();
+              } else {
+                mctx.moveTo(dabs[0].x, dabs[0].y);
+                for (let i = 1; i < dabs.length; i++) mctx.lineTo(dabs[i].x, dabs[i].y);
+                mctx.stroke();
+              }
+              mctx.restore();
+
+              // 2) Smoothly melt tier boundaries inside gradC, then clip hard with maskC!
+              const blurPx = Math.max(2, Math.min(12, r * 0.45));
+              gctx.filter = `blur(${blurPx.toFixed(1)}px)`;
+              gctx.drawImage(scratch.canvas, 0, 0, bw, bh, 0, 0, bw, bh);
+              gctx.filter = 'none';
+              gctx.globalCompositeOperation = 'destination-in';
+              gctx.drawImage(maskC, 0, 0);
+              gctx.globalCompositeOperation = 'source-over';
+
+              ctx.globalAlpha = 1;
+              ctx.drawImage(gradC, 0, 0, bw, bh, bx, by, bw, bh);
+            } else {
+              ctx.globalAlpha = 1;
+              ctx.drawImage(scratch.canvas, 0, 0, bw, bh, bx, by, bw, bh);
+            }
           }
         } else {
           // Fallback for giant >3072px stroke
@@ -1005,7 +1202,36 @@ export function renderStroke(
         ctx.restore();
       }
     } else {
-      // G-Pen, InkPen, and Eraser: ultra-smooth filled variable-width ribbon
+      // G-Pen, InkPen, and Hard Eraser: Exact Circle-Envelope Capsules!
+      // When opacity < 1, render at alpha=1 onto reusable tight scratch canvas and composite ONCE (zero overlap seams!)
+      if (baseOp < 0.99 && stroke.tool !== 'eraser' && curvePts.length > 0) {
+        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+        for (const pt of curvePts) {
+          if (pt.x < minX) minX = pt.x;
+          if (pt.y < minY) minY = pt.y;
+          if (pt.x > maxX) maxX = pt.x;
+          if (pt.y > maxY) maxY = pt.y;
+        }
+        const pad = Math.ceil(stroke.size) + 6;
+        const bx = Math.floor(minX - pad);
+        const by = Math.floor(minY - pad);
+        const bw = Math.max(4, Math.ceil(maxX - minX + pad * 2));
+        const bh = Math.max(4, Math.ceil(maxY - minY + pad * 2));
+        const scratch = bw <= 3072 && bh <= 3072 ? getSketchScratch(bw, bh) : null;
+        if (scratch) {
+          const sctx = scratch.ctx;
+          sctx.clearRect(0, 0, bw, bh);
+          sctx.save();
+          sctx.translate(-bx, -by);
+          sctx.fillStyle = tipColor;
+          sctx.globalAlpha = 1;
+          renderVariableWidthRibbon(sctx, curvePts, calcRadius);
+          sctx.restore();
+          ctx.globalAlpha = baseOp;
+          ctx.drawImage(scratch.canvas, 0, 0, bw, bh, bx, by, bw, bh);
+          return;
+        }
+      }
       renderVariableWidthRibbon(ctx, curvePts, calcRadius);
     }
   } else if (stroke.tool === 'line' && pts.length >= 2) {
