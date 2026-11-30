@@ -33,6 +33,8 @@ import { CAMERA_EFFECT_PRESETS } from '../utils/cameraUtils';
 import { PoseTag } from '../types/harmony';
 import { CelHoverPreview, SafeNumInput, TAG_COLORS, formatTimecode } from './timeline/TimelineHelpers';
 
+const LAYER_COLUMN_WIDTH = 232;
+
 function TimelinePopover({ label, children }: { label: string; children: React.ReactNode }) {
   const id = React.useId();
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -458,9 +460,8 @@ export const TimelinePanel: React.FC = () => {
     const id = window.requestAnimationFrame(() => {
       const scroller = scrollContainerRef.current;
       if (!scroller) return;
-      const stickyLayerColWidth = 262;
       const playheadX = (currentFrame - 1) * timelineCellWidth;
-      const visibleTrackWidth = Math.max(60, scroller.clientWidth - stickyLayerColWidth);
+      const visibleTrackWidth = Math.max(60, scroller.clientWidth - LAYER_COLUMN_WIDTH);
       const margin = Math.min(48, visibleTrackWidth * 0.2);
 
       if (playheadX < scroller.scrollLeft + margin) {
@@ -539,7 +540,7 @@ export const TimelinePanel: React.FC = () => {
   const syncVisibleFrames = useCallback(() => {
     const el = scrollContainerRef.current;
     if (!el) return;
-    const viewW = Math.max(320, el.clientWidth - 262);
+    const viewW = Math.max(320, el.clientWidth - LAYER_COLUMN_WIDTH);
     const scrollX = Math.max(0, el.scrollLeft);
     const overscan = 12;
     const start = Math.max(1, Math.floor(scrollX / timelineCellWidth) + 1 - overscan);
@@ -751,13 +752,13 @@ export const TimelinePanel: React.FC = () => {
           background: '#212121'
         }}
       >
-        <div style={{ width: 262 + gridWidth, minHeight: '100%', position: 'relative' }}>
+        <div style={{ width: LAYER_COLUMN_WIDTH + gridWidth, minHeight: '100%', position: 'relative' }}>
           {/* Sticky Top Header Row (Layers Header + Frame Ruler) */}
           <div
             style={{
               display: 'flex',
               height: 28,
-              width: 262 + gridWidth,
+              width: LAYER_COLUMN_WIDTH + gridWidth,
               position: 'sticky',
               top: 0,
               zIndex: 20,
@@ -768,7 +769,7 @@ export const TimelinePanel: React.FC = () => {
             {/* Sticky Top-Left Corner: Layers Count */}
             <div
               style={{
-                width: 262,
+                width: LAYER_COLUMN_WIDTH,
                 height: 28,
                 flexShrink: 0,
                 position: 'sticky',
@@ -1089,7 +1090,7 @@ export const TimelinePanel: React.FC = () => {
               position: 'absolute',
               top: 28,
               bottom: 0,
-              left: 262 + (currentFrame - 1) * timelineCellWidth + timelineCellWidth / 2 - 1,
+              left: LAYER_COLUMN_WIDTH + (currentFrame - 1) * timelineCellWidth + timelineCellWidth / 2 - 1,
               width: 2,
               background: '#ef4444',
               boxShadow: '0 0 4px rgba(239, 68, 68, 0.55)',
@@ -1146,7 +1147,7 @@ export const TimelinePanel: React.FC = () => {
                 style={{
                   display: 'flex',
                   height: 26,
-                  width: 262 + gridWidth,
+                  width: LAYER_COLUMN_WIDTH + gridWidth,
                   borderBottom: '1px solid #1a1a1a',
                   background:
                     layer.type === 'camera'
@@ -1158,6 +1159,8 @@ export const TimelinePanel: React.FC = () => {
               >
                 {/* Sticky Left Layer Info Cell */}
                 <div
+                  className="timeline-layer-label"
+                  data-current={isActive}
                   data-layer-row={layer.id}
                   data-layer-name={layer.name}
                   data-clipping={layer.clippingMask ? 'true' : 'false'}
@@ -1213,7 +1216,7 @@ export const TimelinePanel: React.FC = () => {
                       : 'Botão direito: Mesclar/Clipping Mask • Arraste para reordenar • Shift+Clique intervalo • Ctrl+Clique várias'
                   }
                   style={{
-                    width: 262,
+                    width: LAYER_COLUMN_WIDTH,
                     height: 26,
                     flexShrink: 0,
                     position: 'sticky',
@@ -1261,6 +1264,7 @@ export const TimelinePanel: React.FC = () => {
                       toggleLayerVisibility(layer.id);
                     }}
                     style={{ background: 'none', border: 'none', color: layer.visible ? '#ddd' : '#555', cursor: 'pointer' }}
+                    aria-label={layer.visible ? `Ocultar ${layer.name}` : `Mostrar ${layer.name}`}
                     title="Visibilidade"
                   >
                     {layer.visible ? <Eye size={12} /> : <EyeOff size={12} />}
@@ -1278,124 +1282,6 @@ export const TimelinePanel: React.FC = () => {
                         title="Bloquear Câmera"
                       >
                         {layer.locked ? <Lock size={11} /> : <Unlock size={11} />}
-                      </button>
-                    </>
-                  )}
-
-                  {layer.type !== 'folder' && layer.type !== 'camera' && (
-                    <>
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          toggleLayerSolo(layer.id);
-                        }}
-                        style={{
-                          background: layer.solo ? '#eab308' : 'transparent',
-                          border: `1px solid ${layer.solo ? '#facc15' : '#444'}`,
-                          borderRadius: 2,
-                          color: layer.solo ? '#111' : '#777',
-                          fontSize: 9,
-                          fontWeight: 800,
-                          width: 15,
-                          height: 15,
-                          cursor: 'pointer',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center'
-                        }}
-                        title="Solo (Isolar esta layer)"
-                      >
-                        S
-                      </button>
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          toggleLayerLock(layer.id);
-                        }}
-                        style={{ background: 'none', border: 'none', color: layer.locked ? '#f59e0b' : '#666', cursor: 'pointer' }}
-                        title="Bloquear Layer"
-                      >
-                        {layer.locked ? <Lock size={11} /> : <Unlock size={11} />}
-                      </button>
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          toggleLayerAlphaLock(layer.id);
-                        }}
-                        style={{
-                          background: layer.alphaLock ? 'rgba(56, 189, 248, 0.22)' : 'transparent',
-                          border: `1px solid ${layer.alphaLock ? '#38bdf8' : '#444'}`,
-                          borderRadius: 2,
-                          width: 15,
-                          height: 15,
-                          padding: 0,
-                          cursor: 'pointer',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          flexShrink: 0
-                        }}
-                        title={layer.alphaLock ? 'Bloquear Pixels Transparentes: ATIVO' : 'Bloquear Pixels Transparentes (Alpha Lock)'}
-                      >
-                        <svg width="9" height="9" viewBox="0 0 8 8">
-                          <rect x="0" y="0" width="4" height="4" fill={layer.alphaLock ? '#38bdf8' : '#777'} />
-                          <rect x="4" y="4" width="4" height="4" fill={layer.alphaLock ? '#38bdf8' : '#777'} />
-                          <rect x="4" y="0" width="4" height="4" fill={layer.alphaLock ? '#0f172a' : '#333'} />
-                          <rect x="0" y="4" width="4" height="4" fill={layer.alphaLock ? '#0f172a' : '#333'} />
-                        </svg>
-                      </button>
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          toggleLayerClippingMask(layer.id);
-                        }}
-                        style={{
-                          background: isClipped ? '#f43f5e' : 'transparent',
-                          border: `1px solid ${isClipped ? '#fda4af' : '#444'}`,
-                          borderRadius: 2,
-                          width: 15,
-                          height: 15,
-                          padding: 0,
-                          cursor: 'pointer',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          color: isClipped ? '#fff' : '#777',
-                          boxShadow: isClipped ? '0 0 6px rgba(244, 63, 94, 0.65)' : undefined,
-                          flexShrink: 0
-                        }}
-                        title={
-                          isClipped
-                            ? clipBaseLayer
-                              ? `Clipping Mask ATIVO → recortado em "${clipBaseLayer.name}" (Ctrl+Alt+G)`
-                              : 'Clipping Mask ATIVO (sem camada base abaixo)'
-                            : 'Ativar Clipping Mask na camada abaixo (Ctrl+Alt+G)'
-                        }
-                      >
-                        <svg width="10" height="10" viewBox="0 0 12 12" fill="none">
-                          <path
-                            d="M2.5 2v4.5A1.5 1.5 0 0 0 4 8h5M9 8L6.8 5.8M9 8l-2.2 2.2"
-                            stroke="currentColor"
-                            strokeWidth="1.6"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                          />
-                        </svg>
-                      </button>
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          toggleLayerHold(layer.id);
-                        }}
-                        style={{
-                          background: 'none',
-                          border: 'none',
-                          color: layer.holdFrames ? '#10b981' : '#555',
-                          cursor: 'pointer'
-                        }}
-                        title={layer.holdFrames ? 'Hold Exposure ON' : 'Hold Exposure OFF'}
-                      >
-                        <Pin size={11} />
                       </button>
                     </>
                   )}
@@ -1445,7 +1331,7 @@ export const TimelinePanel: React.FC = () => {
                           setEditingLayerId(null);
                         }
                       }}
-                      style={{ flex: 1, height: 20, fontSize: 11 }}
+                      style={{ flex: 1, minWidth: 0, height: 20, fontSize: 11 }}
                     />
                   ) : (
                     <>
@@ -1459,7 +1345,7 @@ export const TimelinePanel: React.FC = () => {
                         style={{
                           fontSize: 11,
                           color: isActive ? '#fff' : isClipped ? '#ffe4e6' : '#ccc',
-                          fontWeight: isClipped ? 600 : undefined,
+                          fontWeight: isActive ? 700 : isClipped ? 600 : 400,
                           textDecoration: isClipBase ? 'underline' : undefined,
                           textDecorationStyle: isClipBase ? 'dashed' : undefined,
                           textDecorationColor: isClipBase ? '#fb7185' : undefined,
@@ -1503,6 +1389,129 @@ export const TimelinePanel: React.FC = () => {
                       )}
                     </>
                   )}
+                  {layer.type !== 'folder' && layer.type !== 'camera' && (
+                    <>
+                      <button
+                        aria-pressed={Boolean(layer.solo)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          toggleLayerSolo(layer.id);
+                        }}
+                        style={{
+                          background: layer.solo ? '#eab308' : 'transparent',
+                          border: `1px solid ${layer.solo ? '#facc15' : '#444'}`,
+                          borderRadius: 2,
+                          color: layer.solo ? '#111' : '#777',
+                          fontSize: 9,
+                          fontWeight: 800,
+                          width: 15,
+                          height: 15,
+                          cursor: 'pointer',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center'
+                        }}
+                        title="Solo (Isolar esta layer)"
+                      >
+                        S
+                      </button>
+                      <button
+                        aria-pressed={Boolean(layer.locked)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          toggleLayerLock(layer.id);
+                        }}
+                        style={{ background: 'none', border: 'none', color: layer.locked ? '#f59e0b' : '#666', cursor: 'pointer' }}
+                        title="Bloquear Layer"
+                      >
+                        {layer.locked ? <Lock size={11} /> : <Unlock size={11} />}
+                      </button>
+                      <button
+                        aria-pressed={Boolean(layer.alphaLock)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          toggleLayerAlphaLock(layer.id);
+                        }}
+                        style={{
+                          background: layer.alphaLock ? 'rgba(56, 189, 248, 0.22)' : 'transparent',
+                          border: `1px solid ${layer.alphaLock ? '#38bdf8' : '#444'}`,
+                          borderRadius: 2,
+                          width: 15,
+                          height: 15,
+                          padding: 0,
+                          cursor: 'pointer',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          flexShrink: 0
+                        }}
+                        title={layer.alphaLock ? 'Bloquear Pixels Transparentes: ATIVO' : 'Bloquear Pixels Transparentes (Alpha Lock)'}
+                      >
+                        <svg width="9" height="9" viewBox="0 0 8 8">
+                          <rect x="0" y="0" width="4" height="4" fill={layer.alphaLock ? '#38bdf8' : '#777'} />
+                          <rect x="4" y="4" width="4" height="4" fill={layer.alphaLock ? '#38bdf8' : '#777'} />
+                          <rect x="4" y="0" width="4" height="4" fill={layer.alphaLock ? '#0f172a' : '#333'} />
+                          <rect x="0" y="4" width="4" height="4" fill={layer.alphaLock ? '#0f172a' : '#333'} />
+                        </svg>
+                      </button>
+                      <button
+                        aria-pressed={Boolean(isClipped)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          toggleLayerClippingMask(layer.id);
+                        }}
+                        style={{
+                          background: isClipped ? '#f43f5e' : 'transparent',
+                          border: `1px solid ${isClipped ? '#fda4af' : '#444'}`,
+                          borderRadius: 2,
+                          width: 15,
+                          height: 15,
+                          padding: 0,
+                          cursor: 'pointer',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          color: isClipped ? '#fff' : '#777',
+                          boxShadow: isClipped ? '0 0 6px rgba(244, 63, 94, 0.65)' : undefined,
+                          flexShrink: 0
+                        }}
+                        title={
+                          isClipped
+                            ? clipBaseLayer
+                              ? `Clipping Mask ATIVO → recortado em "${clipBaseLayer.name}" (Ctrl+Alt+G)`
+                              : 'Clipping Mask ATIVO (sem camada base abaixo)'
+                            : 'Ativar Clipping Mask na camada abaixo (Ctrl+Alt+G)'
+                        }
+                      >
+                        <svg width="10" height="10" viewBox="0 0 12 12" fill="none">
+                          <path
+                            d="M2.5 2v4.5A1.5 1.5 0 0 0 4 8h5M9 8L6.8 5.8M9 8l-2.2 2.2"
+                            stroke="currentColor"
+                            strokeWidth="1.6"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          />
+                        </svg>
+                      </button>
+                      <button
+                        aria-pressed={Boolean(layer.holdFrames)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          toggleLayerHold(layer.id);
+                        }}
+                        style={{
+                          background: 'none',
+                          border: 'none',
+                          color: layer.holdFrames ? '#10b981' : '#555',
+                          cursor: 'pointer'
+                        }}
+                        title={layer.holdFrames ? 'Hold Exposure ON' : 'Hold Exposure OFF'}
+                      >
+                        <Pin size={11} />
+                      </button>
+                    </>
+                  )}
+
                 </div>
 
                 {/* Right Frames Track for this Layer */}
@@ -1863,7 +1872,7 @@ export const TimelinePanel: React.FC = () => {
               style={{
                 display: 'flex',
                 height: 34,
-                width: 262 + gridWidth,
+                width: LAYER_COLUMN_WIDTH + gridWidth,
                 background: '#1c242b',
                 borderTop: '1px solid #2e4052',
                 borderBottom: '1px solid #181818'
@@ -1872,7 +1881,7 @@ export const TimelinePanel: React.FC = () => {
               <audio ref={audioRef} src={audioTrack.objectUrl} />
               <div
                 style={{
-                  width: 262,
+                  width: LAYER_COLUMN_WIDTH,
                   height: 34,
                   flexShrink: 0,
                   position: 'sticky',

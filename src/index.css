@@ -443,3 +443,16 @@ textarea {
 }
 .project-form footer { display: flex; justify-content: flex-end; gap: 8px; }
 .project-form footer button[type=submit] { background: #315eb0; border-color: #467ad0; }
+
+.timeline-layer-label[data-current=true]::before {
+  content: '';
+  position: absolute;
+  inset: 2px auto 2px 0;
+  width: 3px;
+  border-radius: 0 2px 2px 0;
+  background: #83b9ff;
+  pointer-events: none;
+}
+.timeline-layer-label:not(:hover):not(:has(:focus-visible)) button[aria-pressed=false] {
+  display: none !important;
+}
