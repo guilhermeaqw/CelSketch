@@ -354,3 +354,48 @@ textarea {
   border-radius: 2px;
   font-size: 11px;
 }
+
+.timeline-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 34px;
+  padding: 0 8px;
+  overflow-x: auto;
+  background: #2b2b2b;
+  border-bottom: 1px solid #181818;
+}
+.timeline-control-group {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 4px;
+  white-space: nowrap;
+}
+.timeline-popover {
+  position: fixed;
+  inset: auto;
+  position-area: top span-right;
+  position-try-fallbacks: flip-inline, flip-block, flip-block flip-inline;
+  justify-self: start;
+  margin: 4px 0;
+  padding: 6px;
+  background: #282828;
+  border: 1px solid #484848;
+  border-radius: 5px;
+  color: #ddd;
+  font-size: 12px;
+}
+.timeline-popover:popover-open {
+  display: grid;
+  gap: 4px;
+}
+.timeline-popover > .icon-btn {
+  justify-content: flex-start;
+  width: 100%;
+  gap: 6px;
+}
+.timeline-popover label {
+  justify-content: space-between;
+}

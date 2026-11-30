@@ -474,9 +474,23 @@ app.whenReady().then(async () => {
         }
 
         // Test Horizontal Timeline Virtualization with 600 frames!
-        const numInputs = Array.from(document.querySelectorAll('.timeline-num-input'));
-        // Total frames input is the 4th numeric input (FPS, In, Out, Total)
-        const totalInput = numInputs[3];
+        const timeline = document.querySelector('.timeline-pane');
+        const triggers = Array.from(timeline.querySelectorAll('button[popovertarget]'));
+        if (triggers.length !== 3) throw new Error('Missing timeline controls');
+        for (const trigger of triggers) {
+          const panel = document.getElementById(trigger.getAttribute('popovertarget'));
+          if (panel.getClientRects().length) throw new Error('Timeline menu initially visible');
+          trigger.click();
+          const rect = panel.getBoundingClientRect();
+          if (!panel.matches(':popover-open') || rect.width < 1 || rect.left < 0 ||
+              rect.right > innerWidth || rect.top < 0 || rect.bottom > innerHeight) {
+            throw new Error('Timeline menu outside viewport: ' + trigger.textContent);
+          }
+          trigger.click();
+        }
+        const fpsTrigger = triggers.find(button => button.textContent.includes('fps'));
+        fpsTrigger.click();
+        const totalInput = timeline.querySelector('[title="Total de Frames da Cena"] input');
         if (totalInput) {
           const nativeSetter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
           totalInput.focus();
@@ -486,6 +500,7 @@ app.whenReady().then(async () => {
           totalInput.blur();
           await sleep(250);
         }
+        fpsTrigger.click();
         const renderedRulerFrames = document.querySelectorAll('[title^="Frame "]').length;
 
         // v1.8.0 + v1.8.2 Test 1: Docked Checklist & Anotações panel + Custom Categories + Multiple Checklists (Scene + Global scopes)

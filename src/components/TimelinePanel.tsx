@@ -33,6 +33,22 @@ import { CAMERA_EFFECT_PRESETS } from '../utils/cameraUtils';
 import { PoseTag } from '../types/harmony';
 import { CelHoverPreview, SafeNumInput, TAG_COLORS, formatTimecode } from './timeline/TimelineHelpers';
 
+function TimelinePopover({ label, children }: { label: string; children: React.ReactNode }) {
+  const id = React.useId();
+  return (
+    <>
+      <button className="icon-btn" {...{ popovertarget: id }}>
+        {label}<ChevronDown size={12} />
+      </button>
+      <div id={id} {...{ popover: 'auto' }} className="timeline-popover" onClick={(event) => {
+        if ((event.target as Element).closest('button')) event.currentTarget.hidePopover();
+      }}>
+        {children}
+      </div>
+    </>
+  );
+}
+
 export const TimelinePanel: React.FC = () => {
   const [dragLayerIdx, setDragLayerIdx] = useState<number | null>(null);
   const [editingLayerId, setEditingLayerId] = useState<string | null>(null);
@@ -551,83 +567,16 @@ export const TimelinePanel: React.FC = () => {
 
   return (
     <div ref={timelineRootRef} className="timeline-pane">
-      {/* Timeline Top Control Bar (Organized into 3 clean pill groups) */}
-      <div
-        style={{
-          height: 34,
-          background: '#2b2b2b',
-          borderBottom: '1px solid #181818',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          padding: '0 8px',
-          gap: 8,
-          overflowX: 'auto'
-        }}
-      >
-        {/* Left: Layers & Frames Groups */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 2,
-              background: '#222',
-              border: '1px solid #363636',
-              borderRadius: 5,
-              padding: '2px 4px'
-            }}
-          >
-            <button className="icon-btn" onClick={() => addLayer()} title="Nova Layer">
-              <Plus size={13} />
-            </button>
-            <button className="icon-btn" onClick={() => addFolderLayer()} title="Nova Pasta de Layers">
-              <FolderPlus size={13} />
-            </button>
-            <button
-              className="icon-btn"
-              onClick={() => addCameraLayer()}
-              title="Adicionar / Selecionar Câmera 2D Animável (Pan, Zoom, Rotação e Tremor)"
-              style={{ color: '#38bdf8' }}
-            >
-              <Video size={13} />
-            </button>
-            <button className="icon-btn" onClick={() => duplicateLayer(activeLayerId)} title="Duplicar Layer">
-              <Copy size={12} />
-            </button>
-            <button
-              className="icon-btn"
-              onClick={() => {
-                if (selectedLayerIds.length >= 2) {
-                  mergeSelectedLayers();
-                } else {
-                  mergeLayerDown(activeLayerId);
-                }
-              }}
-              title={selectedLayerIds.length >= 2 ? 'Mesclar Camadas Selecionadas (Ctrl+E)' : 'Mesclar para Baixo (Ctrl+E)'}
-            >
-              <Layers size={12} />
-            </button>
-            <button className="icon-btn" onClick={() => deleteSelectedLayers()} title="Apagar Layer(s) Selecionada(s) (Delete)">
-              <Trash2 size={12} />
-            </button>
-          </div>
-
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 2,
-              background: '#222',
-              border: '1px solid #363636',
-              borderRadius: 5,
-              padding: '2px 4px'
-            }}
-          >
-            <button className="icon-btn" onClick={insertFrameAfterCurrent} title="Inserir Frame (+ Frame)">
-              <Plus size={12} />
-              <span>Frame</span>
-            </button>
+      <div className="timeline-controls">
+        <div className="timeline-control-group">
+          <button className="icon-btn" onClick={insertFrameAfterCurrent} title="Inserir Frame (+ Frame)">
+            <Plus size={12} />
+            <span>Frame</span>
+          </button>
+          <button className="icon-btn" onClick={duplicateFrameToNext} title="Duplicar Frame para Próximo (F6)">
+            <CopyPlus size={12} />
+          </button>
+          <TimelinePopover label="Mais">
             <button
               className="icon-btn"
               onClick={() => {
@@ -639,40 +588,20 @@ export const TimelinePanel: React.FC = () => {
               }}
               title="Deletar Frame Selecionado (Delete)"
             >
-              <Trash2 size={12} />
-            </button>
-            <button className="icon-btn" onClick={duplicateFrameToNext} title="Duplicar Frame para Próximo (F6)">
-              <CopyPlus size={12} />
+              <Trash2 size={12} /> Excluir quadro
             </button>
             <button className="icon-btn" onClick={clearCurrentFrame} title="Limpar Frame Atual">
-              <Eraser size={12} />
+              <Eraser size={12} /> Limpar quadro
             </button>
-            <button
-              className="icon-btn"
-              onClick={() => {
-                const existing = timelineMarkers[currentFrame] || '';
-                const txt = window.prompt(`Marcador no Frame ${currentFrame} (deixe vazio para remover):`, existing);
-                if (txt !== null) setTimelineMarker(currentFrame, txt);
-              }}
-              title="Adicionar Marcador de Texto na Régua"
-            >
-              <Flag size={12} />
+            <button className="icon-btn" title="Adicionar marcador" onClick={() => {
+              const text = window.prompt(`Marcador no quadro ${currentFrame} (deixe vazio para remover):`, timelineMarkers[currentFrame] || '');
+              if (text !== null) setTimelineMarker(currentFrame, text);
+            }}>
+              <Flag size={12} /> Marcador
             </button>
-          </div>
+          </TimelinePopover>
         </div>
-
-        {/* Center: Playback + Onion Skin + Timecode */}
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 3,
-            background: '#222',
-            border: '1px solid #363636',
-            borderRadius: 5,
-            padding: '2px 6px'
-          }}
-        >
+        <div className="timeline-control-group">
           <button className="icon-btn" onClick={prevFrame} title="Frame Anterior (←)">
             <SkipBack size={13} />
           </button>
@@ -720,191 +649,69 @@ export const TimelinePanel: React.FC = () => {
             }}
             title="Tempo (MM:SS+Frame)"
           >
-            {formatTimecode(currentFrame, fps)}
+            Q{currentFrame} · {formatTimecode(currentFrame, fps)}
           </span>
         </div>
-
-        {/* Right: Layer Blend/Opacity + Tempo/Range + Zoom */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11 }}>
-          {activeLayer && (
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 5,
-                background: '#222',
-                border: '1px solid #363636',
-                borderRadius: 5,
-                padding: '2px 6px'
-              }}
-            >
-              <select
-                value={activeLayer.blendMode || 'source-over'}
-                onChange={(e) =>
-                  setLayerBlendMode(activeLayer.id, e.target.value as GlobalCompositeOperation)
-                }
-                className="harmony-input"
-                title="Blend Mode"
-                style={{ width: 78, padding: '1px 4px', height: 20 }}
-              >
-                <option value="source-over">Normal</option>
-                <option value="multiply">Multiply</option>
-                <option value="screen">Screen</option>
-                <option value="overlay">Overlay</option>
-                <option value="darken">Darken</option>
-                <option value="lighten">Lighten</option>
-                <option value="color-dodge">Color Dodge</option>
-                <option value="color-burn">Color Burn</option>
-                <option value="hard-light">Hard Light</option>
-                <option value="soft-light">Soft Light</option>
-                <option value="difference">Difference</option>
-              </select>
-
-              <label style={{ display: 'flex', alignItems: 'center', gap: 3, color: '#bbb' }}>
-                Opac{selectedLayerIds.length > 1 ? `(${selectedLayerIds.length})` : ''}
-                <input
-                  type="range"
-                  min={0}
-                  max={100}
-                  value={Math.round(activeLayer.opacity * 100)}
-                  onChange={(e) => setSelectedLayersOpacity(Number(e.target.value) / 100)}
-                  style={{ width: 48, accentColor: '#3a86ff' }}
+        <div className="timeline-control-group">
+          <TimelinePopover label={`${fps} fps`}>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 3 }} title="Frame de Início do Playback">
+                <span style={{ fontSize: 10.5, color: '#9ca3af' }}>Início</span>
+                <SafeNumInput
+                  value={playStart}
+                  min={1}
+                  max={totalFrames}
+                  width={42}
+                  onCommit={(v) => setPlayRange(v, Math.max(v, playEnd))}
                 />
               </label>
-
-              {activeLayer.type === 'drawing' && (
-                <button
-                  data-clipping-toolbar-btn="true"
-                  className="icon-btn"
-                  onClick={() => toggleLayerClippingMask(activeLayer.id)}
-                  title={
-                    activeLayer.clippingMask
-                      ? 'Clipping Mask ATIVO — clique ou aperte Ctrl+Alt+G para desativar'
-                      : 'Ativar Clipping Mask na camada abaixo (Ctrl+Alt+G)'
-                  }
-                  style={
-                    activeLayer.clippingMask
-                      ? {
-                          height: 20,
-                          padding: '0 6px',
-                          gap: 3,
-                          background: 'rgba(244, 63, 94, 0.28)',
-                          borderColor: '#f43f5e',
-                          color: '#ffe4e6',
-                          fontWeight: 700,
-                          fontSize: 10,
-                          boxShadow: '0 0 8px rgba(244, 63, 94, 0.35)'
-                        }
-                      : {
-                          height: 20,
-                          padding: '0 6px',
-                          gap: 3,
-                          fontSize: 10,
-                          color: '#9ca3af'
-                        }
-                  }
-                >
-                  <svg width="11" height="11" viewBox="0 0 12 12" fill="none">
-                    <path
-                      d="M3 2v4.5A1.5 1.5 0 0 0 4.5 8H9M9 8l-2-2M9 8l-2 2"
-                      stroke="currentColor"
-                      strokeWidth="1.5"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                  </svg>
-                  <span>{activeLayer.clippingMask ? 'Clip ON' : 'Clip'}</span>
-                </button>
-              )}
-            </div>
-          )}
-
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 7,
-              background: '#222',
-              border: '1px solid #363636',
-              borderRadius: 5,
-              padding: '2px 7px',
-              color: '#a3a3a3',
-              flexShrink: 0,
-              whiteSpace: 'nowrap'
-            }}
+              <label style={{ display: 'flex', alignItems: 'center', gap: 3 }} title="Frame de Fim do Playback">
+                <span style={{ fontSize: 10.5, color: '#9ca3af' }}>Fim</span>
+                <SafeNumInput
+                  value={playEnd}
+                  min={playStart}
+                  max={totalFrames}
+                  width={42}
+                  onCommit={(v) => setPlayRange(playStart, v)}
+                />
+              </label>
+              <div style={{ width: 1, height: 14, background: '#3a3a3a' }} />
+              <label style={{ display: 'flex', alignItems: 'center', gap: 3 }} title="Total de Frames da Cena">
+                <span style={{ fontSize: 10.5, color: '#9ca3af' }}>Frames</span>
+                <SafeNumInput
+                  value={totalFrames}
+                  min={1}
+                  max={1000}
+                  width={46}
+                  onCommit={(v) => setTotalFrames(v)}
+                />
+              </label>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 3 }} title="Quadros por Segundo (FPS)">
+                <span style={{ fontSize: 10.5, color: '#9ca3af' }}>FPS</span>
+                <SafeNumInput
+                  value={fps}
+                  min={1}
+                  max={120}
+                  width={38}
+                  onCommit={(v) => setFps(v)}
+                />
+              </label>
+          </TimelinePopover>
+          <button
+            className="icon-btn"
+            onClick={() => setTimelineCellWidth(timelineCellWidth - 4)}
+            title="Diminuir Zoom da Timeline"
           >
-            <label style={{ display: 'flex', alignItems: 'center', gap: 3 }} title="Frame de Início do Playback">
-              <span style={{ fontSize: 10.5, color: '#9ca3af' }}>Início</span>
-              <SafeNumInput
-                value={playStart}
-                min={1}
-                max={totalFrames}
-                width={42}
-                onCommit={(v) => setPlayRange(v, Math.max(v, playEnd))}
-              />
-            </label>
-            <label style={{ display: 'flex', alignItems: 'center', gap: 3 }} title="Frame de Fim do Playback">
-              <span style={{ fontSize: 10.5, color: '#9ca3af' }}>Fim</span>
-              <SafeNumInput
-                value={playEnd}
-                min={playStart}
-                max={totalFrames}
-                width={42}
-                onCommit={(v) => setPlayRange(playStart, v)}
-              />
-            </label>
-            <div style={{ width: 1, height: 14, background: '#3a3a3a' }} />
-            <label style={{ display: 'flex', alignItems: 'center', gap: 3 }} title="Total de Frames da Cena">
-              <span style={{ fontSize: 10.5, color: '#9ca3af' }}>Frames</span>
-              <SafeNumInput
-                value={totalFrames}
-                min={1}
-                max={1000}
-                width={46}
-                onCommit={(v) => setTotalFrames(v)}
-              />
-            </label>
-            <label style={{ display: 'flex', alignItems: 'center', gap: 3 }} title="Quadros por Segundo (FPS)">
-              <span style={{ fontSize: 10.5, color: '#9ca3af' }}>FPS</span>
-              <SafeNumInput
-                value={fps}
-                min={1}
-                max={120}
-                width={38}
-                onCommit={(v) => setFps(v)}
-              />
-            </label>
-          </div>
-
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 1,
-              background: '#222',
-              border: '1px solid #363636',
-              borderRadius: 5,
-              padding: '2px 3px'
-            }}
+            <ZoomOut size={12} />
+          </button>
+          <button
+            className="icon-btn"
+            onClick={() => setTimelineCellWidth(timelineCellWidth + 4)}
+            title="Aumentar Zoom da Timeline"
           >
-            <button
-              className="icon-btn"
-              onClick={() => setTimelineCellWidth(timelineCellWidth - 4)}
-              title="Diminuir Zoom da Timeline"
-            >
-              <ZoomOut size={12} />
-            </button>
-            <button
-              className="icon-btn"
-              onClick={() => setTimelineCellWidth(timelineCellWidth + 4)}
-              title="Aumentar Zoom da Timeline"
-            >
-              <ZoomIn size={12} />
-            </button>
-          </div>
+            <ZoomIn size={12} />
+          </button>
         </div>
       </div>
-
       {/* Unified Timeline Body: Single Synchronized Scroll Container (Sticky Left Layer Column + Sticky Top Ruler) */}
       <div
         ref={scrollContainerRef}
@@ -949,8 +756,133 @@ export const TimelinePanel: React.FC = () => {
                 color: '#888'
               }}
             >
-              <span>Layers ({layers.length})</span>
-              <span style={{ fontSize: 9.5, color: '#666' }}>Arraste p/ Pasta</span>
+              <TimelinePopover label={`Camadas (${layers.length})`}>
+                <button className="icon-btn" onClick={() => addLayer()} title="Nova Layer">
+                  <Plus size={13} /> Nova camada
+                </button>
+                <button className="icon-btn" onClick={() => addFolderLayer()} title="Nova Pasta de Layers">
+                  <FolderPlus size={13} /> Nova pasta
+                </button>
+                <button
+                  className="icon-btn"
+                  onClick={() => addCameraLayer()}
+                  title="Adicionar / Selecionar Câmera 2D Animável (Pan, Zoom, Rotação e Tremor)"
+                  style={{ color: '#38bdf8' }}
+                >
+                  <Video size={13} /> Câmera
+                </button>
+                <button className="icon-btn" onClick={() => duplicateLayer(activeLayerId)} title="Duplicar Layer">
+                  <Copy size={12} /> Duplicar camada
+                </button>
+                <button
+                  className="icon-btn"
+                  onClick={() => {
+                    if (selectedLayerIds.length >= 2) {
+                      mergeSelectedLayers();
+                    } else {
+                      mergeLayerDown(activeLayerId);
+                    }
+                  }}
+                  title={selectedLayerIds.length >= 2 ? 'Mesclar Camadas Selecionadas (Ctrl+E)' : 'Mesclar para Baixo (Ctrl+E)'}
+                >
+                  <Layers size={12} /> Mesclar
+                </button>
+                <button className="icon-btn" onClick={() => deleteSelectedLayers()} title="Apagar Layer(s) Selecionada(s) (Delete)">
+                  <Trash2 size={12} /> Excluir camada
+                </button>
+                {activeLayer && (
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 5,
+                      background: '#222',
+                      border: '1px solid #363636',
+                      borderRadius: 5,
+                      padding: '2px 6px'
+                    }}
+                  >
+                    <select
+                      value={activeLayer.blendMode || 'source-over'}
+                      onChange={(e) =>
+                        setLayerBlendMode(activeLayer.id, e.target.value as GlobalCompositeOperation)
+                      }
+                      className="harmony-input"
+                      title="Blend Mode"
+                      style={{ width: 78, padding: '1px 4px', height: 20 }}
+                    >
+                      <option value="source-over">Normal</option>
+                      <option value="multiply">Multiply</option>
+                      <option value="screen">Screen</option>
+                      <option value="overlay">Overlay</option>
+                      <option value="darken">Darken</option>
+                      <option value="lighten">Lighten</option>
+                      <option value="color-dodge">Color Dodge</option>
+                      <option value="color-burn">Color Burn</option>
+                      <option value="hard-light">Hard Light</option>
+                      <option value="soft-light">Soft Light</option>
+                      <option value="difference">Difference</option>
+                    </select>
+
+                    <label style={{ display: 'flex', alignItems: 'center', gap: 3, color: '#bbb' }}>
+                      Opac{selectedLayerIds.length > 1 ? `(${selectedLayerIds.length})` : ''}
+                      <input
+                        type="range"
+                        min={0}
+                        max={100}
+                        value={Math.round(activeLayer.opacity * 100)}
+                        onChange={(e) => setSelectedLayersOpacity(Number(e.target.value) / 100)}
+                        style={{ width: 48, accentColor: '#3a86ff' }}
+                      />
+                    </label>
+
+                    {activeLayer.type === 'drawing' && (
+                      <button
+                        data-clipping-toolbar-btn="true"
+                        className="icon-btn"
+                        onClick={() => toggleLayerClippingMask(activeLayer.id)}
+                        title={
+                          activeLayer.clippingMask
+                            ? 'Clipping Mask ATIVO — clique ou aperte Ctrl+Alt+G para desativar'
+                            : 'Ativar Clipping Mask na camada abaixo (Ctrl+Alt+G)'
+                        }
+                        style={
+                          activeLayer.clippingMask
+                            ? {
+                                height: 20,
+                                padding: '0 6px',
+                                gap: 3,
+                                background: 'rgba(244, 63, 94, 0.28)',
+                                borderColor: '#f43f5e',
+                                color: '#ffe4e6',
+                                fontWeight: 700,
+                                fontSize: 10,
+                                boxShadow: '0 0 8px rgba(244, 63, 94, 0.35)'
+                              }
+                            : {
+                                height: 20,
+                                padding: '0 6px',
+                                gap: 3,
+                                fontSize: 10,
+                                color: '#9ca3af'
+                              }
+                        }
+                      >
+                        <svg width="11" height="11" viewBox="0 0 12 12" fill="none">
+                          <path
+                            d="M3 2v4.5A1.5 1.5 0 0 0 4.5 8H9M9 8l-2-2M9 8l-2 2"
+                            stroke="currentColor"
+                            strokeWidth="1.5"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          />
+                        </svg>
+                        <span>{activeLayer.clippingMask ? 'Clip ON' : 'Clip'}</span>
+                      </button>
+                    )}
+                  </div>
+                )}
+              </TimelinePopover>
             </div>
 
             {/* Interactive Frame Ruler with Scrubbing, Markers & Draggable Onion Skin Brackets */}
