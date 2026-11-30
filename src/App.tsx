@@ -57,8 +57,7 @@ const LazyModalHost: React.FC<{ closeConfirmOpen: boolean; onCloseConfirm: () =>
     postProcessModalOpen,
     settingsModalOpen,
     exportModalOpen,
-    referenceWindowOpen,
-    notesPanelOpen
+    referenceWindowOpen
   } = useHarmonyStore(
     useShallow((s) => ({
       hsvModalOpen: s.hsvModalOpen,
@@ -67,8 +66,7 @@ const LazyModalHost: React.FC<{ closeConfirmOpen: boolean; onCloseConfirm: () =>
       postProcessModalOpen: s.postProcessModalOpen,
       settingsModalOpen: s.settingsModalOpen,
       exportModalOpen: s.exportModalOpen,
-      referenceWindowOpen: s.referenceWindowOpen,
-      notesPanelOpen: s.notesPanelOpen
+      referenceWindowOpen: s.referenceWindowOpen
     }))
   );
 
@@ -81,7 +79,6 @@ const LazyModalHost: React.FC<{ closeConfirmOpen: boolean; onCloseConfirm: () =>
       {settingsModalOpen && <SettingsModal />}
       {exportModalOpen && <ExportModal />}
       {referenceWindowOpen && <ReferenceWindow />}
-      {notesPanelOpen && <NotesChecklistPanel />}
       {closeConfirmOpen && <UnsavedCloseModal open={closeConfirmOpen} onClose={onCloseConfirm} />}
     </>
   );
@@ -157,7 +154,9 @@ export const App: React.FC = () => {
     lastAutoSaveTime,
     autoSaveEnabled,
     autoSaveIntervalSec,
-    setLastAutoSaveTime
+    setLastAutoSaveTime,
+    notesPanelOpen,
+    toggleNotesPanel
   } = useHarmonyStore(
     useShallow((s) => ({
       showWelcome: s.showWelcome,
@@ -173,7 +172,9 @@ export const App: React.FC = () => {
       lastAutoSaveTime: s.lastAutoSaveTime,
       autoSaveEnabled: s.autoSaveEnabled,
       autoSaveIntervalSec: s.autoSaveIntervalSec,
-      setLastAutoSaveTime: s.setLastAutoSaveTime
+      setLastAutoSaveTime: s.setLastAutoSaveTime,
+      notesPanelOpen: s.notesPanelOpen,
+      toggleNotesPanel: s.toggleNotesPanel
     }))
   );
 
@@ -815,6 +816,23 @@ export const App: React.FC = () => {
         >
           <RightPanel />
         </DockablePanel>
+
+        {notesPanelOpen && (
+          <DockablePanel
+            title="Tarefas & Notas"
+            dockSide="right"
+            defaultDockedSize={295}
+            minDockedSize={220}
+            maxDockedSize={520}
+            defaultFloatPos={{ x: 650, y: 90 }}
+            defaultFloatSize={{ w: 320, h: 480 }}
+            onClose={toggleNotesPanel}
+          >
+            <Suspense fallback={null}>
+              <NotesChecklistPanel />
+            </Suspense>
+          </DockablePanel>
+        )}
       </div>
 
       <DockablePanel

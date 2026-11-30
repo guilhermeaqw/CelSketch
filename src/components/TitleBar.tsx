@@ -28,6 +28,7 @@ import { preloadFrameImages, renderFrameToCanvas } from '../utils/canvasRenderer
 import { pickSupportedVideoCodec } from '../utils/exporter';
 import { decodeAudioBufferTrack } from '../utils/appUtils';
 import { packProjectToZip, unpackProjectPayload } from '../utils/projectCodec';
+import { countPendingTasks } from '../utils/notesUtils';
 
 const RECENT_KEY = 'celsketch_recent_projects';
 const THUMBS_KEY = 'celsketch_recent_thumbs';
@@ -183,7 +184,7 @@ export const TitleBar: React.FC = () => {
       performanceMode: s.performanceMode,
       referenceWindowOpen: s.referenceWindowOpen,
       notesPanelOpen: s.notesPanelOpen,
-      pendingSceneTasks: (s.sceneNotes?.checklist || []).filter((it) => !it.done).length,
+      pendingSceneTasks: countPendingTasks(s.sceneNotes),
       showBrushSizeHud: s.showBrushSizeHud,
       canUndo: s.undoStack.length > 0,
       canRedo: s.redoStack.length > 0

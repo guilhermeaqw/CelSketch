@@ -14,10 +14,10 @@ app.on('window-all-closed', () => {
 // Minimal IPC stubs so the renderer boots cleanly in headless test mode
 ipcMain.handle('file:getLaunchFile', () => null);
 ipcMain.handle('file:checkRecovery', () => ({ exists: false }));
-ipcMain.handle('app:getInfo', () => ({ version: '1.8.1', installMode: 'installed', platform: process.platform, editorOpen: false }));
+ipcMain.handle('app:getInfo', () => ({ version: '1.8.2', installMode: 'installed', platform: process.platform, editorOpen: false }));
 ipcMain.handle('launcher:getPrefs', () => ({ autoLaunchIfUpToDate: false }));
 ipcMain.handle('launcher:setPrefs', (_e, p) => ({ autoLaunchIfUpToDate: Boolean(p?.autoLaunchIfUpToDate) }));
-ipcMain.handle('updater:check', () => ({ updateAvailable: false, currentVersion: '1.8.1', latestVersion: '1.8.1' }));
+ipcMain.handle('updater:check', () => ({ updateAvailable: false, currentVersion: '1.8.2', latestVersion: '1.8.2' }));
 ipcMain.handle('updater:getLastCheck', () => null);
 ipcMain.handle('window:setDirty', () => {});
 ipcMain.handle('system:listFonts', () => ['Segoe UI', 'Arial']);
@@ -473,22 +473,66 @@ app.whenReady().then(async () => {
         }
         const renderedRulerFrames = document.querySelectorAll('[title^="Frame "]').length;
 
-        // v1.8.0 Test 1: Checklist & Anotações panel (Scene + Global scopes)
+        // v1.8.0 + v1.8.2 Test 1: Docked Checklist & Anotações panel + Custom Categories + Multiple Checklists (Scene + Global scopes)
         let notesChecklistWorked = false;
+        let notesDockedMultiChecklistWorked = false;
         const notesBtn = document.querySelector('[data-notes-btn="true"]');
         if (notesBtn) {
           notesBtn.click();
           await sleep(160);
           const notesPanel = document.querySelector('[data-notes-panel="true"]');
+          const isDockedInWorkspace = Boolean(notesPanel && notesPanel.closest('.workspace-main'));
           const taskInput = document.querySelector('[data-new-task-input="true"]');
           const addTaskBtn = document.querySelector('[data-add-task-btn="true"]');
           if (notesPanel && taskInput && addTaskBtn) {
             const nativeSetter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
-            nativeSetter.call(taskInput, 'Limpar lineart do personagem');
-            taskInput.dispatchEvent(new Event('input', { bubbles: true }));
-            await sleep(40);
-            addTaskBtn.click();
-            await sleep(100);
+            // Create custom category ("Personagem")
+            const newCatBtn = document.querySelector('[data-new-category-btn="true"]');
+            newCatBtn && newCatBtn.click();
+            await sleep(60);
+            const newCatInput = document.querySelector('[data-new-category-input="true"]');
+            const saveCatBtn = document.querySelector('[data-save-category-btn="true"]');
+            if (newCatInput && saveCatBtn) {
+              nativeSetter.call(newCatInput, 'Personagem');
+              newCatInput.dispatchEvent(new Event('input', { bubbles: true }));
+              await sleep(30);
+              saveCatBtn.click();
+              await sleep(80);
+            }
+            const customCatCreated = /Personagem/.test(notesPanel.innerText);
+            // Reset filter back to "Todas" so all checklists remain visible
+            const allCatChip = document.querySelector('[data-category-chip="all"]');
+            allCatChip && allCatChip.click();
+            await sleep(50);
+
+            // Create a second checklist ("Revisão Final")
+            const newListBtn = document.querySelector('[data-new-checklist-btn="true"]');
+            newListBtn && newListBtn.click();
+            await sleep(60);
+            const newListInput = document.querySelector('[data-new-checklist-input="true"]');
+            const saveListBtn = document.querySelector('[data-save-checklist-btn="true"]');
+            if (newListInput && saveListBtn) {
+              nativeSetter.call(newListInput, 'Revisão Final');
+              newListInput.dispatchEvent(new Event('input', { bubbles: true }));
+              await sleep(30);
+              saveListBtn.click();
+              await sleep(80);
+            }
+            const multiChecklistCount = document.querySelectorAll('[data-checklist-group]').length;
+            notesDockedMultiChecklistWorked = Boolean(
+              isDockedInWorkspace && customCatCreated && multiChecklistCount >= 2
+            );
+
+            // Add and complete a task in Scene checklist
+            const firstTaskInput = document.querySelector('[data-new-task-input="true"]');
+            const firstAddBtn = document.querySelector('[data-add-task-btn="true"]');
+            if (firstTaskInput && firstAddBtn) {
+              nativeSetter.call(firstTaskInput, 'Limpar lineart do personagem');
+              firstTaskInput.dispatchEvent(new Event('input', { bubbles: true }));
+              await sleep(40);
+              firstAddBtn.click();
+              await sleep(100);
+            }
             const todoItem = document.querySelector('[data-checklist-item="todo"]');
             const checkBtn = todoItem && todoItem.querySelector('button');
             checkBtn && checkBtn.click();
@@ -631,6 +675,7 @@ app.whenReady().then(async () => {
           deleteAndRefillWorked,
           specificLayerRefWorked,
           notesChecklistWorked,
+          notesDockedMultiChecklistWorked,
           perSceneRefBoardIsolated,
           gifOptSliderWorked,
           smartFillDebug: window.__smartFillDebug || null,
@@ -799,6 +844,7 @@ app.whenReady().then(async () => {
       report.editor.deleteAndRefillWorked &&
       report.editor.specificLayerRefWorked &&
       report.editor.notesChecklistWorked &&
+      report.editor.notesDockedMultiChecklistWorked &&
       report.editor.perSceneRefBoardIsolated &&
       report.editor.gifOptSliderWorked &&
       report.gifExport.isValidGif89a &&

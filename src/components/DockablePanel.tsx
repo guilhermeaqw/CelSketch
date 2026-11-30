@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Maximize2, Minimize2, GripHorizontal } from 'lucide-react';
+import { Maximize2, Minimize2, GripHorizontal, X } from 'lucide-react';
 
 interface DockablePanelProps {
   title: string;
@@ -9,6 +9,7 @@ interface DockablePanelProps {
   maxDockedSize: number;
   defaultFloatPos: { x: number; y: number };
   defaultFloatSize: { w: number; h: number };
+  onClose?: () => void;
   children: React.ReactNode;
 }
 
@@ -30,6 +31,7 @@ export const DockablePanel: React.FC<DockablePanelProps> = ({
   maxDockedSize,
   defaultFloatPos,
   defaultFloatSize,
+  onClose,
   children
 }) => {
   const [isFloating, setIsFloating] = useState(false);
@@ -199,15 +201,28 @@ export const DockablePanel: React.FC<DockablePanelProps> = ({
             <GripHorizontal size={12} style={{ flexShrink: 0 }} />
             <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{title}</span>
           </div>
-          <button
-            className="icon-btn"
-            onPointerDown={(e) => e.stopPropagation()}
-            onClick={() => setIsFloating(false)}
-            title="Encaixar painel de volta (Dock)"
-            style={{ height: 18, minWidth: 18, flexShrink: 0 }}
-          >
-            <Minimize2 size={11} />
-          </button>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 2, flexShrink: 0 }}>
+            <button
+              className="icon-btn"
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={() => setIsFloating(false)}
+              title="Encaixar painel de volta (Dock)"
+              style={{ height: 18, minWidth: 18, flexShrink: 0 }}
+            >
+              <Minimize2 size={11} />
+            </button>
+            {onClose && (
+              <button
+                className="icon-btn"
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={onClose}
+                title="Fechar painel"
+                style={{ height: 18, minWidth: 18, flexShrink: 0 }}
+              >
+                <X size={11} />
+              </button>
+            )}
+          </div>
         </div>
 
         <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0, overflow: 'hidden' }}>
@@ -288,14 +303,26 @@ export const DockablePanel: React.FC<DockablePanelProps> = ({
           <span style={{ fontSize: 10, color: '#888', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
             {title}
           </span>
-          <button
-            className="icon-btn"
-            onClick={enterFloat}
-            title="Soltar painel para arrastar livremente (Float)"
-            style={{ height: 16, minWidth: 16, padding: 0 }}
-          >
-            <Maximize2 size={10} />
-          </button>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 2, flexShrink: 0 }}>
+            <button
+              className="icon-btn"
+              onClick={enterFloat}
+              title="Soltar painel para arrastar livremente (Float)"
+              style={{ height: 16, minWidth: 16, padding: 0 }}
+            >
+              <Maximize2 size={10} />
+            </button>
+            {onClose && (
+              <button
+                className="icon-btn"
+                onClick={onClose}
+                title="Fechar painel"
+                style={{ height: 16, minWidth: 16, padding: 0 }}
+              >
+                <X size={10} />
+              </button>
+            )}
+          </div>
         </div>
 
         <div

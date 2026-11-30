@@ -1,4 +1,5 @@
 import { DEFAULT_POST_PROCESS } from '../../utils/postProcessUtils';
+import { normalizeSceneNotes } from '../../utils/notesUtils';
 import type { HarmonyGet, HarmonySet, HarmonyState, SceneTab } from '../types';
 import {
   DEFAULT_SWATCHES,
@@ -142,11 +143,8 @@ export const createProjectSlice = (set: HarmonySet, get: HarmonyGet): Partial<Ha
           : { items: [], groups: [], grayscale: false };
       const loadedNotes =
         data.sceneNotes && typeof data.sceneNotes === 'object'
-          ? {
-              notes: typeof data.sceneNotes.notes === 'string' ? data.sceneNotes.notes : '',
-              checklist: Array.isArray(data.sceneNotes.checklist) ? data.sceneNotes.checklist : []
-            }
-          : { notes: '', checklist: [] };
+          ? normalizeSceneNotes(data.sceneNotes)
+          : normalizeSceneNotes(null);
 
       const newTab: SceneTab = {
         id,

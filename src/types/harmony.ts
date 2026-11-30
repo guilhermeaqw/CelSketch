@@ -186,16 +186,32 @@ export interface PostProcessSettings {
   filmGrain: number;
 }
 
+export interface TaskCategory {
+  id: string;
+  name: string;
+  color: string;
+}
+
 export interface ChecklistItem {
   id: string;
   text: string;
   done: boolean;
-  tag?: 'line' | 'cor' | 'anim' | 'geral';
+  tag?: string;
+}
+
+export interface ChecklistGroup {
+  id: string;
+  title: string;
+  categoryId?: string;
+  collapsed?: boolean;
+  items: ChecklistItem[];
 }
 
 export interface SceneNotesData {
   notes: string;
   checklist: ChecklistItem[];
+  checklists?: ChecklistGroup[];
+  categories?: TaskCategory[];
 }
 
 export interface RefBoardData {
