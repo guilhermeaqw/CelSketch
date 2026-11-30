@@ -2,18 +2,14 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   Check,
-  ChevronDown,
-  ChevronUp,
-  Code2,
   Download,
+  FileText,
   FolderOpen,
-  Layers,
   Loader2,
   Minus,
   Play,
   RefreshCw,
   Rocket,
-  Sparkles,
   X
 } from 'lucide-react';
 import type { InstallMode, UpdateCheckResult, UpdateDownloadProgress } from '../types/harmony';
@@ -29,26 +25,10 @@ type UpdaterPhase =
   | 'installing'
   | 'error';
 
-interface PatchSection {
-  title: string;
-  bullets: string[];
-}
-
 function formatBytes(bytes: number): string {
   if (!bytes || bytes <= 0) return '0 MB';
   const mb = bytes / (1024 * 1024);
   return mb >= 1 ? `${mb.toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
-}
-
-function formatReleaseDate(iso?: string): string {
-  if (!iso) return 'Última versão';
-  try {
-    const d = new Date(iso);
-    if (Number.isNaN(d.getTime())) return 'Última versão';
-    return d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' });
-  } catch {
-    return 'Última versão';
-  }
 }
 
 function renderInlineMarkdown(text: string): React.ReactNode[] {
@@ -62,7 +42,7 @@ function renderInlineMarkdown(text: string): React.ReactNode[] {
     const token = match[0];
     if (token.startsWith('**')) {
       tokens.push(
-        <strong key={key++} style={{ color: '#f8fafc', fontWeight: 700 }}>
+        <strong key={key++} style={{ color: '#f1f5f9', fontWeight: 600 }}>
           {token.slice(2, -2)}
         </strong>
       );
@@ -71,11 +51,11 @@ function renderInlineMarkdown(text: string): React.ReactNode[] {
         <code
           key={key++}
           style={{
-            background: 'rgba(244, 63, 94, 0.16)',
-            color: '#fda4af',
+            background: 'rgba(255,255,255,0.08)',
+            color: '#93c5fd',
             padding: '1px 5px',
             borderRadius: 4,
-            fontSize: 10.5,
+            fontSize: 11,
             fontFamily: 'Consolas, monospace'
           }}
         >
@@ -89,72 +69,46 @@ function renderInlineMarkdown(text: string): React.ReactNode[] {
   return tokens;
 }
 
-const FALLBACK_SECTIONS: PatchSection[] = [
-  {
-    title: 'Estúdio Completo de Animação 2D',
-    bullets: [
-      'Preenchimento Inteligente com modo Clicar Fora, Circular e Pincel Mágico.',
-      'Clipping Mask com feedback visual imediato (Ctrl+Alt+G) e Mesclar Camadas (Ctrl+E).'
-    ]
-  },
-  {
-    title: 'Organização & Fluxo Profissional',
-    bullets: [
-      'Painel acoplável de Tarefas & Notas com categorias personalizadas e múltiplos checklists.',
-      'Pranchetas de Referência independentes por cena salvas dentro de cada .celsketch.'
-    ]
-  },
-  {
-    title: 'Exportação & Desempenho',
-    bullets: [
-      'Exportação em GIF de alta qualidade com controle de otimização de 0% a 100%, MP4 e PNG.',
-      'Tela Inicial rápida com prévias animadas instantâneas em cache.'
-    ]
+const CompactNotes: React.FC<{ notes: string }> = ({ notes }) => {
+  const lines = useMemo(() => (notes || '').split(/\r?\n/), [notes]);
+  if (!notes.trim()) {
+    return <div style={{ color: '#64748b', fontSize: 12 }}>Sem notas de lançamento disponíveis.</div>;
   }
-];
-
-function parsePatchSections(notes: string): { intro: string[]; sections: PatchSection[] } {
-  const rawLines = (notes || '').split(/\r?\n/);
-  const intro: string[] = [];
-  const sections: PatchSection[] = [];
-  let current: PatchSection | null = null;
-
-  for (const raw of rawLines) {
-    const line = raw.trim();
-    if (!line) continue;
-    if (line.startsWith('## ')) {
-      // Skip top-level "Novidades da vX.Y.Z" banner since header already displays it
-      continue;
-    }
-    if (line.startsWith('### ')) {
-      current = { title: line.slice(4).trim(), bullets: [] };
-      sections.push(current);
-      continue;
-    }
-    if (line.startsWith('- ') || line.startsWith('* ')) {
-      const content = line.slice(2).trim();
-      if (!current) {
-        current = { title: 'Principais Mudanças', bullets: [] };
-        sections.push(current);
-      }
-      current.bullets.push(content);
-      continue;
-    }
-    if (current) {
-      current.bullets.push(line);
-    } else {
-      intro.push(line);
-    }
-  }
-
-  return {
-    intro,
-    sections: sections.length > 0 ? sections : FALLBACK_SECTIONS
-  };
-}
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 5, fontSize: 12, lineHeight: 1.55, color: '#cbd5e1' }}>
+      {lines.map((raw, idx) => {
+        const line = raw.trim();
+        if (!line) return <div key={idx} style={{ height: 3 }} />;
+        if (line.startsWith('### ')) {
+          return (
+            <div key={idx} style={{ fontSize: 12, fontWeight: 700, color: '#7dd3fc', marginTop: 6 }}>
+              {renderInlineMarkdown(line.slice(4))}
+            </div>
+          );
+        }
+        if (line.startsWith('## ') || line.startsWith('# ')) {
+          return (
+            <div key={idx} style={{ fontSize: 13, fontWeight: 700, color: '#f8fafc', marginTop: idx === 0 ? 0 : 8 }}>
+              {renderInlineMarkdown(line.replace(/^#+\s*/, ''))}
+            </div>
+          );
+        }
+        if (line.startsWith('- ') || line.startsWith('* ')) {
+          return (
+            <div key={idx} style={{ display: 'flex', gap: 7, paddingLeft: 2 }}>
+              <span style={{ color: '#38bdf8' }}>•</span>
+              <span>{renderInlineMarkdown(line.slice(2))}</span>
+            </div>
+          );
+        }
+        return <div key={idx}>{renderInlineMarkdown(line)}</div>;
+      })}
+    </div>
+  );
+};
 
 export const LauncherApp: React.FC = () => {
-  const [appVersion, setAppVersion] = useState('1.8.4');
+  const [appVersion, setAppVersion] = useState('1.2.3');
   const [installMode, setInstallMode] = useState<InstallMode>('installed');
   const [editorOpen, setEditorOpen] = useState(false);
 
@@ -164,20 +118,11 @@ export const LauncherApp: React.FC = () => {
   const [downloadedPath, setDownloadedPath] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [launching, setLaunching] = useState(false);
-  const [notesCollapsed, setNotesCollapsed] = useState(false);
+  const [showNotesModal, setShowNotesModal] = useState(false);
 
   const [autoLaunchPref, setAutoLaunchPref] = useState(false);
   const [autoLaunchCountdown, setAutoLaunchCountdown] = useState<number | null>(null);
   const autoLaunchCancelledRef = useRef(false);
-  const recentFiles = useMemo(() => {
-    try {
-      const raw = localStorage.getItem('celsketch_recent_projects');
-      const list: unknown = raw ? JSON.parse(raw) : [];
-      return Array.isArray(list) ? list.filter((p): p is string => typeof p === 'string').slice(0, 2) : [];
-    } catch {
-      return [];
-    }
-  }, []);
 
   const runUpdateCheck = async (allowAutoLaunch = false) => {
     const api = window.harmonyAPI;
@@ -325,6 +270,7 @@ export const LauncherApp: React.FC = () => {
 
     setDownloadedPath(res.filePath);
 
+    // Automatically apply the downloaded update & restart in 1 seamless click (no extra "Instalar" prompt!)
     if (window.harmonyAPI?.installUpdate) {
       setPhase('installing');
       const installRes = await window.harmonyAPI.installUpdate(res.filePath, installMode);
@@ -356,148 +302,77 @@ export const LauncherApp: React.FC = () => {
   };
 
   const isBusyUpdating = phase === 'downloading' || phase === 'installing';
-  const parsedNotes = useMemo(
-    () => parsePatchSections(updateInfo?.releaseNotes || ''),
-    [updateInfo?.releaseNotes]
-  );
-  const displayVersion = updateInfo?.latestVersion || appVersion;
 
   return (
     <div
-      data-launcher-shell="true"
       style={{
         width: '100vw',
         height: '100vh',
+        display: 'flex',
+        flexDirection: 'column',
+        background: 'radial-gradient(circle at 50% -15%, #1d283a 0%, #13151a 52%, #101116 100%)',
+        color: '#e5e7eb',
+        border: '1px solid rgba(255,255,255,0.08)',
         position: 'relative',
-        overflow: 'hidden',
-        background: '#0e1018',
-        color: '#f8fafc',
-        userSelect: 'none',
-        fontFamily: '"Segoe UI", system-ui, -apple-system, sans-serif'
+        overflow: 'hidden'
       }}
     >
       <style>{`
-        @keyframes cs-launcher-spin {
+        @keyframes celsketch-spin {
           from { transform: rotate(0deg); }
           to { transform: rotate(360deg); }
         }
-        .cs-spin { animation: cs-launcher-spin 1s linear infinite; }
-        .cs-cta {
-          transition: transform 0.12s ease, filter 0.15s ease, box-shadow 0.16s ease;
+        .cs-spin { animation: celsketch-spin 1s linear infinite; }
+        .cs-btn {
+          transition: opacity 0.14s ease, transform 0.12s ease, background 0.15s ease, filter 0.15s ease;
           cursor: pointer;
         }
-        .cs-cta:hover:not(:disabled) { filter: brightness(1.07); transform: translateY(-1px); }
-        .cs-cta:active:not(:disabled) { transform: scale(0.985); }
-        .cs-cta:disabled { opacity: 0.5; cursor: not-allowed; }
-        .cs-light-btn {
-          transition: background 0.14s ease, border-color 0.14s ease;
+        .cs-btn:hover:not(:disabled) { filter: brightness(1.1); }
+        .cs-btn:active:not(:disabled) { transform: scale(0.985); }
+        .cs-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+        .cs-ghost {
+          border: none;
+          background: transparent;
+          color: #8b95a7;
+          font-size: 11.5px;
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          padding: 4px 8px;
+          border-radius: 6px;
           cursor: pointer;
+          transition: color 0.15s ease, background 0.15s ease;
         }
-        .cs-light-btn:hover:not(:disabled) {
-          background: #eef2f7 !important;
-          border-color: #cbd5e1 !important;
-        }
-        .cs-win-pill {
-          transition: background 0.14s ease, color 0.14s ease;
-          cursor: pointer;
-        }
-        .cs-win-pill:hover {
-          background: rgba(255, 255, 255, 0.16) !important;
-          color: #ffffff !important;
-        }
-        .cs-win-pill-close:hover {
-          background: #e11d48 !important;
-          color: #ffffff !important;
-        }
-        .cs-notes-scroll::-webkit-scrollbar {
-          width: 4px;
-        }
-        .cs-notes-scroll::-webkit-scrollbar-track {
-          background: rgba(255, 255, 255, 0.05);
-          border-radius: 99px;
-        }
-        .cs-notes-scroll::-webkit-scrollbar-thumb {
-          background: #e11d48;
-          border-radius: 99px;
+        .cs-ghost:hover:not(:disabled) {
+          color: #e2e8f0;
+          background: rgba(255,255,255,0.06);
         }
       `}</style>
 
-      {/* Full-bleed Bespoke Twilight Anime Studio Backdrop */}
-      <img
-        src="./launcher-bg.jpg"
-        alt=""
-        draggable={false}
-        style={{
-          position: 'absolute',
-          inset: 0,
-          width: '100%',
-          height: '100%',
-          objectFit: 'cover',
-          objectPosition: 'center center',
-          pointerEvents: 'none'
-        }}
-      />
-
-      {/* Atmospheric Depth Gradient Overlay */}
-      <div
-        style={{
-          position: 'absolute',
-          inset: 0,
-          background:
-            'linear-gradient(135deg, rgba(10, 12, 22, 0.45) 0%, rgba(16, 14, 30, 0.28) 48%, rgba(8, 10, 18, 0.62) 100%)',
-          pointerEvents: 'none'
-        }}
-      />
-
-      {/* Frameless Drag Region + Floating Minimal Window Controls (Top-Right) */}
+      {/* Ultra-minimal Frameless Top Bar */}
       <div
         className="drag-region"
         style={{
-          position: 'absolute',
-          top: 0,
-          left: 0,
-          right: 0,
-          height: 48,
+          height: 38,
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'flex-end',
-          padding: '0 16px',
-          zIndex: 30
+          padding: '0 8px',
+          flexShrink: 0
         }}
       >
-        <div className="no-drag" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+        <div className="no-drag" style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
           <button
-            className="cs-win-pill"
-            disabled={isBusyUpdating || phase === 'checking'}
-            onClick={() => runUpdateCheck(false)}
-            title="Verificar atualizações"
-            style={{
-              width: 30,
-              height: 30,
-              borderRadius: 8,
-              border: '1px solid rgba(255,255,255,0.14)',
-              background: 'rgba(13, 15, 23, 0.72)',
-              backdropFilter: 'blur(10px)',
-              color: '#cbd5e1',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center'
-            }}
-          >
-            <RefreshCw size={13} className={phase === 'checking' ? 'cs-spin' : undefined} />
-          </button>
-          <button
-            className="cs-win-pill"
-            onClick={() => window.harmonyAPI?.minimize()}
+            className="cs-btn"
             title="Minimizar"
+            onClick={() => window.harmonyAPI?.minimize()}
             style={{
               width: 30,
-              height: 30,
-              borderRadius: 8,
-              border: '1px solid rgba(255,255,255,0.14)',
-              background: 'rgba(13, 15, 23, 0.72)',
-              backdropFilter: 'blur(10px)',
-              color: '#cbd5e1',
+              height: 26,
+              borderRadius: 6,
+              border: 'none',
+              background: 'transparent',
+              color: '#64748b',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center'
@@ -506,20 +381,27 @@ export const LauncherApp: React.FC = () => {
             <Minus size={14} />
           </button>
           <button
-            className="cs-win-pill cs-win-pill-close"
-            onClick={() => window.harmonyAPI?.close()}
+            className="cs-btn"
             title="Fechar"
+            onClick={() => window.harmonyAPI?.close()}
             style={{
               width: 30,
-              height: 30,
-              borderRadius: 8,
-              border: '1px solid rgba(255,255,255,0.14)',
-              background: 'rgba(13, 15, 23, 0.72)',
-              backdropFilter: 'blur(10px)',
-              color: '#cbd5e1',
+              height: 26,
+              borderRadius: 6,
+              border: 'none',
+              background: 'transparent',
+              color: '#64748b',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center'
+            }}
+            onMouseEnter={(e) => {
+              e.currentTarget.style.background = '#dc2626';
+              e.currentTarget.style.color = '#ffffff';
+            }}
+            onMouseLeave={(e) => {
+              e.currentTarget.style.background = 'transparent';
+              e.currentTarget.style.color = '#64748b';
             }}
           >
             <X size={14} />
@@ -527,678 +409,329 @@ export const LauncherApp: React.FC = () => {
         </div>
       </div>
 
-      {/* Main Content Layer: Left Crisp Editorial Card + Right Dark Glass Patch Notes Card */}
+      {/* Centered Minimal Content */}
       <div
         style={{
-          position: 'relative',
-          zIndex: 10,
-          width: '100%',
-          height: '100%',
+          flex: 1,
           display: 'flex',
-          alignItems: 'stretch',
-          padding: '22px 24px 22px 22px',
-          gap: 18,
-          boxSizing: 'border-box'
+          flexDirection: 'column',
+          alignItems: 'center',
+          justifyContent: 'center',
+          padding: '0 36px 24px',
+          gap: 22
         }}
       >
-        {/* LEFT CARD: Crisp Editorial Action Card (Riot Client inspired) */}
-        <section
-          data-launcher-card="left"
-          style={{
-            width: 314,
-            flexShrink: 0,
-            background: '#fafafb',
-            color: '#111318',
-            borderRadius: 16,
-            padding: '26px 24px 20px',
-            display: 'flex',
-            flexDirection: 'column',
-            justifyContent: 'space-between',
-            boxShadow: '0 24px 58px rgba(0, 0, 0, 0.58), 0 0 0 1px rgba(255,255,255,0.22)'
-          }}
-        >
-          {/* Top Brand + Display Typography */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
-                <img
-                  src="./icon.png"
-                  alt="CelSketch"
-                  style={{
-                    width: 28,
-                    height: 28,
-                    borderRadius: 7,
-                    boxShadow: '0 3px 10px rgba(0,0,0,0.18)'
-                  }}
-                />
-                <span
-                  style={{
-                    fontSize: 13.5,
-                    fontWeight: 900,
-                    letterSpacing: '0.07em',
-                    color: '#e11d48',
-                    textTransform: 'uppercase'
-                  }}
-                >
-                  CelSketch
-                </span>
-              </div>
-              <span
-                style={{
-                  fontSize: 10.5,
-                  fontWeight: 700,
-                  color: '#475569',
-                  background: '#edf0f5',
-                  padding: '2px 8px',
-                  borderRadius: 99
-                }}
-              >
-                v{appVersion}
-              </span>
+        {/* Brand Identity */}
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', gap: 10 }}>
+          <img
+            src="./icon.png"
+            alt="CelSketch"
+            style={{
+              width: 72,
+              height: 72,
+              borderRadius: 18,
+              boxShadow: '0 14px 36px rgba(0, 0, 0, 0.55)'
+            }}
+          />
+          <div>
+            <div style={{ fontSize: 24, fontWeight: 800, color: '#ffffff', letterSpacing: -0.4 }}>
+              CelSketch
             </div>
-
-            {/* Bold Editorial Display Headline */}
-            <div
-              style={{
-                fontSize: 32,
-                fontWeight: 900,
-                lineHeight: 0.98,
-                letterSpacing: '-1px',
-                textTransform: 'uppercase',
-                color: '#0f172a',
-                marginTop: 4
-              }}
-            >
-              <div>
-                CRIE <span style={{ color: '#e11d48' }}>CENAS</span>
-              </div>
-              <div>ALÉM DO</div>
-              <div>QUADRO.</div>
+            <div style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>
+              v{appVersion}
             </div>
+          </div>
+        </div>
 
-            {/* Live Update Status Box */}
-            <div
-              style={{
-                background: '#f1f3f7',
-                border: '1px solid #e2e8f0',
-                borderRadius: 10,
-                padding: '11px 12px',
-                minHeight: 54,
-                display: 'flex',
-                flexDirection: 'column',
-                justifyContent: 'center',
-                gap: 6
-              }}
-            >
-              {phase === 'checking' && (
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: '#475569', fontSize: 12, fontWeight: 600 }}>
-                  <Loader2 size={14} color="#e11d48" className="cs-spin" />
-                  <span>Verificando atualizações...</span>
-                </div>
-              )}
+        {/* Clean Update Status Area */}
+        <div style={{ width: '100%', minHeight: 54, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
+          {phase === 'checking' && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: '#94a3b8', fontSize: 12 }}>
+              <Loader2 size={14} color="#38bdf8" className="cs-spin" />
+              <span>Verificando atualizações...</span>
+            </div>
+          )}
 
-              {phase === 'up-to-date' && (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: '#059669', fontSize: 12, fontWeight: 700 }}>
-                    <Check size={14} strokeWidth={2.8} />
-                    <span>Atualizado na versão mais recente</span>
-                  </div>
-                  {autoLaunchCountdown !== null && (
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: 11, color: '#64748b' }}>
-                      <span>Abrindo estúdio em {autoLaunchCountdown}s...</span>
-                      <button
-                        onClick={cancelAutoLaunch}
-                        style={{
-                          background: 'none',
-                          border: 'none',
-                          color: '#e11d48',
-                          fontWeight: 700,
-                          fontSize: 11,
-                          cursor: 'pointer',
-                          padding: 0
-                        }}
-                      >
-                        Cancelar
-                      </button>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {phase === 'available' && updateInfo && (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: '#be123c', fontSize: 12, fontWeight: 700 }}>
-                    <Sparkles size={13} />
-                    <span>Nova versão v{updateInfo.latestVersion} pronta</span>
-                  </div>
-                  <div style={{ fontSize: 11, color: '#64748b' }}>
-                    Download rápido{updateInfo.assetSize > 0 ? ` • ${formatBytes(updateInfo.assetSize)}` : ''}
-                  </div>
-                </div>
-              )}
-
-              {phase === 'downloading' && (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, fontWeight: 700, color: '#1e293b' }}>
-                    <span>
-                      {progress?.stage === 'verifying'
-                        ? 'Verificando integridade...'
-                        : `Baixando v${updateInfo?.latestVersion}...`}
-                    </span>
-                    <span style={{ color: '#e11d48' }}>{progress?.percent ?? 0}%</span>
-                  </div>
-                  <div style={{ width: '100%', height: 5, borderRadius: 99, background: '#dde3ec', overflow: 'hidden' }}>
-                    <div
-                      style={{
-                        width: `${Math.max(4, progress?.percent ?? 0)}%`,
-                        height: '100%',
-                        borderRadius: 99,
-                        background: 'linear-gradient(90deg, #e11d48, #f43f5e)',
-                        transition: 'width 0.14s ease-out'
-                      }}
-                    />
-                  </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 10.5, color: '#64748b' }}>
-                    <span>
-                      {formatBytes(progress?.downloadedBytes || 0)}
-                      {progress?.totalBytes ? ` / ${formatBytes(progress.totalBytes)}` : ''}
-                      {progress?.speedBytesPerSec ? ` • ${formatBytes(progress.speedBytesPerSec)}/s` : ''}
-                    </span>
-                    <button
-                      onClick={handleCancelDownload}
-                      style={{
-                        background: 'none',
-                        border: 'none',
-                        color: '#475569',
-                        fontWeight: 600,
-                        fontSize: 10.5,
-                        cursor: 'pointer',
-                        padding: 0
-                      }}
-                    >
-                      Cancelar
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              {phase === 'ready' && (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-                  <div style={{ fontSize: 12, fontWeight: 700, color: '#059669' }}>Atualização pronta para instalar</div>
-                  {errorMsg && <div style={{ fontSize: 11, color: '#be123c' }}>{errorMsg}</div>}
-                </div>
-              )}
-
-              {phase === 'installing' && (
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: '#059669', fontSize: 12, fontWeight: 700 }}>
-                  <Loader2 size={14} className="cs-spin" />
-                  <span>Aplicando atualização...</span>
-                </div>
-              )}
-
-              {phase === 'error' && (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: '#b45309', fontSize: 11.5, fontWeight: 600 }}>
-                    <AlertCircle size={13} style={{ flexShrink: 0 }} />
-                    <span>{errorMsg || 'Sem conexão com o GitHub'}</span>
-                  </div>
-                  <button
-                    onClick={() => runUpdateCheck(false)}
-                    style={{
-                      alignSelf: 'flex-start',
-                      background: 'none',
-                      border: 'none',
-                      color: '#e11d48',
-                      fontSize: 11,
-                      fontWeight: 700,
-                      cursor: 'pointer',
-                      padding: 0
-                    }}
-                  >
-                    Tentar novamente
+          {phase === 'up-to-date' && (
+            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: '#34d399', fontSize: 12, fontWeight: 600 }}>
+                <Check size={14} strokeWidth={2.5} />
+                <span>Atualizado</span>
+              </div>
+              {autoLaunchCountdown !== null && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 11.5, color: '#94a3b8' }}>
+                  <span>Abrindo em {autoLaunchCountdown}s...</span>
+                  <button className="cs-ghost" onClick={cancelAutoLaunch} style={{ padding: '2px 6px', color: '#cbd5e1' }}>
+                    Cancelar
                   </button>
                 </div>
               )}
             </div>
+          )}
 
-            {/* Quick Resume Recent Scenes (fills middle card space usefully!) */}
-            {recentFiles.length > 0 ? (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                <div style={{ fontSize: 10, fontWeight: 800, letterSpacing: '0.06em', color: '#94a3b8', textTransform: 'uppercase' }}>
-                  Continuar projeto
-                </div>
-                {recentFiles.map((fp) => {
-                  const name = (fp.split(/[\\/]/).pop() || fp).replace(/\.(celsketch|nexo|hrm)$/i, '');
-                  return (
-                    <button
-                      key={fp}
-                      className="cs-light-btn"
-                      disabled={launching || isBusyUpdating}
-                      onClick={() => handleLaunchEditor(fp)}
-                      title={fp}
-                      style={{
-                        width: '100%',
-                        height: 34,
-                        padding: '0 10px',
-                        borderRadius: 8,
-                        border: '1px solid #e2e8f0',
-                        background: '#ffffff',
-                        color: '#1e293b',
-                        fontSize: 11.5,
-                        fontWeight: 600,
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        gap: 8,
-                        textAlign: 'left'
-                      }}
-                    >
-                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{name}</span>
-                      <Play size={11} color="#e11d48" style={{ flexShrink: 0 }} />
-                    </button>
-                  );
-                })}
+          {phase === 'available' && updateInfo && (
+            <div style={{ width: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10 }}>
+              <div style={{ fontSize: 12.5, color: '#7dd3fc', fontWeight: 600 }}>
+                Nova versão v{updateInfo.latestVersion} disponível
+                {updateInfo.assetSize > 0 ? ` • ${formatBytes(updateInfo.assetSize)}` : ''}
               </div>
-            ) : (
-              <div style={{ fontSize: 11.5, color: '#64748b', lineHeight: 1.55 }}>
-                Estúdio open-source de animação 2D e desenho digital feito para artistas. Atualizações automáticas direto pelo Launcher.
-              </div>
-            )}
-          </div>
-
-          {/* Bottom Actions: Auto-Launch Toggle + Primary Crimson CTA + Quick Utility Buttons */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <label
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 8,
-                fontSize: 11.5,
-                color: '#475569',
-                fontWeight: 500,
-                cursor: 'pointer'
-              }}
-            >
-              <input
-                type="checkbox"
-                checked={autoLaunchPref}
-                onChange={(e) => handleToggleAutoLaunch(e.target.checked)}
-                style={{ accentColor: '#e11d48', width: 14, height: 14, cursor: 'pointer' }}
-              />
-              <span>Abrir direto quando atualizado</span>
-            </label>
-
-            {/* Primary Signature CTA */}
-            {phase === 'available' && updateInfo ? (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                <button
-                  className="cs-cta"
-                  onClick={handleDownloadUpdate}
-                  style={{
-                    width: '100%',
-                    height: 46,
-                    borderRadius: 10,
-                    border: 'none',
-                    background: 'linear-gradient(135deg, #e11d48 0%, #f43f5e 100%)',
-                    color: '#ffffff',
-                    fontSize: 13.5,
-                    fontWeight: 800,
-                    letterSpacing: '0.02em',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: 8,
-                    boxShadow: '0 10px 24px rgba(225, 29, 72, 0.34)'
-                  }}
-                >
-                  <Download size={16} />
-                  <span>Atualizar para v{updateInfo.latestVersion}</span>
-                </button>
-                <button
-                  className="cs-light-btn"
-                  disabled={launching}
-                  onClick={() => handleLaunchEditor(null)}
-                  style={{
-                    width: '100%',
-                    height: 34,
-                    borderRadius: 8,
-                    border: '1px solid #dde3ec',
-                    background: '#ffffff',
-                    color: '#475569',
-                    fontSize: 11.5,
-                    fontWeight: 600
-                  }}
-                >
-                  {editorOpen ? 'Voltar ao Editor' : 'Abrir CelSketch sem atualizar'}
-                </button>
-              </div>
-            ) : phase === 'ready' ? (
               <button
-                className="cs-cta"
+                className="cs-btn"
+                onClick={handleDownloadUpdate}
+                style={{
+                  width: '100%',
+                  height: 44,
+                  borderRadius: 11,
+                  border: 'none',
+                  background: 'linear-gradient(135deg, #0ea5e9 0%, #2563eb 100%)',
+                  color: '#ffffff',
+                  fontSize: 13.5,
+                  fontWeight: 700,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 8,
+                  boxShadow: '0 8px 22px rgba(14, 165, 233, 0.3)'
+                }}
+              >
+                <Download size={16} />
+                Atualizar para v{updateInfo.latestVersion}
+              </button>
+            </div>
+          )}
+
+          {phase === 'downloading' && (
+            <div style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.5, color: '#cbd5e1' }}>
+                <span>
+                  {progress?.stage === 'verifying'
+                    ? 'Verificando arquivo...'
+                    : `Baixando v${updateInfo?.latestVersion}...`}
+                </span>
+                <span style={{ color: '#38bdf8', fontWeight: 700 }}>{progress?.percent ?? 0}%</span>
+              </div>
+              <div style={{ width: '100%', height: 5, borderRadius: 99, background: 'rgba(255,255,255,0.08)', overflow: 'hidden' }}>
+                <div
+                  style={{
+                    width: `${Math.max(3, progress?.percent ?? 0)}%`,
+                    height: '100%',
+                    borderRadius: 99,
+                    background: 'linear-gradient(90deg, #0ea5e9, #34d399)',
+                    transition: 'width 0.14s ease-out'
+                  }}
+                />
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 11, color: '#64748b' }}>
+                <span>
+                  {formatBytes(progress?.downloadedBytes || 0)}
+                  {progress?.totalBytes ? ` / ${formatBytes(progress.totalBytes)}` : ''}
+                  {progress?.speedBytesPerSec ? ` • ${formatBytes(progress.speedBytesPerSec)}/s` : ''}
+                </span>
+                <button className="cs-ghost" onClick={handleCancelDownload} style={{ padding: '2px 6px' }}>
+                  Cancelar
+                </button>
+              </div>
+            </div>
+          )}
+
+          {phase === 'ready' && (
+            <div style={{ width: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10 }}>
+              {errorMsg && (
+                <div style={{ fontSize: 11.5, color: '#fca5a5', textAlign: 'center' }}>{errorMsg}</div>
+              )}
+              <button
+                className="cs-btn"
                 onClick={handleInstallNow}
                 style={{
                   width: '100%',
-                  height: 46,
-                  borderRadius: 10,
+                  height: 44,
+                  borderRadius: 11,
                   border: 'none',
-                  background: 'linear-gradient(135deg, #059669 0%, #10b981 100%)',
+                  background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
                   color: '#ffffff',
                   fontSize: 13.5,
-                  fontWeight: 800,
+                  fontWeight: 700,
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
                   gap: 8,
-                  boxShadow: '0 10px 24px rgba(16, 185, 129, 0.32)'
+                  boxShadow: '0 8px 22px rgba(16, 185, 129, 0.3)'
                 }}
               >
                 <Rocket size={16} />
-                <span>Instalar e Reiniciar</span>
-              </button>
-            ) : (
-              <button
-                data-launcher-open-btn="true"
-                className="cs-cta"
-                disabled={launching || isBusyUpdating}
-                onClick={() => handleLaunchEditor(null)}
-                style={{
-                  width: '100%',
-                  height: 46,
-                  borderRadius: 10,
-                  border: 'none',
-                  background: 'linear-gradient(135deg, #e11d48 0%, #f43f5e 100%)',
-                  color: '#ffffff',
-                  fontSize: 14,
-                  fontWeight: 800,
-                  letterSpacing: '0.02em',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: 8,
-                  boxShadow: '0 10px 24px rgba(225, 29, 72, 0.34)'
-                }}
-              >
-                {launching ? <Loader2 size={16} className="cs-spin" /> : <Play size={15} fill="currentColor" />}
-                <span>{launching ? 'Abrindo...' : editorOpen ? 'Voltar ao Editor' : 'Abrir CelSketch'}</span>
-              </button>
-            )}
-
-            {/* Secondary Clean Pill Buttons */}
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-              <button
-                className="cs-light-btn"
-                disabled={launching || isBusyUpdating}
-                onClick={handlePickProject}
-                style={{
-                  height: 36,
-                  borderRadius: 8,
-                  border: '1px solid #dde3ec',
-                  background: '#ffffff',
-                  color: '#1e293b',
-                  fontSize: 11.5,
-                  fontWeight: 600,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: 6
-                }}
-              >
-                <FolderOpen size={14} color="#e11d48" />
-                <span>Abrir cena</span>
-              </button>
-              <button
-                className="cs-light-btn"
-                onClick={() => window.harmonyAPI?.openExternal?.(updateInfo?.htmlUrl || RELEASES_URL)}
-                style={{
-                  height: 36,
-                  borderRadius: 8,
-                  border: '1px solid #dde3ec',
-                  background: '#ffffff',
-                  color: '#1e293b',
-                  fontSize: 11.5,
-                  fontWeight: 600,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: 6
-                }}
-              >
-                <Code2 size={14} color="#475569" />
-                <span>GitHub</span>
+                Instalar e Reiniciar
               </button>
             </div>
-          </div>
-        </section>
+          )}
 
-        {/* RIGHT CARD: Floating Dark Glass Patch Notes Card with Vertical Art Strip */}
-        <div
-          style={{
-            flex: 1,
-            minWidth: 0,
-            display: 'flex',
-            flexDirection: 'column',
-            justifyContent: notesCollapsed ? 'flex-end' : 'center',
-            paddingTop: 34,
-            paddingBottom: 6
-          }}
-        >
-          <section
-            data-launcher-patch-notes="true"
-            style={{
-              width: '100%',
-              height: notesCollapsed ? 62 : '100%',
-              maxHeight: 486,
-              background: 'rgba(14, 16, 22, 0.90)',
-              backdropFilter: 'blur(16px)',
-              border: '1px solid rgba(255, 255, 255, 0.11)',
-              borderRadius: 15,
-              boxShadow: '0 24px 60px rgba(0, 0, 0, 0.62)',
-              display: 'flex',
-              overflow: 'hidden',
-              transition: 'height 0.2s ease'
-            }}
-          >
-            {/* Left Vertical Character Art Strip (hidden when collapsed) */}
-            {!notesCollapsed && (
-              <div
-                style={{
-                  width: 174,
-                  flexShrink: 0,
-                  position: 'relative',
-                  overflow: 'hidden',
-                  borderRight: '1px solid rgba(255,255,255,0.08)'
-                }}
-              >
-                <img
-                  src="./launcher-art.jpg"
-                  alt="CelSketch Art"
-                  draggable={false}
-                  style={{
-                    width: '100%',
-                    height: '100%',
-                    objectFit: 'cover',
-                    objectPosition: '54% 20%'
-                  }}
-                />
-                <div
-                  style={{
-                    position: 'absolute',
-                    inset: 0,
-                    background:
-                      'linear-gradient(90deg, rgba(14,16,22,0) 65%, rgba(14,16,22,0.72) 100%), linear-gradient(180deg, rgba(14,16,22,0) 70%, rgba(14,16,22,0.75) 100%)',
-                    pointerEvents: 'none'
-                  }}
-                />
+          {phase === 'installing' && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: '#34d399', fontSize: 12.5, fontWeight: 600 }}>
+              <Loader2 size={15} className="cs-spin" />
+              <span>Instalando atualização...</span>
+            </div>
+          )}
+
+          {phase === 'error' && (
+            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, textAlign: 'center' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: '#fbbf24', fontSize: 11.5 }}>
+                <AlertCircle size={14} />
+                <span>{errorMsg || 'Sem conexão com o GitHub'}</span>
               </div>
-            )}
+              <button className="cs-ghost" onClick={() => runUpdateCheck(false)} style={{ color: '#93c5fd' }}>
+                <RefreshCw size={12} />
+                Tentar novamente
+              </button>
+            </div>
+          )}
+        </div>
 
-            {/* Right Editorial Patch Highlights Column */}
-            <div
+        {/* Main Launch CTA */}
+        <div style={{ width: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12 }}>
+          {phase !== 'available' && phase !== 'ready' ? (
+            <button
+              className="cs-btn"
+              disabled={launching || isBusyUpdating}
+              onClick={() => handleLaunchEditor(null)}
               style={{
-                flex: 1,
-                minWidth: 0,
+                width: '100%',
+                height: 44,
+                borderRadius: 11,
+                border: 'none',
+                background: 'linear-gradient(135deg, #3a86ff 0%, #2563eb 100%)',
+                color: '#ffffff',
+                fontSize: 14,
+                fontWeight: 700,
                 display: 'flex',
-                flexDirection: 'column',
-                padding: notesCollapsed ? '12px 18px' : '18px 18px 16px 20px'
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 8,
+                boxShadow: '0 8px 24px rgba(58, 134, 255, 0.32)'
               }}
             >
-              {/* Meta Header + Collapse Pill */}
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'flex-start',
-                  justifyContent: 'space-between',
-                  gap: 10,
-                  flexShrink: 0
-                }}
-              >
-                <div style={{ minWidth: 0 }}>
-                  <div style={{ fontSize: 10.5, color: '#94a3b8', fontWeight: 600 }}>
-                    {formatReleaseDate(updateInfo?.publishedAt)}
-                  </div>
-                  <div
-                    style={{
-                      fontSize: 14,
-                      fontWeight: 700,
-                      color: '#f8fafc',
-                      marginTop: 2,
-                      overflow: 'hidden',
-                      textOverflow: 'ellipsis',
-                      whiteSpace: 'nowrap'
-                    }}
-                  >
-                    CelSketch v{displayVersion} — Patch Notes
-                  </div>
-                </div>
+              {launching ? <Loader2 size={16} className="cs-spin" /> : <Play size={15} fill="currentColor" />}
+              {launching ? 'Abrindo...' : editorOpen ? 'Voltar ao Editor' : 'Abrir CelSketch'}
+            </button>
+          ) : (
+            <button
+              className="cs-ghost"
+              disabled={launching || isBusyUpdating}
+              onClick={() => handleLaunchEditor(null)}
+              style={{ fontSize: 12, color: '#94a3b8' }}
+            >
+              {editorOpen ? 'Voltar ao Editor' : 'Abrir sem atualizar'}
+            </button>
+          )}
 
-                <button
-                  onClick={() => setNotesCollapsed((v) => !v)}
-                  style={{
-                    background: 'rgba(255,255,255,0.07)',
-                    border: '1px solid rgba(255,255,255,0.12)',
-                    color: '#e2e8f0',
-                    borderRadius: 99,
-                    height: 26,
-                    padding: '0 10px',
-                    fontSize: 10.5,
-                    fontWeight: 600,
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 4,
-                    cursor: 'pointer',
-                    flexShrink: 0
-                  }}
-                >
-                  <span>{notesCollapsed ? 'Ver notas' : 'Recolher'}</span>
-                  {notesCollapsed ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
-                </button>
-              </div>
-
-              {!notesCollapsed && (
-                <>
-                  {/* Bold Condensed Editorial Title */}
-                  <div
-                    style={{
-                      fontSize: 22,
-                      fontWeight: 900,
-                      letterSpacing: '-0.4px',
-                      textTransform: 'uppercase',
-                      color: '#ffffff',
-                      marginTop: 12,
-                      marginBottom: 10,
-                      flexShrink: 0
-                    }}
-                  >
-                    Destaques da Versão
-                  </div>
-
-                  {/* Scrollable Highlight Cards with Signature Crimson Scrollbar */}
-                  <div
-                    className="cs-notes-scroll"
-                    style={{
-                      flex: 1,
-                      minHeight: 0,
-                      overflowY: 'auto',
-                      paddingRight: 8,
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: 10
-                    }}
-                  >
-                    {parsedNotes.intro.length > 0 && (
-                      <div style={{ fontSize: 11.5, color: '#cbd5e1', lineHeight: 1.55 }}>
-                        {parsedNotes.intro.map((p, i) => (
-                          <p key={i} style={{ margin: '0 0 6px' }}>
-                            {renderInlineMarkdown(p)}
-                          </p>
-                        ))}
-                      </div>
-                    )}
-
-                    {parsedNotes.sections.map((sec, sIdx) => (
-                      <div
-                        key={sIdx}
-                        style={{
-                          background: 'rgba(255, 255, 255, 0.045)',
-                          border: '1px solid rgba(255, 255, 255, 0.08)',
-                          borderRadius: 10,
-                          padding: '11px 12px',
-                          display: 'flex',
-                          flexDirection: 'column',
-                          gap: 6
-                        }}
-                      >
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                          <div
-                            style={{
-                              width: 22,
-                              height: 22,
-                              borderRadius: 6,
-                              background:
-                                sIdx % 2 === 0 ? 'rgba(225, 29, 72, 0.22)' : 'rgba(56, 189, 248, 0.20)',
-                              border: `1px solid ${
-                                sIdx % 2 === 0 ? 'rgba(244, 63, 94, 0.45)' : 'rgba(56, 189, 248, 0.4)'
-                              }`,
-                              color: sIdx % 2 === 0 ? '#fda4af' : '#7dd3fc',
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              flexShrink: 0
-                            }}
-                          >
-                            {sIdx % 2 === 0 ? <Sparkles size={12} /> : <Layers size={12} />}
-                          </div>
-                          <span style={{ fontSize: 12, fontWeight: 700, color: '#f8fafc', lineHeight: 1.25 }}>
-                            {renderInlineMarkdown(sec.title)}
-                          </span>
-                        </div>
-
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: 4, paddingLeft: 30 }}>
-                          {sec.bullets.map((b, bIdx) => (
-                            <div
-                              key={bIdx}
-                              style={{
-                                fontSize: 11.5,
-                                color: '#b7c2d4',
-                                lineHeight: 1.5,
-                                display: 'flex',
-                                gap: 6
-                              }}
-                            >
-                              <span style={{ color: '#f43f5e', fontWeight: 800 }}>•</span>
-                              <span>{renderInlineMarkdown(b)}</span>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </>
-              )}
-            </div>
-          </section>
+          {/* Subtle Secondary Links */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <button className="cs-ghost" disabled={launching || isBusyUpdating} onClick={handlePickProject}>
+              <FolderOpen size={13} />
+              Abrir arquivo
+            </button>
+            <span style={{ color: '#334155' }}>•</span>
+            <button
+              className="cs-ghost"
+              disabled={!updateInfo?.releaseNotes}
+              onClick={() => setShowNotesModal(true)}
+            >
+              <FileText size={13} />
+              Novidades
+            </button>
+            <span style={{ color: '#334155' }}>•</span>
+            <button className="cs-ghost" disabled={isBusyUpdating || phase === 'checking'} onClick={() => runUpdateCheck(false)}>
+              <RefreshCw size={12} />
+              Verificar
+            </button>
+          </div>
         </div>
       </div>
+
+      {/* Minimal Footer Preference */}
+      <div
+        style={{
+          padding: '10px 18px 14px',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          flexShrink: 0
+        }}
+      >
+        <label
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 7,
+            fontSize: 11,
+            color: '#64748b',
+            cursor: 'pointer'
+          }}
+        >
+          <input
+            type="checkbox"
+            checked={autoLaunchPref}
+            onChange={(e) => handleToggleAutoLaunch(e.target.checked)}
+            style={{ accentColor: '#3a86ff', width: 13, height: 13, cursor: 'pointer' }}
+          />
+          <span>Abrir direto quando atualizado</span>
+        </label>
+      </div>
+
+      {/* Optional On-Demand Release Notes Overlay */}
+      {showNotesModal && (
+        <div
+          onClick={() => setShowNotesModal(false)}
+          style={{
+            position: 'absolute',
+            inset: 0,
+            background: 'rgba(10, 12, 16, 0.84)',
+            backdropFilter: 'blur(6px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: 20,
+            zIndex: 20
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              width: '100%',
+              maxHeight: '100%',
+              background: '#181b22',
+              border: '1px solid rgba(255,255,255,0.1)',
+              borderRadius: 14,
+              display: 'flex',
+              flexDirection: 'column',
+              overflow: 'hidden',
+              boxShadow: '0 20px 50px rgba(0,0,0,0.6)'
+            }}
+          >
+            <div
+              style={{
+                padding: '12px 14px',
+                borderBottom: '1px solid rgba(255,255,255,0.07)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between'
+              }}
+            >
+              <span style={{ fontSize: 13, fontWeight: 700, color: '#f8fafc' }}>
+                {updateInfo?.releaseName || `CelSketch v${appVersion}`}
+              </span>
+              <button
+                className="cs-ghost"
+                onClick={() => setShowNotesModal(false)}
+                style={{ padding: 4 }}
+              >
+                <X size={14} />
+              </button>
+            </div>
+            <div style={{ padding: '14px 16px', overflowY: 'auto', maxHeight: 340 }}>
+              <CompactNotes notes={updateInfo?.releaseNotes || ''} />
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
