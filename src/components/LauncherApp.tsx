@@ -1,22 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  AlertCircle,
-  Bell,
-  Check,
-  ChevronRight,
-  Code2,
-  Download,
-  FileImage,
-  FilePlus,
-  FolderOpen,
-  Loader2,
-  Minus,
-  Play,
-  RefreshCw,
-  Rocket,
-  Sparkles,
-  X
-} from 'lucide-react';
+import { Download, ExternalLink, FileImage, Film, FolderOpen, Minus, Play, RefreshCw, X } from 'lucide-react';
 import type { InstallMode, UpdateCheckResult, UpdateDownloadProgress } from '../types/harmony';
 
 const RELEASES_URL = 'https://github.com/guilhermeaqw/CelSketch/releases/latest';
@@ -154,7 +137,7 @@ const ReleaseNotesBody: React.FC<{ notes: string }> = ({ notes }) => {
 };
 
 export const LauncherApp: React.FC = () => {
-  const [appVersion, setAppVersion] = useState('1.9.8');
+  const [appVersion, setAppVersion] = useState('1.9.9');
   const [installMode, setInstallMode] = useState<InstallMode>('installed');
   const [editorOpen, setEditorOpen] = useState(false);
 
@@ -349,770 +332,90 @@ export const LauncherApp: React.FC = () => {
 
   const isBusyUpdating = phase === 'downloading' || phase === 'installing';
 
+  const version = updateInfo?.latestVersion || appVersion;
+  const status = {
+    checking: 'Verificando atualizações…',
+    'up-to-date': 'CelSketch está atualizado',
+    available: `Versão ${version} disponível`,
+    downloading: progress?.stage === 'verifying' ? 'Verificando arquivo…' : 'Baixando atualização…',
+    installing: 'Aplicando atualização…',
+    ready: `Versão ${version} pronta para instalar`,
+    error: 'Falha na atualização'
+  }[phase];
+
   return (
-    <div
-      data-launcher-shell="true"
-      style={{
-        width: '100vw',
-        height: '100vh',
-        display: 'flex',
-        flexDirection: 'column',
-        position: 'relative',
-        overflow: 'hidden',
-        background:
-          'radial-gradient(ellipse 82% 68% at 90% 98%, rgba(59, 130, 246, 0.45) 0%, rgba(79, 70, 229, 0.26) 36%, transparent 68%), radial-gradient(ellipse 76% 62% at 6% 4%, rgba(14, 165, 233, 0.28) 0%, rgba(37, 99, 235, 0.15) 38%, transparent 66%), radial-gradient(ellipse 55% 45% at 52% 52%, rgba(99, 102, 241, 0.14) 0%, transparent 70%), linear-gradient(135deg, #0b1630 0%, #112147 42%, #141d42 74%, #091026 100%)',
-        color: '#e2e8f0',
-        border: '1px solid rgba(148, 163, 184, 0.14)',
-        boxSizing: 'border-box',
-        userSelect: 'none',
-        fontFamily: '"Segoe UI", system-ui, -apple-system, sans-serif'
-      }}
-    >
-      <style>{`
-        @keyframes cs-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
-        .cs-spin { animation: cs-spin 1s linear infinite; }
-        .cs-btn {
-          transition: transform 0.12s ease, filter 0.15s ease, background 0.15s ease, border-color 0.15s ease;
-          cursor: pointer;
-        }
-        .cs-btn:hover:not(:disabled) { filter: brightness(1.08); }
-        .cs-btn:active:not(:disabled) { transform: scale(0.985); }
-        .cs-btn:disabled { opacity: 0.45; cursor: not-allowed; }
-        .cs-card {
-          transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.16s ease;
-          cursor: pointer;
-        }
-        .cs-card:hover {
-          transform: translateY(-2px);
-          border-color: rgba(59, 130, 246, 0.55) !important;
-          box-shadow: 0 10px 26px rgba(2, 6, 23, 0.55);
-        }
-        .cs-tab {
-          background: transparent;
-          border: none;
-          font-size: 12.5px;
-          font-weight: 600;
-          padding: 6px 2px;
-          cursor: pointer;
-          position: relative;
-          transition: color 0.14s ease;
-        }
-        .cs-tab:hover { color: #f8fafc !important; }
-        .cs-scroll::-webkit-scrollbar { width: 5px; }
-        .cs-scroll::-webkit-scrollbar-track { background: rgba(255,255,255,0.03); border-radius: 99px; }
-        .cs-scroll::-webkit-scrollbar-thumb { background: rgba(59,130,246,0.45); border-radius: 99px; }
-      `}</style>
-
-      {/* Top Glass Header Strip (Ankama-inspired: Brand + Geral / Novidades tabs + Bell + Window Controls) */}
-      <header
-        className="drag-region"
-        style={{
-          height: 50,
-          padding: '0 16px 0 22px',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          borderBottom: '1px solid rgba(148, 163, 184, 0.09)',
-          background: 'rgba(9, 14, 26, 0.45)',
-          backdropFilter: 'blur(12px)',
-          flexShrink: 0
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 26 }}>
-          {/* Brand */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
-            <img
-              src="./icon.png"
-              alt="CelSketch"
-              style={{ width: 22, height: 22, borderRadius: 6, objectFit: 'cover' }}
-            />
-            <span style={{ fontSize: 13.5, fontWeight: 700, color: '#f8fafc', letterSpacing: '-0.1px' }}>
-              CelSketch
-            </span>
-          </div>
-
-          {/* Clean Top Nav Tabs */}
-          <nav className="no-drag" style={{ display: 'flex', alignItems: 'center', gap: 18 }}>
-            <button
-              className="cs-tab"
-              data-launcher-tab="general"
-              onClick={() => setActiveTab('general')}
-              style={{ color: activeTab === 'general' ? '#ffffff' : '#7c8ba1' }}
-            >
-              Geral
-              {activeTab === 'general' && (
-                <span
-                  style={{
-                    position: 'absolute',
-                    left: 0,
-                    right: 0,
-                    bottom: -11,
-                    height: 2,
-                    borderRadius: 99,
-                    background: '#3b82f6'
-                  }}
-                />
-              )}
-            </button>
-            <button
-              className="cs-tab"
-              data-launcher-tab="news"
-              onClick={() => setActiveTab('news')}
-              style={{
-                color: activeTab === 'news' ? '#ffffff' : '#7c8ba1',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 6
-              }}
-            >
-              <span>Novidades</span>
-              {phase === 'available' && (
-                <span
-                  style={{
-                    width: 6,
-                    height: 6,
-                    borderRadius: 99,
-                    background: '#38bdf8',
-                    boxShadow: '0 0 8px rgba(56, 189, 248, 0.85)'
-                  }}
-                />
-              )}
-              {activeTab === 'news' && (
-                <span
-                  style={{
-                    position: 'absolute',
-                    left: 0,
-                    right: 0,
-                    bottom: -11,
-                    height: 2,
-                    borderRadius: 99,
-                    background: '#3b82f6'
-                  }}
-                />
-              )}
-            </button>
-          </nav>
-        </div>
-
-        {/* Right Controls */}
-        <div className="no-drag" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          <button
-            className="cs-btn"
-            disabled={isBusyUpdating || phase === 'checking'}
-            onClick={() => runUpdateCheck(false)}
-            title="Verificar atualizações"
-            style={{
-              width: 28,
-              height: 28,
-              borderRadius: 8,
-              border: '1px solid rgba(148,163,184,0.14)',
-              background: phase === 'available' ? 'rgba(56, 189, 248, 0.18)' : 'rgba(255,255,255,0.04)',
-              color: phase === 'available' ? '#7dd3fc' : '#94a3b8',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center'
-            }}
-          >
-            {phase === 'checking' ? <Loader2 size={13} className="cs-spin" /> : <Bell size={13} />}
-          </button>
-          <button
-            className="cs-btn"
-            title="Minimizar"
-            onClick={() => window.harmonyAPI?.minimize()}
-            style={{
-              width: 28,
-              height: 28,
-              borderRadius: 8,
-              border: 'none',
-              background: 'transparent',
-              color: '#8b9ab0',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center'
-            }}
-          >
-            <Minus size={14} />
-          </button>
-          <button
-            className="cs-btn"
-            title="Fechar"
-            onClick={() => window.harmonyAPI?.close()}
-            style={{
-              width: 28,
-              height: 28,
-              borderRadius: 8,
-              border: 'none',
-              background: 'transparent',
-              color: '#8b9ab0',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center'
-            }}
-            onMouseEnter={(e) => {
-              e.currentTarget.style.background = '#dc2626';
-              e.currentTarget.style.color = '#ffffff';
-            }}
-            onMouseLeave={(e) => {
-              e.currentTarget.style.background = 'transparent';
-              e.currentTarget.style.color = '#8b9ab0';
-            }}
-          >
-            <X size={14} />
-          </button>
+    <div data-launcher-shell="true" className="studio-home launcher-home">
+      <header className="title-bar drag-region">
+        <span>CelSketch Launcher</span>
+        <div className="no-drag">
+          <button className="win-ctrl-btn" title="Minimizar" onClick={() => window.harmonyAPI?.minimize()}><Minus size={13} /></button>
+          <button className="win-ctrl-btn close" title="Fechar" onClick={() => window.harmonyAPI?.close()}><X size={14} /></button>
         </div>
       </header>
-
-      {/* Main Content Area */}
-      <main
-        style={{
-          flex: 1,
-          minHeight: 0,
-          padding: '18px 22px 12px',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: 16,
-          overflow: 'hidden'
-        }}
-      >
-        {activeTab === 'general' ? (
-          <>
-            {/* HERO SHOWCASE CARD (Ankama-inspired pure-CSS gradient + clean geometric cel-grid SVG — ZERO AI art!) */}
-            <section
-              data-launcher-hero="true"
-              style={{
-                position: 'relative',
-                borderRadius: 16,
-                padding: '20px 24px 20px',
-                background: '#182237',
-                border: '1px solid #303e54',
-                overflow: 'hidden',
-                display: 'flex',
-                flexDirection: 'column',
-                justifyContent: 'space-between',
-                minHeight: 150
-              }}
-            >
-              {/* Top Hero Row: Icon Badge + Live Update Status Pill */}
-              <div style={{ position: 'relative', zIndex: 2, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                  <img
-                    src="./icon.png"
-                    alt="CelSketch"
-                    style={{
-                      width: 30,
-                      height: 30,
-                      borderRadius: 8,
-                      boxShadow: '0 4px 14px rgba(0,0,0,0.35)'
-                    }}
-                  />
-                  <span
-                    style={{
-                      fontSize: 11,
-                      fontWeight: 700,
-                      padding: '3px 9px',
-                      borderRadius: 99,
-                      background:
-                        phase === 'available'
-                          ? 'rgba(56, 189, 248, 0.22)'
-                          : phase === 'error'
-                          ? 'rgba(245, 158, 11, 0.2)'
-                          : 'rgba(15, 23, 42, 0.55)',
-                      border:
-                        phase === 'available'
-                          ? '1px solid rgba(56, 189, 248, 0.5)'
-                          : phase === 'error'
-                          ? '1px solid rgba(245, 158, 11, 0.45)'
-                          : '1px solid rgba(148, 163, 184, 0.22)',
-                      color:
-                        phase === 'available'
-                          ? '#7dd3fc'
-                          : phase === 'error'
-                          ? '#fcd34d'
-                          : phase === 'up-to-date'
-                          ? '#6ee7b7'
-                          : '#cbd5e1',
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: 5
-                    }}
-                  >
-                    {phase === 'checking' && <Loader2 size={11} className="cs-spin" />}
-                    {phase === 'up-to-date' && <Check size={11} strokeWidth={2.8} />}
-                    {phase === 'available' && <Sparkles size={11} />}
-                    {phase === 'error' && <AlertCircle size={11} />}
-                    <span>
-                      {phase === 'checking' && `Verificando • v${appVersion}`}
-                      {phase === 'up-to-date' && `Atualizado • v${appVersion}`}
-                      {phase === 'available' &&
-                        `Atualização v${updateInfo?.latestVersion} disponível${
-                          updateInfo?.assetSize ? ` • ${formatBytes(updateInfo.assetSize)}` : ''
-                        }`}
-                      {phase === 'downloading' && `Baixando v${updateInfo?.latestVersion} (${progress?.percent ?? 0}%)`}
-                      {phase === 'ready' && `v${updateInfo?.latestVersion} pronta para instalar`}
-                      {phase === 'installing' && 'Aplicando atualização...'}
-                      {phase === 'error' && `Offline • v${appVersion}`}
-                    </span>
-                  </span>
+      <div className="studio-layout">
+        <aside className="studio-sidebar">
+          <div className="studio-brand"><img src="./icon.png" alt="" />CelSketch</div>
+          <div className="studio-actions">
+            <button className="launcher-primary" data-launcher-open-btn="true" disabled={launching || isBusyUpdating}
+              onClick={() => handleLaunchEditor(null)}><Play size={15} />
+              {launching ? 'Abrindo…' : editorOpen ? 'Voltar ao editor' : 'Abrir CelSketch'}
+            </button>
+            <button disabled={launching || isBusyUpdating} onClick={handlePickProject}><FolderOpen size={16} />Abrir projeto</button>
+          </div>
+          <div className="studio-utilities">
+            <label className="launcher-pref"><input type="checkbox" checked={autoLaunchPref}
+              onChange={e => handleToggleAutoLaunch(e.target.checked)} />Abrir direto quando atualizado</label>
+            <button onClick={() => window.harmonyAPI?.openExternal?.(RELEASES_URL)}><ExternalLink size={14} />GitHub</button>
+          </div>
+        </aside>
+        <main className="launcher-workspace">
+          <nav aria-label="Seções do launcher">
+            <button data-launcher-tab="general" aria-pressed={activeTab === 'general'} onClick={() => setActiveTab('general')}>Início</button>
+            <button data-launcher-tab="news" aria-pressed={activeTab === 'news'} onClick={() => setActiveTab('news')}>Novidades</button>
+          </nav>
+          {activeTab === 'general' ? <>
+            <section className="launcher-update" data-launcher-hero="true">
+              <div className="launcher-status">
+                <div><h2 role="status">{status}</h2><small>Versão instalada · {appVersion}</small></div>
+                <button className="icon-btn" title="Verificar atualizações" disabled={isBusyUpdating || phase === 'checking' || phase === 'ready'}
+                  onClick={() => runUpdateCheck(false)}><RefreshCw size={15} /></button>
+              </div>
+              {errorMsg && <p role="alert">{errorMsg}</p>}
+              {phase === 'available' && <button className="launcher-update-action" onClick={handleDownloadUpdate}>
+                <Download size={14} />Atualizar{updateInfo?.assetSize ? ` · ${formatBytes(updateInfo.assetSize)}` : ''}
+              </button>}
+              {phase === 'downloading' && <>
+                <progress max={100} value={progress?.percent ?? 0} aria-label="Download da atualização" />
+                <div className="launcher-transfer">
+                  <small>{progress?.percent ?? 0}% · {formatBytes(progress?.downloadedBytes || 0)}
+                    {progress?.totalBytes ? ` / ${formatBytes(progress.totalBytes)}` : ''}
+                    {progress?.speedBytesPerSec ? ` · ${formatBytes(progress.speedBytesPerSec)}/s` : ''}</small>
+                  <button onClick={handleCancelDownload}>Cancelar</button>
                 </div>
-
-                {phase === 'available' && (
-                  <button
-                    className="cs-btn"
-                    onClick={() => setActiveTab('news')}
-                    style={{
-                      background: 'rgba(15, 23, 42, 0.55)',
-                      border: '1px solid rgba(148, 163, 184, 0.22)',
-                      borderRadius: 99,
-                      color: '#cbd5e1',
-                      fontSize: 11,
-                      fontWeight: 600,
-                      padding: '4px 10px'
-                    }}
-                  >
-                    Ver novidades ›
-                  </button>
-                )}
-              </div>
-
-              {/* Center Hero Title */}
-              <div style={{ position: 'relative', zIndex: 2, margin: '14px 0 16px' }}>
-                <div style={{ fontSize: 30, fontWeight: 800, color: '#ffffff', letterSpacing: '-0.6px', lineHeight: 1.05 }}>
-                  CelSketch
-                </div>
-              </div>
-
-              {/* Bottom Hero CTA Row (Ankama signature cobalt blue button + status/secondary) */}
-              <div style={{ position: 'relative', zIndex: 2, display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-                {phase === 'downloading' ? (
-                  <div style={{ flex: 1, minWidth: 260, display: 'flex', flexDirection: 'column', gap: 6 }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.5, color: '#e2e8f0', fontWeight: 600 }}>
-                      <span>
-                        {progress?.stage === 'verifying'
-                          ? 'Verificando integridade SHA-256...'
-                          : `Baixando v${updateInfo?.latestVersion}...`}
-                      </span>
-                      <span style={{ color: '#7dd3fc' }}>{progress?.percent ?? 0}%</span>
-                    </div>
-                    <div style={{ width: '100%', height: 6, borderRadius: 99, background: 'rgba(15, 23, 42, 0.65)', overflow: 'hidden' }}>
-                      <div
-                        style={{
-                          width: `${Math.max(4, progress?.percent ?? 0)}%`,
-                          height: '100%',
-                          borderRadius: 99,
-                          background: 'linear-gradient(90deg, #3b82f6, #38bdf8)',
-                          transition: 'width 0.14s ease-out'
-                        }}
-                      />
-                    </div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 11, color: '#94a3b8' }}>
-                      <span>
-                        {formatBytes(progress?.downloadedBytes || 0)}
-                        {progress?.totalBytes ? ` / ${formatBytes(progress.totalBytes)}` : ''}
-                        {progress?.speedBytesPerSec ? ` • ${formatBytes(progress.speedBytesPerSec)}/s` : ''}
-                      </span>
-                      <button
-                        className="cs-btn"
-                        onClick={handleCancelDownload}
-                        style={{ background: 'none', border: 'none', color: '#cbd5e1', fontSize: 11, fontWeight: 600 }}
-                      >
-                        Cancelar
-                      </button>
-                    </div>
-                  </div>
-                ) : phase === 'available' && updateInfo ? (
-                  <>
-                    <button
-                      className="cs-btn"
-                      onClick={handleDownloadUpdate}
-                      style={{
-                        height: 40,
-                        padding: '0 22px',
-                        borderRadius: 10,
-                        border: 'none',
-                        background: 'linear-gradient(135deg, #2563eb 0%, #3b82f6 100%)',
-                        color: '#ffffff',
-                        fontSize: 13,
-                        fontWeight: 700,
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: 8,
-                        boxShadow: '0 8px 22px rgba(37, 99, 235, 0.42)'
-                      }}
-                    >
-                      <Download size={15} />
-                      <span>Atualizar para v{updateInfo.latestVersion}</span>
-                    </button>
-                    <button
-                      className="cs-btn"
-                      disabled={launching}
-                      onClick={() => handleLaunchEditor(null)}
-                      style={{
-                        height: 40,
-                        padding: '0 16px',
-                        borderRadius: 10,
-                        border: '1px solid rgba(148, 163, 184, 0.25)',
-                        background: 'rgba(15, 23, 42, 0.45)',
-                        color: '#e2e8f0',
-                        fontSize: 12.5,
-                        fontWeight: 600
-                      }}
-                    >
-                      {editorOpen ? 'Voltar ao Editor' : 'Abrir CelSketch'}
-                    </button>
-                  </>
-                ) : phase === 'ready' ? (
-                  <>
-                    <button
-                      className="cs-btn"
-                      onClick={handleInstallNow}
-                      style={{
-                        height: 40,
-                        padding: '0 22px',
-                        borderRadius: 10,
-                        border: 'none',
-                        background: 'linear-gradient(135deg, #059669 0%, #10b981 100%)',
-                        color: '#ffffff',
-                        fontSize: 13,
-                        fontWeight: 700,
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: 8,
-                        boxShadow: '0 8px 22px rgba(16, 185, 129, 0.35)'
-                      }}
-                    >
-                      <Rocket size={15} />
-                      <span>Instalar e Reiniciar</span>
-                    </button>
-                    {errorMsg && <span style={{ fontSize: 11.5, color: '#fca5a5' }}>{errorMsg}</span>}
-                  </>
-                ) : (
-                  <>
-                    <button
-                      data-launcher-open-btn="true"
-                      className="cs-btn"
-                      disabled={launching || isBusyUpdating}
-                      onClick={() => handleLaunchEditor(null)}
-                      style={{
-                        height: 40,
-                        padding: '0 24px',
-                        borderRadius: 10,
-                        border: 'none',
-                        background: 'linear-gradient(135deg, #2563eb 0%, #3b82f6 100%)',
-                        color: '#ffffff',
-                        fontSize: 13.5,
-                        fontWeight: 700,
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: 8,
-                        boxShadow: '0 8px 24px rgba(37, 99, 235, 0.44)'
-                      }}
-                    >
-                      {launching || phase === 'installing' ? (
-                        <Loader2 size={15} className="cs-spin" />
-                      ) : (
-                        <Play size={14} fill="currentColor" />
-                      )}
-                      <span>{launching ? 'Abrindo...' : editorOpen ? 'Voltar ao Editor' : 'Abrir CelSketch'}</span>
-                    </button>
-
-                    <button
-                      className="cs-btn"
-                      disabled={launching || isBusyUpdating}
-                      onClick={handlePickProject}
-                      style={{
-                        height: 40,
-                        padding: '0 15px',
-                        borderRadius: 10,
-                        border: '1px solid rgba(148, 163, 184, 0.24)',
-                        background: 'rgba(15, 23, 42, 0.42)',
-                        color: '#dbeafe',
-                        fontSize: 12.5,
-                        fontWeight: 600,
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: 7
-                      }}
-                    >
-                      <FolderOpen size={14} color="#7dd3fc" />
-                      <span>Abrir arquivo</span>
-                    </button>
-
-                    {autoLaunchCountdown !== null && (
-                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 11.5, color: '#93c5fd' }}>
-                        <span>Abrindo em {autoLaunchCountdown}s...</span>
-                        <button
-                          className="cs-btn"
-                          onClick={cancelAutoLaunch}
-                          style={{ background: 'none', border: 'none', color: '#f8fafc', fontSize: 11.5, textDecoration: 'underline' }}
-                        >
-                          Cancelar
-                        </button>
-                      </div>
-                    )}
-
-                    {phase === 'error' && errorMsg && (
-                      <button
-                        className="cs-btn"
-                        onClick={() => runUpdateCheck(false)}
-                        style={{
-                          background: 'none',
-                          border: 'none',
-                          color: '#fcd34d',
-                          fontSize: 11.5,
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: 5
-                        }}
-                      >
-                        <RefreshCw size={12} />
-                        <span>Tentar atualizar novamente</span>
-                      </button>
-                    )}
-                  </>
-                )}
-              </div>
+              </>}
+              {phase === 'ready' && <button className="launcher-update-action" onClick={handleInstallNow}>Instalar agora</button>}
             </section>
-
-            {/* BOTTOM ROW: "Continuar cenas" (Ankama "Resume my games" vibe using user's OWN real thumbnails!) */}
-            <section style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', gap: 10 }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <span style={{ fontSize: 13.5, fontWeight: 700, color: '#f1f5f9' }}>
-                    Projetos recentes
-                  </span>
-                  {recentCards.length > 0 && (
-                    <span
-                      style={{
-                        fontSize: 10.5,
-                        fontWeight: 700,
-                        padding: '1px 7px',
-                        borderRadius: 99,
-                        background: 'rgba(148, 163, 184, 0.14)',
-                        color: '#94a3b8'
-                      }}
-                    >
-                      {recentCards.length}
-                    </span>
-                  )}
-                </div>
-
-                <button
-                  className="cs-btn"
-                  disabled={launching || isBusyUpdating}
-                  onClick={handlePickProject}
-                  style={{
-                    background: 'none',
-                    border: 'none',
-                    color: '#60a5fa',
-                    fontSize: 11.5,
-                    fontWeight: 600,
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 2
-                  }}
-                >
-                  <span>Explorar arquivos</span>
-                  <ChevronRight size={13} />
-                </button>
-              </div>
-
-              <div style={{ flex: 1, minHeight: 0, display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12 }}>
-                {recentCards.length > 0 ? (
-                  <>
-                    {recentCards.map((card) => (
-                      <button
-                        key={card.path}
-                        className="cs-card"
-                        disabled={launching || isBusyUpdating}
-                        onClick={() => handleLaunchEditor(card.path)}
-                        title={card.path}
-                        style={{
-                          position: 'relative',
-                          borderRadius: 12,
-                          border: '1px solid rgba(148, 163, 184, 0.14)',
-                          background: '#111a2e',
-                          overflow: 'hidden',
-                          padding: 0,
-                          textAlign: 'left',
-                          display: 'flex',
-                          flexDirection: 'column',
-                          justifyContent: 'flex-end',
-                          height: '100%',
-                          minHeight: 114
-                        }}
-                      >
-                        {card.thumb ? (
-                          <img
-                            src={card.thumb}
-                            alt={card.name}
-                            draggable={false}
-                            style={{
-                              position: 'absolute',
-                              inset: 0,
-                              width: '100%',
-                              height: '100%',
-                              objectFit: 'cover',
-                              opacity: 0.72
-                            }}
-                          />
-                        ) : (
-                          <div
-                            style={{
-                              position: 'absolute',
-                              inset: 0,
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              background: 'linear-gradient(145deg, #16223a 0%, #0f172a 100%)',
-                              color: '#3b4c6b'
-                            }}
-                          >
-                            <FileImage size={30} strokeWidth={1.4} />
-                          </div>
-                        )}
-                        <div
-                          style={{
-                            position: 'absolute',
-                            inset: 0,
-                            background:
-                              'linear-gradient(180deg, rgba(10,16,30,0.12) 0%, rgba(10,16,30,0.55) 52%, rgba(9,13,24,0.94) 100%)',
-                            pointerEvents: 'none'
-                          }}
-                        />
-                        <div style={{ position: 'relative', zIndex: 2, padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: 2 }}>
-                          <span
-                            style={{
-                              fontSize: 12.5,
-                              fontWeight: 700,
-                              color: '#f8fafc',
-                              overflow: 'hidden',
-                              textOverflow: 'ellipsis',
-                              whiteSpace: 'nowrap'
-                            }}
-                          >
-                            {card.name}
-                          </span>
-                          <span
-                            style={{
-                              fontSize: 10.5,
-                              color: '#94a3b8',
-                              overflow: 'hidden',
-                              textOverflow: 'ellipsis',
-                              whiteSpace: 'nowrap'
-                            }}
-                          >
-                            {card.folder || '.celsketch'}
-                          </span>
-                        </div>
-                      </button>
-                    ))}
-                  </>
-                ) : (
-                  <p style={{ color: '#aab1bd', gridColumn: '1 / -1' }}>Seus últimos projetos aparecerão aqui.</p>
-                )}
-              </div>
+            <section className="launcher-recents">
+              <h2>Projetos recentes</h2>
+              {recentCards.length ? <div className="launcher-cards">
+                {recentCards.map(card => <button key={card.path} className="studio-card" title={card.path}
+                  disabled={launching || isBusyUpdating} onClick={() => handleLaunchEditor(card.path)}>
+                  <div className="studio-preview">{card.thumb ? <img src={card.thumb} alt="" /> : <FileImage size={24} />}</div>
+                  <div className="studio-caption"><Film size={14} /><div><strong>{card.name}</strong><small>{card.folder}</small></div></div>
+                </button>)}
+              </div> : <div className="studio-empty"><div className="studio-sheet" aria-hidden="true"><i /><i /><i /></div>
+                <p>Abra ou salve uma cena para encontrá-la aqui.</p></div>}
             </section>
-          </>
-        ) : (
-          /* NOVIDADES TAB: Clean Full-Pane Glass Release Notes */
-          <section
-            data-launcher-news="true"
-            style={{
-              flex: 1,
-              minHeight: 0,
-              borderRadius: 14,
-              border: '1px solid rgba(148, 163, 184, 0.14)',
-              background: 'rgba(14, 22, 40, 0.72)',
-              display: 'flex',
-              flexDirection: 'column',
-              overflow: 'hidden'
-            }}
-          >
-            <div
-              style={{
-                padding: '14px 18px',
-                borderBottom: '1px solid rgba(148, 163, 184, 0.10)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 12
-              }}
-            >
-              <div>
-                <div style={{ fontSize: 14.5, fontWeight: 700, color: '#f8fafc' }}>
-                  {updateInfo?.releaseName || `CelSketch v${appVersion}`}
-                </div>
-                {updateInfo?.publishedAt && (
-                  <div style={{ fontSize: 11, color: '#7c8ba1', marginTop: 2 }}>
-                    Publicado em {formatReleaseDate(updateInfo.publishedAt)}
-                  </div>
-                )}
-              </div>
-              <button
-                className="cs-btn"
-                onClick={() => window.harmonyAPI?.openExternal?.(updateInfo?.htmlUrl || RELEASES_URL)}
-                style={{
-                  background: 'rgba(59, 130, 246, 0.16)',
-                  border: '1px solid rgba(59, 130, 246, 0.35)',
-                  color: '#93c5fd',
-                  borderRadius: 8,
-                  padding: '5px 11px',
-                  fontSize: 11.5,
-                  fontWeight: 600,
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 6
-                }}
-              >
-                <Code2 size={13} />
-                <span>Ver no GitHub</span>
-              </button>
-            </div>
-            <div className="cs-scroll" style={{ flex: 1, overflowY: 'auto', padding: '16px 20px' }}>
-              <ReleaseNotesBody notes={updateInfo?.releaseNotes || ''} />
-            </div>
-          </section>
-        )}
-      </main>
-
-      {/* Clean Minimal Footer */}
-      <footer
-        style={{
-          height: 36,
-          padding: '0 22px',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          borderTop: '1px solid rgba(148, 163, 184, 0.08)',
-          background: 'rgba(8, 12, 22, 0.5)',
-          fontSize: 11,
-          color: '#7c8ba1',
-          flexShrink: 0
-        }}
-      >
-        <label style={{ display: 'inline-flex', alignItems: 'center', gap: 7, cursor: 'pointer' }}>
-          <input
-            type="checkbox"
-            checked={autoLaunchPref}
-            onChange={(e) => handleToggleAutoLaunch(e.target.checked)}
-            style={{ accentColor: '#3b82f6', width: 13, height: 13, cursor: 'pointer' }}
-          />
-          <span>Abrir direto quando atualizado</span>
-        </label>
-
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-          <button
-            className="cs-btn"
-            onClick={() => window.harmonyAPI?.openExternal?.(RELEASES_URL)}
-            style={{ background: 'none', border: 'none', color: '#7c8ba1', fontSize: 11, display: 'inline-flex', alignItems: 'center', gap: 4 }}
-          >
-            <Code2 size={12} />
-            <span>GitHub</span>
-          </button>
-          <span style={{ opacity: 0.4 }}>•</span>
-          <span>v{appVersion}</span>
-        </div>
-      </footer>
+          </> : <section className="launcher-news" data-launcher-news="true">
+            <h2>{updateInfo?.releaseName || `CelSketch v${version}`}</h2>
+            {updateInfo?.publishedAt && <small>Publicado em {formatReleaseDate(updateInfo.publishedAt)}</small>}
+            <ReleaseNotesBody notes={updateInfo?.releaseNotes || ''} />
+            <button onClick={() => window.harmonyAPI?.openExternal?.(updateInfo?.htmlUrl || RELEASES_URL)}>Ver lançamento no GitHub <ExternalLink size={13} /></button>
+          </section>}
+          {autoLaunchCountdown !== null && <div className="launcher-transfer">Abrindo em {autoLaunchCountdown}s…
+            <button onClick={cancelAutoLaunch}>Cancelar</button></div>}
+        </main>
+      </div>
     </div>
   );
 };
