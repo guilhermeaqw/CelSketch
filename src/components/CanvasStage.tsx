@@ -1495,6 +1495,90 @@ export const CanvasStage: React.FC = () => {
     [panX, panY, rotation, zoom, flipX, canvasWidth, canvasHeight, cameraViewMode, layers, currentFrame]
   );
 
+  const bucketProbe = useHarmonyStore(s => s.bucketProbe);
+  const [hoverSeed, setHoverSeed] = useState<Point | null>(null);
+  const hoverTimer = useRef<number | undefined>(undefined);
+  const [bucketMask, setBucketMask] = useState<ReturnType<typeof performFloodFill>>(null);
+  const calculateBucket = useCallback((point: Point) => {
+    const layer = layers.find(l => l.id === activeLayerId);
+    if (!layer || layer.type !== 'drawing' || layer.locked || !isLayerEffectivelyVisible(layer, layers)) return null;
+    return performFloodFill(layers, activeLayerId, bucketReference, currentFrame, canvasWidth, canvasHeight,
+      point.x, point.y, activeColor, bucketTolerance, bucketExpand, bucketCloseGap,
+      lassoClosed ? selectionPolys : null, lassoInverted);
+  }, [layers, activeLayerId, currentFrame, canvasWidth, canvasHeight, activeColor, bucketReference,
+      bucketTolerance, bucketExpand, bucketCloseGap, lassoClosed, selectionPolys, lassoInverted, imageTick]);
+
+  const lastBucket = useRef<{
+    calculate: typeof calculateBucket;
+    x: number;
+    y: number;
+    mask: ReturnType<typeof performFloodFill>;
+  } | null>(null);
+  const clearBucketHover = () => {
+    window.clearTimeout(hoverTimer.current);
+    setHoverSeed(null);
+  };
+  useEffect(() => {
+    clearBucketHover();
+    useHarmonyStore.getState().setBucketProbe(null);
+    return () => window.clearTimeout(hoverTimer.current);
+  }, [activeTool, activeLayerId, currentFrame]);
+  useEffect(() => {
+    clearBucketHover();
+  }, [zoom, panX, panY, rotation, flipX, cameraViewMode, isPlaying, viewportTick]);
+  const seed = bucketProbe === null ? hoverSeed : bucketProbe === 'pick' ? null : bucketProbe;
+  useEffect(() => {
+    setBucketMask(null);
+    lastBucket.current = null;
+    if (activeTool !== 'paint' || !seed || isPlaying || spaceHeld || rHeld || altHeld || transformActive || cropMode) return;
+    const id = window.setTimeout(() => {
+      const mask = calculateBucket(seed);
+      lastBucket.current = { calculate: calculateBucket, x: Math.round(seed.x), y: Math.round(seed.y), mask };
+      setBucketMask(mask);
+    }, 35);
+    return () => window.clearTimeout(id);
+  }, [calculateBucket, seed, activeTool, isPlaying, spaceHeld, rHeld, altHeld, transformActive, cropMode]);
+
+  const applyBucket = (pt: Point) => {
+    clearBucketHover();
+    setBucketMask(null);
+    const cached = lastBucket.current;
+    const fillRes = cached?.calculate === calculateBucket && cached.x === Math.round(pt.x) && cached.y === Math.round(pt.y)
+      ? cached.mask : calculateBucket(pt);
+    pushRecentColor(activeColor);
+    if (fillRes) {
+      addStroke(
+        {
+          id: `st-bucket-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          tool: 'image',
+          artLayer: activeArtLayer,
+          swatchId: activeSwatch.id,
+          color: activeColor,
+          size: 1,
+          opacity: brushOpacity,
+          smoothing: 0,
+          points: [{ x: fillRes.x, y: fillRes.y }],
+          imageDataUrl: fillRes.canvas.toDataURL('image/png'),
+          imageX: fillRes.x,
+          imageY: fillRes.y,
+          imageW: fillRes.w,
+          imageH: fillRes.h
+        },
+        bucketBehind
+      );
+      captureTimelapseStep();
+    }
+  };
+  useEffect(() => {
+    if (activeTool !== 'paint' || !bucketProbe || bucketProbe === 'pick' || isPlaying) return;
+    const apply = () => {
+      applyBucket(bucketProbe);
+      useHarmonyStore.getState().setBucketProbe('pick');
+    };
+    window.addEventListener('celsketch:apply-bucket-preview', apply);
+    return () => window.removeEventListener('celsketch:apply-bucket-preview', apply);
+  });
+
   // Main render loop (also exposed via drawStageRef for zero-React-re-render rAF pen painting!)
   useEffect(() => {
     const paintStage = () => {
@@ -1782,7 +1866,8 @@ export const CanvasStage: React.FC = () => {
       ) => {
         const isCurrent = layer.id === activeLayerId;
         const strokes = getEffectiveFrameStrokes(layer, currentFrame);
-        if (strokes.length === 0 && !(isCurrent && draftStroke)) return;
+        const preview = isCurrent && activeTool === 'paint' && !isPlaying ? bucketMask : null;
+        if (strokes.length === 0 && !(isCurrent && draftStroke) && !preview) return;
         const celSourceFrame = getEffectiveCelSourceFrame(layer, currentFrame) || currentFrame;
         const baseCacheKey = `${layer.id}:${celSourceFrame}:base`;
 
@@ -1917,6 +2002,15 @@ export const CanvasStage: React.FC = () => {
             }
             sourceCanvas = layerBuffer;
           }
+        } else if (preview) {
+          lctx.clearRect(0, 0, canvasWidth, canvasHeight);
+          lctx.drawImage(getCachedLayerBitmap(baseCacheKey, strokes), 0, 0);
+          lctx.save();
+          lctx.globalCompositeOperation = bucketBehind ? 'destination-over' : layer.alphaLock ? 'source-atop' : 'source-over';
+          lctx.globalAlpha = brushOpacity * 0.45;
+          lctx.drawImage(preview.canvas, preview.x, preview.y);
+          lctx.restore();
+          sourceCanvas = layerBuffer;
         } else {
           sourceCanvas = getCachedLayerBitmap(baseCacheKey, strokes);
         }
@@ -2301,6 +2395,7 @@ export const CanvasStage: React.FC = () => {
     drawStageRef.current = paintStage;
     paintStage();
   }, [
+    bucketMask, bucketBehind,
     canvasRecoveryKey,
     canvasWidth,
     canvasHeight,
@@ -2845,44 +2940,10 @@ export const CanvasStage: React.FC = () => {
 
     // Real Scanline Flood-Fill Paint Bucket with Close Gap & Active Selection clip (G)
     if (effectiveTool === 'paint') {
-      pushRecentColor(activeColor);
-      const fillRes = performFloodFill(
-        layers,
-        activeLayerId,
-        bucketReference,
-        currentFrame,
-        canvasWidth,
-        canvasHeight,
-        pt.x,
-        pt.y,
-        activeColor,
-        bucketTolerance,
-        bucketExpand,
-        bucketCloseGap,
-        lassoClosed && selectionPolys.length > 0 ? selectionPolys : null,
-        lassoInverted
-      );
-      if (fillRes) {
-        addStroke(
-          {
-            id: `st-bucket-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-            tool: 'image',
-            artLayer: activeArtLayer,
-            swatchId: activeSwatch.id,
-            color: activeColor,
-            size: 1,
-            opacity: brushOpacity,
-            smoothing: 0,
-            points: [{ x: fillRes.x, y: fillRes.y }],
-            imageDataUrl: fillRes.dataUrl,
-            imageX: fillRes.x,
-            imageY: fillRes.y,
-            imageW: fillRes.w,
-            imageH: fillRes.h
-          },
-          bucketBehind
-        );
-        captureTimelapseStep();
+      if (bucketProbe !== null) {
+        useHarmonyStore.getState().setBucketProbe({x: pt.x, y: pt.y});
+      } else {
+        applyBucket(pt);
       }
       return;
     }
@@ -3024,6 +3085,13 @@ export const CanvasStage: React.FC = () => {
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (activeTool === 'paint' && bucketProbe === null) {
+      clearBucketHover();
+      if (e.buttons === 0 && !e.altKey && !spaceHeld && !rHeld && !isPlaying) {
+        const pt = screenToCanvas(e.clientX, e.clientY);
+        hoverTimer.current = window.setTimeout(() => setHoverSeed(pt), 150);
+      }
+    }
     // Move brush ring & eyedropper preview directly on GPU compositor (ZERO forced layout reflows, ZERO React re-renders!)
     const containerRect = containerRectRef.current || containerRef.current?.getBoundingClientRect() || null;
     if (containerRect) {
@@ -4102,6 +4170,7 @@ export const CanvasStage: React.FC = () => {
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerCancel}
         onPointerLeave={() => {
+          clearBucketHover();
           cursorInsideCanvasRef.current = false;
           if (brushRingRef.current) brushRingRef.current.style.opacity = '0';
         }}

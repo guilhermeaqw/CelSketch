@@ -19,12 +19,20 @@ const BLUR_BRUSHES: { id: BrushPresetId; label: string; previewSize: number; min
   { id: 'blur_smudge', label: 'Borrar / Misturar', previewSize: 20, minRatio: 0.2, opacity: 0.8 }
 ];
 
-const BrushStrokeThumbnail: React.FC<{
+export function brushLabel(preset: BrushPresetId) {
+  const known = [...DEFAULT_BRUSHES, ...BLUR_BRUSHES].find(b => b.id === preset);
+  return known?.label || ({sketch_graphite: 'Grafite', sai_brush: 'Pincel', sai_marker: 'Marcador'} as Partial<Record<BrushPresetId, string>>)[preset] || preset;
+}
+
+export const BrushStrokeThumbnail: React.FC<{
   preset: BrushPresetId;
+  color?: string;
+  pressureEnabled?: boolean;
+  tool?: 'brush' | 'pencil';
   size: number;
   minRatio: number;
   opacity: number;
-}> = ({ preset, size, minRatio, opacity }) => {
+}> = ({ preset, size, minRatio, opacity, color = '#f0f0f0', pressureEnabled = true, tool = 'brush' }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [imgTick, setImgTick] = useState(0);
 
@@ -55,16 +63,16 @@ const BrushStrokeThumbnail: React.FC<{
       const x = 16 + t * (canvas.width - 32);
       const y = canvas.height / 2 + Math.sin(t * Math.PI * 2) * 10;
       const pressure = Math.sin(t * Math.PI);
-      points.push({ x, y, pressure: Math.max(0.08, pressure) });
+      points.push({ x, y, pressure: pressureEnabled ? Math.max(0.08, pressure) : 1 });
     }
 
     const demoStroke: Stroke = {
       id: `preview-${preset}`,
-      tool: 'brush',
+      tool,
       preset,
       artLayer: 'LA',
       swatchId: 'preview',
-      color: '#f0f0f0',
+      color,
       size,
       minSizeRatio: minRatio,
       opacity,
@@ -72,7 +80,7 @@ const BrushStrokeThumbnail: React.FC<{
       points
     };
     renderStroke(ctx, demoStroke);
-  }, [preset, size, minRatio, opacity, imgTick]);
+  }, [preset, size, minRatio, opacity, imgTick, color, pressureEnabled, tool]);
 
   return <canvas ref={canvasRef} width={220} height={38} style={{ display: 'block', width: '100%', height: 38 }} />;
 };

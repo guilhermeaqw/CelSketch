@@ -382,7 +382,7 @@ app.whenReady().then(async () => {
           await sleep(90);
 
           // Open Tool Properties tab so we can switch between the 3 clean modes!
-          const propTab = Array.from(document.querySelectorAll('.panel-tab')).find(b => /Properties/i.test(b.textContent || ''));
+          const propTab = Array.from(document.querySelectorAll('.panel-tab')).find(b => /Ferramenta/i.test(b.textContent || ''));
           propTab && propTab.click();
           await sleep(100);
           window.dispatchEvent(new KeyboardEvent('keydown', { key: 'F', shiftKey: true, bubbles: true }));

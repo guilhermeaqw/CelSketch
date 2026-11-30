@@ -4,10 +4,12 @@ import { useShallow } from 'zustand/react/shallow';
 import { useHarmonyStore } from '../store/useHarmonyStore';
 import { BrushPresetId, KeyframeEasing } from '../types/harmony';
 import { CAMERA_EFFECT_PRESETS, getInterpolatedCamera } from '../utils/cameraUtils';
-import { BrushGalleryTab } from './rightpanel/BrushGalleryTab';
+import { BrushGalleryTab, brushLabel, BrushStrokeThumbnail } from './rightpanel/BrushGalleryTab';
 import { ColorPanelTab } from './rightpanel/ColorPanelTab';
 
 export const RightPanel: React.FC = () => {
+  const bucketProbe = useHarmonyStore(s => s.bucketProbe);
+  const { setBucketProbe } = useHarmonyStore.getState();
   const [showEffectPicker, setShowEffectPicker] = useState(false);
   const [systemFonts, setSystemFonts] = useState<string[]>(['Segoe UI', 'Arial', 'Georgia', 'Impact', 'Times New Roman', 'Verdana']);
   const [fontFilter, setFontFilter] = useState('');
@@ -156,6 +158,9 @@ export const RightPanel: React.FC = () => {
     toggleCameraEffect
   } = useHarmonyStore.getState();
 
+  const rgb = parseInt(activeColor.slice(1), 16);
+  const lightInk = 0.299 * (rgb >> 16) + 0.587 * ((rgb >> 8) & 255) + 0.114 * (rgb & 255) > 140;
+
   return (
     <div className="right-pane">
       {/* Harmony Right Panel Tabs */}
@@ -164,19 +169,19 @@ export const RightPanel: React.FC = () => {
           className={`panel-tab ${rightTab === 'colour' ? 'active' : ''}`}
           onClick={() => setRightTab('colour')}
         >
-          Colour
+          Cor
         </button>
         <button
           className={`panel-tab ${rightTab === 'properties' ? 'active' : ''}`}
           onClick={() => setRightTab('properties')}
         >
-          Tool Properties
+          Ferramenta
         </button>
         <button
           className={`panel-tab ${rightTab === 'brushes' ? 'active' : ''}`}
           onClick={() => setRightTab('brushes')}
         >
-          Brushes
+          Pincéis
         </button>
       </div>
 
@@ -903,6 +908,12 @@ export const RightPanel: React.FC = () => {
 
               {activeTool === 'paint' ? (
                 <>
+                  <label className="bucket-probe-option">
+                    <input type="checkbox" checked={bucketProbe !== null} onChange={e => setBucketProbe(e.target.checked ? 'pick' : null)} />
+                    Prévia por toque
+                  </label>
+                  {bucketProbe !== null && <p className="bucket-probe-hint">Toque na área, ajuste as lacunas e confirme.</p>}
+                  {bucketProbe && bucketProbe !== 'pick' && <button className="icon-btn" onClick={() => window.dispatchEvent(new Event('celsketch:apply-bucket-preview'))}>Aplicar preenchimento</button>}
                   <label
                     style={{
                       display: 'flex',
@@ -1227,12 +1238,16 @@ export const RightPanel: React.FC = () => {
             </div>
           ) : (
             <div className="prop-group">
+              {activeTool === 'brush' || activeTool === 'pencil' ? (
+                <button className="active-brush-sample" data-light-ink={lightInk} title="Escolher pincel" onClick={() => setRightTab('brushes')}>
+                  <BrushStrokeThumbnail preset={activeBrushPreset} tool={activeTool} color={activeColor}
+                    size={Math.min(30, brushSize)} minRatio={usePressure ? brushMinSize / 100 : 1}
+                    opacity={brushOpacity} pressureEnabled={usePressure} />
+                  <strong>{brushLabel(activeBrushPreset)}</strong>
+                </button>
+              ) : (
               <div style={{ fontSize: 11, fontWeight: 600, color: '#eee', marginBottom: 8, textTransform: 'uppercase' }}>
-                {activeTool === 'brush'
-                  ? 'Pincel'
-                  : activeTool === 'pencil'
-                    ? 'Lápis'
-                    : activeTool === 'line'
+                {activeTool === 'line'
                       ? 'Linha (Shift = 45°)'
                       : activeTool === 'rectangle'
                         ? 'Retângulo (Shift = Quadrado)'
@@ -1246,6 +1261,7 @@ export const RightPanel: React.FC = () => {
                                 ? 'Seta (Shift = 45°)'
                                 : activeTool}
               </div>
+              )}
 
               <div className="prop-label">
                 <span>Tamanho</span>
@@ -1276,7 +1292,7 @@ export const RightPanel: React.FC = () => {
               />
 
               {(activeTool === 'brush' || activeTool === 'pencil') && (
-                <>
+                <details className="brush-pressure"><summary>Pressão da caneta</summary>
                   <div className="prop-label" style={{ marginTop: 8 }}>
                     <span>Tamanho Mínimo (Pressão)</span>
                     <span>{brushMinSize}%</span>
@@ -1301,7 +1317,7 @@ export const RightPanel: React.FC = () => {
                       }}
                     />
                   </div>
-                </>
+                </details>
               )}
 
               {(activeTool === 'polygon' || activeTool === 'star') && (
@@ -1361,7 +1377,7 @@ export const RightPanel: React.FC = () => {
           activeTool={activeTool}
           activeBrushPreset={activeBrushPreset}
           eraserPreset={eraserPreset}
-          onSelectBrush={selectBrushPreset}
+          onSelectBrush={preset => { selectBrushPreset(preset); setRightTab('properties'); }}
           onSelectEraser={setEraserPreset}
         />
       )}

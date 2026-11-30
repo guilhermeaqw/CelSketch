@@ -145,6 +145,8 @@ export interface HarmonyState {
   bucketExpand: number;
   bucketCloseGap: number;
   bucketBehind: boolean;
+  bucketProbe: 'pick' | {x: number; y: number} | null;
+  setBucketProbe: (probe: HarmonyState['bucketProbe']) => void;
   encloseMode: 'silhouette' | 'lasso' | 'brush';
   encloseBridgeLines: boolean;
   encloseAutoRescueGap: boolean;

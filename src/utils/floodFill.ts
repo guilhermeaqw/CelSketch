@@ -22,7 +22,7 @@ export function performFloodFill(
   closeGapPx = 0,
   clipPolys?: Point[][] | Point[] | null,
   clipInverted = false
-): { dataUrl: string; x: number; y: number; w: number; h: number } | null {
+): { canvas: HTMLCanvasElement; x: number; y: number; w: number; h: number } | null {
   const sx = Math.round(startX);
   const sy = Math.round(startY);
   if (sx < 0 || sy < 0 || sx >= width || sy >= height) return null;
@@ -317,7 +317,7 @@ export function performFloodFill(
 
   octx.putImageData(outImg, 0, 0);
   return {
-    dataUrl: outCanvas.toDataURL('image/png'),
+    canvas: outCanvas,
     x: exMinX,
     y: exMinY,
     w: bw,

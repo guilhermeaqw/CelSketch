@@ -622,3 +622,17 @@ textarea {
   background: #252b34; color: #f0f5ff; border: 1px solid #7493ba;
   border-radius: 4px; padding: 3px 7px; font-size: 11px; font-variant-numeric: tabular-nums;
 }
+
+.active-brush-sample {
+  display: grid; width: 100%; gap: 5px; margin-bottom: 14px; padding: 8px;
+  text-align: left; color: #eee; background: #303030; border: 1px solid #484848;
+  border-radius: 4px; cursor: pointer;
+}
+.active-brush-sample:hover, .active-brush-sample:focus-visible { border-color: #83b9ff; }
+.active-brush-sample canvas { border-radius: 2px; background: #d2d2d2; }
+.brush-pressure { margin-top: 14px; border-top: 1px solid #424242; padding-top: 8px; }
+.brush-pressure summary { color: #ccc; cursor: pointer; }
+.bucket-probe-option { display: flex; align-items: center; gap: 6px; margin: 10px 0 4px; }
+.bucket-probe-hint { margin-bottom: 6px; color: #bbb; }
+
+.active-brush-sample[data-light-ink=true] canvas { background: #343434; }

@@ -161,7 +161,7 @@ export const useHarmonyStore = create<HarmonyState>((set, get) => ({
   onionPrev: typeof savedPrefs.onionPrev === 'number' ? savedPrefs.onionPrev : 2,
   onionNext: typeof savedPrefs.onionNext === 'number' ? savedPrefs.onionNext : 2,
   centerTab: 'camera',
-  rightTab: 'colour',
+  rightTab: 'properties',
 
   swatches: DEFAULT_SWATCHES,
   activeSwatchId: 'sw-black',
@@ -282,6 +282,8 @@ export const useHarmonyStore = create<HarmonyState>((set, get) => ({
   setBucketTolerance: (bucketTolerance) => set({ bucketTolerance: Math.max(0, Math.min(150, bucketTolerance)) }),
   setBucketExpand: (bucketExpand) => set({ bucketExpand: Math.max(0, Math.min(4, bucketExpand)) }),
   setBucketCloseGap: (bucketCloseGap) => set({ bucketCloseGap: Math.max(0, Math.min(48, Math.round(bucketCloseGap))) }),
+  bucketProbe: null,
+  setBucketProbe: (bucketProbe) => set({bucketProbe}),
   setBucketBehind: (bucketBehind) => set({ bucketBehind }),
   setEncloseMode: (encloseMode) => set({ encloseMode }),
   setEncloseBridgeLines: (encloseBridgeLines) => set({ encloseBridgeLines }),

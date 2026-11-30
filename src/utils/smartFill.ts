@@ -628,6 +628,9 @@ export function performEncloseAndFill(
 
       // Collect strictly interior non-barrier pixels
       let mask = new Uint8Array(localTotal);
+      // Closing can add pixels at corners even when the contour still leaks.
+      // Require enclosed free space before accepting this gap size.
+      let interiorCount = 0;
       let rawEmptyCount = 0;
       let fMinX = bw;
       let fMinY = bh;
@@ -642,6 +645,7 @@ export function performEncloseAndFill(
           if (clipMask && !clipMask[idx]) continue;
           mask[idx] = 1;
           rawEmptyCount++;
+          if (!closedBarrier[idx]) interiorCount++;
           if (x < fMinX) fMinX = x;
           if (x > fMaxX) fMaxX = x;
           if (y < fMinY) fMinY = y;
@@ -651,7 +655,7 @@ export function performEncloseAndFill(
 
       // Guard against empty results or runaway rescue filling the entire canvas/lasso
       const maxSaneArea = fullFrameMode ? Math.floor(localTotal * 0.9) : Math.floor(lassoArea * 0.95);
-      if (rawEmptyCount < 8 || (gIdx > 0 && rawEmptyCount > maxSaneArea)) {
+      if (interiorCount < 8 || (gIdx > 0 && rawEmptyCount > maxSaneArea)) {
         continue;
       }
 
