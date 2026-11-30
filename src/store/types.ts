@@ -359,6 +359,7 @@ export interface HarmonyState {
   deleteLayerKeyframe: (id: string, frame: number) => void;
   setCelDuration: (layerId: string, startFrame: number, duration: number) => void;
   moveCelFrame: (layerId: string, fromFrame: number, toFrame: number) => void;
+  splitExposure: (layerId: string, frame: number) => void;
   substituteCel: (layerId: string, targetFrame: number, sourceFrame: number) => void;
   setFrameTag: (layerId: string, frame: number, tag: PoseTag | null) => void;
   setTimelineMarker: (frame: number, label: string | null) => void;

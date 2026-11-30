@@ -27,7 +27,7 @@ import {
 } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { useHarmonyStore } from '../store/useHarmonyStore';
-import { hasAnyBlockingModal } from '../store/storeHelpers';
+import { hasAnyBlockingModal, resolveEffectiveStrokes } from '../store/storeHelpers';
 import { preloadFrameImages } from '../utils/canvasRenderer';
 import { CAMERA_EFFECT_PRESETS } from '../utils/cameraUtils';
 import { PoseTag } from '../types/harmony';
@@ -98,7 +98,7 @@ export const TimelinePanel: React.FC = () => {
   const [isScrubbing, setIsScrubbing] = useState(false);
   const [draggingOnion, setDraggingOnion] = useState<'prev' | 'next' | null>(null);
   const [draggingPlayRange, setDraggingPlayRange] = useState<'start' | 'end' | null>(null);
-  const [resizingCel, setResizingCel] = useState<{ layerId: string; startFrame: number } | null>(null);
+  const [resizingCel, setResizingCel] = useState<{ layerId: string; startFrame: number; x: number; y: number } | null>(null);
   const [movingCel, setMovingCel] = useState<{
     layerId: string;
     fromFrame: number;
@@ -395,6 +395,7 @@ export const TimelinePanel: React.FC = () => {
       } else if (resizingCel) {
         const f = frameFromClientX(e.clientX);
         const newDur = Math.max(1, f - resizingCel.startFrame + 1);
+        setResizingCel({ ...resizingCel, x: e.clientX });
         setCelDuration(resizingCel.layerId, resizingCel.startFrame, newDur);
       } else if (movingCel && !movingCel.dragged) {
         if (Math.abs(e.clientX - movingCel.startX) >= 5) {
@@ -589,6 +590,11 @@ export const TimelinePanel: React.FC = () => {
 
   // Existing drawn frames on the menu layer (for Drawing Substitution)
   const menuLayer = frameMenu ? layers.find((l) => l.id === frameMenu.layerId) : null;
+  const canSplit = frameMenu && menuLayer?.type === 'drawing' && !menuLayer.locked &&
+    menuLayer.frames[frameMenu.frame] === undefined && resolveEffectiveStrokes(menuLayer, frameMenu.frame).length > 0;
+  const dragDuration = resizingCel
+    ? layers.find(l => l.id === resizingCel.layerId)?.celDurations?.[resizingCel.startFrame] || 1
+    : 0;
   const availableCels = menuLayer
     ? Object.entries(menuLayer.frames)
         .filter(([, strokes]) => strokes && strokes.length > 0)
@@ -1742,6 +1748,10 @@ export const TimelinePanel: React.FC = () => {
                       return (
                         <div
                           key={`cel-${layer.id}-${cel.start}`}
+                          className="exposure-bar"
+                          data-start={cel.start}
+                          data-duration={cel.dur}
+                          data-resizing={resizingCel?.layerId === layer.id && resizingCel.startFrame === cel.start}
                           onPointerDown={(e) => {
                             if (e.button !== 0) return;
                             e.preventDefault();
@@ -1792,9 +1802,9 @@ export const TimelinePanel: React.FC = () => {
                           style={{
                             position: 'absolute',
                             left: (cel.start - 1) * timelineCellWidth + 1,
-                            top: 2,
+                            top: 4,
                             width: cel.dur * timelineCellWidth - 2,
-                            height: 22,
+                            height: 18,
                             background: blockColor,
                             border: '1px solid rgba(255,255,255,0.22)',
                             borderRadius: 3,
@@ -1818,12 +1828,7 @@ export const TimelinePanel: React.FC = () => {
                               flexShrink: 0
                             }}
                           />
-                          {cel.dur > 1 && (
-                            <span style={{ fontSize: 9, color: 'rgba(255,255,255,0.75)', marginLeft: 4 }}>
-                              {cel.dur}f
-                            </span>
-                          )}
-
+                          {cel.dur > 1 && <span className="exposure-span" />}
                           {/* Right-edge Exposure Resize Handle */}
                           <div
                             onPointerDown={(e) => {
@@ -1832,9 +1837,11 @@ export const TimelinePanel: React.FC = () => {
                               e.preventDefault();
                               setHoverPreview(null);
                               pushUndoSnapshot();
-                              setResizingCel({ layerId: layer.id, startFrame: cel.start });
+                              setResizingCel({ layerId: layer.id, startFrame: cel.start, x: e.clientX, y: e.currentTarget.getBoundingClientRect().top });
                             }}
-                            title="Arraste para estender ou encurtar exposição (1s, 2s, 3s...)"
+                            className="exposure-grip"
+                            hidden={layer.locked}
+                            title="Arraste para ajustar a duração da exposição"
                             style={{
                               position: 'absolute',
                               right: 0,
@@ -1842,7 +1849,6 @@ export const TimelinePanel: React.FC = () => {
                               bottom: 0,
                               width: Math.min(7, Math.max(4, Math.floor(timelineCellWidth * 0.35))),
                               cursor: 'ew-resize',
-                              background: 'rgba(255,255,255,0.22)',
                               borderRadius: '0 2px 2px 0',
                               touchAction: 'none',
                               userSelect: 'none'
@@ -1938,6 +1944,14 @@ export const TimelinePanel: React.FC = () => {
         </div>
       </div>
 
+      {resizingCel && (
+        <output className="exposure-readout" style={{
+          left: Math.max(4, Math.min(resizingCel.x - 45, window.innerWidth - 150)),
+          top: Math.max(4, resizingCel.y - 28)
+        }}>
+          {dragDuration} {dragDuration === 1 ? 'quadro' : 'quadros'} · {resizingCel.startFrame}–{resizingCel.startFrame + dragDuration - 1}
+        </output>
+      )}
       {/* Pro Frame Right-Click Context Menu */}
       {frameMenu && (
         <div
@@ -1964,6 +1978,13 @@ export const TimelinePanel: React.FC = () => {
           <button className="dropdown-item" onClick={() => { duplicateFrameToNext(); setFrameMenu(null); }}>
             <span>Duplicar para Próximo</span><span style={{ color: '#888' }}>F6</span>
           </button>
+
+          {canSplit && (
+            <button className="dropdown-item" onClick={() => {
+              useHarmonyStore.getState().splitExposure(frameMenu.layerId, frameMenu.frame);
+              setFrameMenu(null);
+            }}>Dividir exposição neste quadro</button>
+          )}
 
           {/* Batch operations when a multi-frame range is selected */}
           {selRange && selRange.layerId === frameMenu.layerId && selRange.start !== selRange.end && (

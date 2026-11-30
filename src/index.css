@@ -606,3 +606,19 @@ textarea {
 .launcher-cards .studio-caption { padding: 8px; gap: 6px; }
 .launcher-cards .studio-caption strong { font-size: 12px; }
 .launcher-home .title-bar .no-drag { display: flex; align-items: center; }
+
+.exposure-span {
+  height: 1px; flex: 1; margin: 0 5px 0 2px;
+  background: rgba(232,242,255,.55); pointer-events: none;
+}
+.exposure-grip::after {
+  content: ''; position: absolute; right: 1px; top: 3px; bottom: 3px;
+  width: 2px; border-radius: 2px; background: white; opacity: 0;
+}
+.exposure-bar:hover .exposure-grip::after,
+.exposure-bar[data-resizing=true] .exposure-grip::after { opacity: .9; }
+.exposure-readout {
+  position: fixed; z-index: 1250; pointer-events: none; white-space: nowrap;
+  background: #252b34; color: #f0f5ff; border: 1px solid #7493ba;
+  border-radius: 4px; padding: 3px 7px; font-size: 11px; font-variant-numeric: tabular-nums;
+}

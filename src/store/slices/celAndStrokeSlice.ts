@@ -90,6 +90,25 @@ export const createCelAndStrokeSlice = (set: HarmonySet, _get: HarmonyGet): Part
         isDirty: true
       };
     }),
+  splitExposure: (layerId, frame) =>
+    set((s) => {
+      const layer = s.layers.find(l => l.id === layerId);
+      if (!layer || layer.type !== 'drawing' || layer.locked || layer.frames[frame] !== undefined ||
+          !Number.isInteger(frame) || frame < 1 || frame > s.totalFrames) return s;
+      const strokes = resolveEffectiveStrokes(layer, frame);
+      if (!strokes.length) return s;
+      const updated = {
+        ...layer,
+        frames: { ...layer.frames, [frame]: cloneStrokesWithNewIds(strokes, 'st-split') },
+        celDurations: splitCelDurationsAt(layer.celDurations, frame, true)
+      };
+      return {
+        layers: s.layers.map(l => l.id === layerId ? updated : l),
+        undoStack: [...s.undoStack.slice(-39), makeSnapshot(s)],
+        redoStack: [],
+        isDirty: true
+      };
+    }),
   substituteCel: (layerId, targetFrame, sourceFrame) =>
     set((s) => {
       const target = s.layers.find((l) => l.id === layerId);
