@@ -29,6 +29,7 @@ import { pickSupportedVideoCodec } from '../utils/exporter';
 import { decodeAudioBufferTrack } from '../utils/appUtils';
 import { packProjectToZip, unpackProjectPayload } from '../utils/projectCodec';
 import { countPendingTasks } from '../utils/notesUtils';
+import { buildProjectPreviewFrames, saveCachedPreview } from '../utils/previewCache';
 
 const RECENT_KEY = 'celsketch_recent_projects';
 const THUMBS_KEY = 'celsketch_recent_thumbs';
@@ -59,6 +60,24 @@ export async function saveProjectThumbnail(filePath: string) {
     const map = JSON.parse(localStorage.getItem(THUMBS_KEY) || '{}');
     map[filePath] = dataUrl;
     localStorage.setItem(THUMBS_KEY, JSON.stringify(map));
+    // Also pre-generate & cache animated hover preview frames in IndexedDB on idle so Welcome Screen hover is 0ms instant!
+    const snap = {
+      layers: s.layers,
+      width: s.canvasWidth,
+      height: s.canvasHeight,
+      fps: s.fps,
+      playStart: s.playStart,
+      playEnd: s.playEnd
+    };
+    window.setTimeout(() => {
+      buildProjectPreviewFrames(snap)
+        .then((preview) => {
+          if (preview && preview.frames.length > 0) {
+            saveCachedPreview(filePath, preview).catch(() => {});
+          }
+        })
+        .catch(() => {});
+    }, 120);
   } catch {
     // ignore storage quota errors
   }

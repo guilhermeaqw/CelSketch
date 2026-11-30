@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   FilePlus,
   FolderOpen,
@@ -9,12 +9,23 @@ import {
   Square,
   X,
   FileImage,
-  Flame
+  Flame,
+  Play,
+  Film,
+  Smartphone,
+  Sparkles
 } from 'lucide-react';
 import { useHarmonyStore } from '../store/useHarmonyStore';
-import { preloadFrameImages, renderFrameToCanvas } from '../utils/canvasRenderer';
 import { unpackProjectPayload } from '../utils/projectCodec';
 import { decodeAudioBufferTrack } from '../App';
+import {
+  buildProjectPreviewFrames,
+  clearAllCachedPreviews,
+  deleteCachedPreview,
+  getCachedPreview,
+  saveCachedPreview,
+  type CachedAnimPreview
+} from '../utils/previewCache';
 
 const RECENT_KEY = 'celsketch_recent_projects';
 const THUMBS_KEY = 'celsketch_recent_thumbs';
@@ -47,6 +58,17 @@ function saveRecentPath(filePath: string): string[] {
   return updated;
 }
 
+function formatProjectTitle(fp: string): string {
+  const base = fp.split(/[\\/]/).pop() || fp;
+  return base.replace(/\.(celsketch|nexo|hrm)$/i, '');
+}
+
+function formatParentFolder(fp: string): string {
+  const parts = fp.split(/[\\/]/).filter(Boolean);
+  if (parts.length <= 1) return '';
+  return parts[parts.length - 2] || '';
+}
+
 const PRESETS = [
   { label: 'Full HD 16:9', w: 1920, h: 1080 },
   { label: '4K UHD', w: 3840, h: 2160 },
@@ -58,154 +80,151 @@ export const WelcomeScreen: React.FC = () => {
   const { createNewScene, createWarmupScene, loadProjectData, setShowWelcome } = useHarmonyStore();
   const [recentProjects, setRecentProjects] = useState<string[]>(() => loadRecentPaths());
   const [recentThumbs, setRecentThumbs] = useState<Record<string, string>>(() => loadRecentThumbs());
-  const [recentAnimData, setRecentAnimData] = useState<Record<string, { frames: string[]; fps: number; step: number }>>({});
+  const [recentAnimData, setRecentAnimData] = useState<Record<string, CachedAnimPreview>>({});
   const [hoveredPath, setHoveredPath] = useState<string | null>(null);
+  const [loadingHoverPath, setLoadingHoverPath] = useState<string | null>(null);
   const [hoverFrameIdx, setHoverFrameIdx] = useState(0);
 
-  // Real-FPS hover animation playback matching each project's exact FPS!
+  const [showNewModal, setShowNewModal] = useState(false);
+  const [showShortcutsModal, setShowShortcutsModal] = useState(false);
+  const [sceneName, setSceneName] = useState('Cena_01');
+  const [width, setWidth] = useState(1920);
+  const [height, setHeight] = useState(1080);
+  const [fps, setFps] = useState(24);
+  const [draggingIdx, setDraggingIdx] = useState<number | null>(null);
+  const [dragOverIdx, setDragOverIdx] = useState<number | null>(null);
+
+  const cardRefs = useRef<Map<number, HTMLDivElement>>(new Map());
+  const didDragRef = useRef(false);
+  const inflightRef = useRef<Set<string>>(new Set());
+  const loadedFullRef = useRef<Set<string>>(new Set());
+
+  // Shared preview builder: reads from disk once, streams early frames, persists to IndexedDB for 0ms next time!
+  const loadPreviewForPath = useCallback(async (fp: string, isCancelled?: () => boolean) => {
+    if (!window.harmonyAPI || inflightRef.current.has(fp) || loadedFullRef.current.has(fp)) return;
+    inflightRef.current.add(fp);
+    try {
+      const res = await window.harmonyAPI.openProjectByPath(fp);
+      if (isCancelled?.() || res.canceled || (!res.content && !res.bytes)) return;
+      const parsed = await unpackProjectPayload(res);
+      if (isCancelled?.() || !parsed.layers || !parsed.width || !parsed.height) return;
+
+      const finalPreview = await buildProjectPreviewFrames(parsed, {
+        isCancelled,
+        onPartial: (partial) => {
+          if (isCancelled?.()) return;
+          setRecentAnimData((prev) => ({ ...prev, [fp]: partial }));
+          if (partial.frames[0]) {
+            setRecentThumbs((prev) => (prev[fp] ? prev : { ...prev, [fp]: partial.frames[0] }));
+          }
+        }
+      });
+
+      if (isCancelled?.() || !finalPreview || finalPreview.frames.length === 0) return;
+      loadedFullRef.current.add(fp);
+      setRecentAnimData((prev) => ({ ...prev, [fp]: finalPreview }));
+      saveCachedPreview(fp, finalPreview).catch(() => {});
+
+      const thumbs = loadRecentThumbs();
+      thumbs[fp] = finalPreview.frames[0];
+      try {
+        localStorage.setItem(THUMBS_KEY, JSON.stringify(thumbs));
+      } catch {
+        // ignore storage quota
+      }
+      setRecentThumbs({ ...thumbs });
+    } catch {
+      // skip unreadable files
+    } finally {
+      inflightRef.current.delete(fp);
+    }
+  }, []);
+
+  // 1) Instant hydration from IndexedDB cache on mount + gentle background idle pre-warming for uncached recents!
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      if (recentProjects.length === 0) return;
+
+      // Fast IndexedDB hit (~2ms) so hover plays INSTANTLY with zero wait!
+      const cachedEntries: Record<string, CachedAnimPreview> = {};
+      const thumbUpdates: Record<string, string> = {};
+      const missing: string[] = [];
+
+      await Promise.all(
+        recentProjects.map(async (fp) => {
+          const hit = await getCachedPreview(fp);
+          if (hit && hit.frames.length > 0) {
+            cachedEntries[fp] = hit;
+            loadedFullRef.current.add(fp);
+            thumbUpdates[fp] = hit.frames[0];
+          } else {
+            missing.push(fp);
+          }
+        })
+      );
+
+      if (cancelled) return;
+      if (Object.keys(cachedEntries).length > 0) {
+        setRecentAnimData((prev) => ({ ...cachedEntries, ...prev }));
+        setRecentThumbs((prev) => ({ ...thumbUpdates, ...prev }));
+      }
+
+      // Gently pre-warm top 6 uncached cards in background so hovering any of them is instant!
+      if (!window.harmonyAPI || missing.length === 0) return;
+      for (const fp of missing.slice(0, 6)) {
+        if (cancelled) return;
+        await new Promise((r) => setTimeout(r, 80));
+        if (cancelled) return;
+        await loadPreviewForPath(fp, () => cancelled);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [recentProjects, loadPreviewForPath]);
+
+  // 2) Priority hover load if user hovers an uncached card before background pre-warm reaches it
+  useEffect(() => {
+    if (!hoveredPath) {
+      setLoadingHoverPath(null);
+      return;
+    }
+    if (loadedFullRef.current.has(hoveredPath)) {
+      setLoadingHoverPath(null);
+      return;
+    }
+    let cancelled = false;
+    const fp = hoveredPath;
+    setLoadingHoverPath(fp);
+    loadPreviewForPath(fp, () => cancelled).finally(() => {
+      if (!cancelled) setLoadingHoverPath((curr) => (curr === fp ? null : curr));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [hoveredPath, loadPreviewForPath]);
+
+  // 3) Real-FPS hover playback matching each project's exact FPS!
   useEffect(() => {
     if (!hoveredPath) return;
     const data = recentAnimData[hoveredPath];
     if (!data || data.frames.length <= 1) return;
     setHoverFrameIdx(0);
-    const intervalMs = Math.max(16, Math.round((1000 / Math.max(1, data.fps)) * data.step));
+    const intervalMs = Math.max(24, Math.round((1000 / Math.max(1, data.fps)) * data.step));
     const id = window.setInterval(() => {
       setHoverFrameIdx((prev) => (prev + 1) % data.frames.length);
     }, intervalMs);
     return () => window.clearInterval(id);
   }, [hoveredPath, recentAnimData]);
 
-  const loadedPreviewsRef = React.useRef<Set<string>>(new Set());
-
-  // Lazy-load missing static thumbnails ONLY (1 single frame, never 60 frames × 12 projects on boot!)
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      if (!window.harmonyAPI) return;
-      const currentThumbs = loadRecentThumbs();
-      const missingThumbPaths = recentProjects.filter((fp) => !currentThumbs[fp]);
-      if (missingThumbPaths.length === 0) return;
-
-      let changed = false;
-      for (const fp of missingThumbPaths) {
-        if (cancelled) return;
-        try {
-          const res = await window.harmonyAPI.openProjectByPath(fp);
-          if (!res.canceled && (res.content || res.bytes)) {
-            const parsed = await unpackProjectPayload(res);
-            if (parsed.layers && parsed.width && parsed.height) {
-              let previewFrame = 1;
-              let earliest = Infinity;
-              for (const l of parsed.layers) {
-                for (const [k, v] of Object.entries(l.frames || {})) {
-                  if (Array.isArray(v) && v.length > 0) earliest = Math.min(earliest, Number(k));
-                }
-              }
-              if (Number.isFinite(earliest)) previewFrame = earliest;
-              await preloadFrameImages(parsed.layers, previewFrame, previewFrame);
-              const src = document.createElement('canvas');
-              const thumb = document.createElement('canvas');
-              thumb.width = 200;
-              thumb.height = Math.round((200 * parsed.height) / parsed.width) || 115;
-              const tctx = thumb.getContext('2d');
-              if (tctx) {
-                renderFrameToCanvas(src, parsed.layers, previewFrame, parsed.width, parsed.height, '#ffffff');
-                tctx.clearRect(0, 0, thumb.width, thumb.height);
-                tctx.drawImage(src, 0, 0, thumb.width, thumb.height);
-                currentThumbs[fp] = thumb.toDataURL('image/jpeg', 0.72);
-                changed = true;
-              }
-            }
-          }
-        } catch {
-          // skip unreadable files
-        }
-      }
-      if (!cancelled && changed) {
-        try {
-          localStorage.setItem(THUMBS_KEY, JSON.stringify(currentThumbs));
-        } catch {
-          // ignore
-        }
-        setRecentThumbs({ ...currentThumbs });
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [recentProjects]);
-
-  // On-demand (Lazy Hover) real-FPS animation preview: only reads & renders when user hovers a card!
-  useEffect(() => {
-    if (!hoveredPath || !window.harmonyAPI || loadedPreviewsRef.current.has(hoveredPath)) return;
-    let cancelled = false;
-    const fp = hoveredPath;
-    loadedPreviewsRef.current.add(fp);
-
-    (async () => {
-      try {
-        const res = await window.harmonyAPI!.openProjectByPath(fp);
-        if (cancelled || res.canceled || (!res.content && !res.bytes)) return;
-        const parsed = await unpackProjectPayload(res);
-        if (!parsed.layers || !parsed.width || !parsed.height) return;
-
-        const projectFps = Math.max(1, Math.min(60, Number(parsed.fps) || 24));
-        let maxF = 1;
-        for (const l of parsed.layers) {
-          for (const [k, v] of Object.entries(l.frames || {})) {
-            if (Array.isArray(v) && v.length > 0) {
-              const fNum = Number(k);
-              const dur = l.celDurations?.[fNum] || 1;
-              maxF = Math.max(maxF, fNum + dur - 1);
-            }
-          }
-        }
-        if (typeof parsed.playEnd === 'number' && parsed.playEnd > 0) {
-          maxF = Math.min(maxF, parsed.playEnd);
-        }
-        const step = maxF <= 60 ? 1 : Math.ceil(maxF / 60);
-        const sampleFrames: string[] = [];
-        const src = document.createElement('canvas');
-        const thumb = document.createElement('canvas');
-        thumb.width = 200;
-        thumb.height = Math.round((200 * parsed.height) / parsed.width) || 115;
-        const tctx = thumb.getContext('2d');
-        if (!tctx) return;
-
-        await preloadFrameImages(parsed.layers, 1, maxF);
-        if (cancelled) return;
-        for (let f = 1; f <= maxF; f += step) {
-          renderFrameToCanvas(src, parsed.layers, f, parsed.width, parsed.height, '#ffffff');
-          tctx.clearRect(0, 0, thumb.width, thumb.height);
-          tctx.drawImage(src, 0, 0, thumb.width, thumb.height);
-          sampleFrames.push(thumb.toDataURL('image/jpeg', 0.68));
-        }
-        if (!cancelled && sampleFrames.length > 0) {
-          setRecentAnimData((prev) => ({ ...prev, [fp]: { frames: sampleFrames, fps: projectFps, step } }));
-          const currentThumbs = loadRecentThumbs();
-          currentThumbs[fp] = sampleFrames[0];
-          try {
-            localStorage.setItem(THUMBS_KEY, JSON.stringify(currentThumbs));
-          } catch {
-            // ignore
-          }
-          setRecentThumbs({ ...currentThumbs });
-        }
-      } catch {
-        // skip unreadable files
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [hoveredPath]);
-
   const handleRemoveRecent = (e: React.MouseEvent, fp: string) => {
     e.stopPropagation();
     const updated = recentProjects.filter((p) => p !== fp);
     setRecentProjects(updated);
-    loadedPreviewsRef.current.delete(fp);
+    loadedFullRef.current.delete(fp);
+    deleteCachedPreview(fp).catch(() => {});
     try {
       localStorage.setItem(RECENT_KEY, JSON.stringify(updated));
       const thumbs = loadRecentThumbs();
@@ -216,20 +235,9 @@ export const WelcomeScreen: React.FC = () => {
       // ignore
     }
   };
-  const [showNewModal, setShowNewModal] = useState(false);
-  const [showShortcuts, setShowShortcuts] = useState(false);
-  const [sceneName, setSceneName] = useState('Cena_01');
-  const [width, setWidth] = useState(1920);
-  const [height, setHeight] = useState(1080);
-  const [fps, setFps] = useState(24);
-  const [draggingIdx, setDraggingIdx] = useState<number | null>(null);
-  const [dragOverIdx, setDragOverIdx] = useState<number | null>(null);
-  const cardRefs = React.useRef<Map<number, HTMLDivElement>>(new Map());
-  const didDragRef = React.useRef(false);
 
   const startRecentDrag = (idx: number, e: React.PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
-    // Ignore clicks on the remove '×' button
     if ((e.target as HTMLElement).closest('button')) return;
     const startX = e.clientX;
     const startY = e.clientY;
@@ -245,7 +253,6 @@ export const WelcomeScreen: React.FC = () => {
       }
       if (!active) return;
 
-      // Hit-test which recent card the pointer is over
       for (const [i, el] of cardRefs.current.entries()) {
         const r = el.getBoundingClientRect();
         if (ev.clientX >= r.left && ev.clientX <= r.right && ev.clientY >= r.top && ev.clientY <= r.bottom) {
@@ -332,7 +339,6 @@ export const WelcomeScreen: React.FC = () => {
       try {
         const parsed = await unpackProjectPayload(res);
         loadProjectData(parsed, filePath);
-        // Preserve the user's manual ordering of recent projects!
         setShowWelcome(false);
         await restoreAudioIfSaved(parsed.audioTrackPath);
       } catch (err) {
@@ -345,7 +351,8 @@ export const WelcomeScreen: React.FC = () => {
   const handleClearRecents = () => {
     localStorage.removeItem(RECENT_KEY);
     localStorage.removeItem(THUMBS_KEY);
-    loadedPreviewsRef.current.clear();
+    loadedFullRef.current.clear();
+    clearAllCachedPreviews().catch(() => {});
     setRecentProjects([]);
     setRecentThumbs({});
     setRecentAnimData({});
@@ -354,6 +361,11 @@ export const WelcomeScreen: React.FC = () => {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement) return;
+      if (e.key === 'Escape') {
+        setShowNewModal(false);
+        setShowShortcutsModal(false);
+        return;
+      }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'n') {
         e.preventDefault();
         setShowNewModal(true);
@@ -367,488 +379,638 @@ export const WelcomeScreen: React.FC = () => {
   }, []);
 
   return (
-    <div style={{ width: '100vw', height: '100vh', background: '#2e2e2e', color: '#dcdcdc', display: 'flex', flexDirection: 'column' }}>
-      {/* Top Window Bar */}
-      <div className="title-bar drag-region" style={{ background: '#161920' }}>
+    <div
+      data-welcome-screen="true"
+      style={{
+        width: '100vw',
+        height: '100vh',
+        background: '#1a1d24',
+        color: '#e2e8f0',
+        display: 'flex',
+        flexDirection: 'column',
+        overflow: 'hidden'
+      }}
+    >
+      {/* Clean Top Window Bar (no duplicate hero buttons!) */}
+      <div className="title-bar drag-region" style={{ background: '#14171d', borderBottom: '1px solid #242936' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <img
             src="./icon.png"
             alt="CelSketch"
-            style={{ width: 18, height: 18, borderRadius: 4, objectFit: 'cover' }}
+            style={{ width: 17, height: 17, borderRadius: 4, objectFit: 'cover' }}
           />
-          <span style={{ fontWeight: 600, color: '#e5e5e5' }}>CelSketch</span>
+          <span style={{ fontWeight: 600, color: '#e5e7eb', fontSize: 12 }}>CelSketch</span>
         </div>
         <div style={{ display: 'flex' }} className="no-drag">
-          <button className="win-ctrl-btn" onClick={() => window.harmonyAPI?.minimize()} title="Minimize">
+          <button className="win-ctrl-btn" onClick={() => window.harmonyAPI?.minimize()} title="Minimizar">
             <Minus size={13} />
           </button>
-          <button className="win-ctrl-btn" onClick={() => window.harmonyAPI?.maximize()} title="Maximize">
+          <button className="win-ctrl-btn" onClick={() => window.harmonyAPI?.maximize()} title="Maximizar">
             <Square size={11} />
           </button>
-          <button className="win-ctrl-btn close" onClick={() => window.harmonyAPI?.close()} title="Close">
+          <button className="win-ctrl-btn close" onClick={() => window.harmonyAPI?.close()} title="Fechar">
             <X size={14} />
           </button>
         </div>
       </div>
 
-      {/* Original CelSketch Studio Hero Header */}
-      <div
-        style={{
-          background: 'linear-gradient(135deg, #161b26 0%, #1d2433 60%, #17202e 100%)',
-          borderBottom: '1px solid #2c3547',
-          padding: '22px 32px',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: 20
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
-          <img
-            src="./icon.png"
-            alt="CelSketch"
-            style={{
-              width: 56,
-              height: 56,
-              borderRadius: 12,
-              boxShadow: '0 6px 20px rgba(58, 134, 255, 0.3)'
-            }}
-          />
-          <div>
-            <div style={{ fontSize: 22, fontWeight: 700, color: '#ffffff', letterSpacing: '-0.3px' }}>
-              CelSketch
+      {/* Clean, Uncluttered 2-Column Studio Home */}
+      <div style={{ flex: 1, display: 'flex', minHeight: 0, overflow: 'hidden' }}>
+        {/* Left Sidebar: Brand + ALL Main Actions (Novo Projeto, Abrir, Aquecimento) + Utilities */}
+        <aside
+          data-welcome-sidebar="true"
+          style={{
+            width: 262,
+            flexShrink: 0,
+            background: '#171a21',
+            borderRight: '1px solid #262b38',
+            padding: '24px 18px 18px',
+            display: 'flex',
+            flexDirection: 'column',
+            justifyContent: 'space-between',
+            gap: 20
+          }}
+        >
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 22 }}>
+            {/* Studio Brand */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '0 2px' }}>
+              <img
+                src="./icon.png"
+                alt="CelSketch"
+                style={{
+                  width: 42,
+                  height: 42,
+                  borderRadius: 10,
+                  boxShadow: '0 6px 18px rgba(58, 134, 255, 0.25)'
+                }}
+              />
+              <div>
+                <div style={{ fontSize: 18, fontWeight: 700, color: '#ffffff', letterSpacing: '-0.2px', lineHeight: 1.15 }}>
+                  CelSketch
+                </div>
+                <div style={{ fontSize: 11, color: '#7e889b', marginTop: 2 }}>
+                  Animação 2D &amp; Desenho
+                </div>
+              </div>
             </div>
-          </div>
-        </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <button
-            onClick={() => setShowNewModal(true)}
-            style={{
-              background: 'linear-gradient(135deg, #2563eb, #3a86ff)',
-              border: '1px solid #60a5fa',
-              color: '#fff',
-              padding: '9px 18px',
-              borderRadius: 6,
-              fontSize: 12.5,
-              fontWeight: 600,
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              gap: 8,
-              boxShadow: '0 4px 14px rgba(37, 99, 235, 0.35)'
-            }}
-          >
-            <FilePlus size={16} />
-            <span>Novo Projeto (Ctrl+N)</span>
-          </button>
-          <button
-            onClick={() => createWarmupScene()}
-            title="Criar folha de exercícios: elipses, pontos para conectar, linhas retas H/V e curvas em S"
-            style={{
-              background: 'linear-gradient(135deg, #d97706, #f59e0b)',
-              border: '1px solid #fbbf24',
-              color: '#111827',
-              padding: '9px 16px',
-              borderRadius: 6,
-              fontSize: 12.5,
-              fontWeight: 700,
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              gap: 7,
-              boxShadow: '0 4px 14px rgba(245, 158, 11, 0.28)'
-            }}
-          >
-            <Flame size={16} />
-            <span>Modo Aquecimento</span>
-          </button>
-          <button
-            onClick={handleOpenExisting}
-            style={{
-              background: '#262f40',
-              border: '1px solid #3d4a63',
-              color: '#e2e8f0',
-              padding: '9px 16px',
-              borderRadius: 6,
-              fontSize: 12.5,
-              fontWeight: 500,
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              gap: 8
-            }}
-          >
-            <FolderOpen size={16} />
-            <span>Abrir .celsketch (Ctrl+O)</span>
-          </button>
-        </div>
-      </div>
-
-      {/* 3-Column Spacious Home Layout */}
-      <div
-        style={{
-          flex: 1,
-          display: 'grid',
-          gridTemplateColumns: '210px 1fr 310px',
-          gap: 20,
-          padding: '24px 28px 16px 28px',
-          minHeight: 0
-        }}
-      >
-        {/* Left Column: Iniciar + Comunidade */}
-        <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
-          <div>
-            <div style={{ fontSize: 16, fontWeight: 500, color: '#e6e6e6', marginBottom: 16 }}>
-              Iniciar
-            </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            {/* Primary Actions — One Single Clear Place (Zero Duplication!) */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
               <button
+                data-welcome-new="true"
                 onClick={() => setShowNewModal(true)}
                 style={{
-                  background: 'none',
-                  border: 'none',
-                  color: '#d8d8d8',
+                  width: '100%',
+                  background: 'linear-gradient(135deg, #2563eb, #3a86ff)',
+                  border: '1px solid #60a5fa',
+                  color: '#fff',
+                  padding: '11px 13px',
+                  borderRadius: 8,
+                  cursor: 'pointer',
                   display: 'flex',
                   alignItems: 'center',
-                  gap: 10,
-                  cursor: 'pointer',
-                  fontSize: 12,
-                  padding: '4px 0'
+                  gap: 11,
+                  textAlign: 'left',
+                  boxShadow: '0 6px 18px rgba(37, 99, 235, 0.28)'
                 }}
               >
-                <FilePlus size={20} strokeWidth={1.6} />
-                <span style={{ textDecoration: 'underline' }}>Novo projeto</span>
-                <span style={{ color: '#888', fontSize: 11, marginLeft: 'auto' }}>(Ctrl+N)</span>
+                <FilePlus size={18} strokeWidth={2} style={{ flexShrink: 0 }} />
+                <div style={{ minWidth: 0, flex: 1 }}>
+                  <div style={{ fontSize: 13, fontWeight: 700, lineHeight: 1.2 }}>Novo Projeto</div>
+                  <div style={{ fontSize: 10.5, color: 'rgba(255,255,255,0.78)', marginTop: 2 }}>
+                    Nova cena em branco • Ctrl+N
+                  </div>
+                </div>
               </button>
 
               <button
+                data-welcome-open="true"
                 onClick={handleOpenExisting}
                 style={{
-                  background: 'none',
-                  border: 'none',
-                  color: '#d8d8d8',
+                  width: '100%',
+                  background: '#202531',
+                  border: '1px solid #30384a',
+                  color: '#e5e7eb',
+                  padding: '10px 13px',
+                  borderRadius: 8,
+                  cursor: 'pointer',
                   display: 'flex',
                   alignItems: 'center',
-                  gap: 10,
-                  cursor: 'pointer',
-                  fontSize: 12,
-                  padding: '4px 0'
+                  gap: 11,
+                  textAlign: 'left'
                 }}
               >
-                <FolderOpen size={20} strokeWidth={1.6} />
-                <span style={{ textDecoration: 'underline' }}>Abrir projeto</span>
-                <span style={{ color: '#888', fontSize: 11, marginLeft: 'auto' }}>(Ctrl+O)</span>
+                <FolderOpen size={17} color="#93c5fd" style={{ flexShrink: 0 }} />
+                <div style={{ minWidth: 0, flex: 1 }}>
+                  <div style={{ fontSize: 12.5, fontWeight: 600, lineHeight: 1.2 }}>Abrir Projeto</div>
+                  <div style={{ fontSize: 10.5, color: '#8b95a7', marginTop: 2 }}>
+                    Arquivo .celsketch • Ctrl+O
+                  </div>
+                </div>
+              </button>
+
+              <button
+                data-welcome-warmup="true"
+                onClick={() => createWarmupScene()}
+                title="Criar folha de exercícios: elipses, pontos para conectar, linhas retas H/V e curvas em S"
+                style={{
+                  width: '100%',
+                  background: 'rgba(245, 158, 11, 0.12)',
+                  border: '1px solid rgba(245, 158, 11, 0.42)',
+                  color: '#fde68a',
+                  padding: '10px 13px',
+                  borderRadius: 8,
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 11,
+                  textAlign: 'left'
+                }}
+              >
+                <Flame size={17} color="#fbbf24" style={{ flexShrink: 0 }} />
+                <div style={{ minWidth: 0, flex: 1 }}>
+                  <div style={{ fontSize: 12.5, fontWeight: 600, lineHeight: 1.2, color: '#fef3c7' }}>
+                    Modo Aquecimento
+                  </div>
+                  <div style={{ fontSize: 10.5, color: '#d6b46c', marginTop: 2 }}>
+                    Treino de traço e soltura
+                  </div>
+                </div>
               </button>
             </div>
           </div>
 
-          <div style={{ marginBottom: 24 }}>
-            <div style={{ fontSize: 16, fontWeight: 500, color: '#e6e6e6', marginBottom: 12 }}>
-              Comunidade
-            </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              <button
-                onClick={() => window.harmonyAPI?.openPath('https://github.com/guilhermeaqw/CelSketch')}
-                style={{
-                  background: 'none',
-                  border: 'none',
-                  color: '#cccccc',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 8,
-                  cursor: 'pointer',
-                  fontSize: 11.5
-                }}
-              >
-                <Code2 size={14} />
-                <span style={{ textDecoration: 'underline' }}>Código-fonte (GitHub)</span>
-              </button>
+          {/* Subtle Bottom Utilities */}
+          <div style={{ borderTop: '1px solid #242936', paddingTop: 12, display: 'flex', flexDirection: 'column', gap: 4 }}>
+            <button
+              onClick={() => setShowShortcutsModal(true)}
+              style={{
+                background: 'transparent',
+                border: 'none',
+                color: '#a3adc2',
+                display: 'flex',
+                alignItems: 'center',
+                gap: 9,
+                cursor: 'pointer',
+                fontSize: 11.5,
+                padding: '6px 6px',
+                borderRadius: 6,
+                textAlign: 'left'
+              }}
+            >
+              <Keyboard size={14} color="#7c879c" />
+              <span>Atalhos do teclado</span>
+            </button>
 
-              <button
-                onClick={() => window.harmonyAPI?.openPath('https://github.com/guilhermeaqw/CelSketch/releases')}
-                style={{
-                  background: 'none',
-                  border: 'none',
-                  color: '#cccccc',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 8,
-                  cursor: 'pointer',
-                  fontSize: 11.5
-                }}
-              >
-                <Download size={14} />
-                <span style={{ textDecoration: 'underline' }}>Baixar atualizações</span>
-              </button>
+            <button
+              onClick={() => window.harmonyAPI?.openLauncher?.()}
+              style={{
+                background: 'transparent',
+                border: 'none',
+                color: '#a3adc2',
+                display: 'flex',
+                alignItems: 'center',
+                gap: 9,
+                cursor: 'pointer',
+                fontSize: 11.5,
+                padding: '6px 6px',
+                borderRadius: 6,
+                textAlign: 'left'
+              }}
+            >
+              <Download size={14} color="#7c879c" />
+              <span>Launcher &amp; Atualizações</span>
+            </button>
 
-              <button
-                onClick={() => setShowShortcuts(!showShortcuts)}
-                style={{
-                  background: 'none',
-                  border: 'none',
-                  color: '#cccccc',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 8,
-                  cursor: 'pointer',
-                  fontSize: 11.5
-                }}
-              >
-                <Keyboard size={14} />
-                <span style={{ textDecoration: 'underline' }}>Atalhos do teclado</span>
-              </button>
-            </div>
+            <button
+              onClick={() => window.harmonyAPI?.openPath('https://github.com/guilhermeaqw/CelSketch')}
+              style={{
+                background: 'transparent',
+                border: 'none',
+                color: '#7c879c',
+                display: 'flex',
+                alignItems: 'center',
+                gap: 9,
+                cursor: 'pointer',
+                fontSize: 11,
+                padding: '5px 6px',
+                borderRadius: 6,
+                textAlign: 'left'
+              }}
+            >
+              <Code2 size={13} color="#647086" />
+              <span>GitHub (Open Source)</span>
+            </button>
           </div>
-        </div>
+        </aside>
 
-        {/* Center Column: Projetos recentes */}
-        <div style={{ display: 'flex', flexDirection: 'column', minHeight: 0 }}>
-          <div style={{ display: 'flex', alignItems: 'baseline', gap: 14, marginBottom: 10 }}>
-            <span style={{ fontSize: 16, fontWeight: 500, color: '#e6e6e6' }}>Projetos recentes</span>
-            {recentProjects.length > 1 && (
-              <span style={{ fontSize: 11, color: '#7a7a7a' }}>Arraste para reorganizar</span>
-            )}
-            {recentProjects.length > 0 && (
-              <button
-                onClick={handleClearRecents}
-                style={{
-                  background: 'none',
-                  border: 'none',
-                  color: '#999',
-                  fontSize: 11,
-                  textDecoration: 'underline',
-                  cursor: 'pointer'
-                }}
-              >
-                Limpar
-              </button>
-            )}
-          </div>
-
-          <div
-            style={{
-              flex: 1,
-              border: '1px solid #3f3f3f',
-              background: '#2b2b2b',
-              padding: 12,
-              overflowY: 'auto'
-            }}
-          >
-            {recentProjects.length === 0 ? (
-              <div
-                style={{
-                  height: '100%',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  color: '#777',
-                  fontSize: 12
-                }}
-              >
-                Nenhum projeto recente. Clique em &ldquo;Novo projeto&rdquo; para começar.
+        {/* Main Right Workspace: Recent Projects Gallery OR Intuitive First-Run Quick Start */}
+        <main
+          style={{
+            flex: 1,
+            minWidth: 0,
+            minHeight: 0,
+            background: '#1d2028',
+            padding: '24px 28px',
+            display: 'flex',
+            flexDirection: 'column',
+            overflow: 'hidden'
+          }}
+        >
+          {recentProjects.length === 0 ? (
+            /* Intuitive Onboarding for New Users (Zero Clutter, 1-Click Start!) */
+            <div
+              style={{
+                flex: 1,
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'center',
+                maxWidth: 660,
+                margin: '0 auto',
+                width: '100%',
+                gap: 22
+              }}
+            >
+              <div style={{ textAlign: 'center' }}>
+                <div
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    fontSize: 11,
+                    fontWeight: 600,
+                    color: '#93c5fd',
+                    background: 'rgba(58, 134, 255, 0.14)',
+                    border: '1px solid rgba(58, 134, 255, 0.32)',
+                    padding: '3px 10px',
+                    borderRadius: 99,
+                    marginBottom: 12
+                  }}
+                >
+                  <Sparkles size={12} />
+                  <span>Bem-vindo ao CelSketch</span>
+                </div>
+                <h1 style={{ fontSize: 22, fontWeight: 700, color: '#f8fafc', margin: 0, letterSpacing: '-0.3px' }}>
+                  O que você quer criar hoje?
+                </h1>
+                <p style={{ fontSize: 12.5, color: '#8b95a7', margin: '8px 0 0', lineHeight: 1.5 }}>
+                  Escolha um modelo rápido abaixo para começar com 1 clique, ou use o menu à esquerda para personalizar sua cena.
+                </p>
               </div>
-            ) : (
+
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12, width: '100%' }}>
+                <button
+                  onClick={() => createNewScene('Cena_01', 1920, 1080, 24)}
+                  style={{
+                    background: '#222631',
+                    border: '1px solid #32394a',
+                    borderRadius: 10,
+                    padding: '18px 14px',
+                    cursor: 'pointer',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'flex-start',
+                    gap: 10,
+                    color: '#e5e7eb',
+                    textAlign: 'left'
+                  }}
+                >
+                  <div
+                    style={{
+                      width: 34,
+                      height: 34,
+                      borderRadius: 8,
+                      background: 'rgba(58, 134, 255, 0.18)',
+                      color: '#60a5fa',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center'
+                    }}
+                  >
+                    <Film size={18} />
+                  </div>
+                  <div>
+                    <div style={{ fontSize: 13, fontWeight: 700, color: '#fff' }}>Animação Full HD</div>
+                    <div style={{ fontSize: 11, color: '#8b95a7', marginTop: 3 }}>1920×1080 • 24 FPS</div>
+                  </div>
+                </button>
+
+                <button
+                  onClick={() => createNewScene('Shorts_01', 1080, 1920, 24)}
+                  style={{
+                    background: '#222631',
+                    border: '1px solid #32394a',
+                    borderRadius: 10,
+                    padding: '18px 14px',
+                    cursor: 'pointer',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'flex-start',
+                    gap: 10,
+                    color: '#e5e7eb',
+                    textAlign: 'left'
+                  }}
+                >
+                  <div
+                    style={{
+                      width: 34,
+                      height: 34,
+                      borderRadius: 8,
+                      background: 'rgba(168, 85, 247, 0.18)',
+                      color: '#c084fc',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center'
+                    }}
+                  >
+                    <Smartphone size={18} />
+                  </div>
+                  <div>
+                    <div style={{ fontSize: 13, fontWeight: 700, color: '#fff' }}>Vertical 9:16</div>
+                    <div style={{ fontSize: 11, color: '#8b95a7', marginTop: 3 }}>1080×1920 • Reels / Shorts</div>
+                  </div>
+                </button>
+
+                <button
+                  onClick={() => createWarmupScene()}
+                  style={{
+                    background: '#222631',
+                    border: '1px solid rgba(245, 158, 11, 0.35)',
+                    borderRadius: 10,
+                    padding: '18px 14px',
+                    cursor: 'pointer',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'flex-start',
+                    gap: 10,
+                    color: '#e5e7eb',
+                    textAlign: 'left'
+                  }}
+                >
+                  <div
+                    style={{
+                      width: 34,
+                      height: 34,
+                      borderRadius: 8,
+                      background: 'rgba(245, 158, 11, 0.18)',
+                      color: '#fbbf24',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center'
+                    }}
+                  >
+                    <Flame size={18} />
+                  </div>
+                  <div>
+                    <div style={{ fontSize: 13, fontWeight: 700, color: '#fef3c7' }}>Aquecimento</div>
+                    <div style={{ fontSize: 11, color: '#b79e6b', marginTop: 3 }}>Elipses, retas e curvas</div>
+                  </div>
+                </button>
+              </div>
+            </div>
+          ) : (
+            /* Spacious Recent Projects Gallery */
+            <>
               <div
                 style={{
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fill, minmax(186px, 1fr))',
-                  gap: 16
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  marginBottom: 16,
+                  flexShrink: 0
                 }}
               >
-                {recentProjects.map((fp, idx) => {
-                  const fileName = fp.split(/[\\/]/).pop() || fp;
-                  const animInfo = recentAnimData[fp];
-                  const activeSrc =
-                    hoveredPath === fp && animInfo && animInfo.frames.length > 1
-                      ? animInfo.frames[hoverFrameIdx % animInfo.frames.length]
-                      : recentThumbs[fp];
-                  const isBeingDragged = draggingIdx === idx;
-                  const isDropTarget = draggingIdx !== null && dragOverIdx === idx && draggingIdx !== idx;
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <h2 style={{ fontSize: 16, fontWeight: 700, color: '#f1f5f9', margin: 0 }}>
+                    Projetos Recentes
+                  </h2>
+                  <span
+                    style={{
+                      fontSize: 10.5,
+                      fontWeight: 700,
+                      padding: '1px 7px',
+                      borderRadius: 99,
+                      background: '#262b38',
+                      color: '#94a3b8'
+                    }}
+                  >
+                    {recentProjects.length}
+                  </span>
+                </div>
 
-                  return (
-                    <div
-                      key={fp}
-                      ref={(el) => {
-                        if (el) cardRefs.current.set(idx, el);
-                        else cardRefs.current.delete(idx);
-                      }}
-                      onPointerDown={(e) => startRecentDrag(idx, e)}
-                      onClick={() => handleOpenRecent(fp)}
-                      onMouseEnter={() => setHoveredPath(fp)}
-                      onMouseLeave={() => setHoveredPath(null)}
-                      title={`${fp}\n(Clique para abrir • Arraste para reorganizar)`}
-                      style={{
-                        position: 'relative',
-                        cursor: isBeingDragged ? 'grabbing' : 'grab',
-                        display: 'flex',
-                        flexDirection: 'column',
-                        alignItems: 'center',
-                        gap: 6,
-                        padding: 4,
-                        borderRadius: 6,
-                        opacity: isBeingDragged ? 0.45 : 1,
-                        outline: isDropTarget ? '2px dashed #3a86ff' : 'none',
-                        background: isDropTarget ? 'rgba(58, 134, 255, 0.12)' : 'transparent',
-                        transition: 'background 0.12s, opacity 0.12s',
-                        touchAction: 'none',
-                        userSelect: 'none'
-                      }}
-                    >
-                      <button
-                        onClick={(e) => handleRemoveRecent(e, fp)}
-                        title="Remover dos recentes"
-                        style={{
-                          position: 'absolute',
-                          top: 8,
-                          right: 8,
-                          width: 20,
-                          height: 20,
-                          borderRadius: '50%',
-                          border: 'none',
-                          background: 'rgba(20,20,20,0.78)',
-                          color: '#fff',
-                          cursor: 'pointer',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          zIndex: 5
-                        }}
-                      >
-                        <X size={12} />
-                      </button>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+                  <span style={{ fontSize: 11, color: '#6b7588' }}>
+                    Passe o mouse para pré-visualizar{recentProjects.length > 1 ? ' • Arraste para ordenar' : ''}
+                  </span>
+                  <button
+                    onClick={handleClearRecents}
+                    style={{
+                      background: 'none',
+                      border: 'none',
+                      color: '#8b95a7',
+                      fontSize: 11,
+                      cursor: 'pointer',
+                      padding: '2px 4px'
+                    }}
+                  >
+                    Limpar lista
+                  </button>
+                </div>
+              </div>
 
+              <div style={{ flex: 1, overflowY: 'auto', paddingRight: 4 }}>
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(auto-fill, minmax(218px, 1fr))',
+                    gap: 16
+                  }}
+                >
+                  {recentProjects.map((fp, idx) => {
+                    const title = formatProjectTitle(fp);
+                    const folder = formatParentFolder(fp);
+                    const animInfo = recentAnimData[fp];
+                    const isHovered = hoveredPath === fp;
+                    const isAnimated = Boolean(animInfo && animInfo.frames.length > 1);
+                    const activeSrc =
+                      isHovered && isAnimated && animInfo
+                        ? animInfo.frames[hoverFrameIdx % animInfo.frames.length]
+                        : recentThumbs[fp];
+                    const isBeingDragged = draggingIdx === idx;
+                    const isDropTarget = draggingIdx !== null && dragOverIdx === idx && draggingIdx !== idx;
+
+                    return (
                       <div
+                        key={fp}
+                        ref={(el) => {
+                          if (el) cardRefs.current.set(idx, el);
+                          else cardRefs.current.delete(idx);
+                        }}
+                        onPointerDown={(e) => startRecentDrag(idx, e)}
+                        onClick={() => handleOpenRecent(fp)}
+                        onMouseEnter={() => setHoveredPath(fp)}
+                        onMouseLeave={() => setHoveredPath(null)}
+                        title={`${fp}\nClique para abrir • Arraste para reorganizar`}
                         style={{
-                          width: 180,
-                          height: 115,
-                          background: '#3b3b3b',
-                          border: `1.5px solid ${hoveredPath === fp ? '#3a86ff' : '#4d4d4d'}`,
-                          borderRadius: 4,
+                          position: 'relative',
+                          cursor: isBeingDragged ? 'grabbing' : 'pointer',
                           display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          color: '#aaa',
-                          overflow: 'hidden'
+                          flexDirection: 'column',
+                          background: isDropTarget ? 'rgba(58, 134, 255, 0.14)' : '#232733',
+                          border: `1px solid ${isHovered ? '#3a86ff' : isDropTarget ? '#3a86ff' : '#2f3545'}`,
+                          borderRadius: 9,
+                          overflow: 'hidden',
+                          opacity: isBeingDragged ? 0.45 : 1,
+                          boxShadow: isHovered ? '0 8px 22px rgba(0, 0, 0, 0.38)' : '0 2px 6px rgba(0, 0, 0, 0.2)',
+                          transition: 'border-color 0.14s, box-shadow 0.14s, opacity 0.12s',
+                          touchAction: 'none',
+                          userSelect: 'none'
                         }}
                       >
-                        {activeSrc ? (
-                          <img
-                            src={activeSrc}
-                            alt={fileName}
-                            draggable={false}
-                            style={{ width: '100%', height: '100%', objectFit: 'contain', background: '#fff' }}
-                          />
-                        ) : (
-                          <FileImage size={42} strokeWidth={1.3} />
-                        )}
-                      </div>
-                      {animInfo && (
-                        <span
+                        {/* Thumbnail / Instant Animated Preview */}
+                        <div
                           style={{
-                            position: 'absolute',
-                            left: 10,
-                            top: 96,
-                            background: 'rgba(15, 23, 42, 0.85)',
-                            color: '#93c5fd',
-                            fontSize: 9.5,
-                            fontWeight: 700,
-                            padding: '1px 5px',
-                            borderRadius: 3,
-                            border: '1px solid rgba(58,134,255,0.45)',
-                            pointerEvents: 'none'
+                            position: 'relative',
+                            width: '100%',
+                            aspectRatio: '16 / 9',
+                            background: '#161920',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            overflow: 'hidden'
                           }}
                         >
-                          {animInfo.fps} FPS
-                        </span>
-                      )}
-                      <span
-                        style={{
-                          fontSize: 11.5,
-                          color: '#d4d4d4',
-                          textDecoration: 'underline',
-                          maxWidth: 180,
-                          overflow: 'hidden',
-                          textOverflow: 'ellipsis',
-                          whiteSpace: 'nowrap'
-                        }}
-                      >
-                        {fileName}
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        </div>
+                          {activeSrc ? (
+                            <img
+                              src={activeSrc}
+                              alt={title}
+                              draggable={false}
+                              style={{
+                                width: '100%',
+                                height: '100%',
+                                objectFit: 'contain',
+                                background: '#ffffff'
+                              }}
+                            />
+                          ) : (
+                            <FileImage size={34} strokeWidth={1.3} color="#5a6478" />
+                          )}
 
-        {/* Right Column: Novidades / Atalhos */}
-        <div style={{ display: 'flex', flexDirection: 'column', minHeight: 0 }}>
-          <div style={{ fontSize: 16, fontWeight: 500, color: '#e6e6e6', marginBottom: 10 }}>
-            {showShortcuts ? 'Atalhos Rápidos' : 'Novidades'}
-          </div>
-          <div
-            style={{
-              flex: 1,
-              border: '1px solid #3f3f3f',
-              background: '#2b2b2b',
-              padding: 16,
-              overflowY: 'auto',
-              fontSize: 11.5,
-              color: '#aaa',
-              lineHeight: 1.6
-            }}
-          >
-            {showShortcuts ? (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                <div><strong style={{ color: '#eee' }}>B / E / G</strong> — Pincel / Borracha / Balde</div>
-                <div><strong style={{ color: '#eee' }}>[ / ´</strong> — Aumentar / Diminuir pincel</div>
-                <div><strong style={{ color: '#eee' }}>Q / Shift+Q</strong> — Laço / Laço Poligonal</div>
-                <div><strong style={{ color: '#eee' }}>C</strong> — Crop / Alterar tamanho da tela</div>
-                <div><strong style={{ color: '#eee' }}>Ctrl+T</strong> — Transformar / Perspectiva</div>
-                <div><strong style={{ color: '#eee' }}>Ctrl+A</strong> — Selecionar tudo</div>
-                <div><strong style={{ color: '#eee' }}>F1</strong> — Espelhar tela horizontalmente</div>
-                <div><strong style={{ color: '#eee' }}>Segurar Space</strong> — Mover na cena</div>
-                <div><strong style={{ color: '#eee' }}>Segurar R</strong> — Rotacionar tela</div>
-                <div><strong style={{ color: '#eee' }}>Shift+Space</strong> — Play / Pause animação</div>
-                <div><strong style={{ color: '#eee' }}>Setas ← / →</strong> — Frame anterior / próximo</div>
-                <div><strong style={{ color: '#eee' }}>Ctrl+U / Ctrl+Y</strong> — HSV / Grayscale</div>
+                          {/* Hover Remove Button */}
+                          {isHovered && (
+                            <button
+                              onClick={(e) => handleRemoveRecent(e, fp)}
+                              title="Remover dos recentes"
+                              style={{
+                                position: 'absolute',
+                                top: 7,
+                                right: 7,
+                                width: 22,
+                                height: 22,
+                                borderRadius: '50%',
+                                border: '1px solid rgba(255,255,255,0.16)',
+                                background: 'rgba(15, 23, 42, 0.82)',
+                                color: '#e2e8f0',
+                                cursor: 'pointer',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                zIndex: 5
+                              }}
+                            >
+                              <X size={12} />
+                            </button>
+                          )}
+
+                          {/* Animated FPS Badge or Subtle Loading Indicator */}
+                          {isAnimated && animInfo ? (
+                            <span
+                              style={{
+                                position: 'absolute',
+                                left: 7,
+                                bottom: 7,
+                                background: isHovered ? 'rgba(37, 99, 235, 0.92)' : 'rgba(15, 23, 42, 0.82)',
+                                color: isHovered ? '#ffffff' : '#93c5fd',
+                                fontSize: 9.5,
+                                fontWeight: 700,
+                                padding: '2px 6px',
+                                borderRadius: 4,
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: 3,
+                                pointerEvents: 'none'
+                              }}
+                            >
+                              <Play size={8} fill="currentColor" />
+                              {animInfo.fps} FPS
+                            </span>
+                          ) : isHovered && loadingHoverPath === fp ? (
+                            <span
+                              style={{
+                                position: 'absolute',
+                                left: 7,
+                                bottom: 7,
+                                background: 'rgba(15, 23, 42, 0.85)',
+                                color: '#cbd5e1',
+                                fontSize: 9.5,
+                                fontWeight: 600,
+                                padding: '2px 7px',
+                                borderRadius: 4,
+                                pointerEvents: 'none'
+                              }}
+                            >
+                              Carregando...
+                            </span>
+                          ) : null}
+                        </div>
+
+                        {/* Clean Card Meta Footer */}
+                        <div style={{ padding: '9px 11px', display: 'flex', flexDirection: 'column', gap: 2 }}>
+                          <span
+                            style={{
+                              fontSize: 12.5,
+                              fontWeight: 600,
+                              color: '#f1f5f9',
+                              overflow: 'hidden',
+                              textOverflow: 'ellipsis',
+                              whiteSpace: 'nowrap'
+                            }}
+                          >
+                            {title}
+                          </span>
+                          {folder && (
+                            <span
+                              style={{
+                                fontSize: 10.5,
+                                color: '#788296',
+                                overflow: 'hidden',
+                                textOverflow: 'ellipsis',
+                                whiteSpace: 'nowrap'
+                              }}
+                            >
+                              {folder}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
-            ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                <div style={{ color: '#e5e5e5', fontWeight: 600 }}>CelSketch v1.0.0</div>
-                <div>• Auto-Save automático configurável na barra superior.</div>
-                <div>• Balde de Tinta com referência de camadas, tolerância e Anti-Halo.</div>
-                <div>• Transformação Livre e Perspectiva em 4 cantos (Ctrl+T).</div>
-                <div>• Importação de arquivos .psd, .kra, .clip, .png, .jpg e .svg.</div>
-                <div>• Exportação unificada em MP4, GIF, PNG Sequence e PNG.</div>
-              </div>
-            )}
-          </div>
-        </div>
+            </>
+          )}
+        </main>
       </div>
 
-      {/* Centered Footer */}
-      <div
-        style={{
-          padding: '8px 20px 14px 20px',
-          textAlign: 'center',
-          fontSize: 11,
-          color: '#999',
-          lineHeight: 1.5
-        }}
-      >
-        <div>O CelSketch é uma ferramenta de animação 2D e desenho digital de código aberto feita para artistas.</div>
-      </div>
-
-      {/* New Project Modal */}
-      {showNewModal && (
+      {/* Clean Shortcuts Modal (Opened on Demand from Left Sidebar) */}
+      {showShortcutsModal && (
         <div
+          onClick={() => setShowShortcutsModal(false)}
           style={{
             position: 'fixed',
             inset: 0,
-            background: 'rgba(0,0,0,0.6)',
+            background: 'rgba(0,0,0,0.62)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
@@ -856,25 +1018,116 @@ export const WelcomeScreen: React.FC = () => {
           }}
         >
           <div
+            onClick={(e) => e.stopPropagation()}
             style={{
-              width: 400,
-              background: '#2b2b2b',
-              border: '1px solid #4a4a4a',
-              borderRadius: 6,
+              width: 410,
+              background: '#222630',
+              border: '1px solid #3c4355',
+              borderRadius: 8,
               overflow: 'hidden',
-              boxShadow: '0 12px 36px rgba(0,0,0,0.65)'
+              boxShadow: '0 14px 38px rgba(0,0,0,0.68)'
             }}
           >
             <div
               style={{
-                height: 34,
-                background: '#202020',
-                borderBottom: '1px solid #3a3a3a',
+                height: 36,
+                background: '#1a1d25',
+                borderBottom: '1px solid #2f3545',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'space-between',
                 padding: '0 12px',
-                fontWeight: 600
+                fontWeight: 600,
+                fontSize: 12.5
+              }}
+            >
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
+                <Keyboard size={14} color="#60a5fa" />
+                Atalhos Essenciais
+              </span>
+              <button className="icon-btn" onClick={() => setShowShortcutsModal(false)}>
+                <X size={14} />
+              </button>
+            </div>
+            <div
+              style={{
+                padding: 14,
+                display: 'grid',
+                gridTemplateColumns: '1fr',
+                gap: 7,
+                fontSize: 11.5,
+                color: '#b4bfd2'
+              }}
+            >
+              {[
+                ['B / E / G / Shift+F', 'Pincel / Borracha / Balde / Preenchimento Inteligente'],
+                ['[ / ´', 'Aumentar / Diminuir tamanho do pincel'],
+                ['Q / Shift+Q', 'Laço Livre / Laço Poligonal'],
+                ['Ctrl+Alt+G', 'Clipping Mask (Recorte na camada abaixo)'],
+                ['Ctrl+E', 'Mesclar camadas selecionadas'],
+                ['Ctrl+T / C', 'Transformar / Cortar tela (Crop)'],
+                ['F1 / Space / R', 'Espelhar / Mover tela / Rotacionar tela'],
+                ['Shift+Space / ← →', 'Play-Pause / Frame anterior e próximo'],
+                ['Alt+N', 'Abrir / Fechar painel de Tarefas & Notas']
+              ].map(([keys, desc]) => (
+                <div
+                  key={keys}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 10,
+                    paddingBottom: 5,
+                    borderBottom: '1px solid #2b303e'
+                  }}
+                >
+                  <strong style={{ color: '#93c5fd', fontFamily: 'monospace', fontSize: 11, flexShrink: 0 }}>
+                    {keys}
+                  </strong>
+                  <span style={{ textAlign: 'right' }}>{desc}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* New Project Modal */}
+      {showNewModal && (
+        <div
+          onClick={() => setShowNewModal(false)}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(0,0,0,0.62)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 1000
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              width: 400,
+              background: '#222630',
+              border: '1px solid #3c4355',
+              borderRadius: 8,
+              overflow: 'hidden',
+              boxShadow: '0 14px 38px rgba(0,0,0,0.68)'
+            }}
+          >
+            <div
+              style={{
+                height: 36,
+                background: '#1a1d25',
+                borderBottom: '1px solid #2f3545',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                padding: '0 12px',
+                fontWeight: 600,
+                fontSize: 12.5
               }}
             >
               <span>Novo Projeto</span>
@@ -882,13 +1135,17 @@ export const WelcomeScreen: React.FC = () => {
                 <X size={14} />
               </button>
             </div>
-            <div style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>
-              <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 11, color: '#aaa' }}>
+            <div style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 11 }}>
+              <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 11, color: '#9ca3af' }}>
                 Nome da Cena
                 <input
+                  autoFocus
                   className="harmony-input"
                   value={sceneName}
                   onChange={(e) => setSceneName(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') createNewScene(sceneName, width, height, fps);
+                  }}
                   style={{ padding: '6px 8px' }}
                 />
               </label>
@@ -902,7 +1159,7 @@ export const WelcomeScreen: React.FC = () => {
                       setHeight(p.h);
                     }}
                     className={`icon-btn ${width === p.w && height === p.h ? 'active' : ''}`}
-                    style={{ height: 26, justifyContent: 'center', fontSize: 10.5 }}
+                    style={{ height: 28, justifyContent: 'center', fontSize: 11 }}
                   >
                     {p.label}
                   </button>
@@ -910,7 +1167,7 @@ export const WelcomeScreen: React.FC = () => {
               </div>
 
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 74px', gap: 8 }}>
-                <label style={{ display: 'flex', flexDirection: 'column', gap: 3, fontSize: 10.5, color: '#aaa', minWidth: 0 }}>
+                <label style={{ display: 'flex', flexDirection: 'column', gap: 3, fontSize: 10.5, color: '#9ca3af', minWidth: 0 }}>
                   Largura (px)
                   <input
                     type="number"
@@ -920,7 +1177,7 @@ export const WelcomeScreen: React.FC = () => {
                     onChange={(e) => setWidth(Number(e.target.value) || 1920)}
                   />
                 </label>
-                <label style={{ display: 'flex', flexDirection: 'column', gap: 3, fontSize: 10.5, color: '#aaa', minWidth: 0 }}>
+                <label style={{ display: 'flex', flexDirection: 'column', gap: 3, fontSize: 10.5, color: '#9ca3af', minWidth: 0 }}>
                   Altura (px)
                   <input
                     type="number"
@@ -930,7 +1187,7 @@ export const WelcomeScreen: React.FC = () => {
                     onChange={(e) => setHeight(Number(e.target.value) || 1080)}
                   />
                 </label>
-                <label style={{ display: 'flex', flexDirection: 'column', gap: 3, fontSize: 10.5, color: '#aaa', minWidth: 0 }}>
+                <label style={{ display: 'flex', flexDirection: 'column', gap: 3, fontSize: 10.5, color: '#9ca3af', minWidth: 0 }}>
                   FPS
                   <input
                     type="number"
@@ -951,7 +1208,7 @@ export const WelcomeScreen: React.FC = () => {
                 <button
                   className="icon-btn active"
                   onClick={() => createNewScene(sceneName, width, height, fps)}
-                  style={{ padding: '4px 16px', fontWeight: 600 }}
+                  style={{ padding: '5px 18px', fontWeight: 600 }}
                 >
                   Criar
                 </button>

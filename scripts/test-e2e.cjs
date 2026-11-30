@@ -14,10 +14,10 @@ app.on('window-all-closed', () => {
 // Minimal IPC stubs so the renderer boots cleanly in headless test mode
 ipcMain.handle('file:getLaunchFile', () => null);
 ipcMain.handle('file:checkRecovery', () => ({ exists: false }));
-ipcMain.handle('app:getInfo', () => ({ version: '1.8.2', installMode: 'installed', platform: process.platform, editorOpen: false }));
+ipcMain.handle('app:getInfo', () => ({ version: '1.8.3', installMode: 'installed', platform: process.platform, editorOpen: false }));
 ipcMain.handle('launcher:getPrefs', () => ({ autoLaunchIfUpToDate: false }));
 ipcMain.handle('launcher:setPrefs', (_e, p) => ({ autoLaunchIfUpToDate: Boolean(p?.autoLaunchIfUpToDate) }));
-ipcMain.handle('updater:check', () => ({ updateAvailable: false, currentVersion: '1.8.2', latestVersion: '1.8.2' }));
+ipcMain.handle('updater:check', () => ({ updateAvailable: false, currentVersion: '1.8.3', latestVersion: '1.8.3' }));
 ipcMain.handle('updater:getLastCheck', () => null);
 ipcMain.handle('window:setDirty', () => {});
 ipcMain.handle('system:listFonts', () => ['Segoe UI', 'Arial']);
@@ -29,6 +29,7 @@ ipcMain.handle('file:saveProject', (_e, { content }) => {
   lastSavedPayload = content;
   return { canceled: false, filePath: 'C:\\Temp\\test_scene.celsketch' };
 });
+ipcMain.handle('file:openProjectByPath', () => ({ canceled: true }));
 ipcMain.handle('file:saveBinaryFile', (_e, { defaultName, bytes }) => {
   if (/\.gif$/i.test(defaultName || '')) {
     lastExportedGifBytes = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes || []);
@@ -99,6 +100,17 @@ app.whenReady().then(async () => {
     report.editor = await editorWin.webContents.executeJavaScript(`
       (async () => {
         const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+        // v1.8.3: Verify Welcome Screen has zero duplicate New/Open buttons and Warmup is in left sidebar
+        const sidebar = document.querySelector('[data-welcome-sidebar="true"]');
+        const welcomeCleanSidebar = Boolean(
+          sidebar &&
+          document.querySelectorAll('[data-welcome-new="true"]').length === 1 &&
+          document.querySelectorAll('[data-welcome-open="true"]').length === 1 &&
+          document.querySelectorAll('[data-welcome-warmup="true"]').length === 1 &&
+          sidebar.contains(document.querySelector('[data-welcome-new="true"]')) &&
+          sidebar.contains(document.querySelector('[data-welcome-open="true"]')) &&
+          sidebar.contains(document.querySelector('[data-welcome-warmup="true"]'))
+        );
         const btns = Array.from(document.querySelectorAll('button'));
         const startBtn = btns.find(b => /Novo Projeto|Criar/i.test(b.textContent || ''));
         if (startBtn) {
@@ -676,6 +688,7 @@ app.whenReady().then(async () => {
           specificLayerRefWorked,
           notesChecklistWorked,
           notesDockedMultiChecklistWorked,
+          welcomeCleanSidebar,
           perSceneRefBoardIsolated,
           gifOptSliderWorked,
           smartFillDebug: window.__smartFillDebug || null,
@@ -845,6 +858,7 @@ app.whenReady().then(async () => {
       report.editor.specificLayerRefWorked &&
       report.editor.notesChecklistWorked &&
       report.editor.notesDockedMultiChecklistWorked &&
+      report.editor.welcomeCleanSidebar &&
       report.editor.perSceneRefBoardIsolated &&
       report.editor.gifOptSliderWorked &&
       report.gifExport.isValidGif89a &&
