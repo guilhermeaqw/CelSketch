@@ -57,6 +57,7 @@ export interface SceneTab {
   activeSwatchId: string;
   timelineMarkers: Record<number, string>;
   audioTrack: AudioTrackData | null;
+  postProcess?: PostProcessSettings;
   referenceBoard: RefBoardData;
   sceneNotes: SceneNotesData;
   undoStack: HistorySnapshot[];
@@ -252,7 +253,7 @@ export interface HarmonyState {
   toggleReferenceWindow: () => void;
   setReferenceBoard: (board: RefBoardData, markDirty?: boolean) => void;
   toggleNotesPanel: () => void;
-  setSceneNotes: (notes: SceneNotesData) => void;
+  setSceneNotes: (notes: SceneNotesData, markDirty?: boolean) => void;
 
   setZoom: (zoom: number) => void;
   setShowWelcome: (show: boolean) => void;

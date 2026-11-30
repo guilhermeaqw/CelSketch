@@ -7,11 +7,16 @@ async function loadJSZip() {
 
 const ASSET_PREFIX = '@asset:';
 
-function base64ToBytes(b64: string): Uint8Array {
-  const bin = atob(b64);
-  const out = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
-  return out;
+function base64ToBytes(b64: string): Uint8Array | null {
+  try {
+    const cleaned = b64.replace(/\s+/g, '');
+    const bin = atob(cleaned);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  } catch {
+    return null;
+  }
 }
 
 function bytesToBase64(bytes: Uint8Array): string {
@@ -30,6 +35,10 @@ function mimeToExt(mime: string): string {
   if (lower.includes('webp')) return 'webp';
   if (lower.includes('gif')) return 'gif';
   if (lower.includes('svg')) return 'svg';
+  if (lower.includes('bmp')) return 'bmp';
+  if (lower.includes('avif')) return 'avif';
+  if (lower.includes('mp4')) return 'mp4';
+  if (lower.includes('webm')) return 'webm';
   return 'bin';
 }
 
@@ -40,6 +49,10 @@ function extToMime(ext: string): string {
   if (lower === 'webp') return 'image/webp';
   if (lower === 'gif') return 'image/gif';
   if (lower === 'svg') return 'image/svg+xml';
+  if (lower === 'bmp') return 'image/bmp';
+  if (lower === 'avif') return 'image/avif';
+  if (lower === 'mp4') return 'video/mp4';
+  if (lower === 'webm') return 'video/webm';
   return 'application/octet-stream';
 }
 
@@ -71,7 +84,9 @@ export async function packProjectToZip(data: HarmonyProjectData): Promise<Uint8A
       assetCounter += 1;
       const assetPath = `assets/${prefix}_${String(assetCounter).padStart(4, '0')}.${ext}`;
       const b64 = dataUrl.slice(commaIdx + 1);
-      zip.file(assetPath, base64ToBytes(b64), { compression: 'STORE' });
+      const bytes = base64ToBytes(b64);
+      if (!bytes) return null;
+      zip.file(assetPath, bytes, { compression: 'STORE' });
       ref = `${ASSET_PREFIX}${assetPath}`;
       dataUrlToAssetRef.set(dataUrl, ref);
       return ref;
@@ -151,7 +166,7 @@ export async function unpackProjectPayload(payload: {
         if (cached) return cached;
         const assetPath = ref.slice(ASSET_PREFIX.length);
         const entry = zip.file(assetPath);
-        if (!entry) return ref;
+        if (!entry) return '';
         const bin = await entry.async('uint8array');
         const ext = assetPath.split('.').pop() || 'png';
         const dataUrl = `data:${extToMime(ext)};base64,${bytesToBase64(bin)}`;

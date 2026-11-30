@@ -50,19 +50,36 @@ export const UnsavedCloseModal: React.FC<UnsavedCloseModalProps> = ({ open, onCl
     if (saving || !window.harmonyAPI) return;
     setSaving(true);
     try {
-      const s = useHarmonyStore.getState();
-      if (s.isDirty) {
-        const data = await packProjectToZip(s.exportProjectData());
-        const res = await window.harmonyAPI.saveProject(data, projectPath, projectName);
-        if (res.canceled || !res.filePath) {
+      // Save EVERY dirty open scene tab (active AND background tabs) before closing!
+      const initial = useHarmonyStore.getState();
+      const dirtyIds: string[] = [];
+      if (initial.isDirty && initial.activeSceneId) dirtyIds.push(initial.activeSceneId);
+      for (const sc of initial.openScenes) {
+        if (sc.id !== initial.activeSceneId && sc.isDirty) {
+          dirtyIds.push(sc.id);
+        }
+      }
+
+      for (const tabId of dirtyIds) {
+        let cur = useHarmonyStore.getState();
+        if (cur.activeSceneId !== tabId) {
+          cur.switchSceneTab(tabId);
+          cur = useHarmonyStore.getState();
+        }
+        if (!cur.isDirty) continue;
+        const data = await packProjectToZip(cur.exportProjectData());
+        const res = await window.harmonyAPI.saveProject(data, cur.projectPath, cur.projectName);
+        if (res.canceled || res.error || !res.filePath) {
+          if (res.error) window.alert(`Erro ao salvar "${cur.projectName}": ${res.error}`);
           setSaving(false);
           return;
         }
         const name =
-          res.filePath.split(/[\\/]/).pop()?.replace(/\.(celsketch|nexo|hrm)$/i, '') || s.projectName;
-        s.setProjectMeta(name, res.filePath);
-        saveProjectThumbnail(res.filePath);
+          res.filePath.split(/[\\/]/).pop()?.replace(/\.(celsketch|nexo|hrm)$/i, '') || cur.projectName;
+        cur.setProjectMeta(name, res.filePath);
+        await saveProjectThumbnail(res.filePath);
       }
+
       await window.harmonyAPI.confirmClose?.(true);
     } catch (err) {
       console.error('Failed to save before quit:', err);

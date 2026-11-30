@@ -1942,11 +1942,11 @@ export const CanvasStage: React.FC = () => {
         let hsvFilteredCanvas: HTMLCanvasElement | null = null;
         if (activeColorAdj) {
           const adjSig = activeHsv
-            ? `hsv:${activeHsv.h},${activeHsv.s},${activeHsv.v}`
+            ? `hsv:${activeHsv.h},${activeHsv.s},${activeHsv.v},${activeHsv.colorize ? 1 : 0}`
             : activeLevels
               ? `lvl:${activeLevels.blackPoint},${activeLevels.gamma},${activeLevels.whitePoint},${activeLevels.brightness},${activeLevels.contrast}`
               : `blur:${activeBlur!.mode},${activeBlur!.radius},${activeBlur!.angle},${activeBlur!.direction},${activeBlur!.radialStyle},${activeBlur!.centerX},${activeBlur!.centerY}`;
-          const cacheKey = `${layer.id}:${currentFrame}:${canvasWidth}x${canvasHeight}:${adjSig}:${strokes.length}`;
+          const cacheKey = `${layer.id}:${currentFrame}:${canvasWidth}x${canvasHeight}:${adjSig}:${strokes.length}:${imageTick}`;
           if (!hsvPreviewCanvasRef.current) {
             hsvPreviewCanvasRef.current = document.createElement('canvas');
           }
@@ -2011,8 +2011,17 @@ export const CanvasStage: React.FC = () => {
       let idx = 0;
       while (idx < ordered.length) {
         const layer = ordered[idx];
-        if (!isLayerEffectivelyVisible(layer, layers)) {
+        // Orphan clippingMask at very bottom has no base -> skip (consistent with export!)
+        if (layer.clippingMask) {
           idx++;
+          continue;
+        }
+        // Group consecutive clippingMask layers with their base BEFORE visibility skip (hiding base hides its clipped children!)
+        let look = idx + 1;
+        while (look < ordered.length && ordered[look].clippingMask) look++;
+
+        if (!isLayerEffectivelyVisible(layer, layers)) {
+          idx = look;
           continue;
         }
 
@@ -2067,14 +2076,12 @@ export const CanvasStage: React.FC = () => {
           }
         }
 
-        // Collect any consecutive clippingMask layers directly above this base layer (WYSIWYG with export!)
+        // Collect visible consecutive clippingMask layers directly above this base layer (WYSIWYG with export!)
         const clippedChildren: typeof ordered = [];
-        let look = idx + 1;
-        while (look < ordered.length && ordered[look].clippingMask) {
-          if (isLayerEffectivelyVisible(ordered[look], layers)) {
-            clippedChildren.push(ordered[look]);
+        for (let k = idx + 1; k < look; k++) {
+          if (isLayerEffectivelyVisible(ordered[k], layers)) {
+            clippedChildren.push(ordered[k]);
           }
-          look++;
         }
 
         if (clippedChildren.length > 0 && !layer.clippingMask) {
@@ -2090,8 +2097,37 @@ export const CanvasStage: React.FC = () => {
           if (gctx) {
             gctx.clearRect(0, 0, canvasWidth, canvasHeight);
             renderLayerInto(gctx, layer, 'source-over');
+            let blendScratch: HTMLCanvasElement | null = null;
             for (const clipChild of clippedChildren) {
-              renderLayerInto(gctx, clipChild, 'source-atop');
+              const childBlend = clipChild.blendMode || 'source-over';
+              if (childBlend === 'source-over') {
+                renderLayerInto(gctx, clipChild, 'source-atop');
+              } else {
+                // Preserve Multiply/Screen/Overlay blend modes clipped strictly to base alpha!
+                if (!blendScratch) {
+                  blendScratch = document.createElement('canvas');
+                  blendScratch.width = canvasWidth;
+                  blendScratch.height = canvasHeight;
+                }
+                const bctx = blendScratch.getContext('2d');
+                if (bctx) {
+                  bctx.clearRect(0, 0, canvasWidth, canvasHeight);
+                  bctx.globalCompositeOperation = 'source-over';
+                  bctx.drawImage(gCanvas, 0, 0);
+                  renderLayerInto(bctx, clipChild, childBlend);
+                  bctx.globalCompositeOperation = 'destination-in';
+                  bctx.drawImage(gCanvas, 0, 0);
+                  bctx.globalCompositeOperation = 'source-over';
+                  gctx.clearRect(0, 0, canvasWidth, canvasHeight);
+                  gctx.drawImage(blendScratch, 0, 0);
+                } else {
+                  renderLayerInto(gctx, clipChild, 'source-atop');
+                }
+              }
+            }
+            if (blendScratch) {
+              blendScratch.width = 0;
+              blendScratch.height = 0;
             }
             stageCtx.save();
             stageCtx.globalCompositeOperation = layer.blendMode || 'source-over';
@@ -2103,7 +2139,7 @@ export const CanvasStage: React.FC = () => {
         }
 
         renderLayerInto(stageCtx, layer, layer.blendMode || 'source-over');
-        idx++;
+        idx = look;
       }
       stageCtx.restore();
 
@@ -2228,6 +2264,9 @@ export const CanvasStage: React.FC = () => {
     const enclosePts = enclosePointsRef.current;
     if (activeTool === 'enclosefill' && enclosePts.length >= 2) {
       ctx.save();
+      if (cameraViewMode && activeCamLayer && activeCamState) {
+        applyCameraTransformToCtx(ctx, activeCamState, canvasWidth, canvasHeight);
+      }
       ctx.beginPath();
       ctx.moveTo(enclosePts[0].x, enclosePts[0].y);
       for (let i = 1; i < enclosePts.length; i++) {
@@ -2625,7 +2664,7 @@ export const CanvasStage: React.FC = () => {
     // Liquify (Deformação de pixels suave em tempo real — J): Empurrar / Inflar / Comprimir / Girar
     if (activeTool === 'liquify') {
       const activeLayer = layers.find((l) => l.id === activeLayerId);
-      if (!activeLayer || activeLayer.locked || activeLayer.type === 'folder') return;
+      if (!activeLayer || activeLayer.locked || !isLayerEffectivelyVisible(activeLayer, layers) || activeLayer.type !== 'drawing') return;
       const strokes = getEffectiveFrameStrokes(activeLayer, currentFrame);
       if (strokes.length === 0) return;
       const session = createLiquifySession(
@@ -3695,7 +3734,7 @@ export const CanvasStage: React.FC = () => {
     };
     canvas.addEventListener('wheel', onWheel, { passive: false });
     return () => canvas.removeEventListener('wheel', onWheel);
-  }, []);
+  }, [canvasRecoveryKey]);
 
   const isEyedropperActive =
     !transformActive &&
@@ -3705,6 +3744,9 @@ export const CanvasStage: React.FC = () => {
         activeTool !== 'lasso' &&
         activeTool !== 'polylasso' &&
         activeTool !== 'polylassofill' &&
+        activeTool !== 'rectselect' &&
+        activeTool !== 'ellipseselect' &&
+        activeTool !== 'magicwand' &&
         activeTool !== 'zoom'));
 
   const showBrushRing =
@@ -3739,7 +3781,8 @@ export const CanvasStage: React.FC = () => {
       Boolean(hsvPreview) ||
       Boolean(levelsPreview) ||
       Boolean(blurPreview) ||
-      performanceMode === 'eco' ||
+      lightTable ||
+      isEcoMode ||
       totalFrames <= 1
     ) {
       return;

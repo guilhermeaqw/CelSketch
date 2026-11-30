@@ -360,12 +360,12 @@ export const WelcomeScreen: React.FC = () => {
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLInputElement) return;
       if (e.key === 'Escape') {
         setShowNewModal(false);
         setShowShortcutsModal(false);
         return;
       }
+      if (e.target instanceof HTMLInputElement) return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'n') {
         e.preventDefault();
         setShowNewModal(true);

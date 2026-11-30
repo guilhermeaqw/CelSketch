@@ -14,10 +14,10 @@ app.on('window-all-closed', () => {
 // Minimal IPC stubs so the renderer boots cleanly in headless test mode
 ipcMain.handle('file:getLaunchFile', () => null);
 ipcMain.handle('file:checkRecovery', () => ({ exists: false }));
-ipcMain.handle('app:getInfo', () => ({ version: '1.8.5', installMode: 'installed', platform: process.platform, editorOpen: false }));
+ipcMain.handle('app:getInfo', () => ({ version: '1.9.0', installMode: 'installed', platform: process.platform, editorOpen: false }));
 ipcMain.handle('launcher:getPrefs', () => ({ autoLaunchIfUpToDate: false }));
 ipcMain.handle('launcher:setPrefs', (_e, p) => ({ autoLaunchIfUpToDate: Boolean(p?.autoLaunchIfUpToDate) }));
-ipcMain.handle('updater:check', () => ({ updateAvailable: false, currentVersion: '1.8.5', latestVersion: '1.8.5' }));
+ipcMain.handle('updater:check', () => ({ updateAvailable: false, currentVersion: '1.9.0', latestVersion: '1.9.0' }));
 ipcMain.handle('updater:getLastCheck', () => null);
 ipcMain.handle('window:setDirty', () => {});
 ipcMain.handle('system:listFonts', () => ['Segoe UI', 'Arial']);
@@ -74,8 +74,8 @@ app.whenReady().then(async () => {
   };
 
   try {
-    // 1. Launcher Window test (?mode=launcher)
-    const launcherWin = createTestWin(460, 500);
+    // 1. Launcher Window test (?mode=launcher) — Ankama-inspired pure-CSS 780x520 dark-navy Launcher (ZERO AI art)
+    const launcherWin = createTestWin(780, 520);
     launcherWin.webContents.on('console-message', (_ev, level, msg) => {
       if (level >= 3) report.errors.push(`LAUNCHER: ${msg}`);
     });
@@ -84,7 +84,9 @@ app.whenReady().then(async () => {
     report.launcher = await launcherWin.webContents.executeJavaScript(`
       (() => ({
         hasTitle: document.body.innerText.includes('CelSketch'),
-        hasOpenBtn: /Abrir CelSketch/i.test(document.body.innerText)
+        hasOpenBtn: /Abrir CelSketch/i.test(document.body.innerText),
+        hasHeroCard: Boolean(document.querySelector('[data-launcher-hero="true"]')),
+        hasTabs: Boolean(document.querySelector('[data-launcher-tab="general"]') && document.querySelector('[data-launcher-tab="news"]'))
       }))()
     `);
     launcherWin.destroy();
@@ -833,6 +835,8 @@ app.whenReady().then(async () => {
       report.errors.length === 0 &&
       report.launcher.hasTitle &&
       report.launcher.hasOpenBtn &&
+      report.launcher.hasHeroCard &&
+      report.launcher.hasTabs &&
       report.editor.postProcessOpened &&
       report.editor.blurModalOpened &&
       report.editor.hsvModalOpened &&

@@ -43,8 +43,9 @@ function saveGlobalNotes(data: SceneNotesData): void {
 }
 
 export const NotesChecklistPanel: React.FC = () => {
-  const { projectName, rawSceneNotes, setSceneNotes } = useHarmonyStore(
+  const { activeSceneId, projectName, rawSceneNotes, setSceneNotes } = useHarmonyStore(
     useShallow((s) => ({
+      activeSceneId: s.activeSceneId,
       projectName: s.projectName,
       rawSceneNotes: s.sceneNotes,
       setSceneNotes: s.setSceneNotes
@@ -77,20 +78,28 @@ export const NotesChecklistPanel: React.FC = () => {
   const [notesExpanded, setNotesExpanded] = useState(true);
 
   useEffect(() => {
-    saveGlobalNotes(globalData);
+    const t = window.setTimeout(() => saveGlobalNotes(globalData), 200);
+    return () => window.clearTimeout(t);
   }, [globalData]);
+
+  // Reset per-scene transient filters/edits when switching scene tabs so Scene B isn't stuck on a Scene A custom category!
+  useEffect(() => {
+    setActiveCategoryFilter('all');
+    setEditingTaskId(null);
+    setEditingListId(null);
+  }, [activeSceneId]);
 
   const sceneData = useMemo(() => normalizeSceneNotes(rawSceneNotes), [rawSceneNotes]);
   const currentData = scope === 'global' ? globalData : sceneData;
   const categories = currentData.categories || [];
   const checklists = currentData.checklists || [];
 
-  const updateCurrentData = (updater: (prev: SceneNotesData) => SceneNotesData) => {
+  const updateCurrentData = (updater: (prev: SceneNotesData) => SceneNotesData, markDirty = true) => {
     const next = normalizeSceneNotes(updater(currentData));
     if (scope === 'global') {
       setGlobalData(next);
     } else {
-      setSceneNotes(next);
+      setSceneNotes(next, markDirty);
     }
   };
 
@@ -128,6 +137,14 @@ export const NotesChecklistPanel: React.FC = () => {
       }))
     }));
     if (activeCategoryFilter === catId) setActiveCategoryFilter('all');
+    if (newListCatId === catId) setNewListCatId(fallbackId);
+    setTaskTagDrafts((prev) => {
+      const next = { ...prev };
+      for (const [k, v] of Object.entries(next)) {
+        if (v === catId) next[k] = fallbackId;
+      }
+      return next;
+    });
   };
 
   // --- Checklist Group actions ---
@@ -153,12 +170,15 @@ export const NotesChecklistPanel: React.FC = () => {
   };
 
   const toggleGroupCollapse = (groupId: string) => {
-    updateCurrentData((prev) => ({
-      ...prev,
-      checklists: (prev.checklists || []).map((g) =>
-        g.id === groupId ? { ...g, collapsed: !g.collapsed } : g
-      )
-    }));
+    updateCurrentData(
+      (prev) => ({
+        ...prev,
+        checklists: (prev.checklists || []).map((g) =>
+          g.id === groupId ? { ...g, collapsed: !g.collapsed } : g
+        )
+      }),
+      false
+    );
   };
 
   const cycleGroupCategory = (groupId: string) => {
@@ -212,9 +232,18 @@ export const NotesChecklistPanel: React.FC = () => {
   const clearDoneInGroup = (groupId: string) => {
     updateCurrentData((prev) => ({
       ...prev,
-      checklists: (prev.checklists || []).map((g) =>
-        g.id === groupId ? { ...g, items: g.items.filter((it) => !it.done) } : g
-      )
+      checklists: (prev.checklists || []).map((g) => {
+        if (g.id !== groupId) return g;
+        const filterActive = activeCategoryFilter !== 'all' && g.categoryId !== activeCategoryFilter;
+        return {
+          ...g,
+          items: g.items.filter((it) => {
+            if (!it.done) return true;
+            if (filterActive && it.tag !== activeCategoryFilter) return true;
+            return false;
+          })
+        };
+      })
     }));
   };
 

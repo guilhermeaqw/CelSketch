@@ -86,8 +86,9 @@ function applyLiquifyStamp(
   dy: number,
   radius: number,
   strength: number,
-  mode: LiquifyMode
-): void {
+  mode: LiquifyMode,
+  flushCanvas = true
+): { x0: number; y0: number; x1: number; y1: number } | null {
   const { width, height, pixels, scratch, clipMask } = session;
   const r = Math.max(8, radius);
   const rSq = r * r;
@@ -95,14 +96,20 @@ function applyLiquifyStamp(
   const y0 = Math.max(0, Math.floor(cy - r));
   const x1 = Math.min(width - 1, Math.ceil(cx + r));
   const y1 = Math.min(height - 1, Math.ceil(cy + r));
-  if (x1 < x0 || y1 < y0) return;
+  if (x1 < x0 || y1 < y0) return null;
 
-  // Copy ONLY the local brush bounding box (+ margin for source sampling) into scratch!
-  const pad = Math.ceil(r * 0.65) + 4;
-  const sx0 = Math.max(0, x0 - pad);
-  const sy0 = Math.max(0, y0 - pad);
-  const sx1 = Math.min(width - 1, x1 + pad);
-  const sy1 = Math.min(height - 1, y1 + pad);
+  const str = Math.max(0.05, Math.min(1, strength));
+  const pushScale = str * 0.85;
+  const radialScale = str * 0.28;
+  const twirlAngle = (mode === 'twirl_cw' ? -1 : 1) * str * 0.42;
+
+  // Copy local brush bounding box + full per-axis displacement margin so fast push flicks NEVER sample stale/zero bytes!
+  const padX = Math.ceil(Math.max(r * 0.65, mode === 'push' ? Math.abs(dx) * pushScale : 0)) + 4;
+  const padY = Math.ceil(Math.max(r * 0.65, mode === 'push' ? Math.abs(dy) * pushScale : 0)) + 4;
+  const sx0 = Math.max(0, x0 - padX);
+  const sy0 = Math.max(0, y0 - padY);
+  const sx1 = Math.min(width - 1, x1 + padX);
+  const sy1 = Math.min(height - 1, y1 + padY);
   const rowBytes = (sx1 - sx0 + 1) * 4;
   for (let y = sy0; y <= sy1; y++) {
     const start = (y * width + sx0) * 4;
@@ -111,10 +118,6 @@ function applyLiquifyStamp(
 
   const maxX = width - 1;
   const maxY = height - 1;
-  const str = Math.max(0.05, Math.min(1, strength));
-  const pushScale = str * 0.85;
-  const radialScale = str * 0.28;
-  const twirlAngle = (mode === 'twirl_cw' ? -1 : 1) * str * 0.42;
 
   for (let y = y0; y <= y1; y++) {
     const rowOff = y * width;
@@ -217,12 +220,16 @@ function applyLiquifyStamp(
     }
   }
 
-  session.ctx.putImageData(session.imageData, 0, 0, x0, y0, x1 - x0 + 1, y1 - y0 + 1);
+  if (flushCanvas) {
+    session.ctx.putImageData(session.imageData, 0, 0, x0, y0, x1 - x0 + 1, y1 - y0 + 1);
+  }
   session.modified = true;
+  return { x0, y0, x1, y1 };
 }
 
 /**
- * Smoothly sub-steps a Liquify drag from `prevPt` to `pt` so fast pen flicks stay fluid & seamless.
+ * Smoothly sub-steps a Liquify drag from `prevPt` to `pt` so fast pen flicks stay fluid & seamless,
+ * batching the GPU `putImageData` upload once per segment instead of up to 18× per pointermove!
  */
 export function applyLiquifyStrokeSegment(
   session: LiquifySession,
@@ -236,6 +243,19 @@ export function applyLiquifyStrokeSegment(
   const totalDy = pt.y - prevPt.y;
   const dist = Math.hypot(totalDx, totalDy);
 
+  let dirtyX0 = session.width;
+  let dirtyY0 = session.height;
+  let dirtyX1 = -1;
+  let dirtyY1 = -1;
+
+  const mergeDirty = (rect: { x0: number; y0: number; x1: number; y1: number } | null) => {
+    if (!rect) return;
+    if (rect.x0 < dirtyX0) dirtyX0 = rect.x0;
+    if (rect.y0 < dirtyY0) dirtyY0 = rect.y0;
+    if (rect.x1 > dirtyX1) dirtyX1 = rect.x1;
+    if (rect.y1 > dirtyY1) dirtyY1 = rect.y1;
+  };
+
   if (mode === 'push') {
     if (dist < 0.35) return;
     const stepSize = Math.max(2, radius * 0.22);
@@ -245,7 +265,7 @@ export function applyLiquifyStrokeSegment(
     for (let i = 1; i <= steps; i++) {
       const cx = prevPt.x + sdx * i;
       const cy = prevPt.y + sdy * i;
-      applyLiquifyStamp(session, cx, cy, sdx, sdy, radius, strength, mode);
+      mergeDirty(applyLiquifyStamp(session, cx, cy, sdx, sdy, radius, strength, mode, false));
     }
   } else {
     // Expand / Pinch / Twirl work both when holding/nudging AND dragging!
@@ -255,15 +275,27 @@ export function applyLiquifyStrokeSegment(
       const t = i / steps;
       const cx = prevPt.x + totalDx * t;
       const cy = prevPt.y + totalDy * t;
-      applyLiquifyStamp(session, cx, cy, 0, 0, radius, strength, mode);
+      mergeDirty(applyLiquifyStamp(session, cx, cy, 0, 0, radius, strength, mode, false));
     }
+  }
+
+  if (dirtyX1 >= dirtyX0 && dirtyY1 >= dirtyY0) {
+    session.ctx.putImageData(
+      session.imageData,
+      0,
+      0,
+      dirtyX0,
+      dirtyY0,
+      dirtyX1 - dirtyX0 + 1,
+      dirtyY1 - dirtyY0 + 1
+    );
   }
 }
 
 /**
  * Exports the warped Liquify session as a tightly cropped PNG image stroke (minimal RAM & file size!).
  */
-export function commitLiquifySessionToStroke(session: LiquifySession): Stroke | null {
+export function commitLiquifySessionToStroke(session: LiquifySession, artLayer: 'LA' | 'CA' = 'LA'): Stroke | null {
   const { width, height, pixels, canvas } = session;
   let minX = width;
   let minY = height;
@@ -294,7 +326,7 @@ export function commitLiquifySessionToStroke(session: LiquifySession): Stroke | 
   return {
     id: `st-liq-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     tool: 'image',
-    artLayer: 'LA',
+    artLayer,
     swatchId: 'sw-black',
     color: '#ffffff',
     size: 1,

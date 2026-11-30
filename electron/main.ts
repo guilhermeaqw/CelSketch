@@ -80,20 +80,58 @@ function sanitizeFilename(name: string, fallback = 'Untitled'): string {
   return cleaned || fallback;
 }
 
+const writeQueues = new Map<string, Promise<void>>();
+
 async function writeFileAtomic(targetPath: string, data: string | Buffer): Promise<void> {
-  const dir = path.dirname(targetPath);
-  await fsp.mkdir(dir, { recursive: true });
-  const tmpPath = `${targetPath}.tmp-${process.pid}-${Date.now()}`;
+  const normKey = path.resolve(targetPath).toLowerCase();
+  const prev = writeQueues.get(normKey) || Promise.resolve();
+  const run = prev
+    .catch(() => {})
+    .then(async () => {
+      const dir = path.dirname(targetPath);
+      await fsp.mkdir(dir, { recursive: true });
+      const rand = Math.random().toString(36).slice(2, 8);
+      const tmpPath = `${targetPath}.tmp-${process.pid}-${Date.now()}-${rand}`;
+      try {
+        await fsp.writeFile(tmpPath, data);
+        let renamed = false;
+        for (let attempt = 0; attempt < 5; attempt++) {
+          try {
+            await fsp.rename(tmpPath, targetPath);
+            renamed = true;
+            break;
+          } catch (err: any) {
+            if (err?.code === 'EPERM' || err?.code === 'EBUSY' || err?.code === 'EACCES') {
+              await new Promise((r) => setTimeout(r, 80 * (attempt + 1)));
+              continue;
+            }
+            throw err;
+          }
+        }
+        if (!renamed) {
+          await fsp.copyFile(tmpPath, targetPath);
+          try {
+            await fsp.unlink(tmpPath);
+          } catch {
+            // ignore
+          }
+        }
+      } catch (err) {
+        try {
+          await fsp.unlink(tmpPath);
+        } catch {
+          // ignore cleanup error
+        }
+        throw err;
+      }
+    });
+  writeQueues.set(normKey, run);
   try {
-    await fsp.writeFile(tmpPath, data);
-    await fsp.rename(tmpPath, targetPath);
-  } catch (err) {
-    try {
-      await fsp.unlink(tmpPath);
-    } catch {
-      // ignore cleanup error
+    await run;
+  } finally {
+    if (writeQueues.get(normKey) === run) {
+      writeQueues.delete(normKey);
     }
-    throw err;
   }
 }
 
@@ -154,15 +192,15 @@ function createLauncherWindow() {
   }
 
   launcherWindow = new BrowserWindow({
-    width: 460,
-    height: 500,
+    width: 780,
+    height: 520,
     resizable: false,
     maximizable: false,
     center: true,
     show: false,
     title: 'CelSketch',
     icon: path.join(__dirname, '../dist/icon.png'),
-    backgroundColor: '#13151a',
+    backgroundColor: '#0b1120',
     frame: false,
     titleBarStyle: 'hidden',
     webPreferences: {
@@ -406,6 +444,7 @@ ipcMain.handle('window:setDirty', (_event, dirty: boolean) => {
   hasUnsavedChanges = Boolean(dirty);
 });
 ipcMain.handle('window:confirmClose', (_event, discardRecovery: boolean) => {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
   forceClosing = true;
   if (discardRecovery) {
     try {
@@ -414,7 +453,7 @@ ipcMain.handle('window:confirmClose', (_event, discardRecovery: boolean) => {
       // ignore
     }
   }
-  mainWindow?.close();
+  mainWindow.close();
 });
 
 // App metadata, Launcher navigation & Auto-Updater IPCs
@@ -495,7 +534,13 @@ ipcMain.handle(
         error: 'Você tem alterações não salvas no editor do CelSketch. Salve seu projeto antes de instalar a atualização.'
       };
     }
-    const res = await installDownloadedUpdate(filePath, installMode);
+    // Security guard: only execute update files residing strictly inside CelSketch's dedicated temp updates folder
+    const updatesRoot = path.resolve(path.join(app.getPath('temp'), 'CelSketch-Updates'));
+    const resolvedTarget = path.resolve(String(filePath || ''));
+    if (!resolvedTarget.toLowerCase().startsWith((updatesRoot + path.sep).toLowerCase())) {
+      return { ok: false, error: 'Caminho de atualização inválido.' };
+    }
+    const res = await installDownloadedUpdate(resolvedTarget, installMode);
     if (res.ok) {
       forceClosing = true;
       setTimeout(() => {

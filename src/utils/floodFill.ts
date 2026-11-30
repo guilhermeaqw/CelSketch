@@ -49,7 +49,7 @@ export function performFloodFill(
   if (!sctx) return null;
 
   if (!isSingleLayerMode) {
-    renderFrameToCanvas(srcCanvas, targetLayers, frame, width, height, '#ffffff', false);
+    renderFrameToCanvas(srcCanvas, targetLayers, frame, width, height, null, false);
   } else {
     // Single layer (active OR specific chosen layer): transparent background + keyframe transform alignment
     sctx.clearRect(0, 0, width, height);
@@ -121,8 +121,8 @@ export function performFloodFill(
   const rawMatches = (idx: number) => {
     if (clipMask && !clipMask[idx]) return false;
     const p = idx * 4;
-    if (isSingleLayerMode && sa < 20) {
-      // Filling transparent region on single reference layer: stop at any opaque stroke
+    if (sa < 20) {
+      // Filling transparent region: stop at any opaque stroke (including pure white lineart!)
       return srcData[p + 3] <= tolerance;
     }
     return (
@@ -423,7 +423,7 @@ export function performMagicWandPolygon(
   if (!sctx) return null;
 
   if (!isSingle) {
-    renderFrameToCanvas(srcCanvas, targetLayers, frame, width, height, '#ffffff', false);
+    renderFrameToCanvas(srcCanvas, targetLayers, frame, width, height, null, false);
   } else {
     sctx.clearRect(0, 0, width, height);
     const active = targetLayers[0];
@@ -450,7 +450,7 @@ export function performMagicWandPolygon(
 
   const rawMatches = (idx: number) => {
     const p = idx * 4;
-    if (isSingle && sa < 20) return srcData[p + 3] <= tolerance;
+    if (sa < 20) return srcData[p + 3] <= tolerance;
     return (
       Math.abs(srcData[p] - sr) <= tolerance &&
       Math.abs(srcData[p + 1] - sg) <= tolerance &&

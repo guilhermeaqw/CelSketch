@@ -120,7 +120,8 @@ export const createLayerSlice = (set: HarmonySet, _get: HarmonyGet): Partial<Har
     set((s) => {
       const target = s.layers.find((l) => l.id === id && l.type === 'camera');
       if (!target || target.locked) return s;
-      const cur = getInterpolatedCamera(target, frame, false);
+      const safeFrame = Math.max(1, Math.round(frame));
+      const cur = getInterpolatedCamera(target, safeFrame, false);
       const nextKf: CameraKeyframe = {
         x: Math.round((kf.x ?? cur.x) * 10) / 10,
         y: Math.round((kf.y ?? cur.y) * 10) / 10,
@@ -134,7 +135,7 @@ export const createLayerSlice = (set: HarmonySet, _get: HarmonyGet): Partial<Har
               ...l,
               cameraKeyframes: {
                 ...(l.cameraKeyframes || {}),
-                [frame]: nextKf
+                [safeFrame]: nextKf
               }
             }
           : l
@@ -251,6 +252,11 @@ export const createLayerSlice = (set: HarmonySet, _get: HarmonyGet): Partial<Har
     set((s) => {
       const target = s.layers.find((l) => l.id === layerId && l.type === 'camera');
       if (!target || target.locked) return s;
+      const safePatch = {
+        ...patch,
+        ...(typeof patch.startFrame === 'number' ? { startFrame: Math.max(1, Math.round(patch.startFrame)) } : {}),
+        ...(typeof patch.duration === 'number' ? { duration: Math.max(1, Math.round(patch.duration)) } : {})
+      };
       return {
         ...(pushUndo ? { undoStack: [...s.undoStack.slice(-39), makeSnapshot(s)], redoStack: [] } : {}),
         layers: s.layers.map((l) =>
@@ -258,7 +264,7 @@ export const createLayerSlice = (set: HarmonySet, _get: HarmonyGet): Partial<Har
             ? {
                 ...l,
                 cameraEffects: (l.cameraEffects || []).map((fx) =>
-                  fx.id === effectId ? { ...fx, ...patch } : fx
+                  fx.id === effectId ? { ...fx, ...safePatch } : fx
                 )
               }
             : l
@@ -309,8 +315,16 @@ export const createLayerSlice = (set: HarmonySet, _get: HarmonyGet): Partial<Har
       const idx = s.layers.findIndex((l) => l.id === id);
       if (idx === -1) return s;
       const orig = s.layers[idx];
+      // Preserve single-camera invariant (only 1 2D camera layer per scene)
+      if (orig.type === 'camera') return s;
+      const cloned: DrawingLayer = JSON.parse(JSON.stringify(orig));
+      const freshFrames: Record<number, Stroke[]> = {};
+      for (const [fKey, sts] of Object.entries(cloned.frames || {})) {
+        freshFrames[Number(fKey)] = cloneStrokesWithNewIds(sts || [], 'st-dup');
+      }
       const copy: DrawingLayer = {
-        ...JSON.parse(JSON.stringify(orig)),
+        ...cloned,
+        frames: freshFrames,
         id: `${orig.type === 'folder' ? 'folder' : 'layer'}-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
         name: `${orig.name}_Copy`
       };
@@ -367,10 +381,10 @@ export const createLayerSlice = (set: HarmonySet, _get: HarmonyGet): Partial<Har
         const compCanvas = document.createElement('canvas');
         compCanvas.width = s.canvasWidth;
         compCanvas.height = s.canvasHeight;
-        // Render strictly [top, bottom] with bottom at 100% opacity (so bottom.opacity isn't double-applied!)
+        // Render strictly [top, bottom] with solo cleared & bottom effects/keyframes excluded so they aren't double-applied!
         const pairLayers: DrawingLayer[] = [
-          { ...top, visible: true, parentId: null },
-          { ...bottom, visible: true, parentId: null, opacity: 1 }
+          { ...top, visible: true, solo: false, parentId: null },
+          { ...bottom, visible: true, solo: false, parentId: null, opacity: 1, effects: undefined, keyframes: undefined }
         ];
         mergedFrames = {};
         for (const f of sortedFrames) {
@@ -426,12 +440,15 @@ export const createLayerSlice = (set: HarmonySet, _get: HarmonyGet): Partial<Har
       const next = s.layers
         .map((l, i) => (i === idx + 1 ? { ...l, frames: mergedFrames, celDurations: mergedDur } : l))
         .filter((_, i) => i !== idx);
+      const nextBucketRef =
+        s.bucketReference === top.id ? bottom.id : s.bucketReference;
       return {
         undoStack: [...s.undoStack.slice(-39), makeSnapshot(s)],
         redoStack: [],
         layers: next,
         activeLayerId: bottom.id,
         selectedLayerIds: [bottom.id],
+        bucketReference: nextBucketRef,
         isDirty: true
       };
     }),
@@ -470,12 +487,11 @@ export const createLayerSlice = (set: HarmonySet, _get: HarmonyGet): Partial<Har
         const compCanvas = document.createElement('canvas');
         compCanvas.width = s.canvasWidth;
         compCanvas.height = s.canvasHeight;
-        const renderList: DrawingLayer[] = chosen.map((l, idx) => ({
-          ...l,
-          visible: true,
-          parentId: null,
-          opacity: idx === chosen.length - 1 ? 1 : l.opacity
-        }));
+        const renderList: DrawingLayer[] = chosen.map((l, idx) =>
+          idx === chosen.length - 1
+            ? { ...l, visible: true, solo: false, parentId: null, opacity: 1, effects: undefined, keyframes: undefined }
+            : { ...l, visible: true, solo: false, parentId: null }
+        );
         for (const f of sortedFrames) {
           const anyStrokes = chosen.some((l) => resolveEffectiveStrokes(l, f).length > 0);
           if (!anyStrokes) {
@@ -528,6 +544,7 @@ export const createLayerSlice = (set: HarmonySet, _get: HarmonyGet): Partial<Har
       const next = s.layers
         .map((l) => (l.id === bottom.id ? { ...l, frames: mergedFrames, celDurations: mergedDur } : l))
         .filter((l) => !upperIds.has(l.id));
+      const nextBucketRef = upperIds.has(s.bucketReference) ? bottom.id : s.bucketReference;
 
       return {
         undoStack: [...s.undoStack.slice(-39), makeSnapshot(s)],
@@ -535,6 +552,7 @@ export const createLayerSlice = (set: HarmonySet, _get: HarmonyGet): Partial<Har
         layers: next,
         activeLayerId: bottom.id,
         selectedLayerIds: [bottom.id],
+        bucketReference: nextBucketRef,
         isDirty: true
       };
     }),

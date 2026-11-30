@@ -446,7 +446,8 @@ export async function downloadUpdate(
           const status = res.statusCode || 0;
           if (status >= 300 && status < 400 && res.headers.location) {
             res.resume();
-            startRequest(res.headers.location, redirectDepth + 1);
+            const nextUrl = new URL(res.headers.location, parsed).toString();
+            startRequest(nextUrl, redirectDepth + 1);
             return;
           }
           if (status < 200 || status >= 300) {
@@ -526,6 +527,15 @@ export async function downloadUpdate(
             if (activeDownloadCanceled) {
               cleanupPart();
               finishWith({ ok: false, canceled: true });
+              return;
+            }
+            // Reject truncated/incomplete responses before ever overwriting app.asar!
+            if (!res.complete || downloadedBytes <= 0 || (totalBytes > 0 && downloadedBytes !== totalBytes)) {
+              cleanupPart();
+              finishWith({
+                ok: false,
+                error: 'Download incompleto ou interrompido. Tente novamente.'
+              });
               return;
             }
             try {
@@ -750,9 +760,17 @@ Log "needsAdmin=$needsAdmin"
 
 $swapped = $false
 if ($needsAdmin) {
-  $copyCmd = "Copy-Item -LiteralPath '$srcAsar' -Destination '$dstAsar' -Force"
-  Start-Process -FilePath '${escapePsSingleQuote(path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'))}' -ArgumentList @('-NoProfile','-WindowStyle','Hidden','-Command',$copyCmd) -Verb RunAs -Wait
-  $swapped = $true
+  $srcEsc = $srcAsar.Replace("'", "''")
+  $dstEsc = $dstAsar.Replace("'", "''")
+  $copyCmd = "Copy-Item -LiteralPath '$srcEsc' -Destination '$dstEsc' -Force -ErrorAction Stop"
+  try {
+    $proc = Start-Process -FilePath '${escapePsSingleQuote(path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'))}' -ArgumentList @('-NoProfile','-WindowStyle','Hidden','-Command',$copyCmd) -Verb RunAs -Wait -PassThru -ErrorAction Stop
+    if ($proc -and $proc.ExitCode -eq 0) {
+      $swapped = $true
+    }
+  } catch {
+    $swapped = $false
+  }
 } else {
   for ($i = 0; $i -lt 30; $i++) {
     try {

@@ -193,10 +193,12 @@ function buildSmartStrategies(
   const strategies: Array<{ ref: SmartFillReference; darkLines: boolean; tag?: string }> = [
     { ref: reference === 'active' || reference === 'other' ? reference : 'all', darkLines: false }
   ];
-  if (reference === 'active') {
-    strategies.push({ ref: 'other', darkLines: false, tag: 'outras camadas' });
-  } else {
-    strategies.push({ ref: 'other', darkLines: false, tag: 'lineart de outras camadas' });
+  if (reference !== 'other') {
+    strategies.push({
+      ref: 'other',
+      darkLines: false,
+      tag: reference === 'active' ? 'outras camadas' : 'lineart de outras camadas'
+    });
   }
   strategies.push({ ref: 'all', darkLines: true, tag: 'traço escuro' });
   return strategies;
@@ -355,14 +357,21 @@ function floodOutsideSea(
       }
     }
   } else if (inLasso) {
-    // Seed from exterior perimeter of local bbox (outside the lasso) + every non-barrier pixel outside `inLasso`
+    // Mark all !inLasso non-barrier pixels as outside, and ONLY push boundary seeds adjacent to `inLasso` (avoids multi-million stack spike!)
     for (let y = 0; y < bh; y++) {
       const row = y * bw;
       for (let x = 0; x < bw; x++) {
         const idx = row + x;
-        if (!inLasso[idx] && closedBarrier[idx] === 0 && !outside[idx]) {
+        if (!inLasso[idx] && closedBarrier[idx] === 0) {
           outside[idx] = 1;
-          stack.push(x, y);
+          const touchesLasso =
+            (x > 0 && inLasso[idx - 1]) ||
+            (x + 1 < bw && inLasso[idx + 1]) ||
+            (y > 0 && inLasso[idx - bw]) ||
+            (y + 1 < bh && inLasso[idx + bw]);
+          if (touchesLasso) {
+            stack.push(x, y);
+          }
         }
       }
     }

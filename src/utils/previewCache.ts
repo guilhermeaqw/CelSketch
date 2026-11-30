@@ -26,9 +26,27 @@ function openPreviewDb(): Promise<IDBDatabase | null> {
           db.createObjectStore(STORE_NAME);
         }
       };
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => resolve(null);
+      req.onsuccess = () => {
+        const db = req.result;
+        db.onclose = () => {
+          dbPromise = null;
+        };
+        db.onversionchange = () => {
+          db.close();
+          dbPromise = null;
+        };
+        resolve(db);
+      };
+      req.onerror = () => {
+        dbPromise = null;
+        resolve(null);
+      };
+      req.onblocked = () => {
+        dbPromise = null;
+        resolve(null);
+      };
     } catch {
+      dbPromise = null;
       resolve(null);
     }
   });
@@ -145,7 +163,7 @@ export async function buildProjectPreviewFrames(
   let minF = Infinity;
   let maxF = 1;
   for (const l of layers) {
-    if (l.type === 'folder') continue;
+    if (l.type === 'folder' || !isLayerEffectivelyVisible(l, layers)) continue;
     for (const [k, v] of Object.entries(l.frames || {})) {
       if (Array.isArray(v) && v.length > 0) {
         const fNum = Number(k);
@@ -153,6 +171,17 @@ export async function buildProjectPreviewFrames(
         minF = Math.min(minF, fNum);
         maxF = Math.max(maxF, fNum + dur - 1);
       }
+    }
+    if (l.cameraKeyframes) {
+      for (const k of Object.keys(l.cameraKeyframes)) maxF = Math.max(maxF, Number(k));
+    }
+    if (l.cameraEffects) {
+      for (const fx of l.cameraEffects) {
+        if (fx.enabled) maxF = Math.max(maxF, fx.startFrame + Math.max(1, fx.duration) - 1);
+      }
+    }
+    if (l.keyframes) {
+      for (const k of Object.keys(l.keyframes)) maxF = Math.max(maxF, Number(k));
     }
   }
   const startF = Number.isFinite(minF) ? Math.max(1, typeof parsed.playStart === 'number' ? Math.max(parsed.playStart, 1) : 1) : 1;

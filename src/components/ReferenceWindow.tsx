@@ -182,20 +182,19 @@ export const ReferenceWindow: React.FC<{ standalone?: boolean }> = ({ standalone
     };
   }, [standalone, applyIncomingBoard]);
 
-  // Persist user edits back to the active scene's referenceBoard (and relay to popped-out window if open!)
+  // Persist user edits back to the active scene's referenceBoard (deferring multi-MB JSON.stringify into the debounce so 60-120fps drag stays silky!)
   useEffect(() => {
     if (!hydratedRef.current || suppressSyncRef.current) return;
     const payload: PersistedBoardState = { items, groups, grayscale: grayscaleBoard };
-    const json = JSON.stringify(payload);
-    if (json === lastPushedJsonRef.current) return;
-
     const targetSceneId = activeSceneId;
-    pendingSaveRef.current = { sceneId: targetSceneId, payload, json };
+    pendingSaveRef.current = { sceneId: targetSceneId, payload, json: '' };
 
     const t = window.setTimeout(() => {
-      if (pendingSaveRef.current?.json === json) {
+      const json = JSON.stringify(payload);
+      if (pendingSaveRef.current?.payload === payload) {
         pendingSaveRef.current = null;
       }
+      if (json === lastPushedJsonRef.current) return;
       lastPushedJsonRef.current = json;
       if (standalone) {
         window.harmonyAPI?.refSetBoardState?.(json).catch(() => {});
@@ -211,7 +210,7 @@ export const ReferenceWindow: React.FC<{ standalone?: boolean }> = ({ standalone
           }));
         }
       }
-    }, 120);
+    }, 140);
     return () => window.clearTimeout(t);
   }, [standalone, activeSceneId, items, groups, grayscaleBoard, setReferenceBoard]);
 
@@ -233,12 +232,48 @@ export const ReferenceWindow: React.FC<{ standalone?: boolean }> = ({ standalone
   }, [standalone, isVisible, isDomFocused]);
 
   useEffect(() => {
+    const onWinBlur = () => {
+      setRHeld(false);
+      setSpaceHeld(false);
+    };
+    const onWinResize = () => {
+      if (standalone) return;
+      setWinPos((p) => ({
+        x: Math.max(8, Math.min(Math.max(8, window.innerWidth - 160), p.x)),
+        y: Math.max(32, Math.min(Math.max(32, window.innerHeight - 90), p.y))
+      }));
+    };
+    window.addEventListener('blur', onWinBlur);
+    window.addEventListener('resize', onWinResize);
     return () => {
+      window.removeEventListener('blur', onWinBlur);
+      window.removeEventListener('resize', onWinResize);
       if (pickedTimerRef.current) window.clearTimeout(pickedTimerRef.current);
       if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
       activeCleanupRef.current?.();
+      // Flush any unsaved debounced edits immediately on close/unmount!
+      const pending = pendingSaveRef.current;
+      if (pending) {
+        pendingSaveRef.current = null;
+        const json = pending.json || JSON.stringify(pending.payload);
+        if (json !== lastPushedJsonRef.current) {
+          lastPushedJsonRef.current = json;
+          if (standalone) {
+            window.harmonyAPI?.refSetBoardState?.(json).catch(() => {});
+          } else if (useHarmonyStore.getState().activeSceneId === pending.sceneId) {
+            useHarmonyStore.getState().setReferenceBoard(pending.payload, true);
+            window.harmonyAPI?.refSetBoardState?.(json).catch(() => {});
+          } else {
+            useHarmonyStore.setState((s) => ({
+              openScenes: s.openScenes.map((tab) =>
+                tab.id === pending.sceneId ? { ...tab, referenceBoard: pending.payload, isDirty: true } : tab
+              )
+            }));
+          }
+        }
+      }
     };
-  }, []);
+  }, [standalone]);
 
   useEffect(() => {
     const board = boardRef.current;
@@ -607,6 +642,8 @@ export const ReferenceWindow: React.FC<{ standalone?: boolean }> = ({ standalone
     }
     const onKeyDown = (e: KeyboardEvent) => {
       if (isTextEditingTarget(e.target)) return;
+      // Require focus (or standalone) BEFORE handling board shortcuts so passing cursor over Ref never hijacks canvas H/F1/Shift+R!
+      if (!standalone && !isDomFocused) return;
       const ctrl = e.ctrlKey || e.metaKey;
       const key = e.key.toLowerCase();
 
@@ -628,16 +665,11 @@ export const ReferenceWindow: React.FC<{ standalone?: boolean }> = ({ standalone
           resetRotationSelected();
           return;
         }
-        if (standalone || isDomFocused) {
-          e.preventDefault();
-          e.stopPropagation();
-          setRHeld(true);
-        }
+        e.preventDefault();
+        e.stopPropagation();
+        setRHeld(true);
         return;
       }
-
-      // Require focus (or standalone) for remaining board shortcuts so we never steal keys from main canvas when merely passing cursor over Ref!
-      if (!standalone && !isDomFocused) return;
 
       if (!ctrl && !e.altKey && e.code === 'BracketLeft') {
         e.preventDefault();

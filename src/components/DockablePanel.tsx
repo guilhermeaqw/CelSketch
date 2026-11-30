@@ -38,6 +38,8 @@ export const DockablePanel: React.FC<DockablePanelProps> = ({
   const [dockedSize, setDockedSize] = useState(defaultDockedSize);
   const [floatPos, setFloatPos] = useState(() => clampFloatPos(defaultFloatPos, defaultFloatSize));
   const [floatSize, setFloatSize] = useState(defaultFloatSize);
+  const floatSizeRef = useRef(floatSize);
+  floatSizeRef.current = floatSize;
   const [floatZ, setFloatZ] = useState(() => ++globalFloatZ);
 
   const minFloatW = Math.min(160, defaultFloatSize.w);
@@ -90,7 +92,7 @@ export const DockablePanel: React.FC<DockablePanelProps> = ({
     };
 
     const onResize = () => {
-      setFloatPos((p) => clampFloatPos(p, floatSize));
+      setFloatPos((p) => clampFloatPos(p, floatSizeRef.current));
     };
 
     window.addEventListener('pointermove', onPointerMove);
@@ -105,11 +107,13 @@ export const DockablePanel: React.FC<DockablePanelProps> = ({
       window.removeEventListener('blur', stopDrag);
       window.removeEventListener('resize', onResize);
     };
-  }, [dockSide, minDockedSize, maxDockedSize, minFloatW, floatSize]);
+  }, [dockSide, minDockedSize, maxDockedSize, minFloatW]);
 
   const bringToFront = () => {
-    globalFloatZ += 1;
-    setFloatZ(globalFloatZ);
+    if (floatZ < globalFloatZ) {
+      globalFloatZ = Math.min(890, globalFloatZ + 1);
+      setFloatZ(globalFloatZ);
+    }
   };
 
   const enterFloat = () => {
@@ -160,106 +164,30 @@ export const DockablePanel: React.FC<DockablePanelProps> = ({
     };
   };
 
-  // FLOATING WINDOW MODE
-  if (isFloating) {
-    return (
-      <div
-        onPointerDown={bringToFront}
-        style={{
-          position: 'fixed',
-          left: floatPos.x,
-          top: floatPos.y,
-          width: floatSize.w,
-          height: floatSize.h,
-          background: '#2b2b2b',
-          border: '1px solid #4c4c4c',
-          borderRadius: 5,
-          boxShadow: '0 10px 28px rgba(0,0,0,0.65)',
-          zIndex: floatZ,
-          display: 'flex',
-          flexDirection: 'column',
-          overflow: 'hidden'
-        }}
-      >
-        <div
-          onPointerDown={startFloatMove}
-          onDoubleClick={() => setIsFloating(false)}
-          style={{
-            height: 24,
-            background: '#202020',
-            borderBottom: '1px solid #151515',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            padding: '0 6px',
-            cursor: 'grab',
-            touchAction: 'none',
-            flexShrink: 0
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 10.5, color: '#bbb', overflow: 'hidden' }}>
-            <GripHorizontal size={12} style={{ flexShrink: 0 }} />
-            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{title}</span>
-          </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 2, flexShrink: 0 }}>
-            <button
-              className="icon-btn"
-              onPointerDown={(e) => e.stopPropagation()}
-              onClick={() => setIsFloating(false)}
-              title="Encaixar painel de volta (Dock)"
-              style={{ height: 18, minWidth: 18, flexShrink: 0 }}
-            >
-              <Minimize2 size={11} />
-            </button>
-            {onClose && (
-              <button
-                className="icon-btn"
-                onPointerDown={(e) => e.stopPropagation()}
-                onClick={onClose}
-                title="Fechar painel"
-                style={{ height: 18, minWidth: 18, flexShrink: 0 }}
-              >
-                <X size={11} />
-              </button>
-            )}
-          </div>
-        </div>
-
-        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0, overflow: 'hidden' }}>
-          {children}
-        </div>
-
-        {/* Bottom-Right Resize Handle */}
-        <div
-          onPointerDown={startFloatResize}
-          title="Arraste para redimensionar"
-          style={{
-            position: 'absolute',
-            right: 0,
-            bottom: 0,
-            width: 14,
-            height: 14,
-            cursor: 'nwse-resize',
-            touchAction: 'none',
-            background: 'linear-gradient(135deg, transparent 50%, #5b93e6 50%)',
-            opacity: 0.75
-          }}
-        />
-      </div>
-    );
-  }
-
-  // DOCKED MODE WITH RESIZE SPLITTER + UNDOCK BUTTON
-  const dockedStyle: React.CSSProperties =
-    dockSide === 'right'
-      ? { width: dockedSize, display: 'flex', flexDirection: 'row', position: 'relative', flexShrink: 0 }
-      : dockSide === 'left'
-      ? { width: dockedSize, display: 'flex', flexDirection: 'row', position: 'relative', flexShrink: 0 }
-      : { height: dockedSize, display: 'flex', flexDirection: 'column', position: 'relative', flexShrink: 0 };
+  // UNIFIED TREE DEPTH across Floating & Docked modes so toggling Float/Dock NEVER unmounts & wipes child panel state!
+  const outerStyle: React.CSSProperties = isFloating
+    ? {
+        position: 'fixed',
+        left: floatPos.x,
+        top: floatPos.y,
+        width: floatSize.w,
+        height: floatSize.h,
+        background: '#2b2b2b',
+        border: '1px solid #4c4c4c',
+        borderRadius: 5,
+        boxShadow: '0 10px 28px rgba(0,0,0,0.65)',
+        zIndex: floatZ,
+        display: 'flex',
+        flexDirection: 'row',
+        overflow: 'hidden'
+      }
+    : dockSide === 'right' || dockSide === 'left'
+    ? { width: dockedSize, display: 'flex', flexDirection: 'row', position: 'relative', flexShrink: 0 }
+    : { height: dockedSize, display: 'flex', flexDirection: 'column', position: 'relative', flexShrink: 0 };
 
   return (
-    <div style={dockedStyle}>
-      {dockSide === 'right' && (
+    <div style={outerStyle} onPointerDown={isFloating ? bringToFront : undefined}>
+      {!isFloating && dockSide === 'right' && (
         <div
           onPointerDown={startDockResize}
           title="Arraste para redimensionar"
@@ -272,7 +200,7 @@ export const DockablePanel: React.FC<DockablePanelProps> = ({
           }}
         />
       )}
-      {dockSide === 'bottom' && (
+      {!isFloating && dockSide === 'bottom' && (
         <div
           onPointerDown={startDockResize}
           title="Arraste para redimensionar"
@@ -288,38 +216,44 @@ export const DockablePanel: React.FC<DockablePanelProps> = ({
 
       <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0, minHeight: 0, background: '#2b2b2b' }}>
         <div
-          onDoubleClick={enterFloat}
+          onPointerDown={isFloating ? startFloatMove : undefined}
+          onDoubleClick={() => (isFloating ? setIsFloating(false) : enterFloat())}
           style={{
-            height: 20,
-            background: '#222222',
-            borderBottom: '1px solid #181818',
+            height: isFloating ? 24 : 20,
+            background: isFloating ? '#202020' : '#222222',
+            borderBottom: isFloating ? '1px solid #151515' : '1px solid #181818',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
             padding: '0 6px',
+            cursor: isFloating ? 'grab' : undefined,
+            touchAction: isFloating ? 'none' : undefined,
             flexShrink: 0
           }}
         >
-          <span style={{ fontSize: 10, color: '#888', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-            {title}
-          </span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: isFloating ? 10.5 : 10, color: isFloating ? '#bbb' : '#888', overflow: 'hidden' }}>
+            {isFloating && <GripHorizontal size={12} style={{ flexShrink: 0 }} />}
+            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{title}</span>
+          </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 2, flexShrink: 0 }}>
             <button
               className="icon-btn"
-              onClick={enterFloat}
-              title="Soltar painel para arrastar livremente (Float)"
-              style={{ height: 16, minWidth: 16, padding: 0 }}
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={() => (isFloating ? setIsFloating(false) : enterFloat())}
+              title={isFloating ? 'Encaixar painel de volta (Dock)' : 'Soltar painel para arrastar livremente (Float)'}
+              style={{ height: isFloating ? 18 : 16, minWidth: isFloating ? 18 : 16, padding: 0, flexShrink: 0 }}
             >
-              <Maximize2 size={10} />
+              {isFloating ? <Minimize2 size={11} /> : <Maximize2 size={10} />}
             </button>
             {onClose && (
               <button
                 className="icon-btn"
+                onPointerDown={(e) => e.stopPropagation()}
                 onClick={onClose}
                 title="Fechar painel"
-                style={{ height: 16, minWidth: 16, padding: 0 }}
+                style={{ height: isFloating ? 18 : 16, minWidth: isFloating ? 18 : 16, padding: 0, flexShrink: 0 }}
               >
-                <X size={10} />
+                <X size={isFloating ? 11 : 10} />
               </button>
             )}
           </div>
@@ -339,7 +273,7 @@ export const DockablePanel: React.FC<DockablePanelProps> = ({
         </div>
       </div>
 
-      {dockSide === 'left' && (
+      {!isFloating && dockSide === 'left' && (
         <div
           onPointerDown={startDockResize}
           title="Arraste para redimensionar"
@@ -349,6 +283,24 @@ export const DockablePanel: React.FC<DockablePanelProps> = ({
             background: '#181818',
             flexShrink: 0,
             touchAction: 'none'
+          }}
+        />
+      )}
+
+      {isFloating && (
+        <div
+          onPointerDown={startFloatResize}
+          title="Arraste para redimensionar"
+          style={{
+            position: 'absolute',
+            right: 0,
+            bottom: 0,
+            width: 14,
+            height: 14,
+            cursor: 'nwse-resize',
+            touchAction: 'none',
+            background: 'linear-gradient(135deg, transparent 50%, #5b93e6 50%)',
+            opacity: 0.75
           }}
         />
       )}

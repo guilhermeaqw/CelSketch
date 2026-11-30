@@ -98,6 +98,9 @@ const StatusBarFrame: React.FC = () => {
 export const App: React.FC = () => {
   const [recoveryOffer, setRecoveryOffer] = useState<{ content?: string; bytes?: Uint8Array; mtimeMs: number } | null>(null);
   const [closeConfirmOpen, setCloseConfirmOpen] = useState(false);
+  const closeConfirmOpenRef = React.useRef(false);
+  closeConfirmOpenRef.current = closeConfirmOpen;
+  const savingRef = React.useRef(false);
   const lastAutoSavedRef = React.useRef<{
     layers: unknown;
     swatches: unknown;
@@ -340,11 +343,23 @@ export const App: React.FC = () => {
   useEffect(() => {
     const onKeyDown = async (e: KeyboardEvent) => {
       const s = useHarmonyStore.getState();
-      if (s.showWelcome || s.hsvModalOpen || s.levelsModalOpen || s.blurModalOpen || s.exportModalOpen || s.settingsModalOpen) return;
+      if (
+        s.showWelcome ||
+        s.hsvModalOpen ||
+        s.levelsModalOpen ||
+        s.blurModalOpen ||
+        s.postProcessModalOpen ||
+        s.exportModalOpen ||
+        s.settingsModalOpen ||
+        closeConfirmOpenRef.current
+      ) {
+        return;
+      }
       if (isTextEditingTarget(e.target)) return;
 
       if (e.ctrlKey || e.metaKey) {
         const k = e.key.toLowerCase();
+        let handledCtrl = true;
         if (k === 'z') {
           e.preventDefault();
           if (e.shiftKey) s.redo();
@@ -444,15 +459,18 @@ export const App: React.FC = () => {
           e.preventDefault();
           s.resetView();
         } else if (k === 's') {
-          if (e.repeat) return;
+          if (e.repeat || savingRef.current) return;
           e.preventDefault();
           if (!window.harmonyAPI) return;
+          savingRef.current = true;
           try {
             const data = await packProjectToZip(s.exportProjectData());
             const res = e.shiftKey
               ? await window.harmonyAPI.saveProjectAs(data, s.projectName)
               : await window.harmonyAPI.saveProject(data, s.projectPath, s.projectName);
-            if (!res.canceled && res.filePath) {
+            if (res.error) {
+              window.alert(`Erro ao salvar projeto: ${res.error}`);
+            } else if (!res.canceled && res.filePath) {
               const name = res.filePath.split(/[\\/]/).pop()?.replace(/\.(celsketch|nexo|hrm)$/i, '') || s.projectName;
               s.setProjectMeta(name, res.filePath);
               saveProjectThumbnail(res.filePath);
@@ -467,9 +485,13 @@ export const App: React.FC = () => {
             }
           } catch (err) {
             console.error('Save failed:', err);
+          } finally {
+            savingRef.current = false;
           }
+        } else {
+          handledCtrl = false;
         }
-        return;
+        if (handledCtrl) return;
       }
 
       if (e.key === 'ArrowRight') {

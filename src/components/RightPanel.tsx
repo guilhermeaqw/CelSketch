@@ -13,9 +13,13 @@ export const RightPanel: React.FC = () => {
   const [fontFilter, setFontFilter] = useState('');
 
   useEffect(() => {
+    let active = true;
     window.harmonyAPI?.listFonts?.().then((fonts) => {
-      if (Array.isArray(fonts) && fonts.length > 0) setSystemFonts(fonts);
+      if (active && Array.isArray(fonts) && fonts.length > 0) setSystemFonts(fonts);
     }).catch(() => {});
+    return () => {
+      active = false;
+    };
   }, []);
 
   const {
@@ -94,11 +98,11 @@ export const RightPanel: React.FC = () => {
       activeSelectionInverted: s.activeSelectionInverted,
       layers: s.layers,
       activeLayerId: s.activeLayerId,
-      // Only re-render RightPanel on frame change when paused on a Camera layer (ZERO re-renders during Play!)
+      // Only re-render RightPanel on frame change when paused on a Camera layer (fallback to 1, never 0!)
       currentFrame:
         !s.isPlaying && s.layers.find((l) => l.id === s.activeLayerId)?.type === 'camera'
           ? s.currentFrame
-          : 0,
+          : 1,
       cameraViewMode: s.cameraViewMode,
       cameraGuides: s.cameraGuides
     }))

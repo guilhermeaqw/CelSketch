@@ -68,6 +68,16 @@ const tintedSutCache = new Map<string, HTMLCanvasElement>();
 const filteredImageCache = new Map<string, HTMLCanvasElement>();
 const FILTERED_IMAGE_CACHE_MAX = 64;
 
+function fastHashString(s: string): string {
+  let h = 2166136261 >>> 0;
+  const step = Math.max(1, Math.floor(s.length / 256));
+  for (let i = 0; i < s.length; i += step) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  return `${s.length}:${h.toString(36)}`;
+}
+
 function getFilteredImage(
   imageDataUrl: string,
   img: HTMLImageElement,
@@ -78,7 +88,7 @@ function getFilteredImage(
   const lvlKey = levelsSteps
     .map((st) => `${st.blackPoint},${st.gamma},${st.whitePoint},${st.brightness},${st.contrast}`)
     .join('|');
-  const key = `${imageDataUrl.length}:${imageDataUrl.slice(0, 64)}:${imageDataUrl.slice(-32)}:${hsvKey}#${lvlKey}`;
+  const key = `${fastHashString(imageDataUrl)}:${hsvKey}#${lvlKey}`;
   const hit = filteredImageCache.get(key);
   if (hit) {
     filteredImageCache.delete(key);
@@ -96,7 +106,14 @@ function getFilteredImage(
   }
   if (filteredImageCache.size >= FILTERED_IMAGE_CACHE_MAX) {
     const oldest = filteredImageCache.keys().next().value;
-    if (oldest) filteredImageCache.delete(oldest);
+    if (oldest) {
+      const oldCanvas = filteredImageCache.get(oldest);
+      if (oldCanvas) {
+        oldCanvas.width = 0;
+        oldCanvas.height = 0;
+      }
+      filteredImageCache.delete(oldest);
+    }
   }
   filteredImageCache.set(key, out);
   return out;
@@ -1271,6 +1288,31 @@ export function renderStroke(
   }
 }
 
+// Module-level reusable scratch canvases for renderFrameToCanvas (eliminates 300-600 VRAM canvas leaks per export!)
+let rfLayerCanvas: HTMLCanvasElement | null = null;
+let rfGroupCanvas: HTMLCanvasElement | null = null;
+let rfBlendCanvas: HTMLCanvasElement | null = null;
+
+function ensureRfScratch(
+  slot: 'layer' | 'group' | 'blend',
+  w: number,
+  h: number
+): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } | null {
+  let c = slot === 'layer' ? rfLayerCanvas : slot === 'group' ? rfGroupCanvas : rfBlendCanvas;
+  if (!c) {
+    c = document.createElement('canvas');
+    if (slot === 'layer') rfLayerCanvas = c;
+    else if (slot === 'group') rfGroupCanvas = c;
+    else rfBlendCanvas = c;
+  }
+  if (c.width !== w || c.height !== h) {
+    c.width = w;
+    c.height = h;
+  }
+  const ctx = c.getContext('2d');
+  return ctx ? { canvas: c, ctx } : null;
+}
+
 export function renderFrameToCanvas(
   canvas: HTMLCanvasElement,
   layers: DrawingLayer[],
@@ -1281,8 +1323,10 @@ export function renderFrameToCanvas(
   useCamera = true,
   postProcess?: PostProcessSettings | null
 ) {
-  canvas.width = width;
-  canvas.height = height;
+  if (canvas.width !== width || canvas.height !== height) {
+    canvas.width = width;
+    canvas.height = height;
+  }
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
 
@@ -1301,18 +1345,17 @@ export function renderFrameToCanvas(
     applyCameraTransformToCtx(ctx, cam, width, height);
   }
 
-  // Render drawing layers bottom-to-top with proper clipping-mask group compositing & folder opacity!
-  const ordered = [...layers].reverse().filter((l) => l.type !== 'camera' && isLayerEffectivelyVisible(l, layers));
-  const layerCanvas = document.createElement('canvas');
-  layerCanvas.width = width;
-  layerCanvas.height = height;
-  const lctx = layerCanvas.getContext('2d');
-  if (!lctx) return;
+  // Group clipping masks with their base layer BEFORE visibility filtering so hiding a base hides its clipped children cleanly!
+  const drawingStack = [...layers].reverse().filter((l) => l.type === 'drawing');
+  const layerScratch = ensureRfScratch('layer', width, height);
+  if (!layerScratch) return;
+  const { canvas: layerCanvas, ctx: lctx } = layerScratch;
 
-  let groupCanvas: HTMLCanvasElement | null = null;
-  let gctx: CanvasRenderingContext2D | null = null;
-
-  const drawTransformedLayer = (targetCtx: CanvasRenderingContext2D, layer: DrawingLayer, compositeOp: GlobalCompositeOperation) => {
+  const drawTransformedLayer = (
+    targetCtx: CanvasRenderingContext2D,
+    layer: DrawingLayer,
+    compositeOp: GlobalCompositeOperation
+  ) => {
     const strokes = getEffectiveFrameStrokes(layer, frame);
     if (strokes.length === 0) return false;
     lctx.clearRect(0, 0, width, height);
@@ -1342,28 +1385,59 @@ export function renderFrameToCanvas(
     return true;
   };
 
-  for (let i = 0; i < ordered.length; i++) {
-    const layer = ordered[i];
-    // Collect any consecutive clippingMask layers directly above this base layer
-    let j = i + 1;
-    while (j < ordered.length && ordered[j].clippingMask) j++;
-    const hasClippedChildren = j > i + 1;
+  for (let i = 0; i < drawingStack.length; i++) {
+    const layer = drawingStack[i];
+    // Orphan clippingMask at very bottom has no base -> skip
+    if (layer.clippingMask) continue;
 
-    if (!hasClippedChildren) {
+    // Collect consecutive clippingMask children directly above this base layer
+    let j = i + 1;
+    while (j < drawingStack.length && drawingStack[j].clippingMask) j++;
+
+    const baseVisible = isLayerEffectivelyVisible(layer, layers);
+    if (!baseVisible) {
+      i = j - 1;
+      continue;
+    }
+
+    const visibleChildren: DrawingLayer[] = [];
+    for (let k = i + 1; k < j; k++) {
+      if (isLayerEffectivelyVisible(drawingStack[k], layers)) {
+        visibleChildren.push(drawingStack[k]);
+      }
+    }
+
+    if (visibleChildren.length === 0) {
       drawTransformedLayer(ctx, layer, layer.blendMode || 'source-over');
     } else {
-      if (!groupCanvas) {
-        groupCanvas = document.createElement('canvas');
-        groupCanvas.width = width;
-        groupCanvas.height = height;
-        gctx = groupCanvas.getContext('2d');
-      }
-      if (gctx) {
+      const groupScratch = ensureRfScratch('group', width, height);
+      if (groupScratch) {
+        const { canvas: groupCanvas, ctx: gctx } = groupScratch;
         gctx.clearRect(0, 0, width, height);
         const drewBase = drawTransformedLayer(gctx, layer, 'source-over');
         if (drewBase) {
-          for (let k = i + 1; k < j; k++) {
-            drawTransformedLayer(gctx, ordered[k], 'source-atop');
+          for (const child of visibleChildren) {
+            const childBlend = child.blendMode || 'source-over';
+            if (childBlend === 'source-over') {
+              drawTransformedLayer(gctx, child, 'source-atop');
+            } else {
+              // Preserve Multiply/Screen/Overlay blend modes while clipping strictly to base alpha!
+              const blendScratch = ensureRfScratch('blend', width, height);
+              if (blendScratch) {
+                const { canvas: blendCanvas, ctx: bctx } = blendScratch;
+                bctx.clearRect(0, 0, width, height);
+                bctx.globalCompositeOperation = 'source-over';
+                bctx.drawImage(groupCanvas, 0, 0);
+                drawTransformedLayer(bctx, child, childBlend);
+                bctx.globalCompositeOperation = 'destination-in';
+                bctx.drawImage(groupCanvas, 0, 0);
+                bctx.globalCompositeOperation = 'source-over';
+                gctx.clearRect(0, 0, width, height);
+                gctx.drawImage(blendCanvas, 0, 0);
+              } else {
+                drawTransformedLayer(gctx, child, 'source-atop');
+              }
+            }
           }
           ctx.save();
           ctx.globalCompositeOperation = layer.blendMode || 'source-over';

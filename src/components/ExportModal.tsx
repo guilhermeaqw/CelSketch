@@ -47,6 +47,8 @@ export const ExportModal: React.FC = () => {
   const [format, setFormat] = useState<ExportFormat>('mp4');
   const [startFrame, setStartFrame] = useState(playStart);
   const [endFrame, setEndFrame] = useState(playEnd);
+  const [startFrameStr, setStartFrameStr] = useState(String(playStart));
+  const [endFrameStr, setEndFrameStr] = useState(String(playEnd));
   const [transparentBg, setTransparentBg] = useState(false);
   const [gifOptimization, setGifOptimization] = useState<number>(() => {
     try {
@@ -80,6 +82,8 @@ export const ExportModal: React.FC = () => {
     if (exportModalOpen) {
       setStartFrame(playStart);
       setEndFrame(playEnd);
+      setStartFrameStr(String(playStart));
+      setEndFrameStr(String(playEnd));
       setStatus('');
       setIsError(false);
     }
@@ -253,6 +257,7 @@ export const ExportModal: React.FC = () => {
               ].map((opt) => (
                 <button
                   key={opt.id}
+                  disabled={busy}
                   onClick={() => setFormat(opt.id as ExportFormat)}
                   className={`icon-btn ${format === opt.id ? 'active' : ''}`}
                   style={{ height: 30, justifyContent: 'center' }}
@@ -271,11 +276,24 @@ export const ExportModal: React.FC = () => {
                   type="number"
                   min={1}
                   max={totalFrames}
-                  value={startFrame}
+                  disabled={busy}
+                  value={startFrameStr}
                   onChange={(e) => {
-                    const v = Math.max(1, Math.min(totalFrames, Number(e.target.value) || 1));
-                    setStartFrame(v);
-                    if (v > endFrame) setEndFrame(v);
+                    const raw = e.target.value;
+                    setStartFrameStr(raw);
+                    const n = parseInt(raw, 10);
+                    if (Number.isFinite(n) && n >= 1 && n <= totalFrames) {
+                      setStartFrame(n);
+                    }
+                  }}
+                  onBlur={() => {
+                    const n = Math.max(1, Math.min(totalFrames, parseInt(startFrameStr, 10) || 1));
+                    setStartFrame(n);
+                    setStartFrameStr(String(n));
+                    if (n > endFrame) {
+                      setEndFrame(n);
+                      setEndFrameStr(String(n));
+                    }
                   }}
                   className="harmony-input"
                   style={{ width: 56 }}
@@ -285,12 +303,22 @@ export const ExportModal: React.FC = () => {
                 Fim:
                 <input
                   type="number"
-                  min={startFrame}
+                  min={1}
                   max={totalFrames}
-                  value={endFrame}
+                  disabled={busy}
+                  value={endFrameStr}
                   onChange={(e) => {
-                    const v = Math.max(startFrame, Math.min(totalFrames, Number(e.target.value) || startFrame));
-                    setEndFrame(v);
+                    const raw = e.target.value;
+                    setEndFrameStr(raw);
+                    const n = parseInt(raw, 10);
+                    if (Number.isFinite(n) && n >= 1 && n <= totalFrames) {
+                      setEndFrame(n);
+                    }
+                  }}
+                  onBlur={() => {
+                    const n = Math.max(startFrame, Math.min(totalFrames, parseInt(endFrameStr, 10) || startFrame));
+                    setEndFrame(n);
+                    setEndFrameStr(String(n));
                   }}
                   className="harmony-input"
                   style={{ width: 56 }}
@@ -312,6 +340,7 @@ export const ExportModal: React.FC = () => {
             >
               <input
                 type="checkbox"
+                disabled={busy}
                 checked={transparentBg}
                 onChange={(e) => setTransparentBg(e.target.checked)}
               />
@@ -404,7 +433,7 @@ export const ExportModal: React.FC = () => {
                 Resolução: <strong style={{ color: '#e5e7eb' }}>{gifProfile.gifW}×{gifProfile.gifH}</strong> ({gifProfile.scalePercent}%) •{' '}
                 {gifProfile.maxColors} cores • {gifProfile.effectiveFps} FPS •{' '}
                 {gifProfile.ditherStrength > 0.5 ? 'Dithering Suave' : gifProfile.ditherStrength > 0 ? 'Dithering Leve' : 'Sem Dithering'} •{' '}
-                {safeEnd - safeStart + 1} frames
+                {Math.ceil((safeEnd - safeStart + 1) / gifProfile.frameStep)} frames
               </>
             ) : (
               <>

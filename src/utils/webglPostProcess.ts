@@ -181,6 +181,11 @@ class WebGLPostProcessor {
       e.preventDefault();
       this.contextLost = true;
       this.ready = false;
+      this.fboBase = null;
+      this.fboHalfA = null;
+      this.fboHalfB = null;
+      this.srcTex = null;
+      this.vao = null;
     });
     this.canvas.addEventListener('webglcontextrestored', () => {
       this.contextLost = false;
@@ -271,6 +276,9 @@ class WebGLPostProcessor {
       });
       if (!gl) return;
       this.gl = gl;
+      this.fboBase = null;
+      this.fboHalfA = null;
+      this.fboHalfB = null;
       this.vao = gl.createVertexArray();
       this.srcTex = this.createTexture(gl);
       this.progPass1 = this.createProgram(gl, PASS1_FRAG);

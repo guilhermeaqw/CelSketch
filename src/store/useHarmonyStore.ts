@@ -298,12 +298,12 @@ export const useHarmonyStore = create<HarmonyState>((set, get) => ({
       )
     })),
   toggleNotesPanel: () => set((s) => ({ notesPanelOpen: !s.notesPanelOpen })),
-  setSceneNotes: (sceneNotes) =>
+  setSceneNotes: (sceneNotes, markDirty = true) =>
     set((s) => ({
       sceneNotes,
-      isDirty: true,
+      ...(markDirty ? { isDirty: true } : {}),
       openScenes: s.openScenes.map((sc) =>
-        sc.id === s.activeSceneId ? { ...sc, sceneNotes, isDirty: true } : sc
+        sc.id === s.activeSceneId ? { ...sc, sceneNotes, ...(markDirty ? { isDirty: true } : {}) } : sc
       )
     })),
 
@@ -354,6 +354,7 @@ export const useHarmonyStore = create<HarmonyState>((set, get) => ({
         activeSwatchId: 'sw-black',
         timelineMarkers: {},
         audioTrack: null,
+        postProcess: { ...DEFAULT_POST_PROCESS },
         referenceBoard: { items: [], groups: [], grayscale: false },
         sceneNotes: { notes: '', checklist: [] },
         undoStack: [],
@@ -424,6 +425,7 @@ export const useHarmonyStore = create<HarmonyState>((set, get) => ({
         activeSwatchId: 'sw-black',
         timelineMarkers: {},
         audioTrack: null,
+        postProcess: { ...DEFAULT_POST_PROCESS },
         referenceBoard: { items: [], groups: [], grayscale: false },
         sceneNotes: { notes: '', checklist: [] },
         undoStack: [],
@@ -495,9 +497,27 @@ export const useHarmonyStore = create<HarmonyState>((set, get) => ({
         activeSwatchId: target.activeSwatchId,
         timelineMarkers: target.timelineMarkers || {},
         audioTrack: target.audioTrack || null,
+        postProcess: target.postProcess ? { ...target.postProcess } : { ...DEFAULT_POST_PROCESS },
         referenceBoard: target.referenceBoard || { items: [], groups: [], grayscale: false },
         sceneNotes: target.sceneNotes || { notes: '', checklist: [] },
         isPlaying: false,
+        activeSelectionPoly: null,
+        activeSelectionPolys: null,
+        activeSelectionInverted: false,
+        hsvModalOpen: false,
+        hsvPreview: null,
+        levelsModalOpen: false,
+        levelsPreview: null,
+        blurModalOpen: false,
+        blurPreview: null,
+        cropMode: false,
+        timelapseFrames: [],
+        bucketReference:
+          s.bucketReference === 'all' || s.bucketReference === 'active' || s.bucketReference === 'other'
+            ? s.bucketReference
+            : target.layers.some((l) => l.id === s.bucketReference)
+              ? s.bucketReference
+              : 'all',
         undoStack: target.undoStack || [],
         redoStack: target.redoStack || []
       };
@@ -563,9 +583,27 @@ export const useHarmonyStore = create<HarmonyState>((set, get) => ({
         activeSwatchId: next.activeSwatchId,
         timelineMarkers: next.timelineMarkers || {},
         audioTrack: next.audioTrack || null,
+        postProcess: next.postProcess ? { ...next.postProcess } : { ...DEFAULT_POST_PROCESS },
         referenceBoard: next.referenceBoard || { items: [], groups: [], grayscale: false },
         sceneNotes: next.sceneNotes || { notes: '', checklist: [] },
         isPlaying: false,
+        activeSelectionPoly: null,
+        activeSelectionPolys: null,
+        activeSelectionInverted: false,
+        hsvModalOpen: false,
+        hsvPreview: null,
+        levelsModalOpen: false,
+        levelsPreview: null,
+        blurModalOpen: false,
+        blurPreview: null,
+        cropMode: false,
+        timelapseFrames: [],
+        bucketReference:
+          s.bucketReference === 'all' || s.bucketReference === 'active' || s.bucketReference === 'other'
+            ? s.bucketReference
+            : next.layers.some((l) => l.id === s.bucketReference)
+              ? s.bucketReference
+              : 'all',
         undoStack: next.undoStack || [],
         redoStack: next.redoStack || []
       };
@@ -605,7 +643,21 @@ export const useHarmonyStore = create<HarmonyState>((set, get) => ({
                 ...pt,
                 x: pt.x - offsetX,
                 y: pt.y - offsetY
-              }))
+              })),
+              ...(st.clipPolys
+                ? {
+                    clipPolys: st.clipPolys.map((poly) =>
+                      poly.map((pt) => ({ ...pt, x: pt.x - offsetX, y: pt.y - offsetY }))
+                    )
+                  }
+                : {}),
+              ...(st.extraPolys
+                ? {
+                    extraPolys: st.extraPolys.map((poly) =>
+                      poly.map((pt) => ({ ...pt, x: pt.x - offsetX, y: pt.y - offsetY }))
+                    )
+                  }
+                : {})
             };
             if (st.tool === 'image') {
               if (typeof st.imageX === 'number') shifted.imageX = st.imageX - offsetX;
@@ -638,7 +690,7 @@ export const useHarmonyStore = create<HarmonyState>((set, get) => ({
     set((s) => {
       if (!colorize && hDelta === 0 && sDelta === 0 && vDelta === 0) return { hsvPreview: null };
       const targetLayer = s.layers.find((l) => l.id === s.activeLayerId);
-      if (!targetLayer || targetLayer.locked || targetLayer.type === 'folder') return { hsvPreview: null };
+      if (!targetLayer || targetLayer.locked || targetLayer.type !== 'drawing') return { hsvPreview: null };
       const snapshot = makeSnapshot(s);
       const step = { h: hDelta, s: sDelta, v: vDelta, ...(colorize ? { colorize: true } : {}) };
       const adjustStroke = (st: Stroke): Stroke => {
@@ -657,7 +709,10 @@ export const useHarmonyStore = create<HarmonyState>((set, get) => ({
         }
         return {
           ...st,
-          color: adjustHexHsl(st.color, hDelta, sDelta, vDelta, colorize)
+          color: adjustHexHsl(st.color, hDelta, sDelta, vDelta, colorize),
+          ...(st.secondaryColor
+            ? { secondaryColor: adjustHexHsl(st.secondaryColor, hDelta, sDelta, vDelta, colorize) }
+            : {})
         };
       };
       const layers = s.layers.map((l) => {

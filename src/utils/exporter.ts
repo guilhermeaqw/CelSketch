@@ -325,7 +325,7 @@ export async function exportGifAnimation(
   gctx.imageSmoothingEnabled = true;
   gctx.imageSmoothingQuality = 'high';
 
-  const { GIFEncoder, quantize, prequantize } = await import('gifenc');
+  const { GIFEncoder, quantize } = await import('gifenc');
   const gif = GIFEncoder();
   const baseDelayMs = Math.max(20, Math.round((1000 / Math.max(1, fps)) * frameStep));
   const totalPixels = gifW * gifH;
@@ -351,116 +351,132 @@ export async function exportGifAnimation(
     pendingFrame = null;
   };
 
-  for (let f = sFrame; f <= eFrame; f += frameStep) {
-    onProgress?.(`Codificando GIF frame ${f}/${eFrame} (${profile.gifW}×${profile.gifH})...`);
-    renderFrameToCanvas(srcCanvas, layers, f, width, height, '#ffffff', true, postProcess);
-    gctx.clearRect(0, 0, gifW, gifH);
-    gctx.drawImage(srcCanvas, 0, 0, gifW, gifH);
-    const imgData = gctx.getImageData(0, 0, gifW, gifH);
-    const data = imgData.data;
+  try {
+    for (let f = sFrame; f <= eFrame; f += frameStep) {
+      onProgress?.(`Codificando GIF frame ${f}/${eFrame} (${profile.gifW}×${profile.gifH})...`);
+      renderFrameToCanvas(srcCanvas, layers, f, width, height, '#ffffff', true, postProcess);
+      gctx.clearRect(0, 0, gifW, gifH);
+      gctx.drawImage(srcCanvas, 0, 0, gifW, gifH);
+      const imgData = gctx.getImageData(0, 0, gifW, gifH);
+      const data = imgData.data;
 
-    if (prequantStep > 1) {
-      prequantize(data, { roundRGB: prequantStep, roundAlpha: 255 });
-    }
-
-    // Check against previous rendered frame: lossless duplicate-frame merge + optional delta transparency!
-    let unchangedMask: Uint8Array | null = null;
-    let changedCount = totalPixels;
-    if (prevRendered) {
-      let diffCount = 0;
-      const mask = useDeltaTransparency ? new Uint8Array(totalPixels) : null;
-      const tol = useDeltaTransparency ? deltaTolerance : 0;
-      for (let i = 0; i < totalPixels; i++) {
-        const p = i * 4;
-        const dr = Math.abs(data[p] - prevRendered[p]);
-        const dg = Math.abs(data[p + 1] - prevRendered[p + 1]);
-        const db = Math.abs(data[p + 2] - prevRendered[p + 2]);
-        if (dr <= tol && dg <= tol && db <= tol) {
-          if (mask) mask[i] = 1;
-        } else {
-          diffCount++;
+      // Clamped RGB pre-quantization (replaces gifenc.prequantize which overflowed 255 -> 256 -> 0 black!)
+      if (prequantStep > 1) {
+        const invStep = 1 / prequantStep;
+        for (let i = 0; i < data.length; i += 4) {
+          const r = Math.round(data[i] * invStep) * prequantStep;
+          const g = Math.round(data[i + 1] * invStep) * prequantStep;
+          const b = Math.round(data[i + 2] * invStep) * prequantStep;
+          data[i] = r > 255 ? 255 : r;
+          data[i + 1] = g > 255 ? 255 : g;
+          data[i + 2] = b > 255 ? 255 : b;
         }
       }
-      changedCount = diffCount;
-      // 100% unchanged hold frame -> merge into previous frame's delay with ZERO quality loss!
-      if (changedCount === 0 && pendingFrame) {
-        pendingFrame.delay += baseDelayMs;
-        await new Promise((r) => setTimeout(r, 0));
-        continue;
-      }
-      if (useDeltaTransparency && mask && changedCount < totalPixels * 0.92) {
-        unchangedMask = mask;
-      }
-    }
 
-    // Flush the previous frame now that we know the current frame is distinct
-    flushPending();
-
-    const useTransForThisFrame = Boolean(unchangedMask);
-    const colorSlots = useTransForThisFrame ? Math.max(2, maxColors - 1) : maxColors;
-
-    // Quantize only the changed pixels on delta frames so all palette slots serve the moving artwork!
-    let quantInput: Uint8Array | Uint8ClampedArray = data;
-    if (unchangedMask && changedCount > 0 && changedCount < totalPixels) {
-      const packed = new Uint8Array(changedCount * 4);
-      let k = 0;
-      for (let i = 0; i < totalPixels; i++) {
-        if (!unchangedMask[i]) {
+      // Check against previous rendered frame: lossless duplicate-frame merge + optional delta transparency!
+      let unchangedMask: Uint8Array | null = null;
+      let changedCount = totalPixels;
+      if (prevRendered) {
+        let diffCount = 0;
+        const mask = useDeltaTransparency ? new Uint8Array(totalPixels) : null;
+        const tol = useDeltaTransparency ? deltaTolerance : 0;
+        for (let i = 0; i < totalPixels; i++) {
           const p = i * 4;
-          packed[k++] = data[p];
-          packed[k++] = data[p + 1];
-          packed[k++] = data[p + 2];
-          packed[k++] = 255;
+          const dr = Math.abs(data[p] - prevRendered[p]);
+          const dg = Math.abs(data[p + 1] - prevRendered[p + 1]);
+          const db = Math.abs(data[p + 2] - prevRendered[p + 2]);
+          if (dr <= tol && dg <= tol && db <= tol) {
+            if (mask) mask[i] = 1;
+          } else {
+            diffCount++;
+          }
+        }
+        changedCount = diffCount;
+        // 100% unchanged hold frame -> merge into previous frame's delay with ZERO quality loss!
+        if (changedCount === 0 && pendingFrame) {
+          pendingFrame.delay += baseDelayMs;
+          await new Promise((r) => setTimeout(r, 0));
+          continue;
+        }
+        if (useDeltaTransparency && mask && changedCount < totalPixels * 0.92) {
+          unchangedMask = mask;
         }
       }
-      quantInput = packed;
+
+      // Flush the previous frame now that we know the current frame is distinct
+      flushPending();
+
+      const useTransForThisFrame = Boolean(unchangedMask);
+      const colorSlots = useTransForThisFrame ? Math.max(2, maxColors - 1) : maxColors;
+
+      // Quantize only the changed pixels on delta frames so all palette slots serve the moving artwork!
+      let quantInput: Uint8Array | Uint8ClampedArray = data;
+      if (unchangedMask && changedCount > 0 && changedCount < totalPixels) {
+        const packed = new Uint8Array(changedCount * 4);
+        let k = 0;
+        for (let i = 0; i < totalPixels; i++) {
+          if (!unchangedMask[i]) {
+            const p = i * 4;
+            packed[k++] = data[p];
+            packed[k++] = data[p + 1];
+            packed[k++] = data[p + 2];
+            packed[k++] = 255;
+          }
+        }
+        quantInput = packed;
+      }
+
+      const palette = quantize(quantInput, colorSlots, { format: quantFormat });
+      let transparentIndex = -1;
+      if (useTransForThisFrame) {
+        transparentIndex = palette.length;
+        palette.push([0, 0, 0]);
+      }
+
+      const renderedOut: Uint8ClampedArray = prevRendered
+        ? new Uint8ClampedArray(prevRendered)
+        : new Uint8ClampedArray(totalPixels * 4);
+      const index = mapFrameToPalette(
+        data,
+        gifW,
+        gifH,
+        palette,
+        ditherStrength,
+        transparentIndex,
+        unchangedMask,
+        renderedOut
+      );
+      prevRendered = renderedOut;
+
+      pendingFrame = {
+        index,
+        palette,
+        delay: baseDelayMs,
+        transparent: useTransForThisFrame,
+        transparentIndex: useTransForThisFrame ? transparentIndex : 0
+      };
+      await new Promise((r) => setTimeout(r, 0));
     }
 
-    const palette = quantize(quantInput, colorSlots, { format: quantFormat });
-    let transparentIndex = -1;
-    if (useTransForThisFrame) {
-      transparentIndex = palette.length;
-      palette.push([0, 0, 0]);
-    }
+    flushPending();
+    gif.finish();
+    const bytes = gif.bytes();
 
-    const renderedOut: Uint8ClampedArray = prevRendered
-      ? new Uint8ClampedArray(prevRendered)
-      : new Uint8ClampedArray(totalPixels * 4);
-    const index = mapFrameToPalette(
-      data,
-      gifW,
-      gifH,
-      palette,
-      ditherStrength,
-      transparentIndex,
-      unchangedMask,
-      renderedOut
+    const safeName = sanitizeExportName(projectName);
+    const res = await window.harmonyAPI.saveBinaryFile(
+      `${safeName}.gif`,
+      'Animated GIF',
+      ['gif'],
+      bytes
     );
-    prevRendered = renderedOut;
-
-    pendingFrame = {
-      index,
-      palette,
-      delay: baseDelayMs,
-      transparent: useTransForThisFrame,
-      transparentIndex: useTransForThisFrame ? transparentIndex : 0
-    };
-    await new Promise((r) => setTimeout(r, 0));
+    return { ...res, byteLength: bytes.byteLength };
+  } finally {
+    onProgress?.('');
+    srcCanvas.width = 0;
+    srcCanvas.height = 0;
+    gifCanvas.width = 0;
+    gifCanvas.height = 0;
   }
-
-  flushPending();
-  gif.finish();
-  const bytes = gif.bytes();
-  onProgress?.('');
-
-  const safeName = sanitizeExportName(projectName);
-  const res = await window.harmonyAPI.saveBinaryFile(
-    `${safeName}.gif`,
-    'Animated GIF',
-    ['gif'],
-    bytes
-  );
-  return { ...res, byteLength: bytes.byteLength };
 }
 
 export async function exportVideoAnimation(
@@ -478,41 +494,59 @@ export async function exportVideoAnimation(
   const sFrame = Math.min(startFrame, endFrame);
   const eFrame = Math.max(startFrame, endFrame);
 
-  onProgress?.('Preparando imagens...');
-  await preloadFrameImages(layers, sFrame, eFrame);
-
+  // Enforce even dimensions so H.264/MP4 never fails on odd-sized cropped canvases
+  const videoW = Math.max(2, width % 2 === 0 ? width : width + 1);
+  const videoH = Math.max(2, height % 2 === 0 ? height : height + 1);
   const canvas = document.createElement('canvas');
-  canvas.width = width;
-  canvas.height = height;
-
-  const codec = pickSupportedVideoCodec();
-  const safeFps = Math.max(1, fps);
-  // Use manual frame capture (0) when requestFrame() is available so heavy frames never cause duplicate-frame drift!
-  let stream = canvas.captureStream(0);
-  let videoTrack = stream.getVideoTracks()[0] as MediaStreamTrack & { requestFrame?: () => void };
-  if (!videoTrack || typeof videoTrack.requestFrame !== 'function') {
-    stream.getTracks().forEach((t) => t.stop());
-    stream = canvas.captureStream(safeFps);
-    videoTrack = stream.getVideoTracks()[0] as MediaStreamTrack & { requestFrame?: () => void };
-  }
-  const recorder = new MediaRecorder(stream, {
-    mimeType: codec.mimeType,
-    videoBitsPerSecond: 8_000_000
-  });
-
-  const chunks: Blob[] = [];
-  recorder.ondataavailable = (e) => {
-    if (e.data.size > 0) chunks.push(e.data);
-  };
-
-  const donePromise = new Promise<Blob>((resolve, reject) => {
-    recorder.onstop = () => resolve(new Blob(chunks, { type: codec.mimeType }));
-    recorder.onerror = (ev) => reject(new Error(`Erro no MediaRecorder: ${(ev as ErrorEvent).message || 'falha na gravação'}`));
-  });
+  const srcCanvas = videoW !== width || videoH !== height ? document.createElement('canvas') : null;
+  let stream: MediaStream | null = null;
 
   try {
+    onProgress?.('Preparando imagens...');
+    await preloadFrameImages(layers, sFrame, eFrame);
+
+    canvas.width = videoW;
+    canvas.height = videoH;
+    const outCtx = srcCanvas ? canvas.getContext('2d') : null;
+
+    const drawVideoFrame = (f: number) => {
+      if (srcCanvas && outCtx) {
+        renderFrameToCanvas(srcCanvas, layers, f, width, height, '#ffffff', true, postProcess);
+        outCtx.fillStyle = '#ffffff';
+        outCtx.fillRect(0, 0, videoW, videoH);
+        outCtx.drawImage(srcCanvas, 0, 0);
+      } else {
+        renderFrameToCanvas(canvas, layers, f, width, height, '#ffffff', true, postProcess);
+      }
+    };
+
+    const codec = pickSupportedVideoCodec();
+    const safeFps = Math.max(1, fps);
+    stream = canvas.captureStream(0);
+    let videoTrack = stream.getVideoTracks()[0] as MediaStreamTrack & { requestFrame?: () => void };
+    if (!videoTrack || typeof videoTrack.requestFrame !== 'function') {
+      stream.getTracks().forEach((t) => t.stop());
+      stream = canvas.captureStream(safeFps);
+      videoTrack = stream.getVideoTracks()[0] as MediaStreamTrack & { requestFrame?: () => void };
+    }
+    const recorder = new MediaRecorder(stream, {
+      mimeType: codec.mimeType,
+      videoBitsPerSecond: 8_000_000
+    });
+
+    const chunks: Blob[] = [];
+    recorder.ondataavailable = (e) => {
+      if (e.data.size > 0) chunks.push(e.data);
+    };
+
+    const donePromise = new Promise<Blob>((resolve, reject) => {
+      recorder.onstop = () => resolve(new Blob(chunks, { type: codec.mimeType }));
+      recorder.onerror = (ev) =>
+        reject(new Error(`Erro no MediaRecorder: ${(ev as ErrorEvent).message || 'falha na gravação'}`));
+    });
+
     // Draw initial frame BEFORE starting recorder so frame 1 is never blank!
-    renderFrameToCanvas(canvas, layers, sFrame, width, height, '#ffffff', true, postProcess);
+    drawVideoFrame(sFrame);
     recorder.start();
     const frameDuration = 1000 / safeFps;
     let nextTick = performance.now();
@@ -520,13 +554,18 @@ export async function exportVideoAnimation(
     for (let f = sFrame; f <= eFrame; f++) {
       onProgress?.(`Renderizando Vídeo frame ${f}/${eFrame}...`);
       if (f > sFrame) {
-        renderFrameToCanvas(canvas, layers, f, width, height, '#ffffff', true, postProcess);
+        drawVideoFrame(f);
       }
       videoTrack?.requestFrame?.();
-      nextTick += frameDuration;
-      const waitMs = Math.max(0, nextTick - performance.now());
+      // Clamp pacing so slow frames never cause subsequent fast frames to burst at 0ms
+      const now = performance.now();
+      nextTick = Math.max(nextTick + frameDuration, now + frameDuration * 0.65);
+      const waitMs = Math.max(1, nextTick - now);
       await new Promise((r) => setTimeout(r, waitMs));
     }
+
+    // Hold final frame for one full frame duration before stopping so it isn't truncated
+    await new Promise((r) => setTimeout(r, Math.max(16, Math.round(frameDuration))));
 
     if (recorder.state !== 'inactive') recorder.stop();
     const blob = await donePromise;
@@ -542,6 +581,12 @@ export async function exportVideoAnimation(
     return res;
   } finally {
     onProgress?.('');
-    stream.getTracks().forEach((t) => t.stop());
+    stream?.getTracks().forEach((t) => t.stop());
+    canvas.width = 0;
+    canvas.height = 0;
+    if (srcCanvas) {
+      srcCanvas.width = 0;
+      srcCanvas.height = 0;
+    }
   }
 }

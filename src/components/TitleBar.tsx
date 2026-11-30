@@ -59,6 +59,12 @@ export async function saveProjectThumbnail(filePath: string) {
     const dataUrl = thumb.toDataURL('image/jpeg', 0.78);
     const map = JSON.parse(localStorage.getItem(THUMBS_KEY) || '{}');
     map[filePath] = dataUrl;
+    // Prune orphaned thumbnails not in the active recent projects list (prevents 5MB localStorage exhaustion!)
+    const activeRecents = new Set(loadRecentPaths());
+    activeRecents.add(filePath);
+    for (const k of Object.keys(map)) {
+      if (!activeRecents.has(k)) delete map[k];
+    }
     localStorage.setItem(THUMBS_KEY, JSON.stringify(map));
     // Also pre-generate & cache animated hover preview frames in IndexedDB on idle so Welcome Screen hover is 0ms instant!
     const snap = {
@@ -319,14 +325,22 @@ export const TitleBar: React.FC = () => {
       if (!ctx) return;
 
       const codec = pickSupportedVideoCodec();
-      stream = canvas.captureStream(15);
+      stream = canvas.captureStream(0);
+      let videoTrack = stream.getVideoTracks()[0] as MediaStreamTrack & { requestFrame?: () => void };
+      if (!videoTrack || typeof videoTrack.requestFrame !== 'function') {
+        stream.getTracks().forEach((t) => t.stop());
+        stream = canvas.captureStream(15);
+        videoTrack = stream.getVideoTracks()[0] as MediaStreamTrack & { requestFrame?: () => void };
+      }
       const recorder = new MediaRecorder(stream, { mimeType: codec.mimeType, videoBitsPerSecond: 6_000_000 });
       const chunks: Blob[] = [];
       recorder.ondataavailable = (ev) => {
         if (ev.data.size > 0) chunks.push(ev.data);
       };
-      const done = new Promise<Blob>((resolve) => {
+      const done = new Promise<Blob>((resolve, reject) => {
         recorder.onstop = () => resolve(new Blob(chunks, { type: codec.mimeType }));
+        recorder.onerror = (ev) =>
+          reject(new Error(`Erro no MediaRecorder: ${(ev as ErrorEvent).message || 'falha'}`));
       });
       ctx.drawImage(firstImg, 0, 0, canvas.width, canvas.height);
       recorder.start();
@@ -342,20 +356,25 @@ export const TitleBar: React.FC = () => {
           ctx.clearRect(0, 0, canvas.width, canvas.height);
           ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
         }
-        nextTick += 66.7;
-        const waitMs = Math.max(0, nextTick - performance.now());
-        await new Promise((r) => setTimeout(r, waitMs));
+        videoTrack?.requestFrame?.();
+        const now = performance.now();
+        nextTick = Math.max(nextTick + 66.7, now + 45);
+        await new Promise((r) => setTimeout(r, Math.max(1, nextTick - now)));
       }
-      recorder.stop();
+      await new Promise((r) => setTimeout(r, 67));
+      if (recorder.state !== 'inactive') recorder.stop();
       const blob = await done;
       const buf = await blob.arrayBuffer();
       const safeName = (projectName || 'CelSketch').replace(/[<>:"/\\|?*\x00-\x1f]/g, '_');
-      await window.harmonyAPI.saveBinaryFile(
+      const saveRes = await window.harmonyAPI.saveBinaryFile(
         `${safeName}_timelapse.${codec.ext}`,
         `${codec.label} Timelapse`,
         [codec.ext],
         new Uint8Array(buf)
       );
+      if (saveRes?.error) {
+        window.alert(`Erro ao salvar timelapse: ${saveRes.error}`);
+      }
     } catch (err) {
       console.error('Timelapse export failed:', err);
       window.alert('Não foi possível exportar o vídeo de Timelapse.');
