@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import type { DrawingLayer, Point } from '../../types/harmony';
 import { getActiveCameraLayer, getInterpolatedCamera } from '../../utils/cameraUtils';
 
@@ -74,6 +74,13 @@ export const StageFloatingPanels: React.FC<StageFloatingPanelsProps> = ({
   onResetCrop
 }) => {
   const activeCameraLayer = cameraViewMode ? getActiveCameraLayer(layers) : null;
+
+  const [cropWStr, setCropWStr] = useState(String(Math.round(cropRect.right - cropRect.left)));
+  const [cropHStr, setCropHStr] = useState(String(Math.round(cropRect.bottom - cropRect.top)));
+  useEffect(() => {
+    setCropWStr(String(Math.round(cropRect.right - cropRect.left)));
+    setCropHStr(String(Math.round(cropRect.bottom - cropRect.top)));
+  }, [cropRect.left, cropRect.right, cropRect.top, cropRect.bottom]);
 
   return (
     <>
@@ -376,10 +383,19 @@ export const StageFloatingPanels: React.FC<StageFloatingPanelsProps> = ({
                   type="number"
                   min={64}
                   max={8192}
-                  value={Math.round(cropRect.right - cropRect.left)}
+                  value={cropWStr}
                   onChange={(e) => {
-                    const w = Math.max(64, Number(e.target.value) || 64);
-                    onChangeCropRect((r) => ({ ...r, right: r.left + w }));
+                    const raw = e.target.value;
+                    setCropWStr(raw);
+                    const n = Math.round(Number(raw));
+                    if (Number.isFinite(n) && n >= 64 && n <= 8192) {
+                      onChangeCropRect((r) => ({ ...r, right: r.left + n }));
+                    }
+                  }}
+                  onBlur={() => {
+                    const n = Math.max(64, Math.min(8192, Math.round(Number(cropWStr) || 64)));
+                    setCropWStr(String(n));
+                    onChangeCropRect((r) => ({ ...r, right: r.left + n }));
                   }}
                   className="harmony-input"
                   style={{ width: 72 }}
@@ -391,10 +407,19 @@ export const StageFloatingPanels: React.FC<StageFloatingPanelsProps> = ({
                   type="number"
                   min={64}
                   max={8192}
-                  value={Math.round(cropRect.bottom - cropRect.top)}
+                  value={cropHStr}
                   onChange={(e) => {
-                    const h = Math.max(64, Number(e.target.value) || 64);
-                    onChangeCropRect((r) => ({ ...r, bottom: r.top + h }));
+                    const raw = e.target.value;
+                    setCropHStr(raw);
+                    const n = Math.round(Number(raw));
+                    if (Number.isFinite(n) && n >= 64 && n <= 8192) {
+                      onChangeCropRect((r) => ({ ...r, bottom: r.top + n }));
+                    }
+                  }}
+                  onBlur={() => {
+                    const n = Math.max(64, Math.min(8192, Math.round(Number(cropHStr) || 64)));
+                    setCropHStr(String(n));
+                    onChangeCropRect((r) => ({ ...r, bottom: r.top + n }));
                   }}
                   className="harmony-input"
                   style={{ width: 72 }}

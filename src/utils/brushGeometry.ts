@@ -338,7 +338,7 @@ export function renderVariableWidthRibbon(
     const rEnd = calcRadius(pts[lastIdx].pressure ?? 1, lastIdx, pts.length);
     const endLeftAng = Math.atan2(leftSide[lastIdx].y - pts[lastIdx].y, leftSide[lastIdx].x - pts[lastIdx].x);
     const endRightAng = Math.atan2(rightSide[lastIdx].y - pts[lastIdx].y, rightSide[lastIdx].x - pts[lastIdx].x);
-    ctx.arc(pts[lastIdx].x, pts[lastIdx].y, rEnd, endLeftAng, endRightAng, false);
+    ctx.arc(pts[lastIdx].x, pts[lastIdx].y, rEnd, endLeftAng, endRightAng, true);
   }
   for (let i = rightSide.length - 1; i >= 0; i--) {
     ctx.lineTo(rightSide[i].x, rightSide[i].y);
@@ -347,7 +347,7 @@ export function renderVariableWidthRibbon(
     const rStart = calcRadius(pts[0].pressure ?? 1, 0, pts.length);
     const startRightAng = Math.atan2(rightSide[0].y - pts[0].y, rightSide[0].x - pts[0].x);
     const startLeftAng = Math.atan2(leftSide[0].y - pts[0].y, leftSide[0].x - pts[0].x);
-    ctx.arc(pts[0].x, pts[0].y, rStart, startRightAng, startLeftAng, false);
+    ctx.arc(pts[0].x, pts[0].y, rStart, startRightAng, startLeftAng, true);
   }
   ctx.closePath();
   ctx.fill();

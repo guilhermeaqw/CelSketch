@@ -180,11 +180,35 @@ function getSketchScratch(w: number, h: number): { canvas: HTMLCanvasElement; ct
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.globalAlpha = 1;
   ctx.globalCompositeOperation = 'source-over';
+  ctx.imageSmoothingEnabled = true;
   ctx.filter = 'none';
   if (!sketchPaperPattern && sketchPaperImg.complete && sketchPaperImg.naturalWidth > 0) {
     sketchPaperPattern = ctx.createPattern(sketchPaperImg, 'repeat');
   }
   return { canvas: sketchScratchCanvas, ctx, pattern: sketchPaperPattern };
+}
+
+let onionTintCanvas: HTMLCanvasElement | null = null;
+let onionTintCtx: CanvasRenderingContext2D | null = null;
+
+function getOnionTintCanvas(w: number, h: number): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } | null {
+  const tw = Math.max(1, Math.round(w));
+  const th = Math.max(1, Math.round(h));
+  if (!onionTintCanvas) {
+    onionTintCanvas = document.createElement('canvas');
+    onionTintCanvas.width = tw;
+    onionTintCanvas.height = th;
+    onionTintCtx = onionTintCanvas.getContext('2d');
+  } else if (onionTintCanvas.width !== tw || onionTintCanvas.height !== th) {
+    onionTintCanvas.width = tw;
+    onionTintCanvas.height = th;
+  }
+  if (!onionTintCtx) return null;
+  onionTintCtx.setTransform(1, 0, 0, 1, 0, 0);
+  onionTintCtx.globalAlpha = 1;
+  onionTintCtx.globalCompositeOperation = 'source-over';
+  onionTintCtx.clearRect(0, 0, tw, th);
+  return { canvas: onionTintCanvas, ctx: onionTintCtx };
 }
 
 function getTintedSutTip(kind: 'line' | 'sketch', color: string): HTMLCanvasElement | null {
@@ -1108,16 +1132,13 @@ export function renderStroke(
       if (tintColor) {
         const tw = img.naturalWidth;
         const th = img.naturalHeight;
-        const tintCanvas = document.createElement('canvas');
-        tintCanvas.width = tw;
-        tintCanvas.height = th;
-        const tctx = tintCanvas.getContext('2d');
-        if (tctx) {
-          tctx.drawImage(img, 0, 0);
-          tctx.globalCompositeOperation = 'source-in';
-          tctx.fillStyle = tintColor;
-          tctx.fillRect(0, 0, tw, th);
-          drawSource = tintCanvas;
+        const tintBuf = getOnionTintCanvas(tw, th);
+        if (tintBuf) {
+          tintBuf.ctx.drawImage(img, 0, 0);
+          tintBuf.ctx.globalCompositeOperation = 'source-in';
+          tintBuf.ctx.fillStyle = tintColor;
+          tintBuf.ctx.fillRect(0, 0, tw, th);
+          drawSource = tintBuf.canvas;
         }
       } else if (
         (stroke.hsvFilters && stroke.hsvFilters.length > 0) ||

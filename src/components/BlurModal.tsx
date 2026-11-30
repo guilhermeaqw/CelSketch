@@ -365,7 +365,10 @@ export const BlurModal: React.FC = () => {
           ).map(([id, label]) => (
             <button
               key={id}
-              onClick={() => setMode(id)}
+              onClick={() => {
+                setMode(id);
+                if (id === 'gaussian') setRadius((r) => Math.min(60, r));
+              }}
               style={{
                 padding: '6px 4px',
                 borderRadius: 6,

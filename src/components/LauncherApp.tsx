@@ -154,7 +154,7 @@ const ReleaseNotesBody: React.FC<{ notes: string }> = ({ notes }) => {
 };
 
 export const LauncherApp: React.FC = () => {
-  const [appVersion, setAppVersion] = useState('1.9.0');
+  const [appVersion, setAppVersion] = useState('1.9.2');
   const [installMode, setInstallMode] = useState<InstallMode>('installed');
   const [editorOpen, setEditorOpen] = useState(false);
 
@@ -360,7 +360,7 @@ export const LauncherApp: React.FC = () => {
         position: 'relative',
         overflow: 'hidden',
         background:
-          'radial-gradient(ellipse 85% 60% at 85% 110%, rgba(37, 99, 235, 0.30) 0%, transparent 60%), radial-gradient(ellipse 70% 55% at 10% -15%, rgba(56, 189, 248, 0.14) 0%, transparent 55%), linear-gradient(160deg, #0b1220 0%, #0d1424 55%, #090e1a 100%)',
+          'radial-gradient(ellipse 82% 68% at 90% 98%, rgba(59, 130, 246, 0.45) 0%, rgba(79, 70, 229, 0.26) 36%, transparent 68%), radial-gradient(ellipse 76% 62% at 6% 4%, rgba(14, 165, 233, 0.28) 0%, rgba(37, 99, 235, 0.15) 38%, transparent 66%), radial-gradient(ellipse 55% 45% at 52% 52%, rgba(99, 102, 241, 0.14) 0%, transparent 70%), linear-gradient(135deg, #0b1630 0%, #112147 42%, #141d42 74%, #091026 100%)',
         color: '#e2e8f0',
         border: '1px solid rgba(148, 163, 184, 0.14)',
         boxSizing: 'border-box',
@@ -584,7 +584,8 @@ export const LauncherApp: React.FC = () => {
                 borderRadius: 16,
                 padding: '20px 24px 20px',
                 background:
-                  'radial-gradient(circle at 88% 24%, rgba(56, 189, 248, 0.28) 0%, rgba(37, 99, 235, 0.16) 36%, transparent 64%), linear-gradient(128deg, #1b3668 0%, #152548 48%, #101930 100%)',
+                  'radial-gradient(circle at 86% 20%, rgba(56, 189, 248, 0.34) 0%, rgba(59, 130, 246, 0.20) 36%, transparent 66%), linear-gradient(128deg, rgba(29, 63, 122, 0.86) 0%, rgba(22, 41, 84, 0.84) 50%, rgba(15, 25, 52, 0.88) 100%)',
+                backdropFilter: 'blur(12px)',
                 border: '1px solid rgba(147, 197, 253, 0.20)',
                 boxShadow: '0 18px 44px rgba(2, 6, 23, 0.52)',
                 overflow: 'hidden',

@@ -6,6 +6,7 @@ import {
   cloneStrokesWithNewIds,
   findCoveringCelStart,
   makeSnapshot,
+  normalizeCelDurations,
   resolveEffectiveStrokes,
   shiftRecordKeys,
   splitCelDurationsAt
@@ -216,11 +217,13 @@ export const createCelAndStrokeSlice = (set: HarmonySet, _get: HarmonyGet): Part
         const nextDur = { ...(l.celDurations || {}) };
         const nextTags = { ...(l.frameTags || {}) };
         const nextKfs = { ...(l.keyframes || {}) };
+        const nextCamKfs = l.cameraKeyframes ? { ...l.cameraKeyframes } : undefined;
         for (let f = a; f <= b; f++) {
           delete nextFrames[f];
           delete nextDur[f];
           delete nextTags[f];
           delete nextKfs[f];
+          if (nextCamKfs) delete nextCamKfs[f];
         }
         // Trim any earlier stretched Cel whose tail overlaps [a, b]
         for (const [k, rawDur] of Object.entries(nextDur)) {
@@ -230,7 +233,14 @@ export const createCelAndStrokeSlice = (set: HarmonySet, _get: HarmonyGet): Part
             nextDur[start] = Math.max(1, a - start);
           }
         }
-        return { ...l, frames: nextFrames, celDurations: nextDur, frameTags: nextTags, keyframes: nextKfs };
+        return {
+          ...l,
+          frames: nextFrames,
+          celDurations: normalizeCelDurations(nextFrames, nextDur),
+          frameTags: nextTags,
+          keyframes: nextKfs,
+          ...(nextCamKfs ? { cameraKeyframes: nextCamKfs } : {})
+        };
       });
       return {
         undoStack: [...s.undoStack.slice(-39), snapshot],
@@ -276,9 +286,10 @@ export const createCelAndStrokeSlice = (set: HarmonySet, _get: HarmonyGet): Part
             delete nextKfs[f];
           }
         }
-        // Clear destination metadata before writing moved frames so overwritten cels don't leak old durations/tags/keyframes
+        // Clear destination range completely (including orphaned frames) before writing moved frames
         for (let f = a; f <= b; f++) {
           const dest = f + delta;
+          delete nextFrames[dest];
           delete nextDur[dest];
           delete nextTags[dest];
           delete nextKfs[dest];
@@ -294,7 +305,13 @@ export const createCelAndStrokeSlice = (set: HarmonySet, _get: HarmonyGet): Part
         }
         for (const [k, v] of Object.entries(tmpT)) nextTags[Number(k)] = v;
         for (const [k, v] of Object.entries(tmpK)) nextKfs[Number(k)] = v;
-        return { ...l, frames: nextFrames, celDurations: nextDur, frameTags: nextTags, keyframes: nextKfs };
+        return {
+          ...l,
+          frames: nextFrames,
+          celDurations: normalizeCelDurations(nextFrames, nextDur),
+          frameTags: nextTags,
+          keyframes: nextKfs
+        };
       });
       return {
         undoStack: [...s.undoStack.slice(-39), snapshot],
@@ -681,7 +698,13 @@ export const createCelAndStrokeSlice = (set: HarmonySet, _get: HarmonyGet): Part
               if (!idSet.has(st.id)) return st;
               const next: Stroke = {
                 ...st,
-                points: st.points.map((pt) => ({ ...pt, x: pt.x + dx, y: pt.y + dy }))
+                points: st.points.map((pt) => ({ ...pt, x: pt.x + dx, y: pt.y + dy })),
+                ...(st.clipPolys
+                  ? { clipPolys: st.clipPolys.map((poly) => poly.map((pt) => ({ ...pt, x: pt.x + dx, y: pt.y + dy }))) }
+                  : {}),
+                ...(st.extraPolys
+                  ? { extraPolys: st.extraPolys.map((poly) => poly.map((pt) => ({ ...pt, x: pt.x + dx, y: pt.y + dy }))) }
+                  : {})
               };
               if (st.tool === 'image') {
                 next.imageX = (st.imageX ?? 0) + dx;
@@ -738,6 +761,33 @@ export const createCelAndStrokeSlice = (set: HarmonySet, _get: HarmonyGet): Part
       };
     }),
 
+  setFrameStrokes: (nextStrokes) =>
+    set((s) => {
+      const targetLayer = s.layers.find((l) => l.id === s.activeLayerId);
+      if (!targetLayer || targetLayer.locked || targetLayer.type === 'folder' || targetLayer.type === 'camera') return s;
+      const snapshot = makeSnapshot(s);
+      const layers = s.layers.map((l) => {
+        if (l.id !== s.activeLayerId) return l;
+        const isDirectUndefined = l.frames[s.currentFrame] === undefined;
+        return {
+          ...l,
+          frames: {
+            ...l.frames,
+            [s.currentFrame]: nextStrokes
+          },
+          celDurations: isDirectUndefined
+            ? splitCelDurationsAt(l.celDurations, s.currentFrame, true)
+            : l.celDurations
+        };
+      });
+      return {
+        undoStack: [...s.undoStack.slice(-39), snapshot],
+        redoStack: [],
+        layers,
+        isDirty: true
+      };
+    }),
+
   deleteStrokes: (strokeIds) =>
     set((s) => {
       if (strokeIds.length === 0) return s;
@@ -780,7 +830,7 @@ export const createCelAndStrokeSlice = (set: HarmonySet, _get: HarmonyGet): Part
   insertFrameAfterCurrent: () =>
     set((s) => {
       const activeLayer = s.layers.find((l) => l.id === s.activeLayerId);
-      if (!activeLayer || activeLayer.locked || activeLayer.type === 'folder') return s;
+      if (!activeLayer || activeLayer.locked || activeLayer.type === 'folder' || activeLayer.type === 'camera') return s;
       const snapshot = makeSnapshot(s);
 
       // If current frame has no frame yet on this layer, create it right here AND auto-split any stretched Cel covering it!

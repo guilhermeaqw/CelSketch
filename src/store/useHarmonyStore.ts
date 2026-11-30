@@ -20,6 +20,7 @@ import {
   cloneStrokesWithNewIds,
   createDefaultLayers,
   makeSnapshot,
+  resetTransientEditorState,
   resolveEffectiveStrokes,
   savedPrefs,
   splitCelDurationsAt,
@@ -145,6 +146,7 @@ export const useHarmonyStore = create<HarmonyState>((set, get) => ({
   postProcessModalOpen: false,
   postProcess: { ...DEFAULT_POST_PROCESS },
   settingsModalOpen: false,
+  newProjectModalOpen: false,
   showBrushSizeHud: typeof savedPrefs.showBrushSizeHud === 'boolean' ? savedPrefs.showBrushSizeHud : true,
   customShortcuts: loadCustomShortcuts(),
   exportModalOpen: false,
@@ -311,7 +313,9 @@ export const useHarmonyStore = create<HarmonyState>((set, get) => ({
     set((s) => ({
       zoom: Number.isFinite(zoom) ? Math.max(0.1, Math.min(8, zoom)) : s.zoom
     })),
-  setShowWelcome: (showWelcome) => set({ showWelcome }),
+  setShowWelcome: (showWelcome) =>
+    set((s) => ({ showWelcome, isPlaying: showWelcome ? false : s.isPlaying })),
+  setNewProjectModalOpen: (newProjectModalOpen) => set({ newProjectModalOpen }),
   setSettingsModalOpen: (settingsModalOpen) => set({ settingsModalOpen }),
   setShowBrushSizeHud: (showBrushSizeHud) => set({ showBrushSizeHud }),
   setCustomShortcut: (actionId, combo) =>
@@ -325,13 +329,14 @@ export const useHarmonyStore = create<HarmonyState>((set, get) => ({
     saveCustomShortcuts(defaults);
     set({ customShortcuts: defaults });
   },
-  createNewScene: (name, width, height, fps) =>
+  createNewScene: (name, width, height, fps, totalFrames = 60) =>
     set((s) => {
       const id = `scene-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`;
       const newLayers = createDefaultLayers();
       const w = Math.max(64, Math.min(8192, Math.round(width)));
       const h = Math.max(64, Math.min(8192, Math.round(height)));
       const f = Math.max(1, Math.min(120, Math.round(fps)));
+      const total = Math.max(1, Math.min(1000, Math.round(totalFrames || 60)));
       const sceneName = name.trim() || `Cena_${s.openScenes.length + 1}`;
       const synced = syncActiveTabInList(s);
 
@@ -343,9 +348,9 @@ export const useHarmonyStore = create<HarmonyState>((set, get) => ({
         width: w,
         height: h,
         fps: f,
-        totalFrames: 60,
+        totalFrames: total,
         playStart: 1,
-        playEnd: 60,
+        playEnd: total,
         currentFrame: 1,
         layers: newLayers,
         activeLayerId: newLayers[0].id,
@@ -372,9 +377,8 @@ export const useHarmonyStore = create<HarmonyState>((set, get) => ({
         fps: f,
         currentFrame: 1,
         playStart: 1,
-        playEnd: 60,
-        totalFrames: 60,
-        isPlaying: false,
+        playEnd: total,
+        totalFrames: total,
         timelineMarkers: {},
         audioTrack: null,
         referenceBoard: newTab.referenceBoard,
@@ -387,17 +391,13 @@ export const useHarmonyStore = create<HarmonyState>((set, get) => ({
         selectedLayerIds: [newLayers[0].id],
         undoStack: [],
         redoStack: [],
-        timelapseFrames: [],
         zoom: 0.55,
         panX: 0,
         panY: 0,
         rotation: 0,
         flipX: false,
-        cameraViewMode: false,
         postProcess: { ...DEFAULT_POST_PROCESS },
-        hsvPreview: null,
-        levelsPreview: null,
-        blurPreview: null,
+        ...resetTransientEditorState(newLayers, s.bucketReference),
         showWelcome: false
       };
     }),
@@ -500,24 +500,7 @@ export const useHarmonyStore = create<HarmonyState>((set, get) => ({
         postProcess: target.postProcess ? { ...target.postProcess } : { ...DEFAULT_POST_PROCESS },
         referenceBoard: target.referenceBoard || { items: [], groups: [], grayscale: false },
         sceneNotes: target.sceneNotes || { notes: '', checklist: [] },
-        isPlaying: false,
-        activeSelectionPoly: null,
-        activeSelectionPolys: null,
-        activeSelectionInverted: false,
-        hsvModalOpen: false,
-        hsvPreview: null,
-        levelsModalOpen: false,
-        levelsPreview: null,
-        blurModalOpen: false,
-        blurPreview: null,
-        cropMode: false,
-        timelapseFrames: [],
-        bucketReference:
-          s.bucketReference === 'all' || s.bucketReference === 'active' || s.bucketReference === 'other'
-            ? s.bucketReference
-            : target.layers.some((l) => l.id === s.bucketReference)
-              ? s.bucketReference
-              : 'all',
+        ...resetTransientEditorState(target.layers, s.bucketReference),
         undoStack: target.undoStack || [],
         redoStack: target.redoStack || []
       };
@@ -542,20 +525,16 @@ export const useHarmonyStore = create<HarmonyState>((set, get) => ({
         return {
           openScenes: [],
           activeSceneId: '',
+          projectPath: null,
           layers: [],
           isDirty: false,
-          isPlaying: false,
           audioTrack: null,
           timelineMarkers: {},
           referenceBoard: { items: [], groups: [], grayscale: false },
           sceneNotes: { notes: '', checklist: [] },
           undoStack: [],
           redoStack: [],
-          activeSelectionPoly: null,
-          activeSelectionInverted: false,
-          hsvModalOpen: false,
-          hsvPreview: null,
-          cropMode: false,
+          ...resetTransientEditorState([], s.bucketReference),
           showWelcome: true
         };
       }
@@ -586,24 +565,7 @@ export const useHarmonyStore = create<HarmonyState>((set, get) => ({
         postProcess: next.postProcess ? { ...next.postProcess } : { ...DEFAULT_POST_PROCESS },
         referenceBoard: next.referenceBoard || { items: [], groups: [], grayscale: false },
         sceneNotes: next.sceneNotes || { notes: '', checklist: [] },
-        isPlaying: false,
-        activeSelectionPoly: null,
-        activeSelectionPolys: null,
-        activeSelectionInverted: false,
-        hsvModalOpen: false,
-        hsvPreview: null,
-        levelsModalOpen: false,
-        levelsPreview: null,
-        blurModalOpen: false,
-        blurPreview: null,
-        cropMode: false,
-        timelapseFrames: [],
-        bucketReference:
-          s.bucketReference === 'all' || s.bucketReference === 'active' || s.bucketReference === 'other'
-            ? s.bucketReference
-            : next.layers.some((l) => l.id === s.bucketReference)
-              ? s.bucketReference
-              : 'all',
+        ...resetTransientEditorState(next.layers, s.bucketReference),
         undoStack: next.undoStack || [],
         redoStack: next.redoStack || []
       };
@@ -627,7 +589,8 @@ export const useHarmonyStore = create<HarmonyState>((set, get) => ({
   setHsvModalOpen: (hsvModalOpen) => set((s) => ({ hsvModalOpen, hsvPreview: hsvModalOpen ? s.hsvPreview : null })),
   setHsvPreview: (hsvPreview) => set({ hsvPreview }),
   setExportModalOpen: (exportModalOpen) => set({ exportModalOpen }),
-  setCropMode: (cropMode) => set({ cropMode }),
+  setCropMode: (cropMode) =>
+    set((s) => ({ cropMode, cameraViewMode: cropMode ? false : s.cameraViewMode })),
   resizeCanvas: (offsetX, offsetY, newWidth, newHeight) =>
     set((s) => {
       const w = Math.max(64, Math.min(8192, Math.round(newWidth)));
@@ -968,10 +931,14 @@ export const useHarmonyStore = create<HarmonyState>((set, get) => ({
     }),
   togglePlay: () =>
     set((s) => {
-      if (!s.isPlaying && !s.loopPlayback && s.currentFrame >= s.playEnd) {
-        return { isPlaying: true, currentFrame: s.playStart };
+      if (!s.isPlaying) {
+        const outOfRange =
+          s.currentFrame < s.playStart ||
+          s.currentFrame > s.playEnd ||
+          (!s.loopPlayback && s.currentFrame >= s.playEnd);
+        return { isPlaying: true, currentFrame: outOfRange ? s.playStart : s.currentFrame };
       }
-      return { isPlaying: !s.isPlaying };
+      return { isPlaying: false };
     }),
   setIsPlaying: (isPlaying) => set({ isPlaying }),
   toggleLoop: () => set((s) => ({ loopPlayback: !s.loopPlayback })),

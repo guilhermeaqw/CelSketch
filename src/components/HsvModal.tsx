@@ -49,7 +49,7 @@ export const HsvModal: React.FC = () => {
   const panelRef = useRef<HTMLDivElement | null>(null);
 
   const activeLayer = layers.find((l) => l.id === activeLayerId);
-  const isBlocked = !activeLayer || activeLayer.locked || activeLayer.type === 'folder';
+  const isBlocked = !activeLayer || activeLayer.locked || activeLayer.type === 'folder' || activeLayer.type === 'camera';
   const hasSelection = Boolean(activeSelectionPoly && activeSelectionPoly.length >= 3 && !allFrames);
   const isNoop = isNoopHsv({ h: hue, s: sat, v: val });
 

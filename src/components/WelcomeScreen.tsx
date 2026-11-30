@@ -68,15 +68,8 @@ function formatParentFolder(fp: string): string {
   return parts[parts.length - 2] || '';
 }
 
-const PRESETS = [
-  { label: 'Full HD 16:9', w: 1920, h: 1080 },
-  { label: '4K UHD', w: 3840, h: 2160 },
-  { label: 'Vertical 9:16', w: 1080, h: 1920 },
-  { label: 'Quadrado 1:1', w: 1080, h: 1080 }
-];
-
 export const WelcomeScreen: React.FC = () => {
-  const { createNewScene, createWarmupScene, loadProjectData, setShowWelcome } = useHarmonyStore();
+  const { createNewScene, createWarmupScene, loadProjectData, setShowWelcome, setNewProjectModalOpen } = useHarmonyStore();
   const [recentProjects, setRecentProjects] = useState<string[]>(() => loadRecentPaths());
   const [recentThumbs, setRecentThumbs] = useState<Record<string, string>>(() => loadRecentThumbs());
   const [recentAnimData, setRecentAnimData] = useState<Record<string, CachedAnimPreview>>({});
@@ -84,12 +77,7 @@ export const WelcomeScreen: React.FC = () => {
   const [loadingHoverPath, setLoadingHoverPath] = useState<string | null>(null);
   const [hoverFrameIdx, setHoverFrameIdx] = useState(0);
 
-  const [showNewModal, setShowNewModal] = useState(false);
   const [showShortcutsModal, setShowShortcutsModal] = useState(false);
-  const [sceneName, setSceneName] = useState('Cena_01');
-  const [width, setWidth] = useState(1920);
-  const [height, setHeight] = useState(1080);
-  const [fps, setFps] = useState(24);
   const [draggingIdx, setDraggingIdx] = useState<number | null>(null);
   const [dragOverIdx, setDragOverIdx] = useState<number | null>(null);
 
@@ -293,14 +281,13 @@ export const WelcomeScreen: React.FC = () => {
     window.addEventListener('pointercancel', onUp);
   };
 
-  const restoreAudioIfSaved = async (audioTrackPath?: string | null) => {
-    if (!audioTrackPath || !window.harmonyAPI?.readAudioByPath) return;
+  const restoreAudioIfSaved = async (sceneId: string, wasAlreadyOpen: boolean, audioTrackPath?: string | null) => {
+    if (wasAlreadyOpen || !audioTrackPath || !window.harmonyAPI?.readAudioByPath) return;
     const audioRes = await window.harmonyAPI.readAudioByPath(audioTrackPath);
     if (!audioRes.canceled && audioRes.bytes && audioRes.name) {
       const track = await decodeAudioBufferTrack(audioRes.bytes, audioRes.name, audioRes.filePath);
       if (track) {
-        useHarmonyStore.getState().setAudioTrack(track);
-        useHarmonyStore.setState({ isDirty: false });
+        useHarmonyStore.getState().attachLoadedAudio(sceneId, track);
       }
     }
   };
@@ -315,10 +302,10 @@ export const WelcomeScreen: React.FC = () => {
     if (!res.canceled && (res.content || res.bytes)) {
       try {
         const parsed = await unpackProjectPayload(res);
-        loadProjectData(parsed, res.filePath || null);
+        const loaded = loadProjectData(parsed, res.filePath || null);
         if (res.filePath) setRecentProjects(saveRecentPath(res.filePath));
         setShowWelcome(false);
-        await restoreAudioIfSaved(parsed.audioTrackPath);
+        await restoreAudioIfSaved(loaded.sceneId, loaded.wasAlreadyOpen, parsed.audioTrackPath);
       } catch (err) {
         console.error('Failed to open project', err);
         window.alert('Arquivo de projeto inválido ou corrompido.');
@@ -337,9 +324,9 @@ export const WelcomeScreen: React.FC = () => {
     if (!res.canceled && (res.content || res.bytes)) {
       try {
         const parsed = await unpackProjectPayload(res);
-        loadProjectData(parsed, filePath);
+        const loaded = loadProjectData(parsed, filePath);
         setShowWelcome(false);
-        await restoreAudioIfSaved(parsed.audioTrackPath);
+        await restoreAudioIfSaved(loaded.sceneId, loaded.wasAlreadyOpen, parsed.audioTrackPath);
       } catch (err) {
         console.error('Failed to open recent project', err);
         window.alert('Arquivo de projeto inválido ou corrompido.');
@@ -360,14 +347,15 @@ export const WelcomeScreen: React.FC = () => {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        setShowNewModal(false);
         setShowShortcutsModal(false);
         return;
       }
-      if (e.target instanceof HTMLInputElement) return;
+      if (useHarmonyStore.getState().newProjectModalOpen) return;
+      if (document.querySelector('[role="dialog"]')) return;
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'n') {
         e.preventDefault();
-        setShowNewModal(true);
+        setNewProjectModalOpen(true);
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'o') {
         e.preventDefault();
         handleOpenExisting();
@@ -375,7 +363,7 @@ export const WelcomeScreen: React.FC = () => {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
+  }, [setNewProjectModalOpen]);
 
   return (
     <div
@@ -454,7 +442,7 @@ export const WelcomeScreen: React.FC = () => {
             <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
               <button
                 data-welcome-new="true"
-                onClick={() => setShowNewModal(true)}
+                onClick={() => setNewProjectModalOpen(true)}
                 style={{
                   width: '100%',
                   background: 'linear-gradient(135deg, #2563eb, #3a86ff)',
@@ -572,7 +560,11 @@ export const WelcomeScreen: React.FC = () => {
             </button>
 
             <button
-              onClick={() => window.harmonyAPI?.openPath('https://github.com/guilhermeaqw/CelSketch')}
+              onClick={() =>
+                window.harmonyAPI?.openExternal
+                  ? window.harmonyAPI.openExternal('https://github.com/guilhermeaqw/CelSketch')
+                  : window.harmonyAPI?.openPath('https://github.com/guilhermeaqw/CelSketch')
+              }
               style={{
                 background: 'transparent',
                 border: 'none',
@@ -1026,7 +1018,7 @@ export const WelcomeScreen: React.FC = () => {
             >
               {[
                 ['B / E / G / Shift+F', 'Pincel / Borracha / Balde / Preenchimento Inteligente'],
-                ['[ / ´', 'Aumentar / Diminuir tamanho do pincel'],
+                ['[ / ]', 'Diminuir / Aumentar tamanho do pincel'],
                 ['Q / Shift+Q', 'Laço Livre / Laço Poligonal'],
                 ['Ctrl+Alt+G', 'Clipping Mask (Recorte na camada abaixo)'],
                 ['Ctrl+E', 'Mesclar camadas selecionadas'],
@@ -1052,132 +1044,6 @@ export const WelcomeScreen: React.FC = () => {
                   <span style={{ textAlign: 'right' }}>{desc}</span>
                 </div>
               ))}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* New Project Modal */}
-      {showNewModal && (
-        <div
-          onClick={() => setShowNewModal(false)}
-          style={{
-            position: 'fixed',
-            inset: 0,
-            background: 'rgba(0,0,0,0.62)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            zIndex: 1000
-          }}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            style={{
-              width: 400,
-              background: '#222630',
-              border: '1px solid #3c4355',
-              borderRadius: 8,
-              overflow: 'hidden',
-              boxShadow: '0 14px 38px rgba(0,0,0,0.68)'
-            }}
-          >
-            <div
-              style={{
-                height: 36,
-                background: '#1a1d25',
-                borderBottom: '1px solid #2f3545',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                padding: '0 12px',
-                fontWeight: 600,
-                fontSize: 12.5
-              }}
-            >
-              <span>Novo Projeto</span>
-              <button className="icon-btn" onClick={() => setShowNewModal(false)}>
-                <X size={14} />
-              </button>
-            </div>
-            <div style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 11 }}>
-              <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 11, color: '#9ca3af' }}>
-                Nome da Cena
-                <input
-                  autoFocus
-                  className="harmony-input"
-                  value={sceneName}
-                  onChange={(e) => setSceneName(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') createNewScene(sceneName, width, height, fps);
-                  }}
-                  style={{ padding: '6px 8px' }}
-                />
-              </label>
-
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
-                {PRESETS.map((p) => (
-                  <button
-                    key={p.label}
-                    onClick={() => {
-                      setWidth(p.w);
-                      setHeight(p.h);
-                    }}
-                    className={`icon-btn ${width === p.w && height === p.h ? 'active' : ''}`}
-                    style={{ height: 28, justifyContent: 'center', fontSize: 11 }}
-                  >
-                    {p.label}
-                  </button>
-                ))}
-              </div>
-
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 74px', gap: 8 }}>
-                <label style={{ display: 'flex', flexDirection: 'column', gap: 3, fontSize: 10.5, color: '#9ca3af', minWidth: 0 }}>
-                  Largura (px)
-                  <input
-                    type="number"
-                    className="harmony-input"
-                    style={{ width: '100%', minWidth: 0 }}
-                    value={width}
-                    onChange={(e) => setWidth(Number(e.target.value) || 1920)}
-                  />
-                </label>
-                <label style={{ display: 'flex', flexDirection: 'column', gap: 3, fontSize: 10.5, color: '#9ca3af', minWidth: 0 }}>
-                  Altura (px)
-                  <input
-                    type="number"
-                    className="harmony-input"
-                    style={{ width: '100%', minWidth: 0 }}
-                    value={height}
-                    onChange={(e) => setHeight(Number(e.target.value) || 1080)}
-                  />
-                </label>
-                <label style={{ display: 'flex', flexDirection: 'column', gap: 3, fontSize: 10.5, color: '#9ca3af', minWidth: 0 }}>
-                  FPS
-                  <input
-                    type="number"
-                    className="harmony-input"
-                    style={{ width: '100%', minWidth: 0 }}
-                    min={1}
-                    max={120}
-                    value={fps}
-                    onChange={(e) => setFps(Number(e.target.value) || 24)}
-                  />
-                </label>
-              </div>
-
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 6 }}>
-                <button className="icon-btn" onClick={() => setShowNewModal(false)}>
-                  Cancelar
-                </button>
-                <button
-                  className="icon-btn active"
-                  onClick={() => createNewScene(sceneName, width, height, fps)}
-                  style={{ padding: '5px 18px', fontWeight: 600 }}
-                >
-                  Criar
-                </button>
-              </div>
             </div>
           </div>
         </div>

@@ -2,7 +2,14 @@ import { renderFrameToCanvas } from '../../utils/canvasRenderer';
 import { CAMERA_EFFECT_PRESETS, getInterpolatedCamera } from '../../utils/cameraUtils';
 import type { CameraEffect, CameraKeyframe, DrawingLayer, KeyframeEasing, Stroke } from '../../types/harmony';
 import type { HarmonyGet, HarmonySet, HarmonyState } from '../types';
-import { cloneLayers, cloneStrokesWithNewIds, makeSnapshot, resolveEffectiveStrokes } from '../storeHelpers';
+import {
+  cloneLayers,
+  cloneStrokesWithNewIds,
+  makeSnapshot,
+  normalizeCelDurations,
+  resolveEffectiveStrokes,
+  sanitizeBucketReference
+} from '../storeHelpers';
 
 function insertAboveActiveLayer(
   layers: DrawingLayer[],
@@ -184,7 +191,7 @@ export const createLayerSlice = (set: HarmonySet, _get: HarmonyGet): Partial<Har
       if (!target || target.locked) return s;
       const dur = Math.max(2, Math.min(48, Math.round(durationFrames)));
       const amp = Math.max(2, Math.min(200, intensityPx));
-      const base = getInterpolatedCamera(target, startFrame);
+      const base = getInterpolatedCamera(target, startFrame, false);
       const nextKfs = { ...(target.cameraKeyframes || {}) };
       // Deterministic damped impact shake returning cleanly to exact baseline!
       for (let i = 0; i <= dur; i++) {
@@ -437,8 +444,9 @@ export const createLayerSlice = (set: HarmonySet, _get: HarmonyGet): Partial<Har
         }
       }
 
+      const cleanMergedDur = normalizeCelDurations(mergedFrames, mergedDur);
       const next = s.layers
-        .map((l, i) => (i === idx + 1 ? { ...l, frames: mergedFrames, celDurations: mergedDur } : l))
+        .map((l, i) => (i === idx + 1 ? { ...l, frames: mergedFrames, celDurations: cleanMergedDur } : l))
         .filter((_, i) => i !== idx);
       const nextBucketRef =
         s.bucketReference === top.id ? bottom.id : s.bucketReference;
@@ -541,8 +549,9 @@ export const createLayerSlice = (set: HarmonySet, _get: HarmonyGet): Partial<Har
         }
       }
 
+      const cleanMergedDur = normalizeCelDurations(mergedFrames, mergedDur);
       const next = s.layers
-        .map((l) => (l.id === bottom.id ? { ...l, frames: mergedFrames, celDurations: mergedDur } : l))
+        .map((l) => (l.id === bottom.id ? { ...l, frames: mergedFrames, celDurations: cleanMergedDur } : l))
         .filter((l) => !upperIds.has(l.id));
       const nextBucketRef = upperIds.has(s.bucketReference) ? bottom.id : s.bucketReference;
 
@@ -702,6 +711,7 @@ export const createLayerSlice = (set: HarmonySet, _get: HarmonyGet): Partial<Har
         layers: remaining,
         activeLayerId: nextActive,
         selectedLayerIds: [nextActive],
+        bucketReference: sanitizeBucketReference(remaining, s.bucketReference),
         isDirty: true
       };
     }),
@@ -725,6 +735,7 @@ export const createLayerSlice = (set: HarmonySet, _get: HarmonyGet): Partial<Har
           layers: nextLayers,
           activeLayerId: cleanKept.id,
           selectedLayerIds: [cleanKept.id],
+          bucketReference: sanitizeBucketReference(nextLayers, s.bucketReference),
           isDirty: true
         };
       }

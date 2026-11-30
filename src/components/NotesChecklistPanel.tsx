@@ -82,12 +82,16 @@ export const NotesChecklistPanel: React.FC = () => {
     return () => window.clearTimeout(t);
   }, [globalData]);
 
-  // Reset per-scene transient filters/edits when switching scene tabs so Scene B isn't stuck on a Scene A custom category!
+  // Reset per-scene transient filters/edits when switching scene tabs or scope so Scene B isn't stuck on a Scene A custom category!
   useEffect(() => {
     setActiveCategoryFilter('all');
     setEditingTaskId(null);
     setEditingListId(null);
-  }, [activeSceneId]);
+    setCreatingList(false);
+    setCreatingCat(false);
+    setNewListCatId('geral');
+    setTaskTagDrafts({});
+  }, [activeSceneId, scope]);
 
   const sceneData = useMemo(() => normalizeSceneNotes(rawSceneNotes), [rawSceneNotes]);
   const currentData = scope === 'global' ? globalData : sceneData;
@@ -150,10 +154,11 @@ export const NotesChecklistPanel: React.FC = () => {
   // --- Checklist Group actions ---
   const handleCreateChecklist = () => {
     const title = newListTitle.trim() || `Checklist ${checklists.length + 1}`;
-    const targetCat =
-      activeCategoryFilter !== 'all' && categories.some((c) => c.id === activeCategoryFilter)
+    const targetCat = categories.some((c) => c.id === newListCatId)
+      ? newListCatId
+      : activeCategoryFilter !== 'all' && categories.some((c) => c.id === activeCategoryFilter)
         ? activeCategoryFilter
-        : newListCatId;
+        : categories[0]?.id || 'geral';
     const grp: ChecklistGroup = {
       id: `chk-grp-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
       title,

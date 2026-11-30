@@ -21,6 +21,7 @@ import {
 import React, { useRef, useEffect, useState, useCallback } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useHarmonyStore } from '../store/useHarmonyStore';
+import { hasAnyBlockingModal } from '../store/storeHelpers';
 import { ArtLayerId, Point, Stroke } from '../types/harmony';
 import {
   renderStroke,
@@ -125,6 +126,7 @@ export const CanvasStage: React.FC = () => {
   const transformSavedLassoInvertedRef = useRef<boolean>(false);
   const selectionOpModeRef = useRef<'replace' | 'add' | 'subtract'>('replace');
   const clipGroupCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const clipBlendScratchRef = useRef<HTMLCanvasElement | null>(null);
   const postProcessCanvasRef = useRef<HTMLCanvasElement | null>(null);
   // Composited Playback RAM Preview Cache (locked 24/30/60 FPS smooth playback with ZERO frame drops!)
   const playbackFrameCacheRef = useRef<Map<number, HTMLCanvasElement>>(new Map());
@@ -170,6 +172,7 @@ export const CanvasStage: React.FC = () => {
   // Zero-re-render refs for live pen strokes (coalesced to 1 requestAnimationFrame per display refresh!)
   const draftStrokeRef = useRef<Stroke | null>(null);
   const stabilizerCursorRef = useRef<Point | null>(null);
+  const stabilizerTipRef = useRef<Point | null>(null);
   const drawStageRef = useRef<(() => void) | null>(null);
   const liveRafRef = useRef<number | null>(null);
   const scheduleLivePaint = useCallback(() => {
@@ -288,6 +291,7 @@ export const CanvasStage: React.FC = () => {
     origRot: number;
     startDist: number;
     startAngle: number;
+    undoPushed: boolean;
   } | null>(null);
 
   // Granular shallow selector: ignores unrelated store changes (AutoSave clock, recentColors, timelineZoom, undoStack, etc.)
@@ -450,6 +454,7 @@ export const CanvasStage: React.FC = () => {
     pushUndoSnapshot,
     moveStrokes,
     replaceStrokes,
+    setFrameStrokes,
     deleteStrokes,
     setActiveLayer,
     setClipboardStrokes,
@@ -585,7 +590,7 @@ export const CanvasStage: React.FC = () => {
     if (autoFillSilhouetteTrigger === 0) return;
     const state = useHarmonyStore.getState();
     const activeLayer = state.layers.find((l) => l.id === state.activeLayerId);
-    if (!activeLayer || activeLayer.locked || activeLayer.type !== 'drawing' || !activeLayer.visible) {
+    if (!activeLayer || activeLayer.locked || activeLayer.type !== 'drawing' || !isLayerEffectivelyVisible(activeLayer, state.layers)) {
       showFillToast('Selecione uma camada de desenho visível e desbloqueada.', false);
       return;
     }
@@ -701,6 +706,7 @@ export const CanvasStage: React.FC = () => {
   useEffect(() => {
     if (!cropMode) return;
     const onKeyDown = (e: KeyboardEvent) => {
+      if (hasAnyBlockingModal(useHarmonyStore.getState())) return;
       if (e.key === 'Enter') {
         e.preventDefault();
         const w = Math.max(64, Math.round(cropRect.right - cropRect.left));
@@ -1221,6 +1227,7 @@ export const CanvasStage: React.FC = () => {
   // Ctrl+T to open Transform, Ctrl+Z / Ctrl+Shift+Z step undo/redo inside Transform, Enter to commit, Escape to cancel, Arrow keys to nudge
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (hasAnyBlockingModal(useHarmonyStore.getState())) return;
       if (isTextEditingTarget(e.target)) return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 't') {
         e.preventDefault();
@@ -1273,6 +1280,7 @@ export const CanvasStage: React.FC = () => {
   // Selection keyboard controls: Ctrl+A (Select All), Alt+Backspace (Fill), Delete/Backspace, Enter, Esc/Ctrl+D
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (hasAnyBlockingModal(useHarmonyStore.getState())) return;
       if (isTextEditingTarget(e.target)) return;
 
       if ((e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === 'c' || e.key.toLowerCase() === 'x') && lassoClosed && selectionPolys.length > 0) {
@@ -1401,6 +1409,7 @@ export const CanvasStage: React.FC = () => {
   // Hold Space to pan, Hold R to rotate canvas
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (hasAnyBlockingModal(useHarmonyStore.getState())) return;
       if (isTextEditingTarget(e.target)) return;
       if (e.code === 'Space' && !e.shiftKey) {
         e.preventDefault();
@@ -2031,14 +2040,8 @@ export const CanvasStage: React.FC = () => {
             .filter(([, st]) => st && st.length > 0)
             .map(([k]) => Number(k))
             .sort((a, b) => a - b);
-          let activeCelStart = currentFrame;
-          if (layer.frames[currentFrame] === undefined && layer.celDurations) {
-            for (const f of drawnFrames) {
-              if (f < currentFrame && f + Math.max(1, layer.celDurations[f] || 1) > currentFrame) {
-                activeCelStart = f;
-              }
-            }
-          }
+          const effectiveSrc = getEffectiveCelSourceFrame(layer, currentFrame);
+          const activeCelStart = effectiveSrc !== null ? effectiveSrc : currentFrame;
           const prevDrawn = drawnFrames.filter((f) => f < activeCelStart);
           const nextDrawn = drawnFrames.filter((f) => f > activeCelStart);
 
@@ -2097,15 +2100,17 @@ export const CanvasStage: React.FC = () => {
           if (gctx) {
             gctx.clearRect(0, 0, canvasWidth, canvasHeight);
             renderLayerInto(gctx, layer, 'source-over');
-            let blendScratch: HTMLCanvasElement | null = null;
             for (const clipChild of clippedChildren) {
               const childBlend = clipChild.blendMode || 'source-over';
               if (childBlend === 'source-over') {
                 renderLayerInto(gctx, clipChild, 'source-atop');
               } else {
-                // Preserve Multiply/Screen/Overlay blend modes clipped strictly to base alpha!
-                if (!blendScratch) {
-                  blendScratch = document.createElement('canvas');
+                // Preserve Multiply/Screen/Overlay blend modes clipped strictly to base alpha (reusing persistent scratch canvas!)
+                if (!clipBlendScratchRef.current) {
+                  clipBlendScratchRef.current = document.createElement('canvas');
+                }
+                const blendScratch = clipBlendScratchRef.current;
+                if (blendScratch.width !== canvasWidth || blendScratch.height !== canvasHeight) {
                   blendScratch.width = canvasWidth;
                   blendScratch.height = canvasHeight;
                 }
@@ -2124,10 +2129,6 @@ export const CanvasStage: React.FC = () => {
                   renderLayerInto(gctx, clipChild, 'source-atop');
                 }
               }
-            }
-            if (blendScratch) {
-              blendScratch.width = 0;
-              blendScratch.height = 0;
             }
             stageCtx.save();
             stageCtx.globalCompositeOperation = layer.blendMode || 'source-over';
@@ -2582,7 +2583,6 @@ export const CanvasStage: React.FC = () => {
 
       // 1. Top circular rotation handle
       if (Math.hypot(pt.x - corners.rotHandle.x, pt.y - corners.rotHandle.y) <= handleTol) {
-        pushUndoSnapshot();
         cameraDragRef.current = {
           layerId: activeLayerObj.id,
           mode: 'rotate',
@@ -2592,7 +2592,8 @@ export const CanvasStage: React.FC = () => {
           origZoom: cam.zoom,
           origRot: cam.rotation,
           startDist: 1,
-          startAngle: Math.atan2(pt.y - corners.center.y, pt.x - corners.center.x)
+          startAngle: Math.atan2(pt.y - corners.center.y, pt.x - corners.center.x),
+          undoPushed: false
         };
         return;
       }
@@ -2602,7 +2603,6 @@ export const CanvasStage: React.FC = () => {
         (c) => Math.hypot(pt.x - c.x, pt.y - c.y) <= handleTol
       );
       if (hitCorner) {
-        pushUndoSnapshot();
         cameraDragRef.current = {
           layerId: activeLayerObj.id,
           mode: 'zoom',
@@ -2612,13 +2612,13 @@ export const CanvasStage: React.FC = () => {
           origZoom: cam.zoom,
           origRot: cam.rotation,
           startDist: Math.max(10, Math.hypot(pt.x - corners.center.x, pt.y - corners.center.y)),
-          startAngle: 0
+          startAngle: 0,
+          undoPushed: false
         };
         return;
       }
 
       // 3. Drag anywhere on stage while Camera layer is selected -> pan camera position (X, Y) smoothly!
-      pushUndoSnapshot();
       cameraDragRef.current = {
         layerId: activeLayerObj.id,
         mode: 'move',
@@ -2628,7 +2628,8 @@ export const CanvasStage: React.FC = () => {
         origZoom: cam.zoom,
         origRot: cam.rotation,
         startDist: 1,
-        startAngle: 0
+        startAngle: 0,
+        undoPushed: false
       };
       return;
     }
@@ -2725,7 +2726,39 @@ export const CanvasStage: React.FC = () => {
         isPointInSelection(pt, selectionPolys, lassoInverted);
       if (inSelectedRegion) {
         const activeLayer = layers.find((l) => l.id === activeLayerId);
-        if (activeLayer && !activeLayer.locked && activeLayer.type !== 'folder' && selectedStrokeIds.length > 0) {
+        // Recompute hit strokes fresh so Invert Selection (Ctrl+Shift+I) and layer/frame switches always move the right strokes!
+        let freshHits = selectedStrokeIds;
+        if (activeLayer && activeLayer.type === 'drawing') {
+          const effStrokes = getEffectiveFrameStrokes(activeLayer, currentFrame);
+          freshHits = effStrokes
+            .filter((st) => {
+              if (st.tool === 'image') {
+                const ix = st.imageX ?? 0;
+                const iy = st.imageY ?? 0;
+                const iw = st.imageW ?? canvasWidth;
+                const ih = st.imageH ?? canvasHeight;
+                return (
+                  isPointInSelection({ x: ix + iw / 2, y: iy + ih / 2 }, selectionPolys, lassoInverted) ||
+                  isPointInSelection({ x: ix, y: iy }, selectionPolys, lassoInverted) ||
+                  isPointInSelection({ x: ix + iw, y: iy + ih }, selectionPolys, lassoInverted)
+                );
+              }
+              if (st.tool === 'text' && st.points[0]) {
+                const fs = st.fontSize || 48;
+                const lines = (st.text || '').split(/\r?\n/);
+                const maxChars = Math.max(1, ...lines.map((l) => l.length));
+                return isPointInSelection(
+                  { x: st.points[0].x + (maxChars * fs * 0.6) / 2, y: st.points[0].y + (lines.length * fs * 1.2) / 2 },
+                  selectionPolys,
+                  lassoInverted
+                );
+              }
+              return st.points.some((p) => isPointInSelection(p, selectionPolys, lassoInverted));
+            })
+            .map((st) => st.id);
+          setSelectedStrokeIds(freshHits);
+        }
+        if (activeLayer && !activeLayer.locked && activeLayer.type !== 'folder' && freshHits.length > 0) {
           pushUndoSnapshot();
         }
         setIsDraggingSelection(true);
@@ -2794,9 +2827,15 @@ export const CanvasStage: React.FC = () => {
       return;
     }
 
-    // Block drawing/painting/text on locked, hidden, camera, or folder layers right on pointer-down!
+    // Block drawing/painting/text on locked, effectively hidden (folder/solo), camera, or folder layers right on pointer-down!
     const activeLayer = layers.find((l) => l.id === activeLayerId);
-    if (!activeLayer || activeLayer.locked || activeLayer.type === 'folder' || activeLayer.type === 'camera' || !activeLayer.visible) {
+    if (
+      !activeLayer ||
+      activeLayer.locked ||
+      activeLayer.type === 'folder' ||
+      activeLayer.type === 'camera' ||
+      !isLayerEffectivelyVisible(activeLayer, layers)
+    ) {
       return;
     }
 
@@ -2978,6 +3017,7 @@ export const CanvasStage: React.FC = () => {
       };
       draftStrokeRef.current = newStroke;
       stabilizerCursorRef.current = null;
+      stabilizerTipRef.current = pt;
       setIsDrawing(true);
       scheduleLivePaint();
     }
@@ -3055,6 +3095,11 @@ export const CanvasStage: React.FC = () => {
     if (cameraDragRef.current) {
       const drag = cameraDragRef.current;
       const pt = getPointFromEvent(e);
+      if (!drag.undoPushed) {
+        if (Math.hypot(pt.x - drag.startPt.x, pt.y - drag.startPt.y) < 0.5) return;
+        pushUndoSnapshot();
+        drag.undoPushed = true;
+      }
       if (drag.mode === 'move') {
         let dx = pt.x - drag.startPt.x;
         let dy = pt.y - drag.startPt.y;
@@ -3074,7 +3119,10 @@ export const CanvasStage: React.FC = () => {
         const cx = canvasWidth / 2 + drag.origX;
         const cy = canvasHeight / 2 + drag.origY;
         const currAng = Math.atan2(pt.y - cy, pt.x - cx);
-        let nextRot = drag.origRot + ((currAng - drag.startAngle) * 180) / Math.PI;
+        // Unwrap angle delta into (-PI, PI] so dragging past ±180° never jumps ±360°!
+        const rawDelta = currAng - drag.startAngle;
+        const wrappedDelta = Math.atan2(Math.sin(rawDelta), Math.cos(rawDelta));
+        let nextRot = drag.origRot + (wrappedDelta * 180) / Math.PI;
         if (e.shiftKey) nextRot = Math.round(nextRot / 15) * 15;
         setCameraKeyframe(drag.layerId, currentFrame, { rotation: nextRot }, false);
       }
@@ -3327,8 +3375,8 @@ export const CanvasStage: React.FC = () => {
       return;
     }
 
-    // Freehand lasso / Lasso Fill drawing
-    if ((activeTool === 'lasso' || activeTool === 'lassofill') && isDrawing && !lassoClosed) {
+    // Freehand lasso / Lasso Fill drawing (supports Shift=Add & Alt=Subtract even while an existing selection is closed!)
+    if ((activeTool === 'lasso' || activeTool === 'lassofill') && isDrawing) {
       setLassoPoints((prev) => [...prev, pt]);
       return;
     }
@@ -3424,21 +3472,23 @@ export const CanvasStage: React.FC = () => {
           shiftLineAxisRef.current = null;
           prev.smoothing = brushSmoothing;
         }
-        // Smooth continuous Clip Studio / SAI Stabilizer (ZERO dead-zone jump / ZERO sawtooth waves!)
+        // Smooth continuous Clip Studio / SAI Stabilizer (tracks EMA tip unconditionally so high smoothing never freezes!)
         const sNorm = brushSmoothing / 100;
         const alpha = Math.max(0.06, Math.pow(1 - sNorm, 1.65));
-        let currTip = prev.points[prev.points.length - 1];
+        let tip = stabilizerTipRef.current || prev.points[prev.points.length - 1];
+        let lastEmitted = prev.points[prev.points.length - 1];
 
         for (const target of newPoints) {
-          const nx = currTip.x + (target.x - currTip.x) * alpha;
-          const ny = currTip.y + (target.y - currTip.y) * alpha;
-          const np = (currTip.pressure ?? 1) + ((target.pressure ?? 1) - (currTip.pressure ?? 1)) * 0.35;
-          if (Math.hypot(nx - currTip.x, ny - currTip.y) >= 0.75) {
-            const nextPt: Point = { x: nx, y: ny, pressure: np };
-            prev.points.push(nextPt);
-            currTip = nextPt;
+          const nx = tip.x + (target.x - tip.x) * alpha;
+          const ny = tip.y + (target.y - tip.y) * alpha;
+          const np = (tip.pressure ?? 1) + ((target.pressure ?? 1) - (tip.pressure ?? 1)) * 0.35;
+          tip = { x: nx, y: ny, pressure: np };
+          if (!lastEmitted || Math.hypot(nx - lastEmitted.x, ny - lastEmitted.y) >= 0.75) {
+            prev.points.push(tip);
+            lastEmitted = tip;
           }
         }
+        stabilizerTipRef.current = tip;
       }
     }
     scheduleLivePaint();
@@ -3496,7 +3546,7 @@ export const CanvasStage: React.FC = () => {
       const session = liquifySessionRef.current;
       if (session.modified) {
         const committed = commitLiquifySessionToStroke(session);
-        replaceStrokes(committed ? [committed] : []);
+        setFrameStrokes(committed ? [committed] : []);
         captureTimelapseStep();
       }
       session.canvas.width = 0;
@@ -3819,25 +3869,54 @@ export const CanvasStage: React.FC = () => {
       }
 
       const maxWarmFrames = Math.min(6, Math.max(0, totalFrames - 1));
+      const maxEdge = isEcoMode ? 960 : 1280;
+      const scale = Math.min(1, maxEdge / Math.max(canvasWidth, canvasHeight));
+      const cw = Math.max(1, Math.round(canvasWidth * scale));
+      const ch = Math.max(1, Math.round(canvasHeight * scale));
+      const maxPlaybackFrames = Math.max(8, Math.min(48, Math.floor((200 * 1024 * 1024) / Math.max(1, cw * ch * 4))));
       let stepIdx = 1;
       const warmNext = () => {
         if (cancelled || stepIdx > maxWarmFrames) return;
         const targetF = ((currentFrame - 1 + stepIdx) % totalFrames) + 1;
         stepIdx += 1;
-        if (!playbackFrameCacheRef.current.has(targetF) && playbackFrameCacheRef.current.size < 48) {
+        if (!playbackFrameCacheRef.current.has(targetF) && playbackFrameCacheRef.current.size < maxPlaybackFrames) {
           const cached = document.createElement('canvas');
-          cached.width = canvasWidth;
-          cached.height = canvasHeight;
-          renderFrameToCanvas(
-            cached,
-            layers,
-            targetF,
-            canvasWidth,
-            canvasHeight,
-            '#ffffff',
-            cameraViewMode,
-            hasActivePostProcess(postProcess) ? postProcess : null
-          );
+          cached.width = cw;
+          cached.height = ch;
+          if (cw === canvasWidth && ch === canvasHeight) {
+            renderFrameToCanvas(
+              cached,
+              layers,
+              targetF,
+              canvasWidth,
+              canvasHeight,
+              '#f8f8f8',
+              cameraViewMode,
+              hasActivePostProcess(postProcess) ? postProcess : null
+            );
+          } else {
+            const fullTmp = document.createElement('canvas');
+            fullTmp.width = canvasWidth;
+            fullTmp.height = canvasHeight;
+            renderFrameToCanvas(
+              fullTmp,
+              layers,
+              targetF,
+              canvasWidth,
+              canvasHeight,
+              '#f8f8f8',
+              cameraViewMode,
+              hasActivePostProcess(postProcess) ? postProcess : null
+            );
+            const cctx = cached.getContext('2d');
+            if (cctx) {
+              cctx.imageSmoothingEnabled = true;
+              cctx.imageSmoothingQuality = 'high';
+              cctx.drawImage(fullTmp, 0, 0, cw, ch);
+            }
+            fullTmp.width = 0;
+            fullTmp.height = 0;
+          }
           playbackFrameCacheRef.current.set(targetF, cached);
         }
         if (stepIdx <= maxWarmFrames && !cancelled) {

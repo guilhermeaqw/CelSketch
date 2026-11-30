@@ -14,10 +14,10 @@ app.on('window-all-closed', () => {
 // Minimal IPC stubs so the renderer boots cleanly in headless test mode
 ipcMain.handle('file:getLaunchFile', () => null);
 ipcMain.handle('file:checkRecovery', () => ({ exists: false }));
-ipcMain.handle('app:getInfo', () => ({ version: '1.9.1', installMode: 'installed', platform: process.platform, editorOpen: false }));
+ipcMain.handle('app:getInfo', () => ({ version: '1.9.2', installMode: 'installed', platform: process.platform, editorOpen: false }));
 ipcMain.handle('launcher:getPrefs', () => ({ autoLaunchIfUpToDate: false }));
 ipcMain.handle('launcher:setPrefs', (_e, p) => ({ autoLaunchIfUpToDate: Boolean(p?.autoLaunchIfUpToDate) }));
-ipcMain.handle('updater:check', () => ({ updateAvailable: false, currentVersion: '1.9.1', latestVersion: '1.9.1' }));
+ipcMain.handle('updater:check', () => ({ updateAvailable: false, currentVersion: '1.9.2', latestVersion: '1.9.2' }));
 ipcMain.handle('updater:getLastCheck', () => null);
 ipcMain.handle('window:setDirty', () => {});
 ipcMain.handle('system:listFonts', () => ['Segoe UI', 'Arial']);
@@ -119,8 +119,9 @@ app.whenReady().then(async () => {
           startBtn.click();
           await sleep(400);
         }
+        const newProjectModalOpened = Boolean(document.querySelector('[data-new-project-modal="true"]'));
         if (document.querySelectorAll('.menu-btn').length === 0) {
-          const b2 = Array.from(document.querySelectorAll('button')).find(b => /Criar Cena|Criar/i.test(b.textContent || ''));
+          const b2 = document.querySelector('[data-new-project-create="true"]') || Array.from(document.querySelectorAll('button')).find(b => /Criar Cena|Criar/i.test(b.textContent || ''));
           if (b2) { b2.click(); await sleep(400); }
         }
 
@@ -590,11 +591,16 @@ app.whenReady().then(async () => {
             addRefNoteBtn.click();
             await sleep(220);
             const scene1RefCount = document.querySelectorAll('[data-ref-window] [data-ref-item]').length;
-            // Create a new blank scene tab (+) -> its Reference Board MUST start completely empty (0 items)!
+            // Create a new blank scene tab (+) -> opens NewProjectModal inside Editor, then create -> its Reference Board MUST start completely empty (0 items)!
             const newSceneBtn = document.querySelector('button[title*="Nova cena em nova aba"]');
             if (newSceneBtn) {
               newSceneBtn.click();
-              await sleep(240);
+              await sleep(220);
+              const createBtn2 = document.querySelector('[data-new-project-create="true"]');
+              if (createBtn2) {
+                createBtn2.click();
+                await sleep(240);
+              }
               const scene2RefCount = document.querySelectorAll('[data-ref-window] [data-ref-item]').length;
               // Switch back to Scene 1 tab -> its Reference Board MUST restore its 1 item!
               const sceneTabs = Array.from(document.querySelectorAll('.center-pane > .panel-tabs > .panel-tab'));
@@ -691,6 +697,7 @@ app.whenReady().then(async () => {
           notesChecklistWorked,
           notesDockedMultiChecklistWorked,
           welcomeCleanSidebar,
+          newProjectModalOpened,
           perSceneRefBoardIsolated,
           gifOptSliderWorked,
           smartFillDebug: window.__smartFillDebug || null,
@@ -863,6 +870,7 @@ app.whenReady().then(async () => {
       report.editor.notesChecklistWorked &&
       report.editor.notesDockedMultiChecklistWorked &&
       report.editor.welcomeCleanSidebar &&
+      report.editor.newProjectModalOpened &&
       report.editor.perSceneRefBoardIsolated &&
       report.editor.gifOptSliderWorked &&
       report.gifExport.isValidGif89a &&

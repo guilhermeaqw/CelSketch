@@ -289,6 +289,7 @@ export const RightPanel: React.FC = () => {
                   max={500}
                   step={1}
                   value={Math.round(activeCamera.zoom * 100)}
+                  onPointerDown={() => useHarmonyStore.getState().pushUndoSnapshot()}
                   onChange={(e) =>
                     setCameraKeyframe(activeLayerObj.id, currentFrame, { zoom: Number(e.target.value) / 100 }, false)
                   }
@@ -339,6 +340,7 @@ export const RightPanel: React.FC = () => {
                   max={180}
                   step={1}
                   value={Math.round(activeCamera.rotation)}
+                  onPointerDown={() => useHarmonyStore.getState().pushUndoSnapshot()}
                   onChange={(e) =>
                     setCameraKeyframe(activeLayerObj.id, currentFrame, { rotation: Number(e.target.value) }, false)
                   }
@@ -539,6 +541,7 @@ export const RightPanel: React.FC = () => {
                               min={1}
                               max={100}
                               value={Math.round(fx.intensity)}
+                              onPointerDown={() => useHarmonyStore.getState().pushUndoSnapshot()}
                               onChange={(e) =>
                                 updateCameraEffect(activeLayerObj.id, fx.id, { intensity: Number(e.target.value) })
                               }
@@ -559,6 +562,7 @@ export const RightPanel: React.FC = () => {
                               max={300}
                               step={5}
                               value={Math.round(fx.speed * 100)}
+                              onPointerDown={() => useHarmonyStore.getState().pushUndoSnapshot()}
                               onChange={(e) =>
                                 updateCameraEffect(activeLayerObj.id, fx.id, { speed: Number(e.target.value) / 100 })
                               }

@@ -27,6 +27,7 @@ import {
 } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { useHarmonyStore } from '../store/useHarmonyStore';
+import { hasAnyBlockingModal } from '../store/storeHelpers';
 import { preloadFrameImages } from '../utils/canvasRenderer';
 import { CAMERA_EFFECT_PRESETS } from '../utils/cameraUtils';
 import { PoseTag } from '../types/harmony';
@@ -215,14 +216,15 @@ export const TimelinePanel: React.FC = () => {
     }
   }, [isPlaying, audioTrack, fps]);
 
-  // Resync audio whenever playback loops back (e.g. playEnd -> playStart) or seeks during playback
+  // Resync audio whenever playback loops back, seeks, or drifts > 80ms from video frames
   useEffect(() => {
     if (!isPlaying) return;
     const audio = audioRef.current;
     if (audio && audioTrack) {
+      const targetSec = Math.max(0, (currentFrame - 1) / fps);
       const jumped = currentFrame < prevPlayFrameRef.current || Math.abs(currentFrame - prevPlayFrameRef.current) > 2;
-      if (jumped) {
-        const targetSec = Math.max(0, (currentFrame - 1) / fps);
+      const drifted = targetSec < audioTrack.duration && Math.abs(audio.currentTime - targetSec) > 0.08;
+      if (jumped || drifted) {
         if (targetSec < audioTrack.duration) {
           audio.currentTime = targetSec;
           if (audio.paused) audio.play().catch(() => {});
@@ -280,20 +282,26 @@ export const TimelinePanel: React.FC = () => {
     let rafId = 0;
 
     const tick = (now: number) => {
-      const dt = Math.min(frameMs * 2.5, Math.max(0, now - lastTime));
+      const dt = Math.min(frameMs * 6, Math.max(0, now - lastTime));
       lastTime = now;
       acc += dt;
 
       if (acc >= frameMs) {
-        // Advance 1 frame cleanly per display refresh (never stutter-burst multiple frames at once)
-        acc = acc % frameMs;
+        const steps = Math.max(1, Math.min(4, Math.floor(acc / frameMs)));
+        acc -= steps * frameMs;
         const state = useHarmonyStore.getState();
         if (!state.isPlaying) return;
-        if (state.currentFrame >= state.playEnd && !state.loopPlayback) {
-          setIsPlaying(false);
-          return;
+        const span = Math.max(1, state.playEnd - state.playStart + 1);
+        let nextF = state.currentFrame + steps;
+        if (nextF > state.playEnd) {
+          if (!state.loopPlayback) {
+            state.setCurrentFrame(state.playEnd);
+            setIsPlaying(false);
+            return;
+          }
+          nextF = state.playStart + ((nextF - state.playStart) % span);
         }
-        state.nextFrame();
+        state.setCurrentFrame(nextF);
       }
       rafId = window.requestAnimationFrame(tick);
     };
@@ -430,14 +438,22 @@ export const TimelinePanel: React.FC = () => {
         setLayerMenu(null);
       }
     };
+    const onDocKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setLayerMenu(null);
+    };
     window.addEventListener('pointerdown', onDocPointerDown);
-    return () => window.removeEventListener('pointerdown', onDocPointerDown);
+    window.addEventListener('keydown', onDocKeyDown);
+    return () => {
+      window.removeEventListener('pointerdown', onDocPointerDown);
+      window.removeEventListener('keydown', onDocKeyDown);
+    };
   }, []);
 
   // Delete key: deletes hovered frame, OR selected layer(s) when layer list is focused, OR selected frame(s)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.defaultPrevented) return;
+      if (hasAnyBlockingModal(useHarmonyStore.getState())) return;
       if (
         e.target instanceof HTMLInputElement ||
         e.target instanceof HTMLTextAreaElement ||

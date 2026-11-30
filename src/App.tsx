@@ -8,6 +8,7 @@ import { RightPanel } from './components/RightPanel';
 import { TimelinePanel } from './components/TimelinePanel';
 import { DockablePanel } from './components/DockablePanel';
 import { useHarmonyStore } from './store/useHarmonyStore';
+import { hasAnyBlockingModal } from './store/storeHelpers';
 import { matchesShortcutCombo } from './utils/shortcuts';
 import { isTextEditingTarget, decodeAudioBufferTrack } from './utils/appUtils';
 import { packProjectToZip, unpackProjectPayload } from './utils/projectCodec';
@@ -45,6 +46,9 @@ const NotesChecklistPanel = lazy(() =>
 const UnsavedCloseModal = lazy(() =>
   import('./components/UnsavedCloseModal').then((m) => ({ default: m.UnsavedCloseModal }))
 );
+const NewProjectModal = lazy(() =>
+  import('./components/NewProjectModal').then((m) => ({ default: m.NewProjectModal }))
+);
 
 const LazyModalHost: React.FC<{ closeConfirmOpen: boolean; onCloseConfirm: () => void }> = ({
   closeConfirmOpen,
@@ -56,6 +60,7 @@ const LazyModalHost: React.FC<{ closeConfirmOpen: boolean; onCloseConfirm: () =>
     blurModalOpen,
     postProcessModalOpen,
     settingsModalOpen,
+    newProjectModalOpen,
     exportModalOpen,
     referenceWindowOpen
   } = useHarmonyStore(
@@ -65,6 +70,7 @@ const LazyModalHost: React.FC<{ closeConfirmOpen: boolean; onCloseConfirm: () =>
       blurModalOpen: s.blurModalOpen,
       postProcessModalOpen: s.postProcessModalOpen,
       settingsModalOpen: s.settingsModalOpen,
+      newProjectModalOpen: s.newProjectModalOpen,
       exportModalOpen: s.exportModalOpen,
       referenceWindowOpen: s.referenceWindowOpen
     }))
@@ -77,6 +83,7 @@ const LazyModalHost: React.FC<{ closeConfirmOpen: boolean; onCloseConfirm: () =>
       {blurModalOpen && <BlurModal />}
       {postProcessModalOpen && <PostProcessModal />}
       {settingsModalOpen && <SettingsModal />}
+      {newProjectModalOpen && <NewProjectModal />}
       {exportModalOpen && <ExportModal />}
       {referenceWindowOpen && <ReferenceWindow />}
       {closeConfirmOpen && <UnsavedCloseModal open={closeConfirmOpen} onClose={onCloseConfirm} />}
@@ -102,11 +109,18 @@ export const App: React.FC = () => {
   closeConfirmOpenRef.current = closeConfirmOpen;
   const savingRef = React.useRef(false);
   const lastAutoSavedRef = React.useRef<{
+    sceneId: string;
     layers: unknown;
     swatches: unknown;
     postProcess: unknown;
     referenceBoard: unknown;
     sceneNotes: unknown;
+    fps: number;
+    totalFrames: number;
+    playStart: number;
+    playEnd: number;
+    timelineMarkers: unknown;
+    audioTrack: unknown;
   } | null>(null);
 
   useEffect(() => {
@@ -150,7 +164,6 @@ export const App: React.FC = () => {
     isDirty,
     switchSceneTab,
     closeSceneTab,
-    addBlankSceneTab,
     activeTool,
     activeLayerId,
     layers,
@@ -168,7 +181,6 @@ export const App: React.FC = () => {
       isDirty: s.isDirty,
       switchSceneTab: s.switchSceneTab,
       closeSceneTab: s.closeSceneTab,
-      addBlankSceneTab: s.addBlankSceneTab,
       activeTool: s.activeTool,
       activeLayerId: s.activeLayerId,
       layers: s.layers,
@@ -202,14 +214,13 @@ export const App: React.FC = () => {
       if (res.canceled || (!res.content && !res.bytes) || !res.filePath) return;
       const parsed = await unpackProjectPayload(res);
       const st = useHarmonyStore.getState();
-      st.loadProjectData(parsed, res.filePath);
-      if (parsed.audioTrackPath && window.harmonyAPI.readAudioByPath) {
+      const loaded = st.loadProjectData(parsed, res.filePath);
+      if (!loaded.wasAlreadyOpen && parsed.audioTrackPath && window.harmonyAPI.readAudioByPath) {
         const audioRes = await window.harmonyAPI.readAudioByPath(parsed.audioTrackPath);
         if (!audioRes.canceled && audioRes.bytes && audioRes.name) {
           const track = await decodeAudioBufferTrack(audioRes.bytes, audioRes.name, audioRes.filePath);
           if (track) {
-            useHarmonyStore.getState().setAudioTrack(track);
-            useHarmonyStore.setState({ isDirty: false });
+            useHarmonyStore.getState().attachLoadedAudio(loaded.sceneId, track);
           }
         }
       }
@@ -267,11 +278,18 @@ export const App: React.FC = () => {
       const last = lastAutoSavedRef.current;
       if (
         last &&
+        last.sceneId === state.activeSceneId &&
         last.layers === state.layers &&
         last.swatches === state.swatches &&
         last.postProcess === state.postProcess &&
         last.referenceBoard === state.referenceBoard &&
-        last.sceneNotes === state.sceneNotes
+        last.sceneNotes === state.sceneNotes &&
+        last.fps === state.fps &&
+        last.totalFrames === state.totalFrames &&
+        last.playStart === state.playStart &&
+        last.playEnd === state.playEnd &&
+        last.timelineMarkers === state.timelineMarkers &&
+        last.audioTrack === state.audioTrack
       ) {
         return;
       }
@@ -282,35 +300,48 @@ export const App: React.FC = () => {
         if (fresh.showWelcome || !fresh.isDirty || fresh.isPlaying || (window as any).__celsketchDrawing) return;
         busy = true;
         try {
-          const snapshotLayers = fresh.layers;
-          const snapshotSwatches = fresh.swatches;
-          const snapshotPost = fresh.postProcess;
-          const snapshotRef = fresh.referenceBoard;
-          const snapshotNotes = fresh.sceneNotes;
+          const targetSceneId = fresh.activeSceneId;
+          const targetName = fresh.projectName;
+          const targetPath = fresh.projectPath;
+          const snap = {
+            sceneId: targetSceneId,
+            layers: fresh.layers,
+            swatches: fresh.swatches,
+            postProcess: fresh.postProcess,
+            referenceBoard: fresh.referenceBoard,
+            sceneNotes: fresh.sceneNotes,
+            fps: fresh.fps,
+            totalFrames: fresh.totalFrames,
+            playStart: fresh.playStart,
+            playEnd: fresh.playEnd,
+            timelineMarkers: fresh.timelineMarkers,
+            audioTrack: fresh.audioTrack
+          };
           const packed = await packProjectToZip(fresh.exportProjectData());
-          const res = await window.harmonyAPI!.autoSave(packed, fresh.projectPath);
+          const res = await window.harmonyAPI!.autoSave(packed, targetPath);
           if (res?.ok) {
-            lastAutoSavedRef.current = {
-              layers: snapshotLayers,
-              swatches: snapshotSwatches,
-              postProcess: snapshotPost,
-              referenceBoard: snapshotRef,
-              sceneNotes: snapshotNotes
-            };
-            // If Auto-Save saved directly to the real project file (like Ctrl+S), clear dirty flag if nothing changed mid-save!
-            if (res.savedToProject && fresh.projectPath) {
+            lastAutoSavedRef.current = snap;
+            // If Auto-Save saved directly to the real project file, clear dirty ONLY on targetSceneId if nothing changed mid-save!
+            if (res.savedToProject && targetPath) {
               const latest = useHarmonyStore.getState();
-              if (
-                latest.projectPath === fresh.projectPath &&
-                latest.layers === snapshotLayers &&
-                latest.swatches === snapshotSwatches &&
-                latest.postProcess === snapshotPost &&
-                latest.referenceBoard === snapshotRef &&
-                latest.sceneNotes === snapshotNotes
-              ) {
-                latest.setProjectMeta(latest.projectName, latest.projectPath);
+              const unchanged =
+                latest.activeSceneId === targetSceneId &&
+                latest.projectPath === targetPath &&
+                latest.layers === snap.layers &&
+                latest.swatches === snap.swatches &&
+                latest.postProcess === snap.postProcess &&
+                latest.referenceBoard === snap.referenceBoard &&
+                latest.sceneNotes === snap.sceneNotes &&
+                latest.fps === snap.fps &&
+                latest.totalFrames === snap.totalFrames &&
+                latest.playStart === snap.playStart &&
+                latest.playEnd === snap.playEnd &&
+                latest.timelineMarkers === snap.timelineMarkers &&
+                latest.audioTrack === snap.audioTrack;
+              latest.markSceneSaved(targetSceneId, targetName, targetPath, unchanged);
+              if (latest.activeSceneId === targetSceneId) {
+                saveProjectThumbnail(targetPath);
               }
-              saveProjectThumbnail(fresh.projectPath);
             }
             const now = new Date();
             const hh = String(now.getHours()).padStart(2, '0');
@@ -343,16 +374,7 @@ export const App: React.FC = () => {
   useEffect(() => {
     const onKeyDown = async (e: KeyboardEvent) => {
       const s = useHarmonyStore.getState();
-      if (
-        s.showWelcome ||
-        s.hsvModalOpen ||
-        s.levelsModalOpen ||
-        s.blurModalOpen ||
-        s.postProcessModalOpen ||
-        s.exportModalOpen ||
-        s.settingsModalOpen ||
-        closeConfirmOpenRef.current
-      ) {
+      if (s.showWelcome || hasAnyBlockingModal(s) || closeConfirmOpenRef.current) {
         return;
       }
       if (isTextEditingTarget(e.target)) return;
@@ -387,7 +409,7 @@ export const App: React.FC = () => {
         } else if (k === 'n') {
           if (e.repeat) return;
           e.preventDefault();
-          s.addBlankSceneTab();
+          s.setNewProjectModalOpen(true);
         } else if (k === 'r') {
           if (e.repeat) return;
           e.preventDefault();
@@ -415,7 +437,7 @@ export const App: React.FC = () => {
             const res = await window.harmonyAPI.openProject();
             if (!res.canceled && (res.content || res.bytes) && res.filePath) {
               const parsed = await unpackProjectPayload(res);
-              useHarmonyStore.getState().loadProjectData(parsed, res.filePath);
+              const loaded = useHarmonyStore.getState().loadProjectData(parsed, res.filePath);
               try {
                 const raw = localStorage.getItem('celsketch_recent_projects');
                 const list: string[] = raw ? JSON.parse(raw) : [];
@@ -424,13 +446,12 @@ export const App: React.FC = () => {
               } catch {
                 // ignore storage errors
               }
-              if (parsed.audioTrackPath && window.harmonyAPI.readAudioByPath) {
+              if (!loaded.wasAlreadyOpen && parsed.audioTrackPath && window.harmonyAPI.readAudioByPath) {
                 const audioRes = await window.harmonyAPI.readAudioByPath(parsed.audioTrackPath);
                 if (!audioRes.canceled && audioRes.bytes && audioRes.name) {
                   const track = await decodeAudioBufferTrack(audioRes.bytes, audioRes.name, audioRes.filePath);
                   if (track) {
-                    useHarmonyStore.getState().setAudioTrack(track);
-                    useHarmonyStore.setState({ isDirty: false });
+                    useHarmonyStore.getState().attachLoadedAudio(loaded.sceneId, track);
                   }
                 }
               }
@@ -464,6 +485,18 @@ export const App: React.FC = () => {
           if (!window.harmonyAPI) return;
           savingRef.current = true;
           try {
+            const targetSceneId = s.activeSceneId;
+            const snapLayers = s.layers;
+            const snapSwatches = s.swatches;
+            const snapPost = s.postProcess;
+            const snapRef = s.referenceBoard;
+            const snapNotes = s.sceneNotes;
+            const snapFps = s.fps;
+            const snapTotal = s.totalFrames;
+            const snapStart = s.playStart;
+            const snapEnd = s.playEnd;
+            const snapMarkers = s.timelineMarkers;
+            const snapAudio = s.audioTrack;
             const data = await packProjectToZip(s.exportProjectData());
             const res = e.shiftKey
               ? await window.harmonyAPI.saveProjectAs(data, s.projectName)
@@ -472,8 +505,24 @@ export const App: React.FC = () => {
               window.alert(`Erro ao salvar projeto: ${res.error}`);
             } else if (!res.canceled && res.filePath) {
               const name = res.filePath.split(/[\\/]/).pop()?.replace(/\.(celsketch|nexo|hrm)$/i, '') || s.projectName;
-              s.setProjectMeta(name, res.filePath);
-              saveProjectThumbnail(res.filePath);
+              const latest = useHarmonyStore.getState();
+              const unchanged =
+                latest.activeSceneId === targetSceneId &&
+                latest.layers === snapLayers &&
+                latest.swatches === snapSwatches &&
+                latest.postProcess === snapPost &&
+                latest.referenceBoard === snapRef &&
+                latest.sceneNotes === snapNotes &&
+                latest.fps === snapFps &&
+                latest.totalFrames === snapTotal &&
+                latest.playStart === snapStart &&
+                latest.playEnd === snapEnd &&
+                latest.timelineMarkers === snapMarkers &&
+                latest.audioTrack === snapAudio;
+              latest.markSceneSaved(targetSceneId, name, res.filePath, unchanged);
+              if (latest.activeSceneId === targetSceneId) {
+                saveProjectThumbnail(res.filePath);
+              }
               try {
                 const raw = localStorage.getItem('celsketch_recent_projects');
                 const list: string[] = raw ? JSON.parse(raw) : [];
@@ -717,8 +766,17 @@ export const App: React.FC = () => {
           onClick={async () => {
             try {
               const parsed = await unpackProjectPayload(recoveryOffer);
-              useHarmonyStore.getState().loadProjectData(parsed, null);
+              const loaded = useHarmonyStore.getState().loadProjectData(parsed, null);
               useHarmonyStore.setState({ isDirty: true });
+              if (parsed.audioTrackPath && window.harmonyAPI?.readAudioByPath) {
+                const audioRes = await window.harmonyAPI.readAudioByPath(parsed.audioTrackPath);
+                if (!audioRes.canceled && audioRes.bytes && audioRes.name) {
+                  const track = await decodeAudioBufferTrack(audioRes.bytes, audioRes.name, audioRes.filePath);
+                  if (track) {
+                    useHarmonyStore.getState().attachLoadedAudio(loaded.sceneId, track);
+                  }
+                }
+              }
               window.harmonyAPI?.clearRecovery?.();
               setRecoveryOffer(null);
             } catch (err) {
@@ -738,6 +796,7 @@ export const App: React.FC = () => {
     return (
       <Suspense fallback={<div style={{ width: '100vw', height: '100vh', background: '#171920' }} />}>
         <WelcomeScreen />
+        <NewProjectModal />
         {recoveryBanner}
         {closeConfirmOpen && (
           <UnsavedCloseModal open={closeConfirmOpen} onClose={() => setCloseConfirmOpen(false)} />
@@ -806,7 +865,7 @@ export const App: React.FC = () => {
               );
             })}
             <button
-              onClick={addBlankSceneTab}
+              onClick={() => useHarmonyStore.getState().setNewProjectModalOpen(true)}
               title="Nova cena em nova aba (Ctrl+N)"
               style={{
                 background: 'transparent',

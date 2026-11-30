@@ -139,6 +139,8 @@ export const TitleBar: React.FC = () => {
     };
   }, []);
 
+  const savingRef = useRef(false);
+
   // Refresh Recent Projects whenever File menu opens so Ctrl+S / Ctrl+O / Explorer opens show up immediately
   useEffect(() => {
     if (openMenu === 'file') {
@@ -247,13 +249,12 @@ export const TitleBar: React.FC = () => {
     setShowBrushSizeHud,
     setExportModalOpen,
     setShowWelcome,
+    setNewProjectModalOpen,
     resetView,
     clearCurrentFrame,
     duplicateFrameToNext,
-    newProject,
     exportProjectData,
     loadProjectData,
-    setProjectMeta,
     addLayer,
     importArtworkLayersBatch,
     clearTimelapse,
@@ -303,7 +304,7 @@ export const TitleBar: React.FC = () => {
 
   const handleNewScene = () => {
     setOpenMenu(null);
-    newProject();
+    setNewProjectModalOpen(true);
   };
 
   const handleExportTimelapse = async () => {
@@ -386,58 +387,93 @@ export const TitleBar: React.FC = () => {
 
   const handleSave = async () => {
     setOpenMenu(null);
-    if (window.harmonyAPI) {
-      try {
-        const data = await packProjectToZip(exportProjectData());
-        const res = await window.harmonyAPI.saveProject(data, projectPath, projectName);
-        if (res.error) {
-          window.alert(`Erro ao salvar projeto: ${res.error}`);
-          return;
-        }
-        if (!res.canceled && res.filePath) {
-          const name = res.filePath.split(/[\\/]/).pop()?.replace(/\.(celsketch|nexo|hrm)$/i, '') || projectName;
-          setProjectMeta(name, res.filePath);
-          setRecentProjects(saveRecentPath(res.filePath));
-          saveProjectThumbnail(res.filePath);
-        }
-      } catch (err) {
-        console.error('Save failed:', err);
-        window.alert('Falha ao salvar o projeto.');
+    if (!window.harmonyAPI || savingRef.current) return;
+    savingRef.current = true;
+    try {
+      const snap = useHarmonyStore.getState();
+      const targetSceneId = snap.activeSceneId;
+      const data = await packProjectToZip(exportProjectData());
+      const res = await window.harmonyAPI.saveProject(data, snap.projectPath, snap.projectName);
+      if (res.error) {
+        window.alert(`Erro ao salvar projeto: ${res.error}`);
+        return;
       }
+      if (!res.canceled && res.filePath) {
+        const name = res.filePath.split(/[\\/]/).pop()?.replace(/\.(celsketch|nexo|hrm)$/i, '') || snap.projectName;
+        const latest = useHarmonyStore.getState();
+        const unchanged =
+          latest.activeSceneId === targetSceneId &&
+          latest.layers === snap.layers &&
+          latest.swatches === snap.swatches &&
+          latest.postProcess === snap.postProcess &&
+          latest.referenceBoard === snap.referenceBoard &&
+          latest.sceneNotes === snap.sceneNotes &&
+          latest.fps === snap.fps &&
+          latest.totalFrames === snap.totalFrames &&
+          latest.playStart === snap.playStart &&
+          latest.playEnd === snap.playEnd &&
+          latest.timelineMarkers === snap.timelineMarkers &&
+          latest.audioTrack === snap.audioTrack;
+        latest.markSceneSaved(targetSceneId, name, res.filePath, unchanged);
+        setRecentProjects(saveRecentPath(res.filePath));
+        if (latest.activeSceneId === targetSceneId) saveProjectThumbnail(res.filePath);
+      }
+    } catch (err) {
+      console.error('Save failed:', err);
+      window.alert('Falha ao salvar o projeto.');
+    } finally {
+      savingRef.current = false;
     }
   };
 
   const handleSaveAs = async () => {
     setOpenMenu(null);
-    if (window.harmonyAPI) {
-      try {
-        const data = await packProjectToZip(exportProjectData());
-        const res = await window.harmonyAPI.saveProjectAs(data, projectName);
-        if (res.error) {
-          window.alert(`Erro ao salvar projeto: ${res.error}`);
-          return;
-        }
-        if (!res.canceled && res.filePath) {
-          const name = res.filePath.split(/[\\/]/).pop()?.replace(/\.(celsketch|nexo|hrm)$/i, '') || projectName;
-          setProjectMeta(name, res.filePath);
-          setRecentProjects(saveRecentPath(res.filePath));
-          saveProjectThumbnail(res.filePath);
-        }
-      } catch (err) {
-        console.error('Save As failed:', err);
-        window.alert('Falha ao salvar o projeto.');
+    if (!window.harmonyAPI || savingRef.current) return;
+    savingRef.current = true;
+    try {
+      const snap = useHarmonyStore.getState();
+      const targetSceneId = snap.activeSceneId;
+      const data = await packProjectToZip(exportProjectData());
+      const res = await window.harmonyAPI.saveProjectAs(data, snap.projectName);
+      if (res.error) {
+        window.alert(`Erro ao salvar projeto: ${res.error}`);
+        return;
       }
+      if (!res.canceled && res.filePath) {
+        const name = res.filePath.split(/[\\/]/).pop()?.replace(/\.(celsketch|nexo|hrm)$/i, '') || snap.projectName;
+        const latest = useHarmonyStore.getState();
+        const unchanged =
+          latest.activeSceneId === targetSceneId &&
+          latest.layers === snap.layers &&
+          latest.swatches === snap.swatches &&
+          latest.postProcess === snap.postProcess &&
+          latest.referenceBoard === snap.referenceBoard &&
+          latest.sceneNotes === snap.sceneNotes &&
+          latest.fps === snap.fps &&
+          latest.totalFrames === snap.totalFrames &&
+          latest.playStart === snap.playStart &&
+          latest.playEnd === snap.playEnd &&
+          latest.timelineMarkers === snap.timelineMarkers &&
+          latest.audioTrack === snap.audioTrack;
+        latest.markSceneSaved(targetSceneId, name, res.filePath, unchanged);
+        setRecentProjects(saveRecentPath(res.filePath));
+        if (latest.activeSceneId === targetSceneId) saveProjectThumbnail(res.filePath);
+      }
+    } catch (err) {
+      console.error('Save As failed:', err);
+      window.alert('Falha ao salvar o projeto.');
+    } finally {
+      savingRef.current = false;
     }
   };
 
-  const restoreProjectAudio = async (audioTrackPath?: string | null) => {
-    if (!audioTrackPath || !window.harmonyAPI?.readAudioByPath) return;
+  const restoreProjectAudio = async (sceneId: string, wasAlreadyOpen: boolean, audioTrackPath?: string | null) => {
+    if (wasAlreadyOpen || !audioTrackPath || !window.harmonyAPI?.readAudioByPath) return;
     const audioRes = await window.harmonyAPI.readAudioByPath(audioTrackPath);
     if (!audioRes.canceled && audioRes.bytes && audioRes.name) {
       const track = await decodeAudioBufferTrack(audioRes.bytes, audioRes.name, audioRes.filePath);
       if (track) {
-        setAudioTrack(track);
-        useHarmonyStore.setState({ isDirty: false });
+        useHarmonyStore.getState().attachLoadedAudio(sceneId, track);
       }
     }
   };
@@ -453,9 +489,9 @@ export const TitleBar: React.FC = () => {
       if (!res.canceled && (res.content || res.bytes)) {
         try {
           const parsed = await unpackProjectPayload(res);
-          loadProjectData(parsed, res.filePath || null);
+          const loaded = loadProjectData(parsed, res.filePath || null);
           if (res.filePath) setRecentProjects(saveRecentPath(res.filePath));
-          await restoreProjectAudio(parsed.audioTrackPath);
+          await restoreProjectAudio(loaded.sceneId, loaded.wasAlreadyOpen, parsed.audioTrackPath);
         } catch (err) {
           console.error('Failed to parse project file', err);
           window.alert('Arquivo de projeto inválido ou corrompido.');
@@ -475,9 +511,9 @@ export const TitleBar: React.FC = () => {
     if (!res.canceled && (res.content || res.bytes)) {
       try {
         const parsed = await unpackProjectPayload(res);
-        loadProjectData(parsed, filePath);
+        const loaded = loadProjectData(parsed, filePath);
         setRecentProjects(saveRecentPath(filePath));
-        await restoreProjectAudio(parsed.audioTrackPath);
+        await restoreProjectAudio(loaded.sceneId, loaded.wasAlreadyOpen, parsed.audioTrackPath);
       } catch (err) {
         console.error('Failed to parse recent project', err);
         window.alert('Arquivo de projeto inválido ou corrompido.');
@@ -625,7 +661,7 @@ export const TitleBar: React.FC = () => {
                 </button>
                 <div className="dropdown-sep" />
                 <button className="dropdown-item" onClick={() => { clearCurrentFrame(); setOpenMenu(null); }}>
-                  <span>Clear Current Frame</span><span style={{ color: '#888' }}>Del</span>
+                  <span>Clear Current Frame</span>
                 </button>
                 <button className="dropdown-item" onClick={() => { duplicateFrameToNext(); setOpenMenu(null); }}>
                   <span>Duplicate Frame to Next</span><span style={{ color: '#888' }}>F6</span>

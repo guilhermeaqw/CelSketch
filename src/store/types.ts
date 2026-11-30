@@ -28,6 +28,9 @@ export interface HistorySnapshot {
   activeLayerId?: string;
   canvasWidth?: number;
   canvasHeight?: number;
+  totalFrames?: number;
+  playStart?: number;
+  playEnd?: number;
 }
 
 export interface AudioTrackData {
@@ -179,6 +182,7 @@ export interface HarmonyState {
   postProcessModalOpen: boolean;
   postProcess: PostProcessSettings;
   settingsModalOpen: boolean;
+  newProjectModalOpen: boolean;
   showBrushSizeHud: boolean;
   customShortcuts: ShortcutMap;
   exportModalOpen: boolean;
@@ -257,7 +261,8 @@ export interface HarmonyState {
 
   setZoom: (zoom: number) => void;
   setShowWelcome: (show: boolean) => void;
-  createNewScene: (name: string, width: number, height: number, fps: number) => void;
+  setNewProjectModalOpen: (open: boolean) => void;
+  createNewScene: (name: string, width: number, height: number, fps: number, totalFrames?: number) => void;
   createWarmupScene: () => void;
   switchSceneTab: (id: string) => void;
   closeSceneTab: (id: string) => void;
@@ -373,12 +378,14 @@ export interface HarmonyState {
   extendExposureF5: () => void;
   reduceExposureShiftF5: () => void;
   setAudioTrack: (track: AudioTrackData | null) => void;
+  attachLoadedAudio: (sceneId: string, track: AudioTrackData) => void;
 
   pushUndoSnapshot: () => void;
   addStroke: (stroke: Stroke, insertAtBottom?: boolean) => void;
   addStrokesBatch: (strokes: Stroke[], materializeHeld?: boolean, bypassAlphaLock?: boolean) => void;
   moveStrokes: (strokeIds: string[], dx: number, dy: number) => void;
   replaceStrokes: (updated: Stroke[]) => void;
+  setFrameStrokes: (strokes: Stroke[]) => void;
   deleteStrokes: (strokeIds: string[]) => void;
   toggleTimelapseRecording: () => void;
   setTimelapseRootDir: (dir: string | null) => void;
@@ -395,11 +402,12 @@ export interface HarmonyState {
 
   // Project IO
   setProjectMeta: (name: string, path: string | null) => void;
+  markSceneSaved: (sceneId: string, name: string, path: string | null, shouldClearDirty?: boolean) => void;
   setAutoSaveEnabled: (enabled: boolean) => void;
   setAutoSaveIntervalSec: (sec: number) => void;
   setLastAutoSaveTime: (time: string | null) => void;
   exportProjectData: () => HarmonyProjectData;
-  loadProjectData: (data: HarmonyProjectData, filePath: string | null) => void;
+  loadProjectData: (data: HarmonyProjectData, filePath: string | null) => { sceneId: string; wasAlreadyOpen: boolean };
   newProject: () => void;
 }
 

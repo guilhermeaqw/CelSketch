@@ -359,10 +359,10 @@ export async function checkForUpdates(): Promise<UpdateCheckResult> {
 }
 
 let activeDownloadReq: http.ClientRequest | null = null;
-let activeDownloadCanceled = false;
+let activeDownloadToken = 0;
 
 export function cancelActiveDownload(): void {
-  activeDownloadCanceled = true;
+  activeDownloadToken += 1;
   if (activeDownloadReq) {
     try {
       activeDownloadReq.destroy();
@@ -380,7 +380,8 @@ export async function downloadUpdate(
   onProgress: (p: DownloadProgress) => void
 ): Promise<DownloadResult> {
   cancelActiveDownload();
-  activeDownloadCanceled = false;
+  const myToken = ++activeDownloadToken;
+  const isCanceled = () => myToken !== activeDownloadToken;
 
   const updatesDir = path.join(app.getPath('temp'), 'CelSketch-Updates');
   await fsp.mkdir(updatesDir, { recursive: true });
@@ -388,7 +389,7 @@ export async function downloadUpdate(
   // Never store downloaded temp file ending with '.asar' so nothing in Electron or AV hooks intercepts it
   const safeName = /\.asar$/i.test(rawSafeName) ? `${rawSafeName}-pkg` : rawSafeName;
   const finalPath = path.join(updatesDir, safeName);
-  const partPath = `${finalPath}.part`;
+  const partPath = `${finalPath}.${myToken}.part`;
 
   // If already downloaded and SHA-256 matches, reuse immediately!
   if (expectedSha256 && rawFs.existsSync(finalPath)) {
@@ -412,7 +413,7 @@ export async function downloadUpdate(
 
   return new Promise<DownloadResult>((resolve) => {
     const startRequest = (urlStr: string, redirectDepth: number) => {
-      if (activeDownloadCanceled) {
+      if (isCanceled()) {
         resolve({ ok: false, canceled: true });
         return;
       }
@@ -489,7 +490,7 @@ export async function downloadUpdate(
           };
 
           res.on('data', (chunk: Buffer) => {
-            if (activeDownloadCanceled) {
+            if (isCanceled()) {
               req.destroy();
               cleanupPart();
               finishWith({ ok: false, canceled: true });
@@ -524,7 +525,7 @@ export async function downloadUpdate(
           // Wait for 'close' (not 'finish') so Windows has 100% released the file handle before rename!
           fileStream.on('close', async () => {
             if (streamErrored || finished) return;
-            if (activeDownloadCanceled) {
+            if (isCanceled()) {
               cleanupPart();
               finishWith({ ok: false, canceled: true });
               return;
@@ -599,7 +600,7 @@ export async function downloadUpdate(
           res.on('error', (err) => {
             streamErrored = true;
             cleanupPart();
-            if (activeDownloadCanceled) {
+            if (isCanceled()) {
               finishWith({ ok: false, canceled: true });
             } else {
               finishWith({ ok: false, error: err?.message || 'Conexão interrompida durante o download.' });
@@ -613,8 +614,8 @@ export async function downloadUpdate(
         req.destroy(new Error('Tempo limite excedido durante o download.'));
       });
       req.on('error', (err) => {
-        activeDownloadReq = null;
-        if (activeDownloadCanceled) {
+        if (activeDownloadReq === req) activeDownloadReq = null;
+        if (isCanceled()) {
           resolve({ ok: false, canceled: true });
         } else {
           resolve({ ok: false, error: err?.message || 'Erro de rede durante o download.' });

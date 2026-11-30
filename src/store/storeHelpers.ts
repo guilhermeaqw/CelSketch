@@ -99,31 +99,50 @@ export function splitCelDurationsAt(
 
 /**
  * Single source of truth for resolving which strokes are visible on `frame` for `layer`.
- * Explicit blank frames (`layer.frames[frame] = []`) stop earlier celDurations & holdFrames!
+ * Explicit blank frames (`layer.frames[frame] = []`) stop earlier celDurations & holdFrames,
+ * matching `getEffectiveFrameStrokes` in `layerResolver.ts`!
  */
 export function resolveEffectiveStrokes(layer: DrawingLayer, frame: number): Stroke[] {
   if (layer.frames[frame] !== undefined) {
     return layer.frames[frame];
   }
-  if (layer.celDurations) {
-    let bestStart = -1;
-    for (const [k, rawDur] of Object.entries(layer.celDurations)) {
-      const start = Number(k);
-      const dur = Math.max(1, rawDur || 1);
-      if (start < frame && start + dur - 1 >= frame && layer.frames[start] !== undefined) {
-        if (start > bestStart) bestStart = start;
+  for (let f = frame - 1; f >= 1; f--) {
+    if (layer.frames[f] !== undefined) {
+      const dur = Math.max(1, layer.celDurations?.[f] ?? 1);
+      if (f + dur - 1 >= frame || layer.holdFrames) {
+        return layer.frames[f];
       }
-    }
-    if (bestStart !== -1) {
-      return layer.frames[bestStart] || [];
-    }
-  }
-  if (layer.holdFrames) {
-    for (let f = frame - 1; f >= 1; f--) {
-      if (layer.frames[f] !== undefined) return layer.frames[f];
+      return [];
     }
   }
   return [];
+}
+
+export function normalizeCelDurations(
+  frames: Record<number, Stroke[]>,
+  celDurations?: Record<number, number>
+): Record<number, number> {
+  if (!celDurations) return {};
+  const frameKeys = Object.keys(frames)
+    .map(Number)
+    .filter((n) => Number.isFinite(n))
+    .sort((a, b) => a - b);
+  const nextFrameByStart = new Map<number, number>();
+  for (let i = 0; i < frameKeys.length - 1; i++) {
+    nextFrameByStart.set(frameKeys[i], frameKeys[i + 1]);
+  }
+  const out: Record<number, number> = {};
+  for (const [k, rawDur] of Object.entries(celDurations)) {
+    const start = Number(k);
+    if (frames[start] === undefined) continue;
+    let dur = Math.max(1, Math.round(rawDur || 1));
+    const nextStart = nextFrameByStart.get(start);
+    if (nextStart !== undefined) {
+      dur = Math.min(dur, Math.max(1, nextStart - start));
+    }
+    if (dur > 1) out[start] = dur;
+  }
+  return out;
 }
 
 export function cloneStrokesWithNewIds(strokes: Stroke[], prefix = 'st-copy'): Stroke[] {
@@ -141,7 +160,61 @@ export function makeSnapshot(s: HarmonyState): HistorySnapshot {
     layers: cloneLayers(s.layers),
     activeLayerId: s.activeLayerId,
     canvasWidth: s.canvasWidth,
-    canvasHeight: s.canvasHeight
+    canvasHeight: s.canvasHeight,
+    totalFrames: s.totalFrames,
+    playStart: s.playStart,
+    playEnd: s.playEnd
+  };
+}
+
+export function hasAnyBlockingModal(s: Pick<
+  HarmonyState,
+  | 'hsvModalOpen'
+  | 'levelsModalOpen'
+  | 'blurModalOpen'
+  | 'postProcessModalOpen'
+  | 'exportModalOpen'
+  | 'settingsModalOpen'
+  | 'newProjectModalOpen'
+>): boolean {
+  return Boolean(
+    s.hsvModalOpen ||
+      s.levelsModalOpen ||
+      s.blurModalOpen ||
+      s.postProcessModalOpen ||
+      s.exportModalOpen ||
+      s.settingsModalOpen ||
+      s.newProjectModalOpen
+  );
+}
+
+export function sanitizeBucketReference(targetLayers: DrawingLayer[], prevBucketRef: string): string {
+  if (prevBucketRef === 'all' || prevBucketRef === 'active' || prevBucketRef === 'other') {
+    return prevBucketRef;
+  }
+  return targetLayers.some((l) => l.id === prevBucketRef) ? prevBucketRef : 'all';
+}
+
+export function resetTransientEditorState(targetLayers: DrawingLayer[], prevBucketRef: string) {
+  return {
+    isPlaying: false,
+    activeSelectionPoly: null,
+    activeSelectionPolys: null,
+    activeSelectionInverted: false,
+    hsvModalOpen: false,
+    hsvPreview: null,
+    levelsModalOpen: false,
+    levelsPreview: null,
+    blurModalOpen: false,
+    blurPreview: null,
+    postProcessModalOpen: false,
+    exportModalOpen: false,
+    settingsModalOpen: false,
+    newProjectModalOpen: false,
+    cropMode: false,
+    cameraViewMode: false,
+    timelapseFrames: [] as string[],
+    bucketReference: sanitizeBucketReference(targetLayers, prevBucketRef)
   };
 }
 
@@ -179,16 +252,11 @@ export function syncActiveTabInList(s: HarmonyState): SceneTab[] {
 
 export function findCoveringCelStart(layer: DrawingLayer, frame: number): number | null {
   if (layer.frames[frame] !== undefined) return frame;
-  if (layer.celDurations) {
-    let bestStart = -1;
-    for (const [k, rawDur] of Object.entries(layer.celDurations)) {
-      const start = Number(k);
-      const dur = Math.max(1, rawDur || 1);
-      if (start < frame && start + dur - 1 >= frame && layer.frames[start] !== undefined) {
-        if (start > bestStart) bestStart = start;
-      }
+  for (let f = frame - 1; f >= 1; f--) {
+    if (layer.frames[f] !== undefined) {
+      const dur = Math.max(1, layer.celDurations?.[f] ?? 1);
+      return f + dur - 1 >= frame ? f : null;
     }
-    if (bestStart !== -1) return bestStart;
   }
   return null;
 }

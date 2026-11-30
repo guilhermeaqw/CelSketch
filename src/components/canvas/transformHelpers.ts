@@ -94,7 +94,14 @@ export function mapStrokesToQuadPure(
     };
   };
 
+  const mapPolys = (polys?: Point[][]): Point[][] | undefined =>
+    polys ? polys.map((poly) => poly.map((pt) => { const m = mapPt(pt.x, pt.y); return { ...pt, x: m.x, y: m.y }; })) : undefined;
+
   return origStrokes.map((st) => {
+    const mappedPolys = {
+      ...(st.clipPolys ? { clipPolys: mapPolys(st.clipPolys) } : {}),
+      ...(st.extraPolys ? { extraPolys: mapPolys(st.extraPolys) } : {})
+    };
     if (st.tool === 'image') {
       const srcQuad = st.imageQuad || {
         tl: { x: st.imageX ?? 0, y: st.imageY ?? 0 },
@@ -117,6 +124,7 @@ export function mapStrokesToQuadPure(
       const minY = Math.min(...ys);
       return {
         ...st,
+        ...mappedPolys,
         imageX: minX,
         imageY: minY,
         imageW: Math.max(2, Math.max(...xs) - minX),
@@ -127,6 +135,7 @@ export function mapStrokesToQuadPure(
     if (st.tool === 'text') {
       return {
         ...st,
+        ...mappedPolys,
         fontSize: Math.max(8, Math.min(400, Math.round((st.fontSize || 48) * avgScale))),
         points: st.points.map((pt) => {
           const m = mapPt(pt.x, pt.y);
@@ -136,6 +145,7 @@ export function mapStrokesToQuadPure(
     }
     return {
       ...st,
+      ...mappedPolys,
       size: Math.max(0.5, Math.min(400, st.size * avgScale)),
       points: st.points.map((pt) => {
         const m = mapPt(pt.x, pt.y);
