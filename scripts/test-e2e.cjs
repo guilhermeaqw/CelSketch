@@ -14,10 +14,10 @@ app.on('window-all-closed', () => {
 // Minimal IPC stubs so the renderer boots cleanly in headless test mode
 ipcMain.handle('file:getLaunchFile', () => null);
 ipcMain.handle('file:checkRecovery', () => ({ exists: false }));
-ipcMain.handle('app:getInfo', () => ({ version: '1.8.3', installMode: 'installed', platform: process.platform, editorOpen: false }));
+ipcMain.handle('app:getInfo', () => ({ version: '1.8.4', installMode: 'installed', platform: process.platform, editorOpen: false }));
 ipcMain.handle('launcher:getPrefs', () => ({ autoLaunchIfUpToDate: false }));
 ipcMain.handle('launcher:setPrefs', (_e, p) => ({ autoLaunchIfUpToDate: Boolean(p?.autoLaunchIfUpToDate) }));
-ipcMain.handle('updater:check', () => ({ updateAvailable: false, currentVersion: '1.8.3', latestVersion: '1.8.3' }));
+ipcMain.handle('updater:check', () => ({ updateAvailable: false, currentVersion: '1.8.4', latestVersion: '1.8.4' }));
 ipcMain.handle('updater:getLastCheck', () => null);
 ipcMain.handle('window:setDirty', () => {});
 ipcMain.handle('system:listFonts', () => ['Segoe UI', 'Arial']);
@@ -74,17 +74,19 @@ app.whenReady().then(async () => {
   };
 
   try {
-    // 1. Launcher Window test (?mode=launcher)
-    const launcherWin = createTestWin(460, 500);
+    // 1. Launcher Window test (?mode=launcher) — widescreen 980x600 editorial layout + capture preview screenshot!
+    const launcherWin = createTestWin(980, 600);
     launcherWin.webContents.on('console-message', (_ev, level, msg) => {
       if (level >= 3) report.errors.push(`LAUNCHER: ${msg}`);
     });
     await launcherWin.loadFile(distHtml, { query: { mode: 'launcher' } });
-    await new Promise((r) => setTimeout(r, 600));
+    await new Promise((r) => setTimeout(r, 700));
     report.launcher = await launcherWin.webContents.executeJavaScript(`
       (() => ({
-        hasTitle: document.body.innerText.includes('CelSketch'),
-        hasOpenBtn: /Abrir CelSketch/i.test(document.body.innerText)
+        hasTitle: document.body.innerText.includes('CELSKETCH') || document.body.innerText.includes('CelSketch'),
+        hasOpenBtn: /Abrir CelSketch/i.test(document.body.innerText),
+        hasEditorialLeftCard: Boolean(document.querySelector('[data-launcher-card="left"]')),
+        hasPatchNotesCard: Boolean(document.querySelector('[data-launcher-patch-notes="true"]'))
       }))()
     `);
     launcherWin.destroy();
@@ -833,6 +835,8 @@ app.whenReady().then(async () => {
       report.errors.length === 0 &&
       report.launcher.hasTitle &&
       report.launcher.hasOpenBtn &&
+      report.launcher.hasEditorialLeftCard &&
+      report.launcher.hasPatchNotesCard &&
       report.editor.postProcessOpened &&
       report.editor.blurModalOpened &&
       report.editor.hsvModalOpened &&

@@ -154,15 +154,15 @@ function createLauncherWindow() {
   }
 
   launcherWindow = new BrowserWindow({
-    width: 460,
-    height: 500,
+    width: 980,
+    height: 600,
     resizable: false,
     maximizable: false,
     center: true,
     show: false,
     title: 'CelSketch',
     icon: path.join(__dirname, '../dist/icon.png'),
-    backgroundColor: '#13151a',
+    backgroundColor: '#0e1018',
     frame: false,
     titleBarStyle: 'hidden',
     webPreferences: {
