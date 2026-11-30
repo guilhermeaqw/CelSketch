@@ -117,6 +117,9 @@ export const useHarmonyStore = create<HarmonyState>((set, get) => ({
   liquifySize: typeof savedPrefs.liquifySize === 'number' ? savedPrefs.liquifySize : 90,
   liquifyStrength: typeof savedPrefs.liquifyStrength === 'number' ? savedPrefs.liquifyStrength : 55,
   referenceWindowOpen: false,
+  referenceBoard: { items: [], groups: [], grayscale: false },
+  notesPanelOpen: false,
+  sceneNotes: { notes: '', checklist: [] },
 
   timelapseRecording: false,
   timelapseRootDir: typeof savedPrefs.timelapseRootDir === 'string' ? savedPrefs.timelapseRootDir : null,
@@ -286,6 +289,23 @@ export const useHarmonyStore = create<HarmonyState>((set, get) => ({
   setLiquifySize: (liquifySize) => set({ liquifySize: Math.max(20, Math.min(300, Math.round(liquifySize))) }),
   setLiquifyStrength: (liquifyStrength) => set({ liquifyStrength: Math.max(10, Math.min(100, Math.round(liquifyStrength))) }),
   toggleReferenceWindow: () => set((s) => ({ referenceWindowOpen: !s.referenceWindowOpen })),
+  setReferenceBoard: (referenceBoard, markDirty = true) =>
+    set((s) => ({
+      referenceBoard,
+      ...(markDirty ? { isDirty: true } : {}),
+      openScenes: s.openScenes.map((sc) =>
+        sc.id === s.activeSceneId ? { ...sc, referenceBoard, ...(markDirty ? { isDirty: true } : {}) } : sc
+      )
+    })),
+  toggleNotesPanel: () => set((s) => ({ notesPanelOpen: !s.notesPanelOpen })),
+  setSceneNotes: (sceneNotes) =>
+    set((s) => ({
+      sceneNotes,
+      isDirty: true,
+      openScenes: s.openScenes.map((sc) =>
+        sc.id === s.activeSceneId ? { ...sc, sceneNotes, isDirty: true } : sc
+      )
+    })),
 
   setZoom: (zoom) =>
     set((s) => ({
@@ -334,6 +354,8 @@ export const useHarmonyStore = create<HarmonyState>((set, get) => ({
         activeSwatchId: 'sw-black',
         timelineMarkers: {},
         audioTrack: null,
+        referenceBoard: { items: [], groups: [], grayscale: false },
+        sceneNotes: { notes: '', checklist: [] },
         undoStack: [],
         redoStack: []
       };
@@ -354,6 +376,8 @@ export const useHarmonyStore = create<HarmonyState>((set, get) => ({
         isPlaying: false,
         timelineMarkers: {},
         audioTrack: null,
+        referenceBoard: newTab.referenceBoard,
+        sceneNotes: newTab.sceneNotes,
         swatches: DEFAULT_SWATCHES,
         activeSwatchId: 'sw-black',
         activeColor: '#141414',
@@ -400,6 +424,8 @@ export const useHarmonyStore = create<HarmonyState>((set, get) => ({
         activeSwatchId: 'sw-black',
         timelineMarkers: {},
         audioTrack: null,
+        referenceBoard: { items: [], groups: [], grayscale: false },
+        sceneNotes: { notes: '', checklist: [] },
         undoStack: [],
         redoStack: []
       };
@@ -419,6 +445,8 @@ export const useHarmonyStore = create<HarmonyState>((set, get) => ({
         isPlaying: false,
         timelineMarkers: {},
         audioTrack: null,
+        referenceBoard: newTab.referenceBoard,
+        sceneNotes: newTab.sceneNotes,
         activeTool: 'brush',
         swatches: DEFAULT_SWATCHES,
         activeSwatchId: 'sw-black',
@@ -467,6 +495,8 @@ export const useHarmonyStore = create<HarmonyState>((set, get) => ({
         activeSwatchId: target.activeSwatchId,
         timelineMarkers: target.timelineMarkers || {},
         audioTrack: target.audioTrack || null,
+        referenceBoard: target.referenceBoard || { items: [], groups: [], grayscale: false },
+        sceneNotes: target.sceneNotes || { notes: '', checklist: [] },
         isPlaying: false,
         undoStack: target.undoStack || [],
         redoStack: target.redoStack || []
@@ -497,6 +527,8 @@ export const useHarmonyStore = create<HarmonyState>((set, get) => ({
           isPlaying: false,
           audioTrack: null,
           timelineMarkers: {},
+          referenceBoard: { items: [], groups: [], grayscale: false },
+          sceneNotes: { notes: '', checklist: [] },
           undoStack: [],
           redoStack: [],
           activeSelectionPoly: null,
@@ -531,6 +563,8 @@ export const useHarmonyStore = create<HarmonyState>((set, get) => ({
         activeSwatchId: next.activeSwatchId,
         timelineMarkers: next.timelineMarkers || {},
         audioTrack: next.audioTrack || null,
+        referenceBoard: next.referenceBoard || { items: [], groups: [], grayscale: false },
+        sceneNotes: next.sceneNotes || { notes: '', checklist: [] },
         isPlaying: false,
         undoStack: next.undoStack || [],
         redoStack: next.redoStack || []

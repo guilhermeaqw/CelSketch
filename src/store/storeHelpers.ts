@@ -167,6 +167,8 @@ export function syncActiveTabInList(s: HarmonyState): SceneTab[] {
           activeSwatchId: s.activeSwatchId,
           timelineMarkers: s.timelineMarkers,
           audioTrack: s.audioTrack,
+          referenceBoard: s.referenceBoard,
+          sceneNotes: s.sceneNotes,
           undoStack: s.undoStack,
           redoStack: s.redoStack
         }

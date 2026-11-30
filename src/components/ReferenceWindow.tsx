@@ -4,7 +4,6 @@ import { useHarmonyStore } from '../store/useHarmonyStore';
 import { isTextEditingTarget } from '../utils/appUtils';
 import {
   GROUP_COLORS,
-  REF_BOARD_STORAGE_KEY,
   getNoteStyle,
   mapClientToMediaUV,
   type PersistedBoardState,
@@ -19,6 +18,10 @@ import { RefGroupFrame } from './reference/RefGroupFrame';
 export const ReferenceWindow: React.FC<{ standalone?: boolean }> = ({ standalone = false }) => {
   const referenceWindowOpen = useHarmonyStore((s) => s.referenceWindowOpen);
   const toggleReferenceWindow = useHarmonyStore((s) => s.toggleReferenceWindow);
+  const activeSceneId = useHarmonyStore((s) => s.activeSceneId);
+  const projectName = useHarmonyStore((s) => s.projectName);
+  const sceneReferenceBoard = useHarmonyStore((s) => s.referenceBoard);
+  const setReferenceBoard = useHarmonyStore((s) => s.setReferenceBoard);
   const setActiveColor = useHarmonyStore((s) => s.setActiveColor);
   const pushRecentColor = useHarmonyStore((s) => s.pushRecentColor);
 
@@ -60,6 +63,10 @@ export const ReferenceWindow: React.FC<{ standalone?: boolean }> = ({ standalone
   const activeCleanupRef = useRef<(() => void) | null>(null);
   const internalClipboardRef = useRef<{ items: RefItem[]; groups: RefGroup[] } | null>(null);
   const hydratedRef = useRef(false);
+  const suppressSyncRef = useRef(false);
+  const lastPushedJsonRef = useRef<string>('');
+  const lastSceneIdRef = useRef<string>(activeSceneId);
+  const pendingSaveRef = useRef<{ sceneId: string; payload: PersistedBoardState; json: string } | null>(null);
   const boardZoomRef = useRef<number>(boardZoom);
   const boardPanRef = useRef(boardPan);
   boardZoomRef.current = boardZoom;
@@ -93,55 +100,120 @@ export const ReferenceWindow: React.FC<{ standalone?: boolean }> = ({ standalone
     [standalone, setActiveColor, pushRecentColor]
   );
 
-  const hydrateBoard = useCallback(async () => {
-    try {
-      let raw = await window.harmonyAPI?.refGetBoardState?.();
-      if (!raw) raw = localStorage.getItem(REF_BOARD_STORAGE_KEY);
-      if (raw) {
-        const parsed: PersistedBoardState = JSON.parse(raw);
-        if (Array.isArray(parsed.items)) {
-          setItems(parsed.items.filter((it) => !it.src || !it.src.startsWith('blob:')));
-        }
-        if (Array.isArray(parsed.groups)) setGroups(parsed.groups);
-        if (typeof parsed.grayscale === 'boolean') setGrayscaleBoard(parsed.grayscale);
-      }
-    } catch {
-      // ignore corrupted storage
-    } finally {
-      hydratedRef.current = true;
-    }
+  // Apply an incoming per-scene board snapshot without echoing back as a user edit
+  const applyIncomingBoard = useCallback((parsed: PersistedBoardState | null) => {
+    suppressSyncRef.current = true;
+    const nextItems = Array.isArray(parsed?.items)
+      ? parsed!.items.filter((it) => !it.src || !it.src.startsWith('blob:'))
+      : [];
+    const nextGroups = Array.isArray(parsed?.groups) ? parsed!.groups : [];
+    const nextGray = Boolean(parsed?.grayscale);
+    setItems(nextItems);
+    setGroups(nextGroups);
+    setGrayscaleBoard(nextGray);
+    setSelectedIds([]);
+    setEditingNoteId(null);
+    setEditingGroupId(null);
+    lastPushedJsonRef.current = JSON.stringify({ items: nextItems, groups: nextGroups, grayscale: nextGray });
+    hydratedRef.current = true;
+    window.setTimeout(() => {
+      suppressSyncRef.current = false;
+    }, 0);
   }, []);
 
-  useEffect(() => {
-    if (isVisible && !hydratedRef.current) hydrateBoard();
-  }, [isVisible, hydrateBoard]);
-
+  // Embedded mode: bind 1:1 with the active scene's `referenceBoard` in Zustand (each .celsketch file has its own board!)
   useEffect(() => {
     if (standalone) return;
-    const unsub = window.harmonyAPI?.onRefPopoutClosed?.(() => {
-      hydratedRef.current = false;
+    // If user switched tabs before the short debounce fired, flush pending edits to the PREVIOUS scene tab!
+    if (lastSceneIdRef.current !== activeSceneId) {
+      const pending = pendingSaveRef.current;
+      if (pending && pending.sceneId === lastSceneIdRef.current) {
+        pendingSaveRef.current = null;
+        useHarmonyStore.setState((s) => ({
+          openScenes: s.openScenes.map((tab) =>
+            tab.id === pending.sceneId ? { ...tab, referenceBoard: pending.payload, isDirty: true } : tab
+          )
+        }));
+      }
+      lastSceneIdRef.current = activeSceneId;
+    }
+    const incomingJson = JSON.stringify({
+      items: sceneReferenceBoard?.items || [],
+      groups: sceneReferenceBoard?.groups || [],
+      grayscale: Boolean(sceneReferenceBoard?.grayscale)
+    });
+    if (incomingJson === lastPushedJsonRef.current && hydratedRef.current) return;
+    applyIncomingBoard(sceneReferenceBoard);
+  }, [standalone, activeSceneId, sceneReferenceBoard, applyIncomingBoard]);
+
+  // Standalone multi-monitor mode: hydrate from active scene via IPC & follow live scene switches!
+  useEffect(() => {
+    if (!standalone) return;
+    let cancelled = false;
+    window.harmonyAPI
+      ?.refGetBoardState?.()
+      .then((raw) => {
+        if (cancelled) return;
+        if (raw) {
+          try {
+            applyIncomingBoard(JSON.parse(raw));
+            return;
+          } catch {
+            // ignore corrupted JSON
+          }
+        }
+        applyIncomingBoard({ items: [], groups: [], grayscale: false });
+      })
+      .catch(() => {
+        if (!cancelled) applyIncomingBoard({ items: [], groups: [], grayscale: false });
+      });
+
+    const unsub = window.harmonyAPI?.onRefBoardUpdated?.((json) => {
+      if (json === lastPushedJsonRef.current) return;
+      try {
+        applyIncomingBoard(JSON.parse(json));
+      } catch {
+        // ignore
+      }
     });
     return () => {
+      cancelled = true;
       unsub?.();
     };
-  }, [standalone]);
+  }, [standalone, applyIncomingBoard]);
 
+  // Persist user edits back to the active scene's referenceBoard (and relay to popped-out window if open!)
   useEffect(() => {
-    if (!hydratedRef.current) return;
+    if (!hydratedRef.current || suppressSyncRef.current) return;
+    const payload: PersistedBoardState = { items, groups, grayscale: grayscaleBoard };
+    const json = JSON.stringify(payload);
+    if (json === lastPushedJsonRef.current) return;
+
+    const targetSceneId = activeSceneId;
+    pendingSaveRef.current = { sceneId: targetSceneId, payload, json };
+
     const t = window.setTimeout(() => {
-      const payload: PersistedBoardState = { items, groups, grayscale: grayscaleBoard };
-      const json = JSON.stringify(payload);
-      window.harmonyAPI?.refSetBoardState?.(json).catch(() => {});
-      if (json.length < 3_800_000) {
-        try {
-          localStorage.setItem(REF_BOARD_STORAGE_KEY, json);
-        } catch {
-          // ignore localStorage quota overflow
+      if (pendingSaveRef.current?.json === json) {
+        pendingSaveRef.current = null;
+      }
+      lastPushedJsonRef.current = json;
+      if (standalone) {
+        window.harmonyAPI?.refSetBoardState?.(json).catch(() => {});
+      } else {
+        if (useHarmonyStore.getState().activeSceneId === targetSceneId) {
+          setReferenceBoard(payload, true);
+          window.harmonyAPI?.refSetBoardState?.(json).catch(() => {});
+        } else {
+          useHarmonyStore.setState((s) => ({
+            openScenes: s.openScenes.map((tab) =>
+              tab.id === targetSceneId ? { ...tab, referenceBoard: payload, isDirty: true } : tab
+            )
+          }));
         }
       }
-    }, 350);
+    }, 120);
     return () => window.clearTimeout(t);
-  }, [items, groups, grayscaleBoard]);
+  }, [standalone, activeSceneId, items, groups, grayscaleBoard, setReferenceBoard]);
 
   useEffect(() => {
     if (standalone || !isVisible || !isDomFocused) return;
@@ -715,13 +787,13 @@ export const ReferenceWindow: React.FC<{ standalone?: boolean }> = ({ standalone
   };
 
   const handlePopOutToMonitor = async () => {
-    const json = JSON.stringify({ items, groups, grayscale: grayscaleBoard } satisfies PersistedBoardState);
-    await window.harmonyAPI?.refSetBoardState?.(json);
-    try {
-      if (json.length < 3_800_000) localStorage.setItem(REF_BOARD_STORAGE_KEY, json);
-    } catch {
-      // ignore
+    const payload: PersistedBoardState = { items, groups, grayscale: grayscaleBoard };
+    const json = JSON.stringify(payload);
+    lastPushedJsonRef.current = json;
+    if (!standalone) {
+      setReferenceBoard(payload, false);
     }
+    await window.harmonyAPI?.refSetBoardState?.(json);
     await window.harmonyAPI?.refOpenPopout?.();
     if (!standalone && referenceWindowOpen) toggleReferenceWindow();
   };
@@ -1058,6 +1130,7 @@ export const ReferenceWindow: React.FC<{ standalone?: boolean }> = ({ standalone
     >
       <RefToolbar
         standalone={standalone}
+        sceneName={standalone ? undefined : projectName}
         selectedCount={selectedIds.length}
         selectedHasGrouped={selectedHasGrouped}
         selectedRotation={selectedRotation}

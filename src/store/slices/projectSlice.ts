@@ -80,6 +80,8 @@ export const createProjectSlice = (set: HarmonySet, get: HarmonyGet): Partial<Ha
       timelineMarkers: s.timelineMarkers,
       audioTrackPath: s.audioTrack?.filePath || null,
       postProcess: s.postProcess,
+      referenceBoard: s.referenceBoard,
+      sceneNotes: s.sceneNotes,
       swatches: s.swatches,
       layers: s.layers
     };
@@ -112,6 +114,8 @@ export const createProjectSlice = (set: HarmonySet, get: HarmonyGet): Partial<Ha
             activeSwatchId: existing.activeSwatchId,
             timelineMarkers: existing.timelineMarkers || {},
             audioTrack: existing.audioTrack || null,
+            referenceBoard: existing.referenceBoard || { items: [], groups: [], grayscale: false },
+            sceneNotes: existing.sceneNotes || { notes: '', checklist: [] },
             undoStack: existing.undoStack || [],
             redoStack: existing.redoStack || [],
             isPlaying: false,
@@ -128,6 +132,21 @@ export const createProjectSlice = (set: HarmonySet, get: HarmonyGet): Partial<Ha
       const pEnd = Math.max(pStart, Math.min(total, data.playEnd ?? total));
       const markers = data.timelineMarkers || {};
       const firstActive = loadedLayers.find((l) => l.type !== 'folder')?.id || loadedLayers[0].id;
+      const loadedRefBoard =
+        data.referenceBoard && Array.isArray(data.referenceBoard.items)
+          ? {
+              items: data.referenceBoard.items,
+              groups: Array.isArray(data.referenceBoard.groups) ? data.referenceBoard.groups : [],
+              grayscale: Boolean(data.referenceBoard.grayscale)
+            }
+          : { items: [], groups: [], grayscale: false };
+      const loadedNotes =
+        data.sceneNotes && typeof data.sceneNotes === 'object'
+          ? {
+              notes: typeof data.sceneNotes.notes === 'string' ? data.sceneNotes.notes : '',
+              checklist: Array.isArray(data.sceneNotes.checklist) ? data.sceneNotes.checklist : []
+            }
+          : { notes: '', checklist: [] };
 
       const newTab: SceneTab = {
         id,
@@ -148,6 +167,8 @@ export const createProjectSlice = (set: HarmonySet, get: HarmonyGet): Partial<Ha
         activeSwatchId: loadedSwatches[0].id,
         timelineMarkers: markers,
         audioTrack: null,
+        referenceBoard: loadedRefBoard,
+        sceneNotes: loadedNotes,
         undoStack: [],
         redoStack: []
       };
@@ -167,6 +188,8 @@ export const createProjectSlice = (set: HarmonySet, get: HarmonyGet): Partial<Ha
         currentFrame: pStart,
         timelineMarkers: markers,
         audioTrack: null,
+        referenceBoard: loadedRefBoard,
+        sceneNotes: loadedNotes,
         postProcess: data.postProcess ? { ...DEFAULT_POST_PROCESS, ...data.postProcess } : { ...DEFAULT_POST_PROCESS },
         swatches: loadedSwatches,
         activeSwatchId: loadedSwatches[0].id,

@@ -39,6 +39,9 @@ const ExportModal = lazy(() =>
 const ReferenceWindow = lazy(() =>
   import('./components/ReferenceWindow').then((m) => ({ default: m.ReferenceWindow }))
 );
+const NotesChecklistPanel = lazy(() =>
+  import('./components/NotesChecklistPanel').then((m) => ({ default: m.NotesChecklistPanel }))
+);
 const UnsavedCloseModal = lazy(() =>
   import('./components/UnsavedCloseModal').then((m) => ({ default: m.UnsavedCloseModal }))
 );
@@ -54,7 +57,8 @@ const LazyModalHost: React.FC<{ closeConfirmOpen: boolean; onCloseConfirm: () =>
     postProcessModalOpen,
     settingsModalOpen,
     exportModalOpen,
-    referenceWindowOpen
+    referenceWindowOpen,
+    notesPanelOpen
   } = useHarmonyStore(
     useShallow((s) => ({
       hsvModalOpen: s.hsvModalOpen,
@@ -63,7 +67,8 @@ const LazyModalHost: React.FC<{ closeConfirmOpen: boolean; onCloseConfirm: () =>
       postProcessModalOpen: s.postProcessModalOpen,
       settingsModalOpen: s.settingsModalOpen,
       exportModalOpen: s.exportModalOpen,
-      referenceWindowOpen: s.referenceWindowOpen
+      referenceWindowOpen: s.referenceWindowOpen,
+      notesPanelOpen: s.notesPanelOpen
     }))
   );
 
@@ -76,6 +81,7 @@ const LazyModalHost: React.FC<{ closeConfirmOpen: boolean; onCloseConfirm: () =>
       {settingsModalOpen && <SettingsModal />}
       {exportModalOpen && <ExportModal />}
       {referenceWindowOpen && <ReferenceWindow />}
+      {notesPanelOpen && <NotesChecklistPanel />}
       {closeConfirmOpen && <UnsavedCloseModal open={closeConfirmOpen} onClose={onCloseConfirm} />}
     </>
   );
@@ -95,7 +101,13 @@ const StatusBarFrame: React.FC = () => {
 export const App: React.FC = () => {
   const [recoveryOffer, setRecoveryOffer] = useState<{ content?: string; bytes?: Uint8Array; mtimeMs: number } | null>(null);
   const [closeConfirmOpen, setCloseConfirmOpen] = useState(false);
-  const lastAutoSavedRef = React.useRef<{ layers: unknown; swatches: unknown; postProcess: unknown } | null>(null);
+  const lastAutoSavedRef = React.useRef<{
+    layers: unknown;
+    swatches: unknown;
+    postProcess: unknown;
+    referenceBoard: unknown;
+    sceneNotes: unknown;
+  } | null>(null);
 
   useEffect(() => {
     const unsub = window.harmonyAPI?.onRequestClose?.(() => {
@@ -107,9 +119,27 @@ export const App: React.FC = () => {
       st.setActiveColor(hex);
       st.pushRecentColor(hex);
     });
+    const unsubRefBoard = window.harmonyAPI?.onRefBoardUpdated?.((json) => {
+      if (!json) return;
+      try {
+        const parsed = JSON.parse(json);
+        if (!parsed || typeof parsed !== 'object') return;
+        useHarmonyStore.getState().setReferenceBoard(
+          {
+            items: Array.isArray(parsed.items) ? parsed.items : [],
+            groups: Array.isArray(parsed.groups) ? parsed.groups : [],
+            grayscale: Boolean(parsed.grayscale)
+          },
+          true
+        );
+      } catch {
+        // ignore malformed JSON
+      }
+    });
     return () => {
       if (unsub) unsub();
       if (unsubRefColor) unsubRefColor();
+      if (unsubRefBoard) unsubRefBoard();
     };
   }, []);
 
@@ -146,6 +176,19 @@ export const App: React.FC = () => {
       setLastAutoSaveTime: s.setLastAutoSaveTime
     }))
   );
+
+  // Sync active scene's Reference Board to any popped-out multi-monitor Reference Window when switching scenes or loading files
+  useEffect(() => {
+    if (showWelcome) return;
+    const board = useHarmonyStore.getState().referenceBoard;
+    window.harmonyAPI?.refSetBoardState?.(
+      JSON.stringify({
+        items: board?.items || [],
+        groups: board?.groups || [],
+        grayscale: Boolean(board?.grayscale)
+      })
+    ).catch(() => {});
+  }, [activeSceneId, showWelcome]);
 
   // Open project helper (handles Explorer double-click + saved audio reload)
   const openProjectPathDirectly = async (filePath: string) => {
@@ -222,7 +265,9 @@ export const App: React.FC = () => {
         last &&
         last.layers === state.layers &&
         last.swatches === state.swatches &&
-        last.postProcess === state.postProcess
+        last.postProcess === state.postProcess &&
+        last.referenceBoard === state.referenceBoard &&
+        last.sceneNotes === state.sceneNotes
       ) {
         return;
       }
@@ -236,13 +281,17 @@ export const App: React.FC = () => {
           const snapshotLayers = fresh.layers;
           const snapshotSwatches = fresh.swatches;
           const snapshotPost = fresh.postProcess;
+          const snapshotRef = fresh.referenceBoard;
+          const snapshotNotes = fresh.sceneNotes;
           const packed = await packProjectToZip(fresh.exportProjectData());
           const res = await window.harmonyAPI!.autoSave(packed, fresh.projectPath);
           if (res?.ok) {
             lastAutoSavedRef.current = {
               layers: snapshotLayers,
               swatches: snapshotSwatches,
-              postProcess: snapshotPost
+              postProcess: snapshotPost,
+              referenceBoard: snapshotRef,
+              sceneNotes: snapshotNotes
             };
             // If Auto-Save saved directly to the real project file (like Ctrl+S), clear dirty flag if nothing changed mid-save!
             if (res.savedToProject && fresh.projectPath) {
@@ -251,7 +300,9 @@ export const App: React.FC = () => {
                 latest.projectPath === fresh.projectPath &&
                 latest.layers === snapshotLayers &&
                 latest.swatches === snapshotSwatches &&
-                latest.postProcess === snapshotPost
+                latest.postProcess === snapshotPost &&
+                latest.referenceBoard === snapshotRef &&
+                latest.sceneNotes === snapshotNotes
               ) {
                 latest.setProjectMeta(latest.projectName, latest.projectPath);
               }
@@ -476,6 +527,13 @@ export const App: React.FC = () => {
         if (!e.repeat) {
           e.preventDefault();
           s.toggleReferenceWindow();
+        }
+        return;
+      }
+      if (matchesShortcutCombo(e, sc.toggle_notes)) {
+        if (!e.repeat) {
+          e.preventDefault();
+          s.toggleNotesPanel();
         }
         return;
       }

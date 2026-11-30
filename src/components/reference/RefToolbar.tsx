@@ -23,6 +23,7 @@ import { NOTE_PALETTE, type RefItem } from './types';
 
 export interface RefToolbarProps {
   standalone: boolean;
+  sceneName?: string;
   selectedCount: number;
   selectedHasGrouped: boolean;
   selectedRotation: number | null;
@@ -54,6 +55,7 @@ export interface RefToolbarProps {
 
 export const RefToolbar: React.FC<RefToolbarProps> = ({
   standalone,
+  sceneName,
   selectedCount,
   selectedHasGrouped,
   selectedRotation,
@@ -101,8 +103,23 @@ export const RefToolbar: React.FC<RefToolbarProps> = ({
         flexShrink: 0
       }}
     >
-      <div style={{ display: 'flex', alignItems: 'center', gap: 6, paddingLeft: 3 }}>
-        <span style={{ fontSize: 11.5, fontWeight: 700, color: '#e5e7eb' }}>Referência</span>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 6, paddingLeft: 3, minWidth: 0 }}>
+        <span style={{ fontSize: 11.5, fontWeight: 700, color: '#e5e7eb', whiteSpace: 'nowrap' }}>Referência</span>
+        {sceneName && (
+          <span
+            style={{
+              fontSize: 10,
+              color: '#9ca3af',
+              maxWidth: 96,
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              whiteSpace: 'nowrap'
+            }}
+            title={`Prancheta vinculada à cena: ${sceneName}`}
+          >
+            • {sceneName}
+          </span>
+        )}
         {selectedCount > 1 && (
           <span
             style={{

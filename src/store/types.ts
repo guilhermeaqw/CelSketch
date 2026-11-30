@@ -17,6 +17,8 @@ import type {
   Point,
   PoseTag,
   PostProcessSettings,
+  RefBoardData,
+  SceneNotesData,
   Stroke,
   ToolId
 } from '../types/harmony';
@@ -55,6 +57,8 @@ export interface SceneTab {
   activeSwatchId: string;
   timelineMarkers: Record<number, string>;
   audioTrack: AudioTrackData | null;
+  referenceBoard: RefBoardData;
+  sceneNotes: SceneNotesData;
   undoStack: HistorySnapshot[];
   redoStack: HistorySnapshot[];
 }
@@ -145,6 +149,9 @@ export interface HarmonyState {
   liquifySize: number;
   liquifyStrength: number;
   referenceWindowOpen: boolean;
+  referenceBoard: RefBoardData;
+  notesPanelOpen: boolean;
+  sceneNotes: SceneNotesData;
 
   // Timelapse recording
   timelapseRecording: boolean;
@@ -243,6 +250,9 @@ export interface HarmonyState {
   setLiquifySize: (size: number) => void;
   setLiquifyStrength: (strength: number) => void;
   toggleReferenceWindow: () => void;
+  setReferenceBoard: (board: RefBoardData, markDirty?: boolean) => void;
+  toggleNotesPanel: () => void;
+  setSceneNotes: (notes: SceneNotesData) => void;
 
   setZoom: (zoom: number) => void;
   setShowWelcome: (show: boolean) => void;

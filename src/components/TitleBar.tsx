@@ -16,7 +16,8 @@ import {
   Camera,
   Sparkles,
   ChevronDown,
-  Settings
+  Settings,
+  CheckSquare
 } from 'lucide-react';
 import { TitleBarPopovers } from './TitleBarPopovers';
 import { useShallow } from 'zustand/react/shallow';
@@ -147,6 +148,8 @@ export const TitleBar: React.FC = () => {
     timelapseCount,
     performanceMode,
     referenceWindowOpen,
+    notesPanelOpen,
+    pendingSceneTasks,
     showBrushSizeHud,
     canUndo,
     canRedo
@@ -179,6 +182,8 @@ export const TitleBar: React.FC = () => {
       timelapseCount: s.timelapseFrames.length,
       performanceMode: s.performanceMode,
       referenceWindowOpen: s.referenceWindowOpen,
+      notesPanelOpen: s.notesPanelOpen,
+      pendingSceneTasks: (s.sceneNotes?.checklist || []).filter((it) => !it.done).length,
       showBrushSizeHud: s.showBrushSizeHud,
       canUndo: s.undoStack.length > 0,
       canRedo: s.redoStack.length > 0
@@ -196,6 +201,7 @@ export const TitleBar: React.FC = () => {
     setTimelapseRootDir,
     setPerformanceMode,
     toggleReferenceWindow,
+    toggleNotesPanel,
     toggleSymmetry,
     setPerspectiveMode,
     setAudioTrack,
@@ -625,7 +631,10 @@ export const TitleBar: React.FC = () => {
                   <span>Moldura de Câmera</span><span>{showCameraFrame ? '✓' : ''}</span>
                 </button>
                 <button className="dropdown-item" onClick={() => { toggleReferenceWindow(); setOpenMenu(null); }}>
-                  <span>Janela de Referência</span><span>{referenceWindowOpen ? '✓' : ''}</span>
+                  <span>Janela de Referência (Cena)</span><span>{referenceWindowOpen ? '✓' : ''}</span>
+                </button>
+                <button className="dropdown-item" onClick={() => { toggleNotesPanel(); setOpenMenu(null); }}>
+                  <span>Checklist &amp; Anotações (Alt+N)</span><span>{notesPanelOpen ? '✓' : ''}</span>
                 </button>
                 <button className="dropdown-item" onClick={() => { toggleGrayscaleMode(); setOpenMenu(null); }}>
                   <span>Visualizar P&B (Ctrl+Y)</span><span>{grayscaleMode ? '✓' : ''}</span>
@@ -862,9 +871,36 @@ export const TitleBar: React.FC = () => {
         <button
           className={`icon-btn ${referenceWindowOpen ? 'active' : ''}`}
           onClick={toggleReferenceWindow}
-          title="Janela de Referência estilo PureRef (Imagens, GIFs, MP4, Notas e Multi-Monitor)"
+          data-ref-btn="true"
+          title="Prancheta de Referência desta cena (salva dentro do arquivo .celsketch — Imagens, GIFs, MP4, Notas e Multi-Monitor)"
         >
           <span>Ref</span>
+        </button>
+
+        <button
+          className={`icon-btn ${notesPanelOpen ? 'active' : ''}`}
+          onClick={toggleNotesPanel}
+          data-notes-btn="true"
+          style={{ gap: 4 }}
+          title="Checklist & Anotações da Cena e Gerais (Alt+N)"
+        >
+          <CheckSquare size={12} />
+          <span>Notas</span>
+          {pendingSceneTasks > 0 && (
+            <span
+              style={{
+                fontSize: 9.5,
+                fontWeight: 700,
+                padding: '0 4px',
+                borderRadius: 99,
+                background: notesPanelOpen ? 'rgba(255,255,255,0.22)' : 'rgba(58,134,255,0.28)',
+                color: notesPanelOpen ? '#fff' : '#93c5fd',
+                lineHeight: '14px'
+              }}
+            >
+              {pendingSceneTasks}
+            </span>
+          )}
         </button>
 
         {postProcessActive && (

@@ -853,9 +853,16 @@ ipcMain.handle('ref:pickColor', (_event, hex: string) => {
   return { ok: true };
 });
 
-ipcMain.handle('ref:setBoardState', (_event, json: string) => {
+ipcMain.handle('ref:setBoardState', (event, json: string) => {
   if (typeof json === 'string') {
     sharedRefBoardJson = json;
+    // Relay cleanly to the OTHER window (Editor <-> Popped-out Reference Window) without echoing back!
+    if (mainWindow && !mainWindow.isDestroyed() && event.sender !== mainWindow.webContents) {
+      mainWindow.webContents.send('ref:boardUpdated', json);
+    }
+    if (refWindow && !refWindow.isDestroyed() && event.sender !== refWindow.webContents) {
+      refWindow.webContents.send('ref:boardUpdated', json);
+    }
   }
   return { ok: true };
 });

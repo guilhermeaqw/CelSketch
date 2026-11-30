@@ -186,6 +186,39 @@ export interface PostProcessSettings {
   filmGrain: number;
 }
 
+export interface ChecklistItem {
+  id: string;
+  text: string;
+  done: boolean;
+  tag?: 'line' | 'cor' | 'anim' | 'geral';
+}
+
+export interface SceneNotesData {
+  notes: string;
+  checklist: ChecklistItem[];
+}
+
+export interface RefBoardData {
+  items: Array<{
+    id: string;
+    kind: 'image' | 'gif' | 'video' | 'text';
+    src?: string;
+    name?: string;
+    x: number;
+    y: number;
+    w: number;
+    h: number;
+    flipX?: boolean;
+    rotation?: number;
+    groupId?: string | null;
+    text?: string;
+    noteColor?: string;
+    fontSize?: number;
+  }>;
+  groups: Array<{ id: string; name: string; color: string }>;
+  grayscale?: boolean;
+}
+
 export interface HarmonyProjectData {
   version: string;
   name: string;
@@ -198,6 +231,8 @@ export interface HarmonyProjectData {
   timelineMarkers?: Record<number, string>;
   audioTrackPath?: string | null;
   postProcess?: PostProcessSettings;
+  referenceBoard?: RefBoardData;
+  sceneNotes?: SceneNotesData;
   swatches: ColourSwatch[];
   layers: DrawingLayer[];
 }
@@ -321,6 +356,7 @@ declare global {
       refSetBoardState?: (json: string) => Promise<{ ok: boolean }>;
       refGetBoardState?: () => Promise<string | null>;
       onRefColorPicked?: (callback: (hex: string) => void) => () => void;
+      onRefBoardUpdated?: (callback: (json: string) => void) => () => void;
       onRefPopoutClosed?: (callback: () => void) => () => void;
     };
   }

@@ -59,31 +59,34 @@ export async function packProjectToZip(data: HarmonyProjectData): Promise<Uint8A
   const dataUrlToAssetRef = new Map<string, string>();
   let assetCounter = 0;
 
+  const packDataUrl = (dataUrl: string, prefix = 'img'): string | null => {
+    let ref = dataUrlToAssetRef.get(dataUrl);
+    if (ref) return ref;
+    const commaIdx = dataUrl.indexOf(',');
+    const header = commaIdx > 0 ? dataUrl.slice(5, commaIdx) : '';
+    const isBase64 = header.includes(';base64');
+    if (isBase64 && commaIdx > 0) {
+      const mime = header.split(';')[0] || 'image/png';
+      const ext = mimeToExt(mime);
+      assetCounter += 1;
+      const assetPath = `assets/${prefix}_${String(assetCounter).padStart(4, '0')}.${ext}`;
+      const b64 = dataUrl.slice(commaIdx + 1);
+      zip.file(assetPath, base64ToBytes(b64), { compression: 'STORE' });
+      ref = `${ASSET_PREFIX}${assetPath}`;
+      dataUrlToAssetRef.set(dataUrl, ref);
+      return ref;
+    }
+    return null;
+  };
+
   const slimLayers: DrawingLayer[] = (data.layers || []).map((layer) => {
     const slimFrames: Record<number, any[]> = {};
     for (const [fKey, strokes] of Object.entries(layer.frames || {})) {
       const f = Number(fKey);
       slimFrames[f] = (strokes || []).map((st) => {
         if (st.tool === 'image' && st.imageDataUrl && st.imageDataUrl.startsWith('data:')) {
-          let ref = dataUrlToAssetRef.get(st.imageDataUrl);
-          if (!ref) {
-            const commaIdx = st.imageDataUrl.indexOf(',');
-            const header = commaIdx > 0 ? st.imageDataUrl.slice(5, commaIdx) : '';
-            const isBase64 = header.includes(';base64');
-            if (isBase64 && commaIdx > 0) {
-              const mime = header.split(';')[0] || 'image/png';
-              const ext = mimeToExt(mime);
-              assetCounter += 1;
-              const assetPath = `assets/img_${String(assetCounter).padStart(4, '0')}.${ext}`;
-              const b64 = st.imageDataUrl.slice(commaIdx + 1);
-              zip.file(assetPath, base64ToBytes(b64), { compression: 'STORE' });
-              ref = `${ASSET_PREFIX}${assetPath}`;
-              dataUrlToAssetRef.set(st.imageDataUrl, ref);
-            }
-          }
-          if (ref) {
-            return { ...st, imageDataUrl: ref };
-          }
+          const ref = packDataUrl(st.imageDataUrl, 'img');
+          if (ref) return { ...st, imageDataUrl: ref };
         }
         return st;
       });
@@ -91,10 +94,27 @@ export async function packProjectToZip(data: HarmonyProjectData): Promise<Uint8A
     return { ...layer, frames: slimFrames };
   });
 
+  // Pack per-scene Reference Board images/GIFs directly into binary ZIP assets (skipping ephemeral blob: URLs)
+  const slimRefBoard = data.referenceBoard
+    ? {
+        ...data.referenceBoard,
+        items: (data.referenceBoard.items || [])
+          .filter((it) => !it.src || !it.src.startsWith('blob:'))
+          .map((it) => {
+            if (it.src && it.src.startsWith('data:')) {
+              const ref = packDataUrl(it.src, 'ref');
+              if (ref) return { ...it, src: ref };
+            }
+            return it;
+          })
+      }
+    : undefined;
+
   const scenePayload: HarmonyProjectData = {
     ...data,
     version: '2.0',
-    layers: slimLayers
+    layers: slimLayers,
+    referenceBoard: slimRefBoard
   };
 
   zip.file('scene.json', JSON.stringify(scenePayload), {
@@ -145,6 +165,13 @@ export async function unpackProjectPayload(payload: {
             if (st.tool === 'image' && typeof st.imageDataUrl === 'string' && st.imageDataUrl.startsWith(ASSET_PREFIX)) {
               st.imageDataUrl = await resolveAsset(st.imageDataUrl);
             }
+          }
+        }
+      }
+      if (parsed.referenceBoard && Array.isArray(parsed.referenceBoard.items)) {
+        for (const item of parsed.referenceBoard.items) {
+          if (typeof item.src === 'string' && item.src.startsWith(ASSET_PREFIX)) {
+            item.src = await resolveAsset(item.src);
           }
         }
       }

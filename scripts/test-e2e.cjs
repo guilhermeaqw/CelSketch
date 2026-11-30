@@ -14,10 +14,10 @@ app.on('window-all-closed', () => {
 // Minimal IPC stubs so the renderer boots cleanly in headless test mode
 ipcMain.handle('file:getLaunchFile', () => null);
 ipcMain.handle('file:checkRecovery', () => ({ exists: false }));
-ipcMain.handle('app:getInfo', () => ({ version: '1.7.0', installMode: 'installed', platform: process.platform, editorOpen: false }));
+ipcMain.handle('app:getInfo', () => ({ version: '1.8.0', installMode: 'installed', platform: process.platform, editorOpen: false }));
 ipcMain.handle('launcher:getPrefs', () => ({ autoLaunchIfUpToDate: false }));
 ipcMain.handle('launcher:setPrefs', (_e, p) => ({ autoLaunchIfUpToDate: Boolean(p?.autoLaunchIfUpToDate) }));
-ipcMain.handle('updater:check', () => ({ updateAvailable: false, currentVersion: '1.7.0', latestVersion: '1.7.0' }));
+ipcMain.handle('updater:check', () => ({ updateAvailable: false, currentVersion: '1.8.0', latestVersion: '1.8.0' }));
 ipcMain.handle('updater:getLastCheck', () => null);
 ipcMain.handle('window:setDirty', () => {});
 ipcMain.handle('system:listFonts', () => ['Segoe UI', 'Arial']);
@@ -460,6 +460,89 @@ app.whenReady().then(async () => {
         }
         const renderedRulerFrames = document.querySelectorAll('[title^="Frame "]').length;
 
+        // v1.8.0 Test 1: Checklist & Anotações panel (Scene + Global scopes)
+        let notesChecklistWorked = false;
+        const notesBtn = document.querySelector('[data-notes-btn="true"]');
+        if (notesBtn) {
+          notesBtn.click();
+          await sleep(160);
+          const notesPanel = document.querySelector('[data-notes-panel="true"]');
+          const taskInput = document.querySelector('[data-new-task-input="true"]');
+          const addTaskBtn = document.querySelector('[data-add-task-btn="true"]');
+          if (notesPanel && taskInput && addTaskBtn) {
+            const nativeSetter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+            nativeSetter.call(taskInput, 'Limpar lineart do personagem');
+            taskInput.dispatchEvent(new Event('input', { bubbles: true }));
+            await sleep(40);
+            addTaskBtn.click();
+            await sleep(100);
+            const todoItem = document.querySelector('[data-checklist-item="todo"]');
+            const checkBtn = todoItem && todoItem.querySelector('button');
+            checkBtn && checkBtn.click();
+            await sleep(80);
+            const doneItem = document.querySelector('[data-checklist-item="done"]');
+
+            // Switch to Global tab and add a global task accessible from any scene!
+            const globalTab = document.querySelector('[data-notes-tab="global"]');
+            globalTab && globalTab.click();
+            await sleep(80);
+            const globalInput = document.querySelector('[data-new-task-input="true"]');
+            const globalAddBtn = document.querySelector('[data-add-task-btn="true"]');
+            if (globalInput && globalAddBtn) {
+              nativeSetter.call(globalInput, 'Revisar paleta geral do episodio');
+              globalInput.dispatchEvent(new Event('input', { bubbles: true }));
+              await sleep(40);
+              globalAddBtn.click();
+              await sleep(80);
+            }
+            const globalTaskVisible = Boolean(document.querySelector('[data-checklist-item="todo"]'));
+            // Switch back to Scene tab and verify our completed scene task is still there
+            const sceneTab = document.querySelector('[data-notes-tab="scene"]');
+            sceneTab && sceneTab.click();
+            await sleep(80);
+            const sceneTaskPersisted = Boolean(document.querySelector('[data-checklist-item="done"]'));
+            notesChecklistWorked = Boolean(todoItem && doneItem && globalTaskVisible && sceneTaskPersisted);
+          }
+          // Close notes panel cleanly
+          notesBtn.click();
+          await sleep(80);
+        }
+
+        // v1.8.0 Test 2: Per-Scene Reference Board isolation across scene tabs!
+        let perSceneRefBoardIsolated = false;
+        const refBtn = document.querySelector('[data-ref-btn="true"]');
+        if (refBtn) {
+          refBtn.click();
+          await sleep(220);
+          const addRefNoteBtn = document.querySelector('[data-ref-window] button[title="Adicionar Nota de Texto"]');
+          if (addRefNoteBtn) {
+            addRefNoteBtn.click();
+            await sleep(220);
+            const scene1RefCount = document.querySelectorAll('[data-ref-window] [data-ref-item]').length;
+            // Create a new blank scene tab (+) -> its Reference Board MUST start completely empty (0 items)!
+            const newSceneBtn = document.querySelector('button[title*="Nova cena em nova aba"]');
+            if (newSceneBtn) {
+              newSceneBtn.click();
+              await sleep(240);
+              const scene2RefCount = document.querySelectorAll('[data-ref-window] [data-ref-item]').length;
+              // Switch back to Scene 1 tab -> its Reference Board MUST restore its 1 item!
+              const sceneTabs = Array.from(document.querySelectorAll('.center-pane > .panel-tabs > .panel-tab'));
+              if (sceneTabs.length >= 2) {
+                sceneTabs[0].click();
+                await sleep(240);
+                const scene1RestoredCount = document.querySelectorAll('[data-ref-window] [data-ref-item]').length;
+                perSceneRefBoardIsolated = scene1RefCount === 1 && scene2RefCount === 0 && scene1RestoredCount === 1;
+              }
+            }
+          }
+          refBtn.click();
+          await sleep(80);
+        }
+
+        // Trigger Ctrl+S one more time so the saved ZIP includes our scene notes & per-scene referenceBoard!
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true, bubbles: true }));
+        await sleep(260);
+
         return {
           menuTexts,
           toolbarTexts,
@@ -485,6 +568,8 @@ app.whenReady().then(async () => {
           smartFillBrushWorked,
           deleteAndRefillWorked,
           specificLayerRefWorked,
+          notesChecklistWorked,
+          perSceneRefBoardIsolated,
           smartFillDebug: window.__smartFillDebug || null,
           renderedRulerFramesFor600: renderedRulerFrames,
           timelineVirtualized: renderedRulerFrames > 10 && renderedRulerFrames < 140
@@ -508,6 +593,8 @@ app.whenReady().then(async () => {
       })()
     `);
     editorWin.destroy();
+    // Reset stub IPC sharedBoard so standalone Reference Window test starts cleanly with 0 items
+    sharedBoard = null;
 
     // 3. Standalone Multi-Monitor Reference Window (?mode=reference)
     const refWin = createTestWin(600, 640);
@@ -637,6 +724,8 @@ app.whenReady().then(async () => {
       report.editor.smartFillBrushWorked &&
       report.editor.deleteAndRefillWorked &&
       report.editor.specificLayerRefWorked &&
+      report.editor.notesChecklistWorked &&
+      report.editor.perSceneRefBoardIsolated &&
       report.editor.timelineVirtualized &&
       report.zipCodec.isValidZipHeader &&
       report.webglBenchmark.hasWebGL2 &&

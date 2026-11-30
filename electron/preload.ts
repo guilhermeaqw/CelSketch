@@ -82,6 +82,11 @@ contextBridge.exposeInMainWorld('harmonyAPI', {
     ipcRenderer.on('ref:colorPicked', listener);
     return () => ipcRenderer.removeListener('ref:colorPicked', listener);
   },
+  onRefBoardUpdated: (callback: (json: string) => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, json: string) => callback(json);
+    ipcRenderer.on('ref:boardUpdated', listener);
+    return () => ipcRenderer.removeListener('ref:boardUpdated', listener);
+  },
   onRefPopoutClosed: (callback: () => void) => {
     const listener = () => callback();
     ipcRenderer.on('ref:popoutClosed', listener);
