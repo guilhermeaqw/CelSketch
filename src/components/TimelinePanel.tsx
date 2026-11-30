@@ -34,6 +34,7 @@ import { PoseTag } from '../types/harmony';
 import { CelHoverPreview, SafeNumInput, TAG_COLORS, formatTimecode } from './timeline/TimelineHelpers';
 
 const LAYER_COLUMN_WIDTH = 232;
+const RULER_HEIGHT = 40;
 
 function TimelinePopover({ label, children }: { label: string; children: React.ReactNode }) {
   const id = React.useId();
@@ -80,6 +81,7 @@ function TimelinePopover({ label, children }: { label: string; children: React.R
 }
 
 export const TimelinePanel: React.FC = () => {
+  const [showTimecode, setShowTimecode] = useState(false);
   const [dragLayerIdx, setDragLayerIdx] = useState<number | null>(null);
   const [editingLayerId, setEditingLayerId] = useState<string | null>(null);
   const [editingName, setEditingName] = useState('');
@@ -665,21 +667,14 @@ export const TimelinePanel: React.FC = () => {
             <Layers size={12} />
             <span style={{ fontSize: 10.5 }}>Onion</span>
           </button>
-          <span
-            style={{
-              fontFamily: 'monospace',
-              fontSize: 11,
-              color: '#93c5fd',
-              background: '#181818',
-              padding: '2px 6px',
-              borderRadius: 3,
-              border: '1px solid #333',
-              marginLeft: 2
-            }}
-            title="Tempo (MM:SS+Frame)"
+          <button
+            type="button"
+            className="timeline-counter"
+            title={showTimecode ? 'Mostrar número do quadro' : 'Mostrar timecode'}
+            onClick={() => setShowTimecode(value => !value)}
           >
-            Q{currentFrame} · {formatTimecode(currentFrame, fps)}
-          </span>
+            {showTimecode ? formatTimecode(currentFrame, fps) : `Quadro ${currentFrame}`}
+          </button>
         </div>
         <div className="timeline-control-group">
           <TimelinePopover label={`${fps} fps`}>
@@ -757,7 +752,7 @@ export const TimelinePanel: React.FC = () => {
           <div
             style={{
               display: 'flex',
-              height: 28,
+              height: RULER_HEIGHT,
               width: LAYER_COLUMN_WIDTH + gridWidth,
               position: 'sticky',
               top: 0,
@@ -770,7 +765,7 @@ export const TimelinePanel: React.FC = () => {
             <div
               style={{
                 width: LAYER_COLUMN_WIDTH,
-                height: 28,
+                height: RULER_HEIGHT,
                 flexShrink: 0,
                 position: 'sticky',
                 left: 0,
@@ -928,7 +923,7 @@ export const TimelinePanel: React.FC = () => {
               }}
               style={{
                 display: 'flex',
-                height: 28,
+                height: RULER_HEIGHT,
                 width: gridWidth,
                 position: 'relative',
                 cursor: 'ew-resize',
@@ -987,6 +982,8 @@ export const TimelinePanel: React.FC = () => {
               {/* Draggable Onion Skin Brackets on the Ruler (Pen-friendly PointerEvents + Grab Handles) */}
               {onionSkin && currentFrame > 1 && (
                 <div
+                  className="timeline-onion-range prev"
+                  data-empty={onionPrev === 0}
                   onPointerDown={(e) => {
                     e.stopPropagation();
                     e.preventDefault();
@@ -1000,9 +997,6 @@ export const TimelinePanel: React.FC = () => {
                     width: Math.max(10, Math.min(currentFrame - 1, onionPrev) * timelineCellWidth),
                     bottom: 0,
                     height: 11,
-                    background: onionPrev > 0 ? 'rgba(239, 68, 68, 0.78)' : 'transparent',
-                    borderLeft: '4px solid #ff6b6b',
-                    borderRadius: '3px 0 0 0',
                     cursor: 'ew-resize',
                     zIndex: 14,
                     touchAction: 'none',
@@ -1012,6 +1006,8 @@ export const TimelinePanel: React.FC = () => {
               )}
               {onionSkin && currentFrame < totalFrames && (
                 <div
+                  className="timeline-onion-range next"
+                  data-empty={onionNext === 0}
                   onPointerDown={(e) => {
                     e.stopPropagation();
                     e.preventDefault();
@@ -1025,9 +1021,6 @@ export const TimelinePanel: React.FC = () => {
                     width: Math.max(10, Math.min(totalFrames - currentFrame, onionNext) * timelineCellWidth),
                     bottom: 0,
                     height: 11,
-                    background: onionNext > 0 ? 'rgba(34, 197, 94, 0.78)' : 'transparent',
-                    borderRight: '4px solid #4ade80',
-                    borderRadius: '0 3px 0 0',
                     cursor: 'ew-resize',
                     zIndex: 14,
                     touchAction: 'none',
@@ -1036,7 +1029,7 @@ export const TimelinePanel: React.FC = () => {
                 />
               )}
 
-              {leftSpacerPx > 0 && <div style={{ width: leftSpacerPx, height: 28, flexShrink: 0 }} />}
+              {leftSpacerPx > 0 && <div style={{ width: leftSpacerPx, height: RULER_HEIGHT, flexShrink: 0 }} />}
               {visibleFrames.map((f) => {
                 const isCurr = f === currentFrame;
                 const inPlayRange = f >= playStart && f <= playEnd;
@@ -1047,26 +1040,22 @@ export const TimelinePanel: React.FC = () => {
                     title={marker ? `Frame ${f}: ${marker}` : `Frame ${f}`}
                     style={{
                       width: timelineCellWidth,
-                      height: 28,
-                      borderRight: '1px solid #383838',
-                      borderTop: inPlayRange ? '2px solid #3a86ff' : '2px solid transparent',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      fontSize: 9.5,
+                      height: RULER_HEIGHT,
+                      flexShrink: 0,
                       position: 'relative',
-                      background: isCurr ? '#e53935' : f % 5 === 0 ? '#343434' : 'transparent',
-                      color: isCurr ? '#fff' : f % 5 === 0 ? '#ddd' : '#777',
-                      fontWeight: isCurr || f % 5 === 0 ? 700 : 400
+                      borderTop: inPlayRange ? '2px solid #4776ad' : '2px solid transparent'
                     }}
+                    className="timeline-ruler-cell"
+                    data-major={f === 1 || f % 5 === 0}
+                    data-current={isCurr}
                   >
-                    <span>{f % 5 === 0 || f === 1 || isCurr ? f : '·'}</span>
+                    <span className="timeline-ruler-number">{f % 5 === 0 || f === 1 || isCurr ? f : ''}</span>
                     {marker && (
                       <span
                         style={{
                           position: 'absolute',
-                          top: 1,
+                          top: -1,
+                          lineHeight: '10px',
                           left: 2,
                           fontSize: 8.5,
                           color: '#facc15',
@@ -1088,7 +1077,7 @@ export const TimelinePanel: React.FC = () => {
           <div
             style={{
               position: 'absolute',
-              top: 28,
+              top: RULER_HEIGHT,
               bottom: 0,
               left: LAYER_COLUMN_WIDTH + (currentFrame - 1) * timelineCellWidth + timelineCellWidth / 2 - 1,
               width: 2,

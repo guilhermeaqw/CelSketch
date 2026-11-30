@@ -486,6 +486,23 @@ app.whenReady().then(async () => {
 
         // Test Horizontal Timeline Virtualization with 600 frames!
         const timeline = document.querySelector('.timeline-pane');
+        const counter = timeline.querySelector('.timeline-counter');
+        const frameLabel = counter.textContent;
+        if (!frameLabel.startsWith('Quadro ')) throw new Error('Expected frame number by default');
+        counter.click();
+        await sleep(40);
+        if (!counter.textContent.includes(':')) throw new Error('Expected timecode');
+        counter.click();
+        await sleep(40);
+        if (counter.textContent !== frameLabel) throw new Error('Counter changed the current frame');
+        const onionButton = timeline.querySelector('button[title^="Onion Skin:"]');
+        if (!timeline.querySelector('.timeline-onion-range')) onionButton.click();
+        await sleep(40);
+        const numberRect = timeline.querySelector('[data-current=true] .timeline-ruler-number').getBoundingClientRect();
+        const onionRange = timeline.querySelector('.timeline-onion-range');
+        if (!onionRange || numberRect.bottom > onionRange.getBoundingClientRect().top) {
+          throw new Error('Onion skin overlaps frame numbers');
+        }
         const triggers = Array.from(timeline.querySelectorAll('button[popovertarget]'));
         if (triggers.length !== 3) throw new Error('Missing timeline controls');
         for (const trigger of triggers) {
