@@ -43,6 +43,7 @@ import {
   detectIsWeakHardware,
   setGlobalEcoMode
 } from '../utils/canvasRenderer';
+import { getCachedImage } from '../utils/layerResolver';
 import { applyHslToCanvas, isNoopHsv } from '../utils/hsvUtils';
 import { applyLevelsToCanvas, isNoopLevels } from '../utils/levelsUtils';
 import { applyBlurToCanvas, isNoopBlur } from '../utils/blurUtils';
@@ -1608,10 +1609,17 @@ export const CanvasStage: React.FC = () => {
         return existing.canvas;
       }
 
-      // Fast O(1) incremental append: if strokes only had new stroke(s) pushed at the end,
+      // Fast O(1) incremental append: if strokes only had new non-image/non-eraser stroke(s) pushed at the end,
       // stamp ONLY the newly added stroke(s) instead of re-rendering 100+ older strokes!
+      const hasAsyncOrDestructiveAppend =
+        existing &&
+        strokes.length > existing.count &&
+        strokes
+          .slice(existing.count)
+          .some((st) => st.tool === 'image' || st.tool === 'eraser' || st.tool === 'erase_poly');
       if (
         existing &&
+        !hasAsyncOrDestructiveAppend &&
         existing.width === canvasWidth &&
         existing.height === canvasHeight &&
         existing.imgTick === imageTick &&
@@ -2806,9 +2814,23 @@ export const CanvasStage: React.FC = () => {
     //  - 'lasso': loose loop fills all enclosed areas inside
     //  - 'brush': swipe across multiple closed areas without leaking to background
     if (effectiveTool === 'enclosefill') {
+      if (!isLayerEffectivelyVisible(activeLayer, layers)) {
+        showFillToast('Esta camada está oculta (ou outra camada está em Solo "S").', false);
+        return;
+      }
       if (activeLayer.alphaLock && getEffectiveFrameStrokes(activeLayer, currentFrame).length === 0) {
         showFillToast('Camada vazia com Alpha Lock ativo — desative o cadeado de transparência.', false);
         return;
+      }
+      if (activeLayer.clippingMask) {
+        const idx = layers.findIndex((l) => l.id === activeLayer.id);
+        let baseIdx = idx + 1;
+        while (baseIdx < layers.length && layers[baseIdx].clippingMask) baseIdx++;
+        const baseLayer = layers[baseIdx];
+        if (!baseLayer || getEffectiveFrameStrokes(baseLayer, currentFrame).length === 0) {
+          showFillToast('Clipping Mask ativo em camada base vazia — desative (Ctrl+Alt+G) ou pinte a base primeiro.', false);
+          return;
+        }
       }
       if (encloseMode === 'silhouette') {
         const outcome = performOutsideClickSilhouetteFill(
@@ -2827,6 +2849,13 @@ export const CanvasStage: React.FC = () => {
         );
         if (outcome.fill) {
           const fillRes = outcome.fill;
+          // Pre-warm image cache & invalidate active layer bitmap cache so re-fills after deleting/clearing ALWAYS render immediately!
+          getCachedImage(fillRes.dataUrl);
+          for (const key of Array.from(layerBitmapCacheRef.current.keys())) {
+            if (key.startsWith(`${activeLayerId}:`)) {
+              layerBitmapCacheRef.current.delete(key);
+            }
+          }
           pushRecentColor(activeColor);
           addStroke(
             {
@@ -3496,6 +3525,12 @@ export const CanvasStage: React.FC = () => {
                 );
         if (outcome.fill) {
           const fillRes = outcome.fill;
+          getCachedImage(fillRes.dataUrl);
+          for (const key of Array.from(layerBitmapCacheRef.current.keys())) {
+            if (key.startsWith(`${activeLayerId}:`)) {
+              layerBitmapCacheRef.current.delete(key);
+            }
+          }
           pushRecentColor(activeColor);
           addStroke(
             {

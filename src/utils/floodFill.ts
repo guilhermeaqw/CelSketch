@@ -10,7 +10,7 @@ import { renderFrameToCanvas, renderStroke } from './canvasRenderer';
 export function performFloodFill(
   layers: DrawingLayer[],
   activeLayerId: string,
-  reference: 'all' | 'other' | 'active',
+  reference: string,
   frame: number,
   width: number,
   height: number,
@@ -27,12 +27,20 @@ export function performFloodFill(
   const sy = Math.round(startY);
   if (sx < 0 || sy < 0 || sx >= width || sy >= height) return null;
 
-  const targetLayers =
-    reference === 'active'
-      ? layers.filter((l) => l.id === activeLayerId)
-      : reference === 'other'
-        ? layers.filter((l) => l.id !== activeLayerId)
-        : layers;
+  const specificLayer =
+    reference !== 'all' && reference !== 'active' && reference !== 'other'
+      ? layers.find((l) => l.id === reference && l.type === 'drawing') || null
+      : null;
+
+  const isSingleLayerMode = reference === 'active' || Boolean(specificLayer);
+  const singleLayerObj = specificLayer || (reference === 'active' ? layers.find((l) => l.id === activeLayerId) || null : null);
+  const targetLayers = isSingleLayerMode
+    ? singleLayerObj
+      ? [singleLayerObj]
+      : []
+    : reference === 'other'
+      ? layers.filter((l) => l.id !== activeLayerId)
+      : layers;
 
   const srcCanvas = document.createElement('canvas');
   srcCanvas.width = width;
@@ -40,10 +48,10 @@ export function performFloodFill(
   const sctx = srcCanvas.getContext('2d', { willReadFrequently: true });
   if (!sctx) return null;
 
-  if (reference === 'all' || reference === 'other') {
+  if (!isSingleLayerMode) {
     renderFrameToCanvas(srcCanvas, targetLayers, frame, width, height, '#ffffff', false);
   } else {
-    // Active layer only: transparent background + keyframe transform alignment
+    // Single layer (active OR specific chosen layer): transparent background + keyframe transform alignment
     sctx.clearRect(0, 0, width, height);
     const active = targetLayers[0];
     if (active) {
@@ -113,8 +121,8 @@ export function performFloodFill(
   const rawMatches = (idx: number) => {
     if (clipMask && !clipMask[idx]) return false;
     const p = idx * 4;
-    if (reference === 'active' && sa < 20) {
-      // Filling transparent region on active layer: stop at any opaque stroke
+    if (isSingleLayerMode && sa < 20) {
+      // Filling transparent region on single reference layer: stop at any opaque stroke
       return srcData[p + 3] <= tolerance;
     }
     return (
@@ -372,7 +380,7 @@ function simplifyContourRDP(pts: Point[], eps: number): Point[] {
 export function performMagicWandPolygon(
   layers: DrawingLayer[],
   activeLayerId: string,
-  reference: 'all' | 'other' | 'active',
+  reference: string,
   frame: number,
   width: number,
   height: number,
@@ -386,13 +394,24 @@ export function performMagicWandPolygon(
   const sy = Math.round(startY);
   if (sx < 0 || sy < 0 || sx >= width || sy >= height) return null;
 
+  const specificLayer =
+    reference !== 'all' && reference !== 'active' && reference !== 'other'
+      ? layers.find((l) => l.id === reference && l.type === 'drawing') || null
+      : null;
+
   // If active layer is blank and reference is 'active', automatically fall back to 'all' visible layers
   const activeObj = layers.find((l) => l.id === activeLayerId);
   const activeHasStrokes = activeObj ? getEffectiveFrameStrokes(activeObj, frame).length > 0 : false;
-  const effectiveRef: 'all' | 'other' | 'active' = reference === 'active' && !activeHasStrokes ? 'all' : reference;
+  const effectiveRef = specificLayer
+    ? reference
+    : reference === 'active' && !activeHasStrokes
+      ? 'all'
+      : reference;
 
-  const targetLayers =
-    effectiveRef === 'active'
+  const isSingle = Boolean(specificLayer) || effectiveRef === 'active';
+  const targetLayers = specificLayer
+    ? [specificLayer]
+    : effectiveRef === 'active'
       ? layers.filter((l) => l.id === activeLayerId)
       : effectiveRef === 'other'
         ? layers.filter((l) => l.id !== activeLayerId)
@@ -403,7 +422,7 @@ export function performMagicWandPolygon(
   const sctx = srcCanvas.getContext('2d', { willReadFrequently: true });
   if (!sctx) return null;
 
-  if (effectiveRef === 'all' || effectiveRef === 'other') {
+  if (!isSingle) {
     renderFrameToCanvas(srcCanvas, targetLayers, frame, width, height, '#ffffff', false);
   } else {
     sctx.clearRect(0, 0, width, height);
@@ -431,7 +450,7 @@ export function performMagicWandPolygon(
 
   const rawMatches = (idx: number) => {
     const p = idx * 4;
-    if (effectiveRef === 'active' && sa < 20) return srcData[p + 3] <= tolerance;
+    if (isSingle && sa < 20) return srcData[p + 3] <= tolerance;
     return (
       Math.abs(srcData[p] - sr) <= tolerance &&
       Math.abs(srcData[p + 1] - sg) <= tolerance &&

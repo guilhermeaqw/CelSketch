@@ -132,7 +132,7 @@ export interface HarmonyState {
   polygonSides: number;
   gradientMode: 'linear' | 'radial';
   gradientToTransparent: boolean;
-  bucketReference: 'all' | 'other' | 'active';
+  bucketReference: string; // 'all' | 'active' | specific drawing layer ID
   bucketTolerance: number;
   bucketExpand: number;
   bucketCloseGap: number;
@@ -230,7 +230,7 @@ export interface HarmonyState {
   setPolygonSides: (sides: number) => void;
   setGradientMode: (mode: 'linear' | 'radial') => void;
   setGradientToTransparent: (toTransparent: boolean) => void;
-  setBucketReference: (ref: 'all' | 'other' | 'active') => void;
+  setBucketReference: (ref: string) => void;
   setBucketTolerance: (tol: number) => void;
   setBucketExpand: (px: number) => void;
   setBucketCloseGap: (px: number) => void;

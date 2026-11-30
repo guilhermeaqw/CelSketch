@@ -710,14 +710,22 @@ export const createLayerSlice = (set: HarmonySet, _get: HarmonyGet): Partial<Har
           isDirty: true
         };
       }
-      const fallbackActive = remaining.find((l) => l.type !== 'folder')?.id || remaining[0].id;
+      const fallbackActive =
+        remaining.find((l) => l.type === 'drawing')?.id ||
+        remaining.find((l) => l.type !== 'folder')?.id ||
+        remaining[0].id;
       const nextActive = targetIds.has(s.activeLayerId) ? fallbackActive : s.activeLayerId;
+      const nextBucketRef =
+        s.bucketReference !== 'all' && s.bucketReference !== 'active' && targetIds.has(s.bucketReference)
+          ? 'all'
+          : s.bucketReference;
       return {
         undoStack: [...s.undoStack.slice(-39), makeSnapshot(s)],
         redoStack: [],
         layers: remaining,
         activeLayerId: nextActive,
         selectedLayerIds: [nextActive],
+        bucketReference: nextBucketRef,
         isDirty: true
       };
     }),

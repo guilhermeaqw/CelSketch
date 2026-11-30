@@ -88,7 +88,7 @@ export const useHarmonyStore = create<HarmonyState>((set, get) => ({
   gradientToTransparent: true,
   bucketReference:
     savedPrefs.smartFillPrefsV2 &&
-    (savedPrefs.bucketReference === 'active' || savedPrefs.bucketReference === 'other' || savedPrefs.bucketReference === 'all')
+    (savedPrefs.bucketReference === 'active' || savedPrefs.bucketReference === 'all')
       ? savedPrefs.bucketReference
       : 'all',
   bucketTolerance: typeof savedPrefs.bucketTolerance === 'number' ? savedPrefs.bucketTolerance : 32,

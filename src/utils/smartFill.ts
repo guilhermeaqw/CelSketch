@@ -3,7 +3,8 @@ import { traceSelectionPath } from './selectionUtils';
 import { getEffectiveFrameStrokes, getInterpolatedLayerTransform } from './layerResolver';
 import { renderFrameToCanvas, renderStroke } from './canvasRenderer';
 
-export type SmartFillReference = 'all' | 'other' | 'active';
+/** 'all' = all visible layers, 'active' = current layer, 'other' = all visible except current, or any specific layer.id */
+export type SmartFillReference = string;
 
 export interface SmartFillResult {
   dataUrl: string;
@@ -113,6 +114,27 @@ export function chamferMorphClose(barrier: Uint8Array, w: number, h: number, gap
   return closed;
 }
 
+function renderSingleLayerToCtx(
+  sctx: CanvasRenderingContext2D,
+  layer: DrawingLayer,
+  frame: number,
+  width: number,
+  height: number
+): void {
+  sctx.clearRect(0, 0, width, height);
+  const strokes = getEffectiveFrameStrokes(layer, frame);
+  const kf = getInterpolatedLayerTransform(layer, frame);
+  sctx.save();
+  sctx.translate(width / 2 + kf.x, height / 2 + kf.y);
+  sctx.rotate((kf.rotation * Math.PI) / 180);
+  sctx.scale(kf.scale, kf.scale);
+  sctx.translate(-width / 2, -height / 2);
+  for (const st of strokes) {
+    renderStroke(sctx, st);
+  }
+  sctx.restore();
+}
+
 function renderReferencePixels(
   layers: DrawingLayer[],
   activeLayerId: string,
@@ -132,27 +154,64 @@ function renderReferencePixels(
   if (!sctx) return null;
 
   if (reference === 'active') {
-    sctx.clearRect(0, 0, width, height);
     const active = layers.find((l) => l.id === activeLayerId);
-    if (active) {
-      const strokes = getEffectiveFrameStrokes(active, frame);
-      const kf = getInterpolatedLayerTransform(active, frame);
-      sctx.save();
-      sctx.translate(width / 2 + kf.x, height / 2 + kf.y);
-      sctx.rotate((kf.rotation * Math.PI) / 180);
-      sctx.scale(kf.scale, kf.scale);
-      sctx.translate(-width / 2, -height / 2);
-      for (const st of strokes) {
-        renderStroke(sctx, st);
-      }
-      sctx.restore();
-    }
-  } else {
+    if (active) renderSingleLayerToCtx(sctx, active, frame, width, height);
+  } else if (reference === 'all' || reference === 'other') {
     const targetLayers =
       reference === 'other' ? layers.filter((l) => l.id !== activeLayerId) : layers;
     renderFrameToCanvas(srcCanvas, targetLayers, frame, width, height, null, false);
+  } else {
+    // Specific layer chosen by user ("Usar linhas de: <Layer Name>")!
+    const chosen = layers.find((l) => l.id === reference && l.type === 'drawing');
+    if (chosen) {
+      renderSingleLayerToCtx(sctx, chosen, frame, width, height);
+    } else {
+      // Fallback cleanly if chosen layer was deleted
+      renderFrameToCanvas(srcCanvas, layers, frame, width, height, null, false);
+    }
   }
   return sctx.getImageData(bx0, by0, bw, bh).data;
+}
+
+function buildSmartStrategies(
+  reference: SmartFillReference,
+  layers: DrawingLayer[]
+): Array<{ ref: SmartFillReference; darkLines: boolean; tag?: string }> {
+  const isSpecificLayer =
+    reference !== 'all' &&
+    reference !== 'active' &&
+    reference !== 'other' &&
+    layers.some((l) => l.id === reference && l.type === 'drawing');
+
+  if (isSpecificLayer) {
+    // User explicitly picked a Lineart layer! Respect it strictly first, then dark-line on it!
+    return [
+      { ref: reference, darkLines: false },
+      { ref: reference, darkLines: true, tag: 'traço escuro' }
+    ];
+  }
+  const strategies: Array<{ ref: SmartFillReference; darkLines: boolean; tag?: string }> = [
+    { ref: reference === 'active' || reference === 'other' ? reference : 'all', darkLines: false }
+  ];
+  if (reference === 'active') {
+    strategies.push({ ref: 'other', darkLines: false, tag: 'outras camadas' });
+  } else {
+    strategies.push({ ref: 'other', darkLines: false, tag: 'lineart de outras camadas' });
+  }
+  strategies.push({ ref: 'all', darkLines: true, tag: 'traço escuro' });
+  return strategies;
+}
+
+function buildFinerGapSchedule(baseGap: number, autoRescue: boolean): number[] {
+  const g0 = Math.max(0, Math.round(baseGap));
+  const list = [g0];
+  if (!autoRescue) return list;
+  // Finer increments keep sharp anime hair spikes & fingers crisp while still rescuing wide sketch gaps!
+  for (const step of [g0 + 6, g0 + 14, g0 + 24, 46]) {
+    const clamped = Math.min(48, step);
+    if (clamped > list[list.length - 1]) list.push(clamped);
+  }
+  return list;
 }
 
 function buildBarrierMask(
@@ -537,24 +596,11 @@ export function performEncloseAndFill(
 
   const clipMask = buildClipMaskLocal(clipPolys, clipInverted, width, height, bx0, by0, bw, bh);
 
-  // Build candidate reference strategies (primary + smart fallbacks so empty or already-colored layers NEVER silently fail!)
-  const strategies: Array<{ ref: SmartFillReference; darkLines: boolean; tag?: string }> = [
-    { ref: reference, darkLines: false }
-  ];
-  if (reference === 'active') {
-    strategies.push({ ref: 'other', darkLines: false, tag: 'usando Outras Camadas' });
-  } else if (reference === 'all') {
-    strategies.push({ ref: 'other', darkLines: false, tag: 'usando Lineart de outras camadas' });
-  }
-  strategies.push({ ref: reference === 'active' ? 'all' : reference, darkLines: true, tag: 'detecção de traço escuro' });
+  // Build candidate reference strategies (supports specific layer ID, 'all', 'active', + smart fallbacks!)
+  const strategies = buildSmartStrategies(reference, layers);
 
-  // Progressive gap schedule: user's chosen gap first, then automatic circular gap rescue if needed!
-  const gapSchedule: number[] = [Math.max(0, Math.round(closeGapPx))];
-  if (autoRescueGap) {
-    for (const g of [Math.max(closeGapPx + 8, 16), 28, 42]) {
-      if (g > gapSchedule[gapSchedule.length - 1]) gapSchedule.push(g);
-    }
-  }
+  // Finer progressive gap schedule: user's chosen gap first, then smallest clean circular gap rescue!
+  const gapSchedule = buildFinerGapSchedule(closeGapPx, autoRescueGap);
 
   let sawAnyBarrier = false;
 
@@ -743,16 +789,8 @@ export function performSmartBrushFill(
     }
   }
 
-  // Try reference strategy (with smart fallback if active layer is empty!)
-  const strategies: Array<{ ref: SmartFillReference; darkLines: boolean; tag?: string }> = [
-    { ref: reference, darkLines: false }
-  ];
-  if (reference === 'active') {
-    strategies.push({ ref: 'other', darkLines: false, tag: 'Outras Camadas' });
-  } else if (reference === 'all') {
-    strategies.push({ ref: 'other', darkLines: false, tag: 'Lineart de outras camadas' });
-  }
-  strategies.push({ ref: reference === 'active' ? 'all' : reference, darkLines: true, tag: 'traço escuro' });
+  // Try reference strategy (specific layer ID, 'all', 'active', + smart fallbacks!)
+  const strategies = buildSmartStrategies(reference, layers);
 
   for (const strat of strategies) {
     const srcData = renderReferencePixels(layers, activeLayerId, strat.ref, frame, width, height, 0, 0, width, height);
@@ -926,21 +964,8 @@ export function performOutsideClickSilhouetteFill(
   const total = width * height;
   const clipMask = buildClipMaskLocal(clipPolys, clipInverted, width, height, 0, 0, width, height);
 
-  const strategies: Array<{ ref: SmartFillReference; darkLines: boolean; tag?: string }> = [
-    { ref: reference, darkLines: false }
-  ];
-  if (reference === 'active') {
-    strategies.push({ ref: 'other', darkLines: false, tag: 'lendo outras camadas' });
-  } else if (reference === 'all') {
-    strategies.push({ ref: 'other', darkLines: false, tag: 'lendo lineart' });
-  }
-  strategies.push({ ref: reference === 'active' ? 'all' : reference, darkLines: true, tag: 'traço escuro' });
-
-  const baseGap = Math.max(0, Math.round(closeGapPx));
-  const gapSchedule: number[] = [baseGap];
-  for (const g of [Math.max(baseGap + 8, 20), 32, 46]) {
-    if (g > gapSchedule[gapSchedule.length - 1]) gapSchedule.push(g);
-  }
+  const strategies = buildSmartStrategies(reference, layers);
+  const gapSchedule = buildFinerGapSchedule(closeGapPx, true);
 
   let sawAnyBarrier = false;
 

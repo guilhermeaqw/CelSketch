@@ -289,6 +289,8 @@ app.whenReady().then(async () => {
         let encloseFillOpenGapWorked = false;
         let oneClickSilhouetteWorked = false;
         let smartFillBrushWorked = false;
+        let deleteAndRefillWorked = false;
+        let specificLayerRefWorked = false;
         if (fillGroupBtn) {
           fillGroupBtn.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
           await sleep(120);
@@ -363,6 +365,28 @@ app.whenReady().then(async () => {
           oneClickSilhouetteWorked =
             centerBeforeOneClick[0] > 200 && centerAfterOneClick[0] < 80 && outsideAfterOneClick[0] > 200;
           encloseFillOnEmptyLayerWorked = oneClickSilhouetteWorked;
+
+          // Test 1B (v1.7.4 regression): DELETE the filled Color Layer B, pick specific Line Art layer in "Usar linhas de:", create a fresh Layer C, and re-fill!
+          const delLayerBtn = document.querySelector('button[title*="Apagar Layer"]');
+          delLayerBtn && delLayerBtn.click();
+          await sleep(160);
+          const centerAfterDelete = sampleStagePixel(cx, cy);
+          // Re-fill directly after deleting the layer (and also test specific-layer dropdown!)
+          const lineSourceSelect = document.querySelector('[data-fill-line-source="true"]');
+          if (lineSourceSelect) {
+            const layerOpts = Array.from(lineSourceSelect.options).filter(o => o.value !== 'all' && o.value !== 'active');
+            specificLayerRefWorked = layerOpts.length >= 2;
+          }
+          // Create new Layer C and re-fill via Outside-Click!
+          window.dispatchEvent(new KeyboardEvent('keydown', { key: 'r', ctrlKey: true, bubbles: true }));
+          await sleep(100);
+          stageCanvas.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: cx - 120, clientY: cy - 120, buttons: 1, pointerId: 14, pointerType: 'mouse' }));
+          stageCanvas.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, clientX: cx - 120, clientY: cy - 120, buttons: 0, pointerId: 14, pointerType: 'mouse' }));
+          await sleep(320);
+          const centerAfterRefill = sampleStagePixel(cx, cy);
+          const outsideAfterRefill = sampleStagePixel(cx - 120, cy - 120);
+          deleteAndRefillWorked =
+            centerAfterDelete[0] > 200 && centerAfterRefill[0] < 80 && outsideAfterRefill[0] > 200;
 
           // Undo, Test 2: Switch to Circular (Lasso) and fill an open hand-drawn shape with ~18px gap!
           window.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true }));
@@ -459,6 +483,8 @@ app.whenReady().then(async () => {
           encloseFillOpenGapWorked,
           oneClickSilhouetteWorked,
           smartFillBrushWorked,
+          deleteAndRefillWorked,
+          specificLayerRefWorked,
           smartFillDebug: window.__smartFillDebug || null,
           renderedRulerFramesFor600: renderedRulerFrames,
           timelineVirtualized: renderedRulerFrames > 10 && renderedRulerFrames < 140
@@ -609,6 +635,8 @@ app.whenReady().then(async () => {
       report.editor.encloseFillOpenGapWorked &&
       report.editor.oneClickSilhouetteWorked &&
       report.editor.smartFillBrushWorked &&
+      report.editor.deleteAndRefillWorked &&
+      report.editor.specificLayerRefWorked &&
       report.editor.timelineVirtualized &&
       report.zipCodec.isValidZipHeader &&
       report.webglBenchmark.hasWebGL2 &&

@@ -1,5 +1,6 @@
 import type { DrawingLayer, LayerTransformKeyframe, PoseTag, Stroke } from '../../types/harmony';
 import type { HarmonyGet, HarmonySet, HarmonyState } from '../types';
+import { renderStroke } from '../../utils/canvasRenderer';
 import {
   cloneLayers,
   cloneStrokesWithNewIds,
@@ -561,11 +562,55 @@ export const createCelAndStrokeSlice = (set: HarmonySet, _get: HarmonyGet): Part
         } else {
           existing = [];
         }
+        let nextFrameStrokes: Stroke[];
+        if (insertAtBottom && existing.some((st) => st.tool === 'eraser' || st.tool === 'erase_poly') && typeof document !== 'undefined') {
+          // Bake existing erased layer cleanly so past eraser/delete strokes NEVER erase the new fill placed behind!
+          const bakeCanvas = document.createElement('canvas');
+          bakeCanvas.width = s.canvasWidth;
+          bakeCanvas.height = s.canvasHeight;
+          const bctx = bakeCanvas.getContext('2d', { willReadFrequently: true });
+          if (bctx) {
+            for (const st of existing) renderStroke(bctx, st);
+            const imgData = bctx.getImageData(0, 0, s.canvasWidth, s.canvasHeight).data;
+            let hasVisible = false;
+            for (let p = 3; p < imgData.length; p += 4) {
+              if (imgData[p] > 0) {
+                hasVisible = true;
+                break;
+              }
+            }
+            if (hasVisible) {
+              const bakedStroke: Stroke = {
+                id: `st-baked-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+                tool: 'image',
+                artLayer: 'LA',
+                swatchId: 'sw-black',
+                color: '#ffffff',
+                size: 1,
+                opacity: 1,
+                smoothing: 0,
+                points: [{ x: 0, y: 0 }],
+                imageDataUrl: bakeCanvas.toDataURL('image/png'),
+                imageX: 0,
+                imageY: 0,
+                imageW: s.canvasWidth,
+                imageH: s.canvasHeight
+              };
+              nextFrameStrokes = [finalStroke, bakedStroke];
+            } else {
+              nextFrameStrokes = [finalStroke];
+            }
+          } else {
+            nextFrameStrokes = [finalStroke, ...existing];
+          }
+        } else {
+          nextFrameStrokes = insertAtBottom ? [finalStroke, ...existing] : [...existing, finalStroke];
+        }
         return {
           ...l,
           frames: {
             ...l.frames,
-            [s.currentFrame]: insertAtBottom ? [finalStroke, ...existing] : [...existing, finalStroke]
+            [s.currentFrame]: nextFrameStrokes
           },
           celDurations: isDirectUndefined
             ? splitCelDurationsAt(l.celDurations, s.currentFrame, true)

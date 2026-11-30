@@ -758,26 +758,34 @@ export const RightPanel: React.FC = () => {
               </div>
 
               <div className="prop-label">
-                <span>Referência</span>
+                <span>Usar linhas de</span>
               </div>
-              <div style={{ display: 'flex', gap: 4, marginBottom: 10 }}>
-                <button
-                  onClick={() => setBucketReference('all')}
-                  className={`icon-btn ${bucketReference !== 'active' ? 'active' : ''}`}
-                  style={{ flex: 1, justifyContent: 'center', fontSize: 11 }}
-                  title="Lê a lineart de todas as camadas visíveis"
-                >
-                  Todas as Camadas
-                </button>
-                <button
-                  onClick={() => setBucketReference('active')}
-                  className={`icon-btn ${bucketReference === 'active' ? 'active' : ''}`}
-                  style={{ flex: 1, justifyContent: 'center', fontSize: 11 }}
-                  title="Lê apenas a camada selecionada"
-                >
-                  Só Ativa
-                </button>
-              </div>
+              <select
+                data-fill-line-source="true"
+                className="harmony-input"
+                value={
+                  bucketReference === 'all' ||
+                  bucketReference === 'active' ||
+                  layers.some((l) => l.id === bucketReference && l.type === 'drawing')
+                    ? bucketReference
+                    : 'all'
+                }
+                onChange={(e) => {
+                  setBucketReference(e.target.value);
+                  e.currentTarget.blur();
+                }}
+                style={{ width: '100%', height: 26, fontSize: 11.5, marginBottom: 10, padding: '0 6px' }}
+              >
+                <option value="all">Todas as camadas visíveis</option>
+                <option value="active">Camada atual</option>
+                {layers
+                  .filter((l) => l.type === 'drawing')
+                  .map((l) => (
+                    <option key={l.id} value={l.id}>
+                      Camada: {l.name}
+                    </option>
+                  ))}
+              </select>
 
               <div className="prop-label">
                 <span>Fechar Lacunas</span>
@@ -818,24 +826,33 @@ export const RightPanel: React.FC = () => {
               </div>
 
               <div className="prop-label">
-                <span>Referência</span>
+                <span>Usar linhas de</span>
               </div>
-              <div style={{ display: 'flex', gap: 4, marginBottom: 10 }}>
-                <button
-                  onClick={() => setBucketReference('all')}
-                  className={`icon-btn ${bucketReference !== 'active' ? 'active' : ''}`}
-                  style={{ flex: 1, justifyContent: 'center', fontSize: 11 }}
-                >
-                  Todas
-                </button>
-                <button
-                  onClick={() => setBucketReference('active')}
-                  className={`icon-btn ${bucketReference === 'active' ? 'active' : ''}`}
-                  style={{ flex: 1, justifyContent: 'center', fontSize: 11 }}
-                >
-                  Layer Ativa
-                </button>
-              </div>
+              <select
+                className="harmony-input"
+                value={
+                  bucketReference === 'all' ||
+                  bucketReference === 'active' ||
+                  layers.some((l) => l.id === bucketReference && l.type === 'drawing')
+                    ? bucketReference
+                    : 'all'
+                }
+                onChange={(e) => {
+                  setBucketReference(e.target.value);
+                  e.currentTarget.blur();
+                }}
+                style={{ width: '100%', height: 26, fontSize: 11.5, marginBottom: 10, padding: '0 6px' }}
+              >
+                <option value="all">Todas as camadas visíveis</option>
+                <option value="active">Camada atual</option>
+                {layers
+                  .filter((l) => l.type === 'drawing')
+                  .map((l) => (
+                    <option key={l.id} value={l.id}>
+                      Camada: {l.name}
+                    </option>
+                  ))}
+              </select>
 
               <div className="prop-label">
                 <span>Tolerância</span>
