@@ -1,5 +1,5 @@
 import type { LibraryAction } from './libraryAction';
-import { app, BrowserWindow, ipcMain, dialog, Menu, shell } from 'electron';
+import { app, BrowserWindow, ipcMain, dialog, Menu, screen, shell } from 'electron';
 import * as path from 'path';
 import * as fs from 'fs';
 import { execFile } from 'child_process';
@@ -195,12 +195,23 @@ function createLauncherWindow() {
     return;
   }
 
+  const display = mainWindow
+    ? screen.getDisplayMatching(mainWindow.getBounds())
+    : screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
+  const area = display.workArea;
+  // Reference window measured at 1266 × 779 on a 1920 × 1032 work area.
+  const preferredScale = Math.min(area.width / 1920, area.height / 1032);
+  const scale = Math.min(Math.max(preferredScale, 700 / 1266, 480 / 779),
+    area.width / 1266, area.height / 779);
+  const width = Math.round(1266 * scale);
+  const height = Math.round(779 * scale);
   launcherWindow = new BrowserWindow({
-    width: 1040,
-    height: 720,
-    minWidth: 700,
-    minHeight: 480,
-    center: true,
+    width,
+    height,
+    x: area.x + Math.floor((area.width - width) / 2),
+    y: area.y + Math.floor((area.height - height) / 2),
+    minWidth: Math.min(700, width),
+    minHeight: Math.min(480, height),
     show: false,
     title: 'CelSketch',
     icon: path.join(__dirname, '../dist/icon.png'),
