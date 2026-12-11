@@ -761,10 +761,15 @@ app.whenReady().then(async () => {
         const illustrationOpened = Boolean(document.querySelector('.illustration-shelf')) && !document.querySelector('.timeline-pane');
         await workspaceMenu('Adicionar referência');
         for (let step = 0; step < 30 && !document.querySelector('[data-lock-reference]'); step++) await sleep(50);
+        const modelSelect = document.querySelector('[aria-label=Modelo]');
+        modelSelect.value = 'figure';
+        modelSelect.dispatchEvent(new Event('change', { bubbles: true }));
+        await sleep(100);
+        const poseHandles = document.querySelectorAll('[data-pose-handle]').length;
         document.querySelector('[data-lock-reference]').click();
         await sleep(100);
         await workspaceMenu('Animação');
-        const illustrationWorked = illustrationOpened && Boolean(document.querySelector('.timeline-pane'));
+        const illustrationWorked = illustrationOpened && poseHandles === 6 && Boolean(document.querySelector('.timeline-pane'));
         // Trigger Ctrl+S one more time so the saved ZIP includes our scene notes & per-scene referenceBoard!
         window.dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true, bubbles: true }));
         await sleep(260);

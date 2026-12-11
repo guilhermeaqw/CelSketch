@@ -907,6 +907,7 @@ export const TitleBar: React.FC = () => {
 
         <div className="tb-sep" />
 
+        {workspace === 'animation' && <>
         <button className={`icon-btn ${onionSkin ? 'active' : ''}`} onClick={toggleOnionSkin} title="Onion Skin">
           <Layers size={14} />
           <span>Onion</span>
@@ -915,6 +916,8 @@ export const TitleBar: React.FC = () => {
           <Sun size={14} />
           <span>Light</span>
         </button>
+
+        </>}
 
         {/* Compact Guides Dropdown (Grid, Perspective, Symmetry) */}
         <button
@@ -929,7 +932,7 @@ export const TitleBar: React.FC = () => {
           <ChevronDown size={11} style={{ opacity: 0.7 }} />
         </button>
 
-        <button
+        {workspace === 'animation' && <button
           className={`icon-btn ${hasCameraLayer ? (cameraViewMode ? 'active' : '') : showCameraFrame ? 'active' : ''}`}
           onClick={() => {
             if (hasCameraLayer) toggleCameraViewMode();
@@ -952,7 +955,7 @@ export const TitleBar: React.FC = () => {
         >
           <Camera size={13} />
           <span>{hasCameraLayer ? (cameraViewMode ? 'Câmera ON' : 'Câmera') : 'Câmera'}</span>
-        </button>
+        </button>}
 
         <button
           className={`icon-btn ${referenceWindowOpen ? 'active' : ''}`}
