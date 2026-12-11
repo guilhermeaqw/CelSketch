@@ -180,5 +180,38 @@ input[type=range],input[type=checkbox] { accent-color:var(--accent-blue); }
   .recent-swatch:hover { transform:translateY(-2px); }
   .recent-swatch:active,.layer-actions button:active { transform:scale(.94); }
   .project-preview i { transition:width 180ms ease-out,height 180ms ease-out; }
-  .layer-options { animation:studio-enter 140ms ease-out; }
+
+}
+
+/* The two ends travel at different rates, stretching the capsule between choices. */
+.studio-nav-marker {
+  --cell:calc((100% - 6px)/var(--nav-count));
+  left:calc(3px + var(--nav-index)*var(--cell));
+  right:calc(3px + (var(--nav-count) - var(--nav-index) - 1)*var(--cell));
+  width:auto; transform:none; z-index:-1;
+}
+.studio-nav-preview {
+  position:absolute; inset-block:4px; left:3px; width:calc((100% - 6px)/var(--nav-count));
+  transform:translateX(calc(var(--nav-preview)*100%)); z-index:-2;
+  background:#222229; border-radius:9px; pointer-events:none;
+}
+.studio-nav:has(button:active) .studio-nav-marker { border-radius:16px; }
+.layer-disclosure { display:grid; grid-template-rows:0fr; opacity:0; }
+.layer-disclosure[data-open=true] { grid-template-rows:1fr; opacity:1; }
+.layer-disclosure-clip { overflow:hidden; min-height:0; }
+.options-glyph path { stroke:currentColor; fill:none; stroke-width:2.4; stroke-linecap:round; transform-origin:center; }
+.options-glyph path:last-child,.layer-actions [aria-expanded=true] .options-glyph path:first-child { opacity:0; transform:rotate(-45deg) scale(.55); }
+.layer-actions [aria-expanded=true] .options-glyph path:last-child { opacity:1; transform:none; }
+.layer-actions [aria-expanded=true] { background:var(--studio-selected); }
+@media (prefers-reduced-motion:no-preference) {
+  .studio-nav-marker { transition:left 240ms cubic-bezier(.25,.72,.25,1),right 240ms cubic-bezier(.12,.92,.24,1),border-radius 160ms; }
+  .studio-nav-preview { transition:transform 170ms ease-out; }
+  .layer-disclosure { transition:grid-template-rows 185ms ease-out,opacity 140ms; }
+  .options-glyph path { transition:opacity 130ms,transform 190ms cubic-bezier(.2,.85,.25,1.24); }
+  :where(.studio-nav,.studio-actions,.project-form footer,.layer-options,.top-toolbar,.layer-actions) button:not(:disabled) {
+    transition:scale 190ms cubic-bezier(.18,1.55,.45,1),background-color 120ms;
+  }
+  :where(.studio-nav,.studio-actions,.project-form footer,.layer-options,.top-toolbar,.layer-actions) button:not(:disabled):active {
+    scale:.965; transition:scale 70ms ease-out;
+  }
 }

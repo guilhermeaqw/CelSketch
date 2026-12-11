@@ -1,5 +1,5 @@
 import { useRef, useState, type CSSProperties } from 'react';
-import { Eye, EyeOff, Plus, Paintbrush, Folder, FolderOpen, Layers, Camera, Lock, Unlock, Copy, Trash2, MoreHorizontal, CornerDownRight } from 'lucide-react';
+import { Eye, EyeOff, Plus, Paintbrush, Folder, FolderOpen, Layers, Camera, Lock, Unlock, Copy, Trash2, CornerDownRight } from 'lucide-react';
 import { useHarmonyStore } from '../store/useHarmonyStore';
 import { useStudio } from '../store/illustration';
 import { brushLabel } from './rightpanel/BrushGalleryTab';
@@ -38,6 +38,7 @@ export function IllustrationShelf() {
     const moving = drag.current && layers.find(layer=>layer.id===drag.current);
     return !!moving && moving.id!==id && !(moving.type==='folder' && layers.find(layer=>layer.id===id)?.parentId===moving.id);
   }
+  const optionsButton = useRef<HTMLButtonElement>(null);
   const [more,setMore] = useState(false);
   const folders = layers.filter(layer => layer.type === 'folder');
   const collapsed = new Set(folders.filter(folder=>folder.collapsed).map(folder=>folder.id));
@@ -52,7 +53,9 @@ export function IllustrationShelf() {
     <header><strong>Camadas</strong><div className="layer-actions">
       <button className="icon-btn" title="Nova camada" onClick={()=>actions.addLayer()}><Plus size={15}/></button>
       <button className="icon-btn" title="Nova pasta" onClick={()=>actions.addFolderLayer()}><Folder size={14}/></button>
-      <button className="icon-btn" title="Opções da camada" aria-expanded={more} onClick={()=>setMore(!more)}><MoreHorizontal size={16}/></button>
+      <button className="icon-btn" ref={optionsButton} title={more?"Recolher opções":"Opções da camada"} aria-label="Opções da camada" aria-controls="layer-options" aria-expanded={more} onClick={()=>setMore(!more)}><svg className="options-glyph" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+        <path d="M3 8h.1 M8 8h.1 M13 8h.1"/><path d="m4 4 8 8m0-8-8 8"/>
+      </svg></button>
     </div></header>
     {active && <div className="layer-properties">
       <select aria-label="Modo de mesclagem" disabled={!drawing} value={active.blendMode || 'source-over'} onChange={e=>actions.setLayerBlendMode(activeId,e.target.value as GlobalCompositeOperation)}>
@@ -60,7 +63,10 @@ export function IllustrationShelf() {
       </select>
       <label title="Opacidade da camada"><input aria-label="Opacidade da camada" type="range" min={0} max={100} disabled={active.type==='camera'} value={Math.round(active.opacity*100)} onChange={e=>actions.setLayerOpacity(activeId,+e.target.value/100)}/><output>{Math.round(active.opacity*100)}%</output></label>
     </div>}
-    {more && active && <div className="layer-options">
+    {active && <div className="layer-disclosure" id="layer-options" data-open={more}
+      ref={node=>{if(node)node.inert=!more;}} onKeyDown={e=>{
+        if(e.key==='Escape'){e.stopPropagation();setMore(false);optionsButton.current?.focus();}
+      }}><div className="layer-disclosure-clip"><div className="layer-options">
       <button onClick={()=>actions.duplicateLayer(activeId)} disabled={!drawing}><Copy size={13}/>Duplicar</button>
       <button disabled={drawing && layers.filter(l=>l.type==='drawing').length===1} onClick={()=>actions.deleteLayer(activeId)}><Trash2 size={13}/>Excluir</button>
       {drawing && <>
@@ -70,7 +76,7 @@ export function IllustrationShelf() {
           <option value="">Sem pasta</option>{folders.map(f=><option value={f.id} key={f.id}>{f.name}</option>)}
         </select>}
       </>}
-    </div>}
+    </div></div></div>}
     <div className="illustration-layers"><div className="layer-stack" onDragLeave={e=>{
       if (!(e.relatedTarget instanceof Node) || !e.currentTarget.contains(e.relatedTarget)) setDropTarget(null);
     }} style={{'--active-index':activeIndex} as CSSProperties}>
