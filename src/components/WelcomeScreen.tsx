@@ -436,7 +436,7 @@ export const WelcomeScreen: React.FC<{host?:LibraryHost}> = ({host}) => {
           {recentProjects.length>0 && search && !recentProjects.some(fp=>formatProjectTitle(fp).toLowerCase().includes(search.toLowerCase())) && <p>Nenhum projeto encontrado.</p>}
           {recentProjects.length === 0 && (
             <div className="studio-empty">
-              <div className="studio-sheet" aria-hidden="true"><i /><i /><i /></div>
+              <img className="library-studio-art" src="./library-studio.webp" alt="" />
               <h2>Nenhum projeto recente</h2>
               <p>Abra ou salve uma cena para encontrá-la aqui.</p>
             </div>
@@ -485,7 +485,7 @@ export const WelcomeScreen: React.FC<{host?:LibraryHost}> = ({host}) => {
                               style={{
                                 width: '100%',
                                 height: '100%',
-                                objectFit: 'contain',
+                                objectFit: 'cover',
                                 background: '#ffffff'
                               }}
                             />
