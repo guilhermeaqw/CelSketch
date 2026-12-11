@@ -653,12 +653,12 @@ textarea {
 .focus-brush-controls input[type=number] { width: 42px; }
 
 .illustration-shelf { display:flex; flex-direction:column; flex:0 1 36%; min-height:96px; border-top:1px solid var(--border,#383a40); padding:6px; overflow:hidden; }
-.illustration-shelf header,.illustration-brushes,.illustration-layers > div { display:flex; align-items:center; gap:6px; }
+.illustration-shelf header,.illustration-brushes,.layer-entry { display:flex; align-items:center; gap:6px; }
 .illustration-shelf header { justify-content:space-between; font-size:12px; padding:4px; }
 .illustration-brushes { flex-wrap:wrap; padding:4px; }
 .illustration-brushes select { max-width:120px; }
 .illustration-layers { overflow:auto; }
-.illustration-layers > div[data-active=true] { background:#293d56; border-radius:4px; }
+
 .illustration-layers button { background:transparent; border:0; color:inherit; text-align:left; cursor:pointer; }
 .illustration-layers button:last-child { flex:1; min-width:0; text-overflow:ellipsis; white-space:nowrap; overflow:hidden; }
 

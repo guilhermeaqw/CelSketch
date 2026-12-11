@@ -1,5 +1,4 @@
-import { StudioNav } from './StudioNav';
-import { Clapperboard as WorkspaceFilm, PenTool as WorkspacePen } from 'lucide-react';
+import { PenTool as WorkspacePen } from 'lucide-react';
 import React, { useState, useRef, useEffect } from 'react';
 import {
   Minus,
@@ -105,13 +104,14 @@ function saveRecentPath(filePath: string): string[] {
   return updated;
 }
 
-import { useStudio } from '../store/illustration';
+import { useStudio, preference, remember } from '../store/illustration';
 
 import { formatShortcutLabel } from '../utils/shortcuts';
 
 export const TitleBar: React.FC<{ onOpenWheel: () => void }> = ({ onOpenWheel }) => {
   const wheelKey = useHarmonyStore(s => s.customShortcuts.tool_wheel);
   const hasStudy = useHarmonyStore(s => Boolean(s.study));
+  const [illustrationToolbar,setIllustrationToolbar] = useState(() => preference('illustrationToolbar', false));
   const workspace = useStudio(s => s.workspace);
   const [openMenu, setOpenMenu] = useState<string | null>(null);
   const [openPopover, setOpenPopover] = useState<{ kind: 'guides' | 'rec' | 'stroke'; left: number; top: number } | null>(null);
@@ -678,6 +678,10 @@ export const TitleBar: React.FC<{ onOpenWheel: () => void }> = ({ onOpenWheel })
                 {(['animation','illustration'] as const).map(space => <button key={space} className="dropdown-item" onClick={() => { useStudio.getState().switchWorkspace(space); setOpenMenu(null); }}>
                   <span>{space === 'animation' ? 'Animação' : 'Ilustração'}</span><span>{workspace === space && '✓'}</span>
                 </button>)}
+                {workspace === 'illustration' && <button className="dropdown-item" role="menuitemcheckbox" aria-checked={illustrationToolbar} onClick={()=>{
+                  remember('illustrationToolbar', !illustrationToolbar);
+                  setIllustrationToolbar(!illustrationToolbar); setOpenMenu(null);
+                }}><span>Barra de ações</span><span>{illustrationToolbar && '✓'}</span></button>}
                 <button className="dropdown-item" data-action="reference" onClick={() => { window.dispatchEvent(new Event('celsketch:edit-study')); setOpenMenu(null); }}>{hasStudy ? 'Editar referência 3D…' : 'Adicionar referência 3D…'}</button>
                 <button className="dropdown-item" onClick={() => { toggleOnionSkin(); setOpenMenu(null); }}>
                   <span>Onion Skin</span><span>{onionSkin ? '✓' : ''}</span>
@@ -872,10 +876,7 @@ export const TitleBar: React.FC<{ onOpenWheel: () => void }> = ({ onOpenWheel })
       </div>
 
       {/* Top Quick Toolbar (clean, uncluttered) */}
-      <div className="top-toolbar">
-        <StudioNav label="Espaço de trabalho" value={workspace} onChange={useStudio.getState().switchWorkspace} choices={[
-          {id:'animation',label:'Animação',icon:WorkspaceFilm},{id:'illustration',label:'Ilustração',icon:WorkspacePen}
-        ]}/>
+      {(workspace === 'animation' || illustrationToolbar) && <div className="top-toolbar">
         <button className="icon-btn" onClick={() => setExportModalOpen(true)} title="Exportar Animação / Imagem">
           <Download size={14} />
           <span>Exportar</span>
@@ -1036,7 +1037,7 @@ export const TitleBar: React.FC<{ onOpenWheel: () => void }> = ({ onOpenWheel })
         >
           <Settings size={14} />
         </button>
-      </div>
+      </div>}
 
       <TitleBarPopovers
         openPopover={openPopover}

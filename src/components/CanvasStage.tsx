@@ -4480,7 +4480,7 @@ export const CanvasStage: React.FC = () => {
       )}
 
       {/* Bottom-left Zoom / Frame / Pen Pressure HUD */}
-      <div className="stage-status"
+      <div className="stage-status" data-active-hint={dHeld || flipX || grayscaleMode}
         style={{
           position: 'absolute',
           left: 10,

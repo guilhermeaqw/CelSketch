@@ -99,3 +99,18 @@ input[type=range],input[type=checkbox] { accent-color:var(--accent-blue); }
 .stroke-controls output { color:#abcfff; font-variant-numeric:tabular-nums; }
 .tools-rail { overflow-x:hidden; }
 .studio-nav-marker::after { content:''; position:absolute; left:calc(50% - 8px); bottom:0; height:2px; width:16px; border-radius:2px; background:#5ba2ff; }
+
+[data-workspace=illustration] .status-bar:not(:has([data-status-clipping])),
+[data-workspace=illustration] .stage-status[data-active-hint=false] { display:none !important; }
+.layer-stack { position:relative; isolation:isolate; --row-height:28px; }
+.layer-highlight { position:absolute; z-index:-1; pointer-events:none; inset:0 0 auto; height:var(--row-height);
+  transform:translateY(calc(var(--active-index) * var(--row-height))); background:#26374d; border-radius:6px; border-inline-start:2px solid #65a9ff; }
+.layer-entry { height:var(--row-height); padding-inline:3px; }
+.layer-entry[data-visible=false] button:last-child { opacity:.56; }
+.layer-entry:hover:not([data-active=true]) { border-radius:6px; background:#ffffff08; }
+@media (prefers-reduced-motion:no-preference) {
+  .layer-highlight { transition:transform 180ms cubic-bezier(.2,.75,.22,1); }
+  .layer-entry { animation:studio-enter 140ms ease-out; }
+  .layer-entry button:last-child { transition:opacity 140ms; }
+  .timeline-layer-label { transition:background-color 150ms,color 150ms; }
+}

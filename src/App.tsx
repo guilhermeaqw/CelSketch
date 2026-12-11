@@ -832,7 +832,7 @@ export const App: React.FC = () => {
   }
 
   return (
-    <div className="app-shell" data-drawing-focus={focused}>
+    <div className="app-shell" data-workspace={workspace} data-drawing-focus={focused}>
       <TitleBar onOpenWheel={() => setWheelOrigin({x:window.innerWidth/2,y:window.innerHeight/2})} />
       {wheelOrigin && <Suspense fallback={null}><ToolWheel origin={wheelOrigin} onClose={()=>setWheelOrigin(null)} /></Suspense>}
 

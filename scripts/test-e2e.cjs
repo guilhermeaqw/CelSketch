@@ -172,6 +172,24 @@ app.whenReady().then(async () => {
           if (b2) { b2.click(); await sleep(400); }
         }
 
+        const workspaceMenu = async (text) => {
+          document.querySelector('[data-action=view]').click();
+          await sleep(80);
+          const item = Array.from(document.querySelectorAll('.dropdown-item')).find(el => el.textContent.includes(text));
+          if (!item) throw Error('Comando ausente: ' + text);
+          item.click();
+          await sleep(100);
+        };
+        if (!document.querySelector('.illustration-shelf') || document.querySelector('.top-toolbar, .timeline-pane')) throw Error('Layout inicial de ilustração');
+        const originalLayer = document.querySelector('.layer-entry[data-active=true] button:last-child');
+        const row = document.querySelector('.layer-entry[data-active=false] button:last-child');
+        row.click(); await sleep(220);
+        if(row.getAttribute('aria-pressed') !== 'true' || !document.querySelector('.layer-highlight')) throw Error('Seleção de camada');
+        originalLayer.click();
+        await workspaceMenu('Barra de ações');
+        if(!document.querySelector('.top-toolbar')) throw Error('Mostrar barra de ações');
+        await workspaceMenu('Barra de ações');
+        await workspaceMenu('Animação');
         const menuTexts = Array.from(document.querySelectorAll('.menu-btn')).map(b => (b.textContent || '').trim());
         const toolbarTexts = Array.from(document.querySelectorAll('.top-toolbar button')).map(b => (b.textContent || '').trim()).filter(Boolean);
 
@@ -749,19 +767,7 @@ app.whenReady().then(async () => {
           await sleep(100);
         }
 
-        const workspaceMenu = async (text) => {
-          document.querySelector('[data-action=view]').click();
-          await sleep(80);
-          const item = Array.from(document.querySelectorAll('.dropdown-item')).find(el => el.textContent.includes(text));
-          if (!item) throw Error('Comando ausente: ' + text);
-          item.click();
-          await sleep(100);
-        };
-        const studioNav = document.querySelector('.top-toolbar nav[aria-label="Espaço de trabalho"]');
-        const illustrationButton = [...studioNav.querySelectorAll('button')].find(b=>b.textContent==='Ilustração');
-        illustrationButton.click();
-        await sleep(200);
-        if (illustrationButton.getAttribute('aria-pressed') !== 'true') throw Error('Espaço de ilustração não selecionado');
+        await workspaceMenu('Ilustração');
         const illustrationOpened = Boolean(document.querySelector('.illustration-shelf')) && !document.querySelector('.timeline-pane');
         const openWheel = async () => {
           window.dispatchEvent(new KeyboardEvent('keydown',{key:'F2',bubbles:true}));
