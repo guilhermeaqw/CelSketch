@@ -1,3 +1,4 @@
+import { ToolRail } from './ToolRail';
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -147,6 +148,7 @@ const ToolGroupButton: React.FC<ToolGroupButtonProps> = ({
       onMouseLeave={onScheduleClose}
     >
       <button
+        aria-pressed={isGroupActive}
         className={`tool-btn ${isGroupActive ? 'active' : ''}`}
         onClick={() => {
           if (isGroupActive && !isOpen) {
@@ -310,7 +312,7 @@ export const ToolsBar: React.FC = () => {
   }, [openFlyout]);
 
   return (
-    <div className="tools-rail">
+    <ToolRail activeTool={activeTool}>
       {/* 1. Seleção (Agrupado) */}
       <ToolGroupButton
         groupId="selection"
@@ -332,6 +334,7 @@ export const ToolsBar: React.FC = () => {
       {DRAW_TOOLS.map((t) => (
         <button
           key={t.id}
+          aria-pressed={activeTool === t.id}
           className={`tool-btn ${activeTool === t.id ? 'active' : ''}`}
           onClick={() => setTool(t.id)}
           title={`${t.label} (${getToolShortcut(t.id, t.shortcut)})`}
@@ -378,6 +381,7 @@ export const ToolsBar: React.FC = () => {
       {UTILITY_TOOLS.map((t) => (
         <button
           key={t.id}
+          aria-pressed={activeTool === t.id}
           className={`tool-btn ${activeTool === t.id ? 'active' : ''}`}
           onClick={() => setTool(t.id)}
           title={`${t.label} (${getToolShortcut(t.id, t.shortcut)})`}
@@ -385,6 +389,6 @@ export const ToolsBar: React.FC = () => {
           {t.icon}
         </button>
       ))}
-    </div>
+    </ToolRail>
   );
 };

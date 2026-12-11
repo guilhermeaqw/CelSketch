@@ -139,7 +139,7 @@ const ReleaseNotesBody: React.FC<{ notes: string }> = ({ notes }) => {
 };
 
 export const LauncherApp: React.FC = () => {
-  const [appVersion, setAppVersion] = useState('1.17.0');
+  const [appVersion, setAppVersion] = useState('1.18.0');
   const [installMode, setInstallMode] = useState<InstallMode>('installed');
   const [editorOpen, setEditorOpen] = useState(false);
 

@@ -114,3 +114,24 @@ input[type=range],input[type=checkbox] { accent-color:var(--accent-blue); }
   .layer-entry button:last-child { transition:opacity 140ms; }
   .timeline-layer-label { transition:background-color 150ms,color 150ms; }
 }
+
+.tools-rail { position:relative; isolation:isolate; }
+.tool-rail-indicator {
+  position:absolute; inset:0 auto auto 0; z-index:-1; pointer-events:none;
+  visibility:hidden; overflow:visible;
+}
+.tool-rail-indicator path { fill:var(--bg-app); }
+.tool-rail-indicator circle { fill:#283748; stroke:#48729b; stroke-width:1; }
+.tools-rail .tool-btn:is(:hover,.active,[data-preview]) {
+  background:transparent; border-color:transparent;
+}
+.tools-rail .tool-btn[data-preview] { color:#dfedff; }
+.tools-rail .tool-btn[data-preview] > svg { transform:translateX(2px) scale(1.08); }
+.tools-rail .tool-btn.active::before {
+  content:''; position:absolute; left:0; top:calc(50% - 4px);
+  width:3px; height:8px; border-radius:3px; background:#67b2ff;
+}
+@media (prefers-reduced-motion:no-preference) {
+  .tool-rail-indicator { transition:transform 185ms cubic-bezier(.22,.8,.25,1); }
+  .tools-rail .tool-btn > svg { transition:transform 155ms ease-out; }
+}
