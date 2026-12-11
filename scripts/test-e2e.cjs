@@ -749,6 +749,22 @@ app.whenReady().then(async () => {
           await sleep(100);
         }
 
+        const workspaceMenu = async (text) => {
+          document.querySelector('[data-action=view]').click();
+          await sleep(80);
+          const item = Array.from(document.querySelectorAll('.dropdown-item')).find(el => el.textContent.includes(text));
+          if (!item) throw Error('Comando ausente: ' + text);
+          item.click();
+          await sleep(100);
+        };
+        await workspaceMenu('Ilustração');
+        const illustrationOpened = Boolean(document.querySelector('.illustration-shelf')) && !document.querySelector('.timeline-pane');
+        await workspaceMenu('Adicionar referência');
+        for (let step = 0; step < 30 && !document.querySelector('[data-lock-reference]'); step++) await sleep(50);
+        document.querySelector('[data-lock-reference]').click();
+        await sleep(100);
+        await workspaceMenu('Animação');
+        const illustrationWorked = illustrationOpened && Boolean(document.querySelector('.timeline-pane'));
         // Trigger Ctrl+S one more time so the saved ZIP includes our scene notes & per-scene referenceBoard!
         window.dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true, bubbles: true }));
         await sleep(260);
@@ -784,6 +800,7 @@ app.whenReady().then(async () => {
           welcomeCleanSidebar,
           newProjectModalOpened,
           perSceneRefBoardIsolated,
+          illustrationWorked,
           gifOptSliderWorked,
           smartFillDebug: window.__smartFillDebug || null,
           renderedRulerFramesFor600: renderedRulerFrames,
@@ -957,6 +974,7 @@ app.whenReady().then(async () => {
       report.editor.welcomeCleanSidebar &&
       report.editor.newProjectModalOpened &&
       report.editor.perSceneRefBoardIsolated &&
+      report.editor.illustrationWorked &&
       report.editor.gifOptSliderWorked &&
       report.gifExport.isValidGif89a &&
       report.editor.timelineVirtualized &&

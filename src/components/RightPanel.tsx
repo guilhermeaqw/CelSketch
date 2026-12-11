@@ -7,7 +7,11 @@ import { CAMERA_EFFECT_PRESETS, getInterpolatedCamera } from '../utils/cameraUti
 import { BrushGalleryTab, brushLabel, BrushStrokeThumbnail } from './rightpanel/BrushGalleryTab';
 import { ColorPanelTab } from './rightpanel/ColorPanelTab';
 
+import { BrushPicker } from './IllustrationShelf';
+import { useStudio } from '../store/illustration';
+
 export const RightPanel: React.FC = () => {
+  const showFavorites = useStudio(s => s.workspace === 'animation' && s.favorites.length > 0);
   const bucketProbe = useHarmonyStore(s => s.bucketProbe);
   const { setBucketProbe } = useHarmonyStore.getState();
   const [showEffectPicker, setShowEffectPicker] = useState(false);
@@ -184,6 +188,8 @@ export const RightPanel: React.FC = () => {
           Pincéis
         </button>
       </div>
+
+      {showFavorites && <BrushPicker />}
 
       {/* COLOUR WHEEL TAB */}
       {rightTab === 'colour' && (
@@ -836,6 +842,7 @@ export const RightPanel: React.FC = () => {
             <div className="prop-group">
               <div style={{ fontSize: 11, fontWeight: 600, color: '#eee', marginBottom: 8 }}>
                 {activeTool === 'magicwand' ? 'Varinha Mágica (W)' : 'Balde de Tinta (G)'}
+                {activeTool === 'paint' && <button className="harmony-input" disabled={activeLayerObj?.type !== 'drawing'} onClick={useHarmonyStore.getState().prepareUnderpaint}>Preencher sob o traço</button>}
               </div>
 
               <div className="prop-label">

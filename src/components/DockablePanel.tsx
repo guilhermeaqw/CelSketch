@@ -1,7 +1,10 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Maximize2, Minimize2, GripHorizontal, X } from 'lucide-react';
 
+import { preference, remember, type Workspace } from '../store/illustration';
+
 interface DockablePanelProps {
+  workspace?: Workspace;
   title: string;
   dockSide: 'right' | 'bottom' | 'left';
   defaultDockedSize: number;
@@ -24,7 +27,7 @@ function clampFloatPos(pos: { x: number; y: number }, size: { w: number; h: numb
 }
 
 export const DockablePanel: React.FC<DockablePanelProps> = ({
-  title,
+  title, workspace,
   dockSide,
   defaultDockedSize,
   minDockedSize,
@@ -34,10 +37,19 @@ export const DockablePanel: React.FC<DockablePanelProps> = ({
   onClose,
   children
 }) => {
-  const [isFloating, setIsFloating] = useState(false);
-  const [dockedSize, setDockedSize] = useState(defaultDockedSize);
-  const [floatPos, setFloatPos] = useState(() => clampFloatPos(defaultFloatPos, defaultFloatSize));
-  const [floatSize, setFloatSize] = useState(defaultFloatSize);
+  const key = workspace + '.' + title;
+  const [saved] = useState(() => preference(key, { isFloating: false, dockedSize: defaultDockedSize, floatPos: defaultFloatPos, floatSize: defaultFloatSize }));
+  const [isFloating, setIsFloating] = useState(saved.isFloating);
+  const [dockedSize, setDockedSize] = useState(saved.dockedSize);
+  const [floatPos, setFloatPos] = useState(() => clampFloatPos(saved.floatPos, saved.floatSize));
+  const [floatSize, setFloatSize] = useState(saved.floatSize);
+  const latestGeometry = useRef(saved);
+  latestGeometry.current = { isFloating, dockedSize, floatPos, floatSize };
+  useEffect(() => () => remember(key, latestGeometry.current), [key]);
+  useEffect(() => {
+    const timer = setTimeout(() => remember(key, latestGeometry.current), 160);
+    return () => clearTimeout(timer);
+  }, [key, isFloating, dockedSize, floatPos, floatSize]);
   const floatSizeRef = useRef(floatSize);
   floatSizeRef.current = floatSize;
   const [floatZ, setFloatZ] = useState(() => ++globalFloatZ);

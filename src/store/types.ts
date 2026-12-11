@@ -1,3 +1,4 @@
+import type { SavedStudy } from '../types/study';
 import type { StateCreator } from 'zustand';
 import type { LevelsAdjustment } from '../utils/levelsUtils';
 import type { BlurSettings } from '../utils/blurUtils';
@@ -62,6 +63,7 @@ export interface SceneTab {
   audioTrack: AudioTrackData | null;
   postProcess?: PostProcessSettings;
   referenceBoard: RefBoardData;
+  study?: SavedStudy;
   sceneNotes: SceneNotesData;
   undoStack: HistorySnapshot[];
   redoStack: HistorySnapshot[];
@@ -157,6 +159,7 @@ export interface HarmonyState {
   referenceWindowOpen: boolean;
   referenceBoard: RefBoardData;
   notesPanelOpen: boolean;
+  study?: SavedStudy;
   sceneNotes: SceneNotesData;
 
   // Timelapse recording
@@ -326,6 +329,7 @@ export interface HarmonyState {
   deleteSwatch: (id: string) => void;
 
   // Layers & Drawing
+  prepareUnderpaint: () => void;
   addLayer: (name?: string) => void;
   addFolderLayer: (name?: string) => void;
   addCameraLayer: (name?: string) => void;

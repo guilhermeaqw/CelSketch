@@ -84,6 +84,9 @@ const ART_LAYERS: { id: ArtLayerId; label: string }[] = [
   { id: 'UL', label: 'Underlay Art' }
 ];
 
+import { newStudy } from '../types/study';
+const StudyEditor = React.lazy(() => import('./canvas/StudyEditor'));
+
 export const CanvasStage: React.FC = () => {
   const containerRef = useRef<HTMLDivElement>(null);
   const containerRectRef = useRef<DOMRect | null>(null);
@@ -168,6 +171,22 @@ export const CanvasStage: React.FC = () => {
   const [isRotating, setIsRotating] = useState(false);
   const [rotateOrigin, setRotateOrigin] = useState<{ angle: number; baseRot: number }>({ angle: 0, baseRot: 0 });
   const [eyedropperPreviewHex, setEyedropperPreviewHex] = useState<string | null>(null);
+  const study = useHarmonyStore(s => s.study);
+  const [studyScene, editStudy] = useState<string | null>(null);
+  const [studyImage, setStudyImage] = useState<HTMLImageElement | null>(null);
+  useEffect(() => {
+    const start = () => editStudy(useHarmonyStore.getState().activeSceneId);
+    window.addEventListener('celsketch:edit-study', start);
+    return () => window.removeEventListener('celsketch:edit-study', start);
+  }, []);
+  useEffect(() => {
+    setStudyImage(null);
+    if (!study?.preview?.startsWith('data:image/png;base64,')) return;
+    const img = new Image();
+    img.onload = () => setStudyImage(img);
+    img.src = study.preview;
+    return () => { img.onload = null; };
+  }, [study?.preview]);
   const [imageTick, setImageTick] = useState(0);
   const [panStart, setPanStart] = useState<Point>({ x: 0, y: 0 });
   // Zero-re-render refs for live pen strokes (coalesced to 1 requestAnimationFrame per display refresh!)
@@ -1496,6 +1515,10 @@ export const CanvasStage: React.FC = () => {
     [panX, panY, rotation, zoom, flipX, canvasWidth, canvasHeight, cameraViewMode, layers, currentFrame]
   );
 
+  const editingStudy = studyScene !== null && studyScene === activeSceneId;
+  useEffect(() => { editStudy(null); }, [activeSceneId]);
+  useEffect(() => { clearPlaybackCache(); }, [study, studyImage, editingStudy, clearPlaybackCache]);
+
   const bucketProbe = useHarmonyStore(s => s.bucketProbe);
   const [hoverSeed, setHoverSeed] = useState<Point | null>(null);
   const hoverTimer = useRef<number | undefined>(undefined);
@@ -1854,6 +1877,12 @@ export const CanvasStage: React.FC = () => {
         applyCameraTransformToCtx(stageCtx, activeCamState, canvasWidth, canvasHeight);
       }
 
+      if (!editingStudy && study && studyImage) {
+        stageCtx.save();
+        stageCtx.globalAlpha = study.opacity;
+        stageCtx.drawImage(studyImage, study.x - study.size/2, study.y - study.size/2, study.size, study.size);
+        stageCtx.restore();
+      }
       const ordered = [...layers].reverse().filter((l) => l.type !== 'camera');
       const renderLayerInto = (
         targetCtx: CanvasRenderingContext2D,
@@ -2422,7 +2451,7 @@ export const CanvasStage: React.FC = () => {
     transformOrigBounds,
     mapStrokesToQuad,
     imageTick,
-    viewportTick,
+    viewportTick, study, studyImage, editingStudy,
     perspectiveMode,
     symmetryMode,
     vanishingPoints,
@@ -3898,6 +3927,15 @@ export const CanvasStage: React.FC = () => {
     ? Math.max(0.2, Math.min(8, getInterpolatedCamera(activeCamForCursor, currentFrame).zoom || 1))
     : 1;
 
+  let studyTransform = '';
+  if (editingStudy) {
+    const matrix = new DOMMatrix().translate(panX,panY).rotate(rotation).scale(flipX ? -zoom : zoom,zoom).translate(-canvasWidth/2,-canvasHeight/2);
+    if (activeCamForCursor) {
+      const camera = getInterpolatedCamera(activeCamForCursor,currentFrame);
+      matrix.translateSelf(canvasWidth/2,canvasHeight/2).scaleSelf(activeCamZoomForCursor).rotateSelf(-camera.rotation).translateSelf(-canvasWidth/2-camera.x,-canvasHeight/2-camera.y);
+    }
+    studyTransform = matrix.toString();
+  }
   const brushRingDiameter = Math.max(
     4,
     (activeTool === 'liquify' ? liquifySize : activeTool === 'eraser' ? eraserSize : brushSize) *
@@ -3916,7 +3954,7 @@ export const CanvasStage: React.FC = () => {
       Boolean(blurPreview) ||
       lightTable ||
       isEcoMode ||
-      totalFrames <= 1
+      study || totalFrames <= 1
     ) {
       return;
     }
@@ -4043,7 +4081,7 @@ export const CanvasStage: React.FC = () => {
     activeLayerId,
     currentFrame,
     totalFrames,
-    clearPlaybackCache
+    clearPlaybackCache, study
   ]);
 
   // Keep live brush cursor ring concentrically centered when resizing via [ / ] without moving pointer
@@ -4174,6 +4212,14 @@ export const CanvasStage: React.FC = () => {
           filter: grayscaleMode ? 'url(#nexo-rec709-grayscale)' : 'none'
         }}
       />
+
+      {editingStudy && <React.Suspense fallback={null}><StudyEditor
+        initial={study ?? newStudy(canvasWidth,canvasHeight)} transform={studyTransform}
+        scale={zoom * activeCamZoomForCursor} point={screenToCanvas}
+        onCancel={() => editStudy(null)} onDone={next => {
+          useHarmonyStore.setState({ study: next, isDirty: true });
+          editStudy(null);
+        }} /></React.Suspense>}
 
       {/* Live Eyedropper Color Swatch Preview next to cursor (GPU-composited) */}
       {isEyedropperActive && eyedropperPreviewHex && (

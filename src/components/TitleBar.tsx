@@ -109,7 +109,11 @@ function saveRecentPath(filePath: string): string[] {
   return updated;
 }
 
+import { useStudio } from '../store/illustration';
+
 export const TitleBar: React.FC = () => {
+  const hasStudy = useHarmonyStore(s => Boolean(s.study));
+  const workspace = useStudio(s => s.workspace);
   const [openMenu, setOpenMenu] = useState<string | null>(null);
   const [openPopover, setOpenPopover] = useState<{ kind: 'guides' | 'rec'; left: number; top: number } | null>(null);
   const [recentProjects, setRecentProjects] = useState<string[]>(() => loadRecentPaths());
@@ -407,6 +411,7 @@ export const TitleBar: React.FC = () => {
           latest.swatches === snap.swatches &&
           latest.postProcess === snap.postProcess &&
           latest.referenceBoard === snap.referenceBoard &&
+          latest.study === snap.study &&
           latest.sceneNotes === snap.sceneNotes &&
           latest.fps === snap.fps &&
           latest.totalFrames === snap.totalFrames &&
@@ -448,6 +453,7 @@ export const TitleBar: React.FC = () => {
           latest.swatches === snap.swatches &&
           latest.postProcess === snap.postProcess &&
           latest.referenceBoard === snap.referenceBoard &&
+          latest.study === snap.study &&
           latest.sceneNotes === snap.sceneNotes &&
           latest.fps === snap.fps &&
           latest.totalFrames === snap.totalFrames &&
@@ -672,11 +678,16 @@ export const TitleBar: React.FC = () => {
 
           {/* View Menu */}
           <div style={{ position: 'relative' }}>
-            <button className="menu-btn" onClick={() => setOpenMenu(openMenu === 'view' ? null : 'view')}>
+            <button data-action="view" className="menu-btn" onClick={() => setOpenMenu(openMenu === 'view' ? null : 'view')}>
               View
             </button>
             {openMenu === 'view' && (
               <div className="dropdown-menu" style={{ minWidth: 230 }}>
+                <div className="prop-label">Espaço de trabalho</div>
+                {(['animation','illustration'] as const).map(space => <button key={space} className="dropdown-item" onClick={() => { useStudio.getState().switchWorkspace(space); setOpenMenu(null); }}>
+                  <span>{space === 'animation' ? 'Animação' : 'Ilustração'}</span><span>{workspace === space && '✓'}</span>
+                </button>)}
+                <button className="dropdown-item" data-action="reference" onClick={() => { window.dispatchEvent(new Event('celsketch:edit-study')); setOpenMenu(null); }}>{hasStudy ? 'Editar referência 3D…' : 'Adicionar referência 3D…'}</button>
                 <button className="dropdown-item" onClick={() => { toggleOnionSkin(); setOpenMenu(null); }}>
                   <span>Onion Skin</span><span>{onionSkin ? '✓' : ''}</span>
                 </button>
@@ -712,7 +723,7 @@ export const TitleBar: React.FC = () => {
                   <span>Checklist &amp; Anotações (Alt+N)</span><span>{notesPanelOpen ? '✓' : ''}</span>
                 </button>
                 <button className="dropdown-item" onClick={() => { toggleGrayscaleMode(); setOpenMenu(null); }}>
-                  <span>Visualizar P&B (Ctrl+Y)</span><span>{grayscaleMode ? '✓' : ''}</span>
+                  <span>Conferir valores (Ctrl+Y)</span><span>{grayscaleMode ? '✓' : ''}</span>
                 </button>
                 <div className="dropdown-sep" />
                 <button className="dropdown-item" onClick={() => { resetView(); setOpenMenu(null); }}>

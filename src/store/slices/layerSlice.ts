@@ -58,6 +58,25 @@ export const createLayerSlice = (set: HarmonySet, _get: HarmonyGet): Partial<Har
       };
     }),
 
+  prepareUnderpaint: () => set(s => {
+    const active = s.layers.find(layer => layer.id === s.activeLayerId);
+    if (!active || active.type !== 'drawing') return s;
+    const source = s.layers.find(layer => layer.id === active.fillSourceId) ?? active;
+    const existing = s.layers.find(layer => layer.fillSourceId === source.id && layer.parentId === source.parentId);
+    const target = existing ?? {
+      id: crypto.randomUUID(), type: 'drawing' as const, name: source.name + ' · Cor',
+      parentId: source.parentId, fillSourceId: source.id, visible: true, locked: false,
+      solo: false, opacity: 1, tagColor: source.tagColor, frames: { [s.currentFrame]: [] },
+      nodeX: source.nodeX, nodeY: source.nodeY + 80
+    };
+    const layers = s.layers.slice();
+    if (!existing) layers.splice(layers.indexOf(source) + 1, 0, target);
+    return {
+      ...(!existing && { layers, isDirty: true, undoStack: [...s.undoStack.slice(-39), makeSnapshot(s)], redoStack: [] }),
+      activeLayerId: target.id, selectedLayerIds: [target.id], bucketReference: source.id
+    };
+  }),
+
   addFolderLayer: (name) =>
     set((s) => {
       const folder: DrawingLayer = {

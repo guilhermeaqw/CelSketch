@@ -12,7 +12,7 @@ export function FocusBrushControls({ onExit }: { onExit: () => void }) {
       <input type="color" aria-label="Cor ativa" value={color} onChange={e => setActiveColor(e.target.value)} />
       <label><input aria-label="Tamanho em pixels" type="number" min={1} max={200} value={size}
         onChange={e => { if (e.target.validity.valid && e.target.value) (erasing ? setEraserSize : setBrushSize)(Number(e.target.value)); }} /> px</label>
-      <button className="icon-btn" title="Voltar ao editor" onClick={onExit}><Minimize2 size={15} /></button>
+      <button className="icon-btn" title="Voltar ao editor (F8)" onClick={onExit}><Minimize2 size={15} /></button>
     </div>
   );
 }

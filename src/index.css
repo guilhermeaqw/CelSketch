@@ -651,3 +651,19 @@ textarea {
 .focus-brush-controls input { color: inherit; background: #202020; border: 1px solid #484848; }
 .focus-brush-controls input[type=color] { width: 24px; height: 21px; padding: 0; }
 .focus-brush-controls input[type=number] { width: 42px; }
+
+.illustration-shelf { display:flex; flex-direction:column; flex:0 1 36%; min-height:96px; border-top:1px solid var(--border,#383a40); padding:6px; overflow:hidden; }
+.illustration-shelf header,.illustration-brushes,.illustration-layers > div { display:flex; align-items:center; gap:6px; }
+.illustration-shelf header { justify-content:space-between; font-size:12px; padding:4px; }
+.illustration-brushes { flex-wrap:wrap; padding:4px; }
+.illustration-brushes select { max-width:120px; }
+.illustration-layers { overflow:auto; }
+.illustration-layers > div[data-active=true] { background:#293d56; border-radius:4px; }
+.illustration-layers button { background:transparent; border:0; color:inherit; text-align:left; cursor:pointer; }
+.illustration-layers button:last-child { flex:1; min-width:0; text-overflow:ellipsis; white-space:nowrap; overflow:hidden; }
+
+.right-pane:has(+ .illustration-shelf) { flex:1; min-height:0; }
+.study-controls { position:absolute; right:12px; top:12px; z-index:5; display:grid; gap:7px; padding:10px; border:1px solid #48505d; border-radius:7px; background:#22262d; color:#ddd; font-size:11px; max-height:95%; overflow:auto; }
+.study-controls div,.study-controls label { display:flex; align-items:center; justify-content:space-between; gap:5px; }
+.study-controls button,.study-controls select { color:inherit; background:#323943; border:1px solid #475160; border-radius:4px; padding:4px 7px; }
+.study-controls [aria-pressed=true],.study-controls [data-lock-reference] { background:#345477; }

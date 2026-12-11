@@ -1,3 +1,4 @@
+import type { SavedStudy } from '../types/study';
 export type ToolId =
   | 'select'
   | 'contour'
@@ -145,6 +146,7 @@ export interface LayerEffects {
 export type PoseTag = 'key' | 'breakdown' | 'inbetween';
 
 export interface DrawingLayer {
+  fillSourceId?: string;
   id: string;
   name: string;
   type: 'drawing' | 'peg' | 'camera' | 'folder';
@@ -248,6 +250,7 @@ export interface HarmonyProjectData {
   audioTrackPath?: string | null;
   postProcess?: PostProcessSettings;
   referenceBoard?: RefBoardData;
+  study?: SavedStudy;
   sceneNotes?: SceneNotesData;
   swatches: ColourSwatch[];
   layers: DrawingLayer[];

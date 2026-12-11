@@ -1,3 +1,5 @@
+import { useStudio } from './store/illustration';
+import { IllustrationShelf } from './components/IllustrationShelf';
 import { FocusBrushControls } from './components/FocusBrushControls';
 import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { Maximize2, Plus, X } from 'lucide-react';
@@ -104,6 +106,7 @@ const StatusBarFrame: React.FC = () => {
 };
 
 export const App: React.FC = () => {
+  const workspace = useStudio(s => s.workspace);
   const [focused, setFocused] = useState(false);
   const [recoveryOffer, setRecoveryOffer] = useState<{ content?: string; bytes?: Uint8Array; mtimeMs: number } | null>(null);
   const [closeConfirmOpen, setCloseConfirmOpen] = useState(false);
@@ -116,6 +119,7 @@ export const App: React.FC = () => {
     swatches: unknown;
     postProcess: unknown;
     referenceBoard: unknown;
+    study: unknown;
     sceneNotes: unknown;
     fps: number;
     totalFrames: number;
@@ -285,6 +289,7 @@ export const App: React.FC = () => {
         last.swatches === state.swatches &&
         last.postProcess === state.postProcess &&
         last.referenceBoard === state.referenceBoard &&
+        last.study === state.study &&
         last.sceneNotes === state.sceneNotes &&
         last.fps === state.fps &&
         last.totalFrames === state.totalFrames &&
@@ -311,6 +316,7 @@ export const App: React.FC = () => {
             swatches: fresh.swatches,
             postProcess: fresh.postProcess,
             referenceBoard: fresh.referenceBoard,
+            study: fresh.study,
             sceneNotes: fresh.sceneNotes,
             fps: fresh.fps,
             totalFrames: fresh.totalFrames,
@@ -333,6 +339,7 @@ export const App: React.FC = () => {
                 latest.swatches === snap.swatches &&
                 latest.postProcess === snap.postProcess &&
                 latest.referenceBoard === snap.referenceBoard &&
+                latest.study === snap.study &&
                 latest.sceneNotes === snap.sceneNotes &&
                 latest.fps === snap.fps &&
                 latest.totalFrames === snap.totalFrames &&
@@ -492,6 +499,7 @@ export const App: React.FC = () => {
             const snapSwatches = s.swatches;
             const snapPost = s.postProcess;
             const snapRef = s.referenceBoard;
+            const snapStudy = s.study;
             const snapNotes = s.sceneNotes;
             const snapFps = s.fps;
             const snapTotal = s.totalFrames;
@@ -514,6 +522,7 @@ export const App: React.FC = () => {
                 latest.swatches === snapSwatches &&
                 latest.postProcess === snapPost &&
                 latest.referenceBoard === snapRef &&
+                latest.study === snapStudy &&
                 latest.sceneNotes === snapNotes &&
                 latest.fps === snapFps &&
                 latest.totalFrames === snapTotal &&
@@ -818,6 +827,8 @@ export const App: React.FC = () => {
 
       <div className="workspace-main">
         <DockablePanel
+          key={workspace + "Tools"}
+          workspace={workspace}
           title="Tools"
           dockSide="left"
           defaultDockedSize={46}
@@ -888,7 +899,7 @@ export const App: React.FC = () => {
             >
               <Plus size={13} />
             </button>
-            <button className="icon-btn focus-enter" onClick={() => setFocused(true)} title="Modo de desenho focado">
+            <button className="icon-btn focus-enter" onClick={() => setFocused(true)} title="Modo de desenho focado (F8)">
               <Maximize2 size={14} />
             </button>
           </div>
@@ -898,6 +909,8 @@ export const App: React.FC = () => {
         </div>
 
         <DockablePanel
+          key={workspace + "Colour & Brushes"}
+          workspace={workspace}
           title="Colour & Brushes"
           dockSide="right"
           defaultDockedSize={285}
@@ -907,10 +920,13 @@ export const App: React.FC = () => {
           defaultFloatSize={{ w: 290, h: 460 }}
         >
           <RightPanel />
+          {workspace === "illustration" && <IllustrationShelf />}
         </DockablePanel>
 
         {notesPanelOpen && (
           <DockablePanel
+            key={workspace + "Tarefas & Notas"}
+            workspace={workspace}
             title="Tarefas & Notas"
             dockSide="right"
             defaultDockedSize={295}
@@ -927,7 +943,9 @@ export const App: React.FC = () => {
         )}
       </div>
 
-      <DockablePanel
+      {workspace === "animation" && <DockablePanel
+        key={workspace + "Timeline"}
+        workspace={workspace}
         title="Timeline"
         dockSide="bottom"
         defaultDockedSize={225}
@@ -937,7 +955,7 @@ export const App: React.FC = () => {
         defaultFloatSize={{ w: 860, h: 240 }}
       >
         <TimelinePanel hidden={focused} />
-      </DockablePanel>
+      </DockablePanel>}
       <Suspense fallback={null}>
         <LazyModalHost closeConfirmOpen={closeConfirmOpen} onCloseConfirm={() => setCloseConfirmOpen(false)} />
       </Suspense>

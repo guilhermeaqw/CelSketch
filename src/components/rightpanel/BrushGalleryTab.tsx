@@ -2,6 +2,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import { renderStroke } from '../../utils/canvasRenderer';
 import type { BrushPresetId, Stroke, ToolId } from '../../types/harmony';
 
+import { useStudio } from '../../store/illustration';
+
 const DEFAULT_BRUSHES: { id: BrushPresetId; label: string; previewSize: number; minRatio: number; opacity: number }[] = [
   { id: 'csp_line', label: 'Line (Seu Brush)', previewSize: 13, minRatio: 0.05, opacity: 1 },
   { id: 'csp_sketch', label: 'Sketch (Seu Brush)', previewSize: 15, minRatio: 0.15, opacity: 0.85 },
@@ -100,6 +102,7 @@ export const BrushGalleryTab: React.FC<BrushGalleryTabProps> = ({
   onSelectBrush,
   onSelectEraser
 }) => {
+  const favorites = useStudio(s => s.favorites);
   const [brushCategory, setBrushCategory] = useState<'padrao' | 'borrar'>('padrao');
 
   return (
@@ -131,12 +134,12 @@ export const BrushGalleryTab: React.FC<BrushGalleryTabProps> = ({
         {(brushCategory === 'padrao' ? DEFAULT_BRUSHES : BLUR_BRUSHES).map((brush) => {
           const active = activeTool === 'eraser' ? eraserPreset === brush.id : activeBrushPreset === brush.id;
           return (
+            <div key={brush.id} style={{ display: 'flex', gap: 4 }}>
             <button
-              key={brush.id}
               onClick={() => (activeTool === 'eraser' ? onSelectEraser(brush.id) : onSelectBrush(brush.id))}
               title={brush.label}
               style={{
-                padding: '4px 6px 2px 6px',
+                flex: 1, padding: '4px 6px 2px 6px',
                 borderRadius: 5,
                 cursor: 'pointer',
                 background: active ? '#284a7a' : '#202020',
@@ -156,6 +159,8 @@ export const BrushGalleryTab: React.FC<BrushGalleryTabProps> = ({
                 opacity={brush.opacity}
               />
             </button>
+            <button className="icon-btn" aria-pressed={favorites.includes(brush.id)} title={'Favoritar ' + brush.label} disabled={!favorites.includes(brush.id) && favorites.length >= 6} onClick={() => useStudio.getState().pin(brush.id)}>{favorites.includes(brush.id) ? '★' : '☆'}</button>
+            </div>
           );
         })}
       </div>

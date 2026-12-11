@@ -228,6 +228,7 @@ export function syncActiveTabInList(s: HarmonyState): SceneTab[] {
           audioTrack: s.audioTrack,
           postProcess: s.postProcess,
           referenceBoard: s.referenceBoard,
+          study: s.study,
           sceneNotes: s.sceneNotes,
           undoStack: s.undoStack,
           redoStack: s.redoStack

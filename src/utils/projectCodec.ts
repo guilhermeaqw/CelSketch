@@ -129,6 +129,7 @@ export async function packProjectToZip(data: HarmonyProjectData): Promise<Uint8A
     ...data,
     version: '2.0',
     layers: slimLayers,
+    study: data.study && { ...data.study, preview: packDataUrl(data.study.preview, 'study') ?? data.study.preview },
     referenceBoard: slimRefBoard
   };
 
@@ -183,6 +184,7 @@ export async function unpackProjectPayload(payload: {
           }
         }
       }
+      if (parsed.study?.preview?.startsWith(ASSET_PREFIX)) parsed.study.preview = await resolveAsset(parsed.study.preview);
       if (parsed.referenceBoard && Array.isArray(parsed.referenceBoard.items)) {
         for (const item of parsed.referenceBoard.items) {
           if (typeof item.src === 'string' && item.src.startsWith(ASSET_PREFIX)) {

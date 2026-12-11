@@ -11,10 +11,13 @@ const electronExe =
 const testEntry = path.join(__dirname, 'test-e2e.cjs');
 const reportPath = path.join(os.tmpdir(), `celsketch-e2e-${Date.now()}.json`);
 
-const res = spawnSync(electronExe, [testEntry], {
+const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'celsketch-e2e-profile-'));
+const res = spawnSync(electronExe, [testEntry, '--user-data-dir=' + profile], {
   env: { ...process.env, CELSKETCH_TEST_REPORT: reportPath },
   stdio: 'inherit'
 });
+
+fs.rmSync(profile, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
 
 if (!fs.existsSync(reportPath)) {
   console.error('E2E test failed: no report written (exit code ' + res.status + ')');

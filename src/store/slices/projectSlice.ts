@@ -155,6 +155,7 @@ export const createProjectSlice = (set: HarmonySet, get: HarmonyGet): Partial<Ha
       audioTrackPath: s.audioTrack?.filePath || null,
       postProcess: s.postProcess,
       referenceBoard: s.referenceBoard,
+      study: s.study,
       sceneNotes: s.sceneNotes,
       swatches: s.swatches,
       layers: s.layers
@@ -192,6 +193,7 @@ export const createProjectSlice = (set: HarmonySet, get: HarmonyGet): Partial<Ha
             audioTrack: existing.audioTrack || null,
             postProcess: existing.postProcess ? { ...existing.postProcess } : { ...DEFAULT_POST_PROCESS },
             referenceBoard: existing.referenceBoard || { items: [], groups: [], grayscale: false },
+            study: existing.study,
             sceneNotes: existing.sceneNotes || { notes: '', checklist: [] },
             undoStack: existing.undoStack || [],
             redoStack: existing.redoStack || [],
@@ -244,6 +246,7 @@ export const createProjectSlice = (set: HarmonySet, get: HarmonyGet): Partial<Ha
         audioTrack: null,
         postProcess: data.postProcess ? { ...DEFAULT_POST_PROCESS, ...data.postProcess } : { ...DEFAULT_POST_PROCESS },
         referenceBoard: loadedRefBoard,
+        study: data.study,
         sceneNotes: loadedNotes,
         undoStack: [],
         redoStack: []
@@ -266,6 +269,7 @@ export const createProjectSlice = (set: HarmonySet, get: HarmonyGet): Partial<Ha
         audioTrack: null,
         postProcess: data.postProcess ? { ...DEFAULT_POST_PROCESS, ...data.postProcess } : { ...DEFAULT_POST_PROCESS },
         referenceBoard: loadedRefBoard,
+        study: data.study,
         sceneNotes: loadedNotes,
         swatches: loadedSwatches,
         activeSwatchId: loadedSwatches[0].id,
