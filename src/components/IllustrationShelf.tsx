@@ -29,6 +29,15 @@ export function IllustrationShelf() {
   const actions = useHarmonyStore.getState();
   const drag = useRef<string | null>(null);
   const [editing,setEditing] = useState<string | null>(null);
+  const [dropTarget,setDropTarget] = useState<string | null>(null);
+  function endDrag() {
+    drag.current = null;
+    setDropTarget(null);
+  }
+  function canDrop(id:string) {
+    const moving = drag.current && layers.find(layer=>layer.id===drag.current);
+    return !!moving && moving.id!==id && !(moving.type==='folder' && layers.find(layer=>layer.id===id)?.parentId===moving.id);
+  }
   const [more,setMore] = useState(false);
   const folders = layers.filter(layer => layer.type === 'folder');
   const collapsed = new Set(folders.filter(folder=>folder.collapsed).map(folder=>folder.id));
@@ -62,14 +71,20 @@ export function IllustrationShelf() {
         </select>}
       </>}
     </div>}
-    <div className="illustration-layers"><div className="layer-stack" style={{'--active-index':activeIndex} as CSSProperties}>
+    <div className="illustration-layers"><div className="layer-stack" onDragLeave={e=>{
+      if (!(e.relatedTarget instanceof Node) || !e.currentTarget.contains(e.relatedTarget)) setDropTarget(null);
+    }} style={{'--active-index':activeIndex} as CSSProperties}>
       {activeIndex >= 0 && <i className="layer-highlight" aria-hidden="true"/>}
       {rows.map(layer => <div className="layer-entry" key={layer.id} data-visible={layer.visible} data-active={layer.id===activeId}
+        data-drop-edge={dropTarget===layer.id && drag.current ? (layers.findIndex(l=>l.id===drag.current)<layers.indexOf(layer)?'after':'before') : undefined}
         draggable={editing!==layer.id} onDragStart={e=>{drag.current=layer.id;e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',layer.name);}}
-        onDragEnd={()=>{drag.current=null;}} onDragOver={e=>{if(drag.current)e.preventDefault();}}
-        onDrop={e=>{if(!drag.current)return;e.preventDefault();actions.reorderLayer(layers.findIndex(l=>l.id===drag.current),layers.indexOf(layer));drag.current=null;}}>
-        <button className="icon-btn" title={'Visibilidade · '+layer.name} aria-pressed={layer.visible} onClick={()=>actions.toggleLayerVisibility(layer.id)}>{layer.visible?<Eye size={14}/>:<EyeOff size={14}/>}</button>
-        <button className="icon-btn layer-lock" title={'Bloqueio · '+layer.name} aria-pressed={layer.locked} onClick={()=>actions.toggleLayerLock(layer.id)}>{layer.locked?<Lock size={12}/>:<Unlock size={12}/>}</button>
+        onDragEnd={endDrag} onDragOver={e=>{
+          if (!canDrop(layer.id)) { setDropTarget(null); return; }
+          e.preventDefault(); e.dataTransfer.dropEffect='move'; setDropTarget(layer.id);
+        }}
+        onDrop={e=>{if(!canDrop(layer.id))return;e.preventDefault();actions.reorderLayer(layers.findIndex(l=>l.id===drag.current),layers.indexOf(layer));endDrag();}}>
+        <button className="icon-btn" title={(layer.visible?'Ocultar · ':'Mostrar · ')+layer.name} aria-pressed={layer.visible} onClick={()=>actions.toggleLayerVisibility(layer.id)}>{layer.visible?<Eye size={14}/>:<EyeOff size={14}/>}</button>
+        <button className="icon-btn layer-lock" title={(layer.locked?'Desbloquear · ':'Bloquear · ')+layer.name} aria-pressed={layer.locked} onClick={()=>actions.toggleLayerLock(layer.id)}>{layer.locked?<Lock size={12}/>:<Unlock size={12}/>}</button>
         {layer.type==='folder'?<button className="icon-btn" title={layer.collapsed?'Expandir pasta':'Recolher pasta'} aria-expanded={!layer.collapsed} onClick={()=>actions.toggleFolderCollapse(layer.id)}>{layer.collapsed?<Folder size={14}/>:<FolderOpen size={14}/>}</button>
           : layer.type==='camera'?<Camera size={14}/>:layer.parentId||layer.clippingMask?<CornerDownRight size={14}/>:<Layers size={14}/>}
         {editing===layer.id?<input className="layer-name-input" aria-label="Nome da camada" autoFocus defaultValue={layer.name} onFocus={e=>e.target.select()}

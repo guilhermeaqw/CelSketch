@@ -144,7 +144,7 @@ export const NewProjectModal: React.FC = () => {
             ))}
           </select>
         </label>
-        <div className="project-preview" aria-hidden="true"><i style={{aspectRatio: String(Math.max(0.1, Math.min(10, parsedWidth / parsedHeight || 1))),height: Math.min(46, 82 * parsedHeight / (parsedWidth || 1)) || 36}} /></div>
+        <div className="project-preview" aria-hidden="true"><i style={{width: Math.min(82, 46 * parsedWidth / parsedHeight),height: Math.min(46, 82 * parsedHeight / parsedWidth)}} /></div>
         <p>{parsedWidth} × {parsedHeight} px · {parsedFps} fps · {parsedFrames} quadros ({durationSec} s)</p>
         <details>
           <summary>Personalizar</summary>

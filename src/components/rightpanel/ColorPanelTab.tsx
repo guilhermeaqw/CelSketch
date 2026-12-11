@@ -94,6 +94,8 @@ export const ColorPanelTab: React.FC<ColorPanelTabProps> = ({
             <button
               key={`${hex}-${idx}`}
               onClick={() => onChangeColor(hex)}
+              className="recent-swatch" aria-pressed={selected}
+              aria-label={'Selecionar cor '+hex.toUpperCase()}
               title={hex.toUpperCase()}
               style={{
                 width: 24,
