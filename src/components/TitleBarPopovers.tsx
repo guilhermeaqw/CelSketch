@@ -2,8 +2,25 @@ import React from 'react';
 import { createPortal } from 'react-dom';
 import { FolderOpen, Trash2, Video } from 'lucide-react';
 
+import { useHarmonyStore } from '../store/useHarmonyStore';
+
+function StrokeControls() {
+  const smoothing = useHarmonyStore(s => s.brushSmoothing);
+  const erasing = useHarmonyStore(s => s.activeTool === 'eraser');
+  const opacity = useHarmonyStore(s => erasing ? s.eraserOpacity : s.brushOpacity);
+  const { setBrushSmoothing, setBrushOpacity, setEraserOpacity } = useHarmonyStore.getState();
+  return <div className="stroke-controls">
+    <label>Estabilização <output>{smoothing}%</output>
+      <input type="range" min={0} max={100} value={smoothing} onChange={e=>setBrushSmoothing(+e.target.value)}/>
+    </label>
+    <label>{erasing?'Opacidade da borracha':'Opacidade do pincel'} <output>{Math.round(opacity*100)}%</output>
+      <input type="range" min={5} max={100} value={Math.round(opacity*100)} onChange={e=>(erasing?setEraserOpacity:setBrushOpacity)(+e.target.value/100)}/>
+    </label>
+  </div>;
+}
+
 export interface TitleBarPopoversProps {
-  openPopover: { kind: 'guides' | 'rec'; left: number; top: number } | null;
+  openPopover: { kind: 'guides' | 'rec' | 'stroke'; left: number; top: number } | null;
   onClose: () => void;
   showGrid: boolean;
   symmetryMode: 'none' | 'vertical';
@@ -60,6 +77,7 @@ export const TitleBarPopovers: React.FC<TitleBarPopoversProps> = ({
         gap: 3
       }}
     >
+      {openPopover.kind === 'stroke' && <StrokeControls/>}
       {openPopover.kind === 'guides' && (
         <>
           <div style={{ padding: '3px 8px', fontSize: 10, color: '#8e96a8', textTransform: 'uppercase', letterSpacing: 0.5 }}>

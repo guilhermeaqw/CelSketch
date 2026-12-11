@@ -1,3 +1,5 @@
+import { StudioNav } from './StudioNav';
+import { Palette, SlidersHorizontal, Brush } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
 import { Plus, Video, Eye, EyeOff, RotateCcw, Trash2, Sparkles, Grid } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
@@ -167,28 +169,10 @@ export const RightPanel: React.FC = () => {
 
   return (
     <div className="right-pane">
-      {/* Harmony Right Panel Tabs */}
-      <div className="panel-tabs">
-        <button
-          className={`panel-tab ${rightTab === 'colour' ? 'active' : ''}`}
-          onClick={() => setRightTab('colour')}
-        >
-          Cor
-        </button>
-        <button
-          className={`panel-tab ${rightTab === 'properties' ? 'active' : ''}`}
-          onClick={() => setRightTab('properties')}
-        >
-          Ferramenta
-        </button>
-        <button
-          className={`panel-tab ${rightTab === 'brushes' ? 'active' : ''}`}
-          onClick={() => setRightTab('brushes')}
-        >
-          Pincéis
-        </button>
-      </div>
-
+      <StudioNav label="Inspetor" value={rightTab} onChange={setRightTab} choices={[
+        { id:'colour',label:'Cor',icon:Palette }, { id:'properties',label:'Ferramenta',icon:SlidersHorizontal },
+        { id:'brushes',label:'Pincéis',icon:Brush }
+      ]}/>
       {showFavorites && <BrushPicker />}
 
       {/* COLOUR WHEEL TAB */}

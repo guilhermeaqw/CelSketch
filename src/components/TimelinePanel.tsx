@@ -757,7 +757,7 @@ export const TimelinePanel: React.FC<{ hidden?: boolean }> = ({ hidden = false }
           minHeight: 0,
           overflow: 'auto',
           position: 'relative',
-          background: '#212121'
+          background: 'var(--bg-app)'
         }}
       >
         <div style={{ width: LAYER_COLUMN_WIDTH + gridWidth, minHeight: '100%', position: 'relative' }}>
@@ -770,7 +770,7 @@ export const TimelinePanel: React.FC<{ hidden?: boolean }> = ({ hidden = false }
               position: 'sticky',
               top: 0,
               zIndex: 20,
-              background: '#2c2c2c',
+              background: 'var(--bg-panel-header)',
               borderBottom: '1px solid #181818'
             }}
           >
@@ -783,7 +783,7 @@ export const TimelinePanel: React.FC<{ hidden?: boolean }> = ({ hidden = false }
                 position: 'sticky',
                 left: 0,
                 zIndex: 25,
-                background: '#2c2c2c',
+                background: 'var(--bg-panel-header)',
                 borderRight: '1px solid #181818',
                 padding: '0 8px',
                 display: 'flex',

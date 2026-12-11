@@ -60,6 +60,7 @@ export const PostProcessModal: React.FC = () => {
 
   return (
     <div
+      className="studio-dialog"
       ref={panelRef}
       style={{
         position: 'fixed',

@@ -218,7 +218,7 @@ export const ExportModal: React.FC = () => {
         zIndex: 2000
       }}
     >
-      <div
+      <div className="studio-dialog"
         style={{
           width: 390,
           background: '#2b2b2b',

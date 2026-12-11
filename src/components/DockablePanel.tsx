@@ -184,7 +184,7 @@ export const DockablePanel: React.FC<DockablePanelProps> = ({
         top: floatPos.y,
         width: floatSize.w,
         height: floatSize.h,
-        background: '#2b2b2b',
+        background: 'var(--bg-panel)',
         border: '1px solid #4c4c4c',
         borderRadius: 5,
         boxShadow: '0 10px 28px rgba(0,0,0,0.65)',
@@ -226,9 +226,10 @@ export const DockablePanel: React.FC<DockablePanelProps> = ({
         />
       )}
 
-      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0, minHeight: 0, background: '#2b2b2b' }}>
+      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0, minHeight: 0, background: 'var(--bg-panel)' }}>
         <div
           onPointerDown={isFloating ? startFloatMove : undefined}
+          className="dock-heading"
           onDoubleClick={() => (isFloating ? setIsFloating(false) : enterFloat())}
           style={{
             height: isFloating ? 24 : 20,
@@ -245,7 +246,7 @@ export const DockablePanel: React.FC<DockablePanelProps> = ({
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: isFloating ? 10.5 : 10, color: isFloating ? '#bbb' : '#888', overflow: 'hidden' }}>
             {isFloating && <GripHorizontal size={12} style={{ flexShrink: 0 }} />}
-            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{title}</span>
+            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{title === 'Tools' ? 'Ferramentas' : title === 'Colour & Brushes' ? 'Inspetor' : title}</span>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 2, flexShrink: 0 }}>
             <button

@@ -129,7 +129,7 @@ export const SettingsModal: React.FC = () => {
         zIndex: 10000
       }}
     >
-      <div
+      <div className="studio-dialog"
         onClick={(e) => e.stopPropagation()}
         style={{
           width: 600,

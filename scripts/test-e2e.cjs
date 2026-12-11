@@ -757,7 +757,11 @@ app.whenReady().then(async () => {
           item.click();
           await sleep(100);
         };
-        await workspaceMenu('Ilustração');
+        const studioNav = document.querySelector('.top-toolbar nav[aria-label="Espaço de trabalho"]');
+        const illustrationButton = [...studioNav.querySelectorAll('button')].find(b=>b.textContent==='Ilustração');
+        illustrationButton.click();
+        await sleep(200);
+        if (illustrationButton.getAttribute('aria-pressed') !== 'true') throw Error('Espaço de ilustração não selecionado');
         const illustrationOpened = Boolean(document.querySelector('.illustration-shelf')) && !document.querySelector('.timeline-pane');
         const openWheel = async () => {
           window.dispatchEvent(new KeyboardEvent('keydown',{key:'F2',bubbles:true}));

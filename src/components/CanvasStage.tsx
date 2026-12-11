@@ -1649,7 +1649,7 @@ export const CanvasStage: React.FC = () => {
     ctx.filter = 'none';
 
     // Outer dark workspace backdrop
-    ctx.fillStyle = '#1b1b1b';
+    ctx.fillStyle = '#141417';
     ctx.fillRect(0, 0, rect.width, rect.height);
 
     // Transform into camera stage space
@@ -4171,7 +4171,7 @@ export const CanvasStage: React.FC = () => {
         flex: 1,
         position: 'relative',
         overflow: 'hidden',
-        background: '#1b1b1b'
+        background: '#141417'
       }}
     >
       {/* High-Fidelity Rec.709 Luminance Grayscale SVG Filter (Ctrl+Y) */}

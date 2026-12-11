@@ -1,3 +1,5 @@
+import { StudioNav } from './StudioNav';
+import { Clapperboard as WorkspaceFilm, PenTool as WorkspacePen } from 'lucide-react';
 import React, { useState, useRef, useEffect } from 'react';
 import {
   Minus,
@@ -6,13 +8,7 @@ import {
   Undo2,
   Redo2,
   Grid3X3,
-  Layers,
-  Sun,
-  Save,
-  FolderOpen,
   Download,
-  FilePlus,
-  RotateCcw,
   Camera,
   Sparkles,
   ChevronDown,
@@ -118,13 +114,14 @@ export const TitleBar: React.FC<{ onOpenWheel: () => void }> = ({ onOpenWheel })
   const hasStudy = useHarmonyStore(s => Boolean(s.study));
   const workspace = useStudio(s => s.workspace);
   const [openMenu, setOpenMenu] = useState<string | null>(null);
-  const [openPopover, setOpenPopover] = useState<{ kind: 'guides' | 'rec'; left: number; top: number } | null>(null);
+  const [openPopover, setOpenPopover] = useState<{ kind: 'guides' | 'rec' | 'stroke'; left: number; top: number } | null>(null);
   const [recentProjects, setRecentProjects] = useState<string[]>(() => loadRecentPaths());
   const [timelapseBusy, setTimelapseBusy] = useState(false);
   const [appVersion, setAppVersion] = useState<string>('');
   const [availableUpdateVer, setAvailableUpdateVer] = useState<string | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const guidesBtnRef = useRef<HTMLButtonElement>(null);
+  const strokeBtnRef = useRef<HTMLButtonElement>(null);
   const recBtnRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
@@ -172,10 +169,6 @@ export const TitleBar: React.FC<{ onOpenWheel: () => void }> = ({ onOpenWheel })
     onionSkin,
     grayscaleMode,
     rotation,
-    activeTool,
-    brushSmoothing,
-    brushOpacity,
-    eraserOpacity,
     autoSaveEnabled,
     autoSaveIntervalSec,
     timelapseRecording,
@@ -206,10 +199,6 @@ export const TitleBar: React.FC<{ onOpenWheel: () => void }> = ({ onOpenWheel })
       onionSkin: s.onionSkin,
       grayscaleMode: s.grayscaleMode,
       rotation: s.rotation,
-      activeTool: s.activeTool,
-      brushSmoothing: s.brushSmoothing,
-      brushOpacity: s.brushOpacity,
-      eraserOpacity: s.eraserOpacity,
       autoSaveEnabled: s.autoSaveEnabled,
       autoSaveIntervalSec: s.autoSaveIntervalSec,
       timelapseRecording: s.timelapseRecording,
@@ -228,9 +217,6 @@ export const TitleBar: React.FC<{ onOpenWheel: () => void }> = ({ onOpenWheel })
   const {
     undo,
     redo,
-    setBrushSmoothing,
-    setBrushOpacity,
-    setEraserOpacity,
     setAutoSaveEnabled,
     toggleTimelapseRecording,
     setTimelapseRootDir,
@@ -278,6 +264,7 @@ export const TitleBar: React.FC<{ onOpenWheel: () => void }> = ({ onOpenWheel })
         target &&
         !target.closest('[data-tb-popover]') &&
         !(guidesBtnRef.current && guidesBtnRef.current.contains(target)) &&
+        !strokeBtnRef.current?.contains(target) &&
         !(recBtnRef.current && recBtnRef.current.contains(target))
       ) {
         setOpenPopover(null);
@@ -297,7 +284,7 @@ export const TitleBar: React.FC<{ onOpenWheel: () => void }> = ({ onOpenWheel })
     };
   }, []);
 
-  const toggleToolbarPopover = (kind: 'guides' | 'rec', btnEl: HTMLButtonElement | null, width: number) => {
+  const toggleToolbarPopover = (kind: 'guides' | 'rec' | 'stroke', btnEl: HTMLButtonElement | null, width: number) => {
     setOpenMenu(null);
     if (openPopover?.kind === kind) {
       setOpenPopover(null);
@@ -581,31 +568,31 @@ export const TitleBar: React.FC<{ onOpenWheel: () => void }> = ({ onOpenWheel })
           {/* File Menu */}
           <div style={{ position: 'relative' }}>
             <button className="menu-btn" onClick={() => setOpenMenu(openMenu === 'file' ? null : 'file')}>
-              File
+              Arquivo
             </button>
             {openMenu === 'file' && (
               <div className="dropdown-menu">
                 <button className="dropdown-item" onClick={() => { setShowWelcome(true); setOpenMenu(null); }}>
-                  <span>Tela Inicial (Home)</span>
+                  <span>Projetos recentes</span>
                 </button>
                 <div className="dropdown-sep" />
                 <button className="dropdown-item" onClick={handleNewScene}>
-                  <span>New Scene</span><span style={{ color: '#888' }}>Ctrl+N</span>
+                  <span>Novo projeto</span><span style={{ color: '#888' }}>Ctrl+N</span>
                 </button>
                 <button className="dropdown-item" onClick={handleOpen}>
-                  <span>Open Project (.celsketch)...</span><span style={{ color: '#888' }}>Ctrl+O</span>
+                  <span>Abrir projeto…</span><span style={{ color: '#888' }}>Ctrl+O</span>
                 </button>
                 <button className="dropdown-item" onClick={handleImportArtwork}>
-                  <span>Import (.psd, .kra, .clip, .png)...</span>
+                  <span>Importar desenho…</span>
                 </button>
                 <button className="dropdown-item" onClick={handleImportAudio}>
-                  <span>Import Audio (.mp3, .wav)...</span>
+                  <span>Importar áudio…</span>
                 </button>
                 {recentProjects.length > 0 && (
                   <>
                     <div className="dropdown-sep" />
                     <div style={{ padding: '3px 14px', fontSize: 10, color: '#888', textTransform: 'uppercase' }}>
-                      Recent Projects
+                      Projetos recentes
                     </div>
                     {recentProjects.map((fp) => {
                       const label = fp.split(/[\\/]/).pop() || fp;
@@ -626,10 +613,10 @@ export const TitleBar: React.FC<{ onOpenWheel: () => void }> = ({ onOpenWheel })
                 )}
                 <div className="dropdown-sep" />
                 <button className="dropdown-item" onClick={handleSave}>
-                  <span>Save</span><span style={{ color: '#888' }}>Ctrl+S</span>
+                  <span>Salvar</span><span style={{ color: '#888' }}>Ctrl+S</span>
                 </button>
                 <button className="dropdown-item" onClick={handleSaveAs}>
-                  <span>Save As...</span><span style={{ color: '#888' }}>Ctrl+Shift+S</span>
+                  <span>Salvar como…</span><span style={{ color: '#888' }}>Ctrl+Shift+S</span>
                 </button>
                 <div className="dropdown-sep" />
                 <button
@@ -639,7 +626,7 @@ export const TitleBar: React.FC<{ onOpenWheel: () => void }> = ({ onOpenWheel })
                     setExportModalOpen(true);
                   }}
                 >
-                  <span>Export...</span>
+                  <span>Exportar…</span>
                 </button>
               </div>
             )}
@@ -648,7 +635,7 @@ export const TitleBar: React.FC<{ onOpenWheel: () => void }> = ({ onOpenWheel })
           {/* Edit Menu */}
           <div style={{ position: 'relative' }}>
             <button className="menu-btn" onClick={() => setOpenMenu(openMenu === 'edit' ? null : 'edit')}>
-              Edit
+              Editar
             </button>
             {openMenu === 'edit' && (
               <div className="dropdown-menu">
@@ -658,7 +645,7 @@ export const TitleBar: React.FC<{ onOpenWheel: () => void }> = ({ onOpenWheel })
                   style={{ opacity: canUndo ? 1 : 0.45 }}
                   onClick={() => { undo(); setOpenMenu(null); }}
                 >
-                  <span>Undo</span><span style={{ color: '#888' }}>Ctrl+Z</span>
+                  <span>Desfazer</span><span style={{ color: '#888' }}>Ctrl+Z</span>
                 </button>
                 <button
                   className="dropdown-item"
@@ -666,14 +653,14 @@ export const TitleBar: React.FC<{ onOpenWheel: () => void }> = ({ onOpenWheel })
                   style={{ opacity: canRedo ? 1 : 0.45 }}
                   onClick={() => { redo(); setOpenMenu(null); }}
                 >
-                  <span>Redo</span><span style={{ color: '#888' }}>Ctrl+Shift+Z</span>
+                  <span>Refazer</span><span style={{ color: '#888' }}>Ctrl+Shift+Z</span>
                 </button>
                 <div className="dropdown-sep" />
                 <button className="dropdown-item" onClick={() => { clearCurrentFrame(); setOpenMenu(null); }}>
-                  <span>Clear Current Frame</span>
+                  <span>Limpar quadro atual</span>
                 </button>
                 <button className="dropdown-item" onClick={() => { duplicateFrameToNext(); setOpenMenu(null); }}>
-                  <span>Duplicate Frame to Next</span><span style={{ color: '#888' }}>F6</span>
+                  <span>Duplicar quadro</span><span style={{ color: '#888' }}>F6</span>
                 </button>
               </div>
             )}
@@ -682,7 +669,7 @@ export const TitleBar: React.FC<{ onOpenWheel: () => void }> = ({ onOpenWheel })
           {/* View Menu */}
           <div style={{ position: 'relative' }}>
             <button data-action="view" className="menu-btn" onClick={() => setOpenMenu(openMenu === 'view' ? null : 'view')}>
-              View
+              Exibir
             </button>
             {openMenu === 'view' && (
               <div className="dropdown-menu" style={{ minWidth: 230 }}>
@@ -731,7 +718,7 @@ export const TitleBar: React.FC<{ onOpenWheel: () => void }> = ({ onOpenWheel })
                 </button>
                 <div className="dropdown-sep" />
                 <button className="dropdown-item" onClick={() => { resetView(); setOpenMenu(null); }}>
-                  <span>Reset View</span><span style={{ color: '#888' }}>5</span>
+                  <span>Restaurar visualização</span><span style={{ color: '#888' }}>5</span>
                 </button>
                 <button className="dropdown-item" onClick={() => { resetRotation(); setOpenMenu(null); }}>
                   <span>Zerar Rotação</span><span style={{ color: '#888' }}>0°</span>
@@ -743,7 +730,7 @@ export const TitleBar: React.FC<{ onOpenWheel: () => void }> = ({ onOpenWheel })
           {/* Insert / Scene Menu */}
           <div style={{ position: 'relative' }}>
             <button className="menu-btn" onClick={() => setOpenMenu(openMenu === 'insert' ? null : 'insert')}>
-              Insert
+              Inserir
             </button>
             {openMenu === 'insert' && (
               <div className="dropdown-menu" style={{ minWidth: 215 }}>
@@ -755,7 +742,7 @@ export const TitleBar: React.FC<{ onOpenWheel: () => void }> = ({ onOpenWheel })
                 </button>
                 <div className="dropdown-sep" />
                 <button className="dropdown-item" onClick={() => { togglePlay(); setOpenMenu(null); }}>
-                  <span>Play / Stop</span><span style={{ color: '#888' }}>Shift+Space</span>
+                  <span>Reproduzir / parar</span><span style={{ color: '#888' }}>Shift+Space</span>
                 </button>
               </div>
             )}
@@ -834,7 +821,7 @@ export const TitleBar: React.FC<{ onOpenWheel: () => void }> = ({ onOpenWheel })
         </div>
 
         {/* Center Scene Title */}
-        <div style={{ fontSize: 11.5, color: '#999' }}>
+        <div className="scene-title" style={{ fontSize: 11.5, color: '#999' }}>
           {projectName}.celsketch — {canvasWidth}×{canvasHeight}
         </div>
 
@@ -886,15 +873,9 @@ export const TitleBar: React.FC<{ onOpenWheel: () => void }> = ({ onOpenWheel })
 
       {/* Top Quick Toolbar (clean, uncluttered) */}
       <div className="top-toolbar">
-        <button className="icon-btn" onClick={handleNewScene} title="Nova Cena (Ctrl+N)">
-          <FilePlus size={14} />
-        </button>
-        <button className="icon-btn" onClick={handleOpen} title="Abrir Projeto (Ctrl+O)">
-          <FolderOpen size={14} />
-        </button>
-        <button className="icon-btn" onClick={handleSave} title="Salvar Projeto (Ctrl+S)">
-          <Save size={14} />
-        </button>
+        <StudioNav label="Espaço de trabalho" value={workspace} onChange={useStudio.getState().switchWorkspace} choices={[
+          {id:'animation',label:'Animação',icon:WorkspaceFilm},{id:'illustration',label:'Ilustração',icon:WorkspacePen}
+        ]}/>
         <button className="icon-btn" onClick={() => setExportModalOpen(true)} title="Exportar Animação / Imagem">
           <Download size={14} />
           <span>Exportar</span>
@@ -910,18 +891,6 @@ export const TitleBar: React.FC<{ onOpenWheel: () => void }> = ({ onOpenWheel })
         </button>
 
         <div className="tb-sep" />
-
-        {workspace === 'animation' && <>
-        <button className={`icon-btn ${onionSkin ? 'active' : ''}`} onClick={toggleOnionSkin} title="Onion Skin">
-          <Layers size={14} />
-          <span>Onion</span>
-        </button>
-        <button className={`icon-btn ${lightTable ? 'active' : ''}`} onClick={toggleLightTable} title="Light Table">
-          <Sun size={14} />
-          <span>Light</span>
-        </button>
-
-        </>}
 
         {/* Compact Guides Dropdown (Grid, Perspective, Symmetry) */}
         <button
@@ -1013,9 +982,6 @@ export const TitleBar: React.FC<{ onOpenWheel: () => void }> = ({ onOpenWheel })
           </button>
         )}
 
-        <button className="icon-btn" onClick={resetView} title="Resetar Visualização (5)">
-          <RotateCcw size={13} />
-        </button>
         {Math.round(rotation) !== 0 && (
           <button
             className="icon-btn active"
@@ -1028,48 +994,10 @@ export const TitleBar: React.FC<{ onOpenWheel: () => void }> = ({ onOpenWheel })
 
         <div className="tb-sep" />
 
-        {/* Brush Stabilizer */}
-        <label
-          style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 11, color: '#bbb' }}
-          title="Estabilizador de Traço"
-        >
-          <span>Estab.</span>
-          <input
-            type="range"
-            min={0}
-            max={100}
-            value={brushSmoothing}
-            onChange={(e) => setBrushSmoothing(Number(e.target.value))}
-            onPointerUp={(e) => (e.currentTarget as HTMLInputElement).blur()}
-            style={{ width: 70, accentColor: '#3a86ff', cursor: 'pointer' }}
-          />
-          <span style={{ width: 28, color: '#eee', fontWeight: 600, fontSize: 10.5 }}>{brushSmoothing}%</span>
-        </label>
-
-        {/* Brush / Eraser Opacity */}
-        <label
-          style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 11, color: '#bbb' }}
-          title={activeTool === 'eraser' ? 'Opacidade da Borracha' : 'Opacidade do Pincel'}
-        >
-          <span>{activeTool === 'eraser' ? 'Opac. (E)' : 'Opac.'}</span>
-          <input
-            type="range"
-            min={5}
-            max={100}
-            value={Math.round((activeTool === 'eraser' ? eraserOpacity : brushOpacity) * 100)}
-            onChange={(e) => {
-              const v = Number(e.target.value) / 100;
-              if (activeTool === 'eraser') setEraserOpacity(v);
-              else setBrushOpacity(v);
-            }}
-            onPointerUp={(e) => (e.currentTarget as HTMLInputElement).blur()}
-            style={{ width: 70, accentColor: '#3a86ff', cursor: 'pointer' }}
-          />
-          <span style={{ width: 28, color: '#eee', fontWeight: 600, fontSize: 10.5 }}>
-            {Math.round((activeTool === 'eraser' ? eraserOpacity : brushOpacity) * 100)}%
-          </span>
-        </label>
-
+        <button className="icon-btn" ref={strokeBtnRef} aria-expanded={openPopover?.kind === 'stroke'}
+          title="Ajustes de traço" onClick={() => toggleToolbarPopover('stroke',strokeBtnRef.current,215)}>
+          <WorkspacePen size={14}/> Traço <ChevronDown size={11}/>
+        </button>
         <div style={{ flex: 1, minWidth: 8 }} />
 
         {/* Unified Single REC Dropdown Button */}

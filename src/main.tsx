@@ -1,6 +1,7 @@
 import React, { Suspense, lazy } from 'react';
 import ReactDOM from 'react-dom/client';
 import './index.css';
+import './studio.css';
 
 // Lazy-split the 3 Electron window entrypoints so Launcher & Reference Window boot near-instantly!
 const App = lazy(() => import('./App'));

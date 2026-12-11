@@ -238,6 +238,7 @@ export const LevelsModal: React.FC = () => {
 
   return (
     <div
+      className="studio-dialog"
       ref={panelRef}
       style={{
         position: 'fixed',

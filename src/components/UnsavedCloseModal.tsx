@@ -109,7 +109,7 @@ export const UnsavedCloseModal: React.FC<UnsavedCloseModalProps> = ({ open, onCl
         userSelect: 'none'
       }}
     >
-      <div
+      <div className="studio-dialog"
         style={{
           width: 430,
           maxWidth: '92vw',

@@ -252,6 +252,7 @@ export const HsvModal: React.FC = () => {
 
   return (
     <div
+      className="studio-dialog"
       ref={panelRef}
       style={{
         position: 'fixed',

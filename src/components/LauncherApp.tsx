@@ -1,3 +1,5 @@
+import { StudioNav } from './StudioNav';
+import { House, Newspaper } from 'lucide-react';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Download, ExternalLink, FileImage, Film, FolderOpen, Minus, Play, RefreshCw, X } from 'lucide-react';
 import type { InstallMode, UpdateCheckResult, UpdateDownloadProgress } from '../types/harmony';
@@ -137,7 +139,7 @@ const ReleaseNotesBody: React.FC<{ notes: string }> = ({ notes }) => {
 };
 
 export const LauncherApp: React.FC = () => {
-  const [appVersion, setAppVersion] = useState('1.15.0');
+  const [appVersion, setAppVersion] = useState('1.16.0');
   const [installMode, setInstallMode] = useState<InstallMode>('installed');
   const [editorOpen, setEditorOpen] = useState(false);
 
@@ -407,10 +409,9 @@ export const LauncherApp: React.FC = () => {
           </div>
         </aside>
         <main className="launcher-workspace">
-          <nav aria-label="Seções do launcher">
-            <button data-launcher-tab="general" aria-pressed={activeTab === 'general'} onClick={() => setActiveTab('general')}>Início</button>
-            <button data-launcher-tab="news" aria-pressed={activeTab === 'news'} onClick={() => setActiveTab('news')}>Novidades</button>
-          </nav>
+          <StudioNav launcher label="Seções do launcher" value={activeTab} onChange={setActiveTab} choices={[
+            {id:'general',label:'Início',icon:House},{id:'news',label:'Novidades',icon:Newspaper}
+          ]}/>
           {activeTab === 'general' ? <>
             <section className="launcher-update" data-launcher-hero="true">
               <div className="launcher-status">
