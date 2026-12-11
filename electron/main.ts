@@ -33,6 +33,7 @@ let pendingLaunchFile: string | null = null;
 let lastUpdateCheck: UpdateCheckResult | null = null;
 
 interface LauncherPrefs {
+  alwaysAnimate: boolean;
   autoLaunchIfUpToDate: boolean;
 }
 
@@ -40,21 +41,29 @@ function getLauncherPrefsPath(): string {
   return path.join(app.getPath('userData'), 'launcher_prefs.json');
 }
 
+// Chromium reads the motion override before renderer processes start.
+try {
+  const prefs = JSON.parse(fs.readFileSync(getLauncherPrefsPath(), 'utf8'));
+  if (prefs.alwaysAnimate === true) app.commandLine.appendSwitch('force-prefers-no-reduced-motion');
+} catch { /* A new profile follows the operating system. */ }
+
 async function readLauncherPrefs(): Promise<LauncherPrefs> {
   try {
     const raw = await fsp.readFile(getLauncherPrefsPath(), 'utf-8');
     const parsed = JSON.parse(raw);
     return {
+      alwaysAnimate: parsed?.alwaysAnimate === true,
       autoLaunchIfUpToDate: Boolean(parsed?.autoLaunchIfUpToDate)
     };
   } catch {
-    return { autoLaunchIfUpToDate: false };
+    return { alwaysAnimate: false, autoLaunchIfUpToDate: false };
   }
 }
 
 async function writeLauncherPrefs(prefs: Partial<LauncherPrefs>): Promise<LauncherPrefs> {
   const current = await readLauncherPrefs();
   const next: LauncherPrefs = {
+    alwaysAnimate: prefs.alwaysAnimate ?? current.alwaysAnimate,
     autoLaunchIfUpToDate:
       typeof prefs.autoLaunchIfUpToDate === 'boolean' ? prefs.autoLaunchIfUpToDate : current.autoLaunchIfUpToDate
   };

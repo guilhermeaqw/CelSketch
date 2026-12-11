@@ -118,7 +118,7 @@ const ReleaseNotesBody: React.FC<{ notes: string }> = ({ notes }) => {
 };
 
 export const LauncherApp: React.FC = () => {
-  const [appVersion, setAppVersion] = useState('1.23.4');
+  const [appVersion, setAppVersion] = useState('1.23.5');
   const [installMode, setInstallMode] = useState<InstallMode>('installed');
   const [editorOpen, setEditorOpen] = useState(false);
 
@@ -130,6 +130,7 @@ export const LauncherApp: React.FC = () => {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [launching, setLaunching] = useState(false);
 
+  const [alwaysAnimate, setAlwaysAnimate] = useState(false);
   const [autoLaunchPref, setAutoLaunchPref] = useState(false);
   const [autoLaunchCountdown, setAutoLaunchCountdown] = useState<number | null>(null);
   const autoLaunchCancelledRef = useRef(false);
@@ -194,6 +195,7 @@ export const LauncherApp: React.FC = () => {
       if (api?.getLauncherPrefs) {
         const prefs = await api.getLauncherPrefs();
         if (!active) return;
+        setAlwaysAnimate(Boolean(prefs?.alwaysAnimate));
         setAutoLaunchPref(Boolean(prefs?.autoLaunchIfUpToDate));
       }
       if (active) runUpdateCheck(true);
@@ -405,6 +407,11 @@ export const LauncherApp: React.FC = () => {
             </section>
 {autoLaunchCountdown !== null && <div className="launcher-transfer">Abrindo em {autoLaunchCountdown}s…
             <button onClick={cancelAutoLaunch}>Cancelar</button></div>}
+      <label className="launcher-pref"><input type="checkbox" checked={alwaysAnimate} onChange={async e => {
+        const enabled = e.target.checked;
+        const prefs = await window.harmonyAPI?.setLauncherPrefs?.({alwaysAnimate: enabled});
+        setAlwaysAnimate(Boolean(prefs?.alwaysAnimate));
+      }}/>Sempre animar a interface (ao reiniciar)</label>
       <label className="launcher-pref"><input type="checkbox" checked={autoLaunchPref} onChange={e=>handleToggleAutoLaunch(e.target.checked)}/>Abrir direto quando atualizado</label>
     </footer>
   }}/><NewProjectModal onCreate={settings => handleLaunchEditor(null, settings)} /></>;

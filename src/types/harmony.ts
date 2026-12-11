@@ -349,8 +349,8 @@ declare global {
       openExternal: (url: string) => Promise<void>;
       listFonts: () => Promise<string[]>;
       getAppInfo?: () => Promise<{ version: string; installMode: InstallMode; platform: string; editorOpen: boolean }>;
-      getLauncherPrefs?: () => Promise<{ autoLaunchIfUpToDate: boolean }>;
-      setLauncherPrefs?: (prefs: { autoLaunchIfUpToDate?: boolean }) => Promise<{ autoLaunchIfUpToDate: boolean }>;
+      getLauncherPrefs?: () => Promise<{ alwaysAnimate?: boolean; autoLaunchIfUpToDate: boolean }>;
+      setLauncherPrefs?: (prefs: { alwaysAnimate?: boolean; autoLaunchIfUpToDate?: boolean }) => Promise<{ alwaysAnimate?: boolean; autoLaunchIfUpToDate: boolean }>;
       takeLibraryAction?: () => Promise<LibraryAction|null>;
       onLibraryAction?: (callback: (action:LibraryAction)=>void)=>()=>void;
       launchEditor?: (opts?: { projectPath?: string | null; action?: LibraryAction }) => Promise<{ ok: boolean }>;
