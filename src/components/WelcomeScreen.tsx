@@ -11,7 +11,8 @@ import {
   FileImage,
   Flame,
   Play,
-  Film
+  Film,
+  Search
 } from 'lucide-react';
 import { useHarmonyStore } from '../store/useHarmonyStore';
 import { unpackProjectPayload } from '../utils/projectCodec';
@@ -430,7 +431,10 @@ export const WelcomeScreen: React.FC<{host?:LibraryHost}> = ({host}) => {
         <main className="studio-gallery">
           {host?.showNews ? host.news : <>
           <header><h1>Biblioteca</h1>
-            {recentProjects.length>0 && <input type="search" aria-label="Buscar projetos" placeholder="Buscar projetos" value={search} onChange={e=>setSearch(e.target.value)}/>}
+            <label className="library-search">
+              <Search size={15} aria-hidden="true" />
+              <input type="search" aria-label="Buscar projetos" placeholder="Buscar projetos" value={search} onChange={e => setSearch(e.target.value)} />
+            </label>
             {recentProjects.length > 0 && <button onClick={handleClearRecents}>Limpar lista</button>}
           </header>
           {recentProjects.length>0 && search && !recentProjects.some(fp=>formatProjectTitle(fp).toLowerCase().includes(search.toLowerCase())) && <p>Nenhum projeto encontrado.</p>}
@@ -541,7 +545,7 @@ export const WelcomeScreen: React.FC<{host?:LibraryHost}> = ({host}) => {
 
                         <div className="studio-caption">
                           <Film size={16} aria-hidden="true" />
-                          <div>{idx===0 && !search && <small>Projeto em destaque</small>}<strong>{title}</strong>{folder && <small>{folder}</small>}{idx===0 && !search && <span className="library-open-label">Abrir projeto →</span>}</div>
+                          <div>{idx===0 && !search && <small>Projeto em destaque</small>}<strong>{title}</strong>{folder && <small>{folder}</small>}</div>
                         </div>
                       </div>
                     </React.Fragment>);

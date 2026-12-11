@@ -266,27 +266,16 @@ input[type=range],input[type=checkbox] { accent-color:var(--accent-blue); }
 .project-library .studio-empty h2 { margin:0; font-size:clamp(20px,3vw,32px); letter-spacing:-.04em; }
 .project-library .studio-empty p { color:#ecdfdd; margin:6px 0 0; }
 
-/* The cover and its details share a row above the project shelf. */
+/* Library header and project shelf. */
 .project-library .studio-sidebar { width:clamp(148px,17vw,185px); padding-inline:12px; }
 .project-library .studio-gallery { padding-inline:clamp(14px,2vw,30px); }
 .project-library .studio-gallery header { justify-content:flex-start; }
-.project-library .studio-gallery header input { order:-1; width:min(45%,340px); border-color:transparent; }
+.library-search { position:relative; width:min(100%,440px); }
+.library-search svg { position:absolute; left:12px; top:50%; transform:translateY(-50%); pointer-events:none; color:#b8b1b9; }
+.project-library .library-search input[type=search] { width:100%; padding-left:36px; background:#ffffff12; }
+.project-library .library-search input:focus-visible { outline:2px solid #ffad76; outline-offset:2px; }
 .project-library .studio-gallery header:has(input) h1 { position:absolute; clip-path:inset(50%); width:1px; height:1px; overflow:hidden; }
 .project-library .studio-gallery header button { margin-left:auto; }
-.project-library .library-feature {
-  display:grid; grid-template-columns:minmax(0,2.5fr) minmax(145px,1fr);
-  gap:10px; border:0; border-radius:0; background:transparent;
-  height:clamp(196px,33vh,330px);
-}
-.project-library .library-feature .studio-preview { position:relative; border-radius:13px; }
-.project-library .library-feature .studio-caption {
-  position:static; align-items:flex-end; border-radius:13px; padding:clamp(12px,2vw,24px);
-  background:radial-gradient(ellipse at top right,#793c40,transparent 68%),linear-gradient(155deg,#282431,#38292e 66%,#73492e);
-}
-.project-library .library-feature .studio-caption strong { white-space:normal; overflow-wrap:anywhere; line-height:1.14; margin:8px 0; }
-.library-open-label { display:inline-block; margin-top:18px; padding:7px 12px; border-radius:6px; color:#fff3e9; background:#12121985; font-size:12px; }
+.project-library .library-feature { height:clamp(196px,33vh,330px); }
 .library-shelf-title { grid-column:1/-1; font-size:14px; font-weight:550; margin:14px 0 0; }
 .project-library .studio-grid { grid-template-columns:repeat(auto-fill,minmax(min(100%,145px),1fr)); }
-@media(max-width:660px) {
-  .project-library .library-feature { grid-template-columns:minmax(0,1.4fr) minmax(110px,1fr); }
-}
