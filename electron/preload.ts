@@ -1,3 +1,4 @@
+import type { LibraryAction } from './libraryAction';
 import { contextBridge, ipcRenderer } from 'electron';
 
 contextBridge.exposeInMainWorld('harmonyAPI', {
@@ -49,12 +50,12 @@ contextBridge.exposeInMainWorld('harmonyAPI', {
   getLauncherPrefs: () => ipcRenderer.invoke('launcher:getPrefs'),
   setLauncherPrefs: (prefs: { autoLaunchIfUpToDate?: boolean }) => ipcRenderer.invoke('launcher:setPrefs', prefs),
   takeLibraryAction: () => ipcRenderer.invoke('launcher:takeAction'),
-  onLibraryAction: (callback: (action: 'new'|'warmup')=>void) => {
-    const listener = (_event: Electron.IpcRendererEvent, action: 'new'|'warmup') => callback(action);
+  onLibraryAction: (callback: (action: LibraryAction)=>void) => {
+    const listener = (_event: Electron.IpcRendererEvent, action: LibraryAction) => callback(action);
     ipcRenderer.on('launcher:action',listener);
     return () => ipcRenderer.removeListener('launcher:action',listener);
   },
-  launchEditor: (opts?: { projectPath?: string | null; action?: 'new'|'warmup' }) => ipcRenderer.invoke('launcher:launchEditor', opts),
+  launchEditor: (opts?: { projectPath?: string | null; action?: LibraryAction }) => ipcRenderer.invoke('launcher:launchEditor', opts),
   openLauncher: () => ipcRenderer.invoke('launcher:openLauncher'),
   pickProjectFile: () => ipcRenderer.invoke('launcher:pickProjectFile'),
   checkForUpdates: () => ipcRenderer.invoke('updater:check'),

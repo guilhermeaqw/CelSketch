@@ -2,6 +2,8 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowLeftRight } from 'lucide-react';
 import { useHarmonyStore } from '../store/useHarmonyStore';
 
+import type { NewSceneSettings } from '../../electron/libraryAction';
+
 type PresetCategory = 'animation' | 'social' | 'illustration';
 
 interface CanvasPreset {
@@ -50,7 +52,7 @@ function suggestSceneName(existingNames: string[]): string {
   return `Cena_${existingNames.length + 1}`;
 }
 
-export const NewProjectModal: React.FC = () => {
+export const NewProjectModal: React.FC<{ onCreate?: (settings: NewSceneSettings) => void }> = ({onCreate}) => {
   const isOpen = useHarmonyStore((s) => s.newProjectModalOpen);
   const setNewProjectModalOpen = useHarmonyStore((s) => s.setNewProjectModalOpen);
   const createNewScene = useHarmonyStore((s) => s.createNewScene);
@@ -120,7 +122,9 @@ export const NewProjectModal: React.FC = () => {
 
   const handleSubmit = (e?: React.FormEvent) => {
     e?.preventDefault();
-    createNewScene(sceneName.trim() || suggestSceneName(openScenes.map((sc) => sc.name)), parsedWidth, parsedHeight, parsedFps, parsedFrames);
+    const name = sceneName.trim() || suggestSceneName(openScenes.map((sc) => sc.name));
+    if (onCreate) onCreate({name, width: parsedWidth, height: parsedHeight, fps: parsedFps, frames: parsedFrames});
+    else createNewScene(name, parsedWidth, parsedHeight, parsedFps, parsedFrames);
     setNewProjectModalOpen(false);
   };
 

@@ -429,7 +429,7 @@ export const WelcomeScreen: React.FC<{host?:LibraryHost}> = ({host}) => {
         </aside>
         <main className="studio-gallery">
           {host?.showNews ? host.news : <>
-          <header><h1>Projetos recentes</h1>
+          <header><h1>Biblioteca</h1>
             {recentProjects.length>0 && <input type="search" aria-label="Buscar projetos" placeholder="Buscar projetos" value={search} onChange={e=>setSearch(e.target.value)}/>}
             {recentProjects.length > 0 && <button onClick={handleClearRecents}>Limpar lista</button>}
           </header>
@@ -455,7 +455,8 @@ export const WelcomeScreen: React.FC<{host?:LibraryHost}> = ({host}) => {
                     const isBeingDragged = draggingIdx === idx;
                     const isDropTarget = draggingIdx !== null && dragOverIdx === idx && draggingIdx !== idx;
 
-                    return (
+                    return (<React.Fragment key={fp}>
+                      {idx===1 && !search && <h2 className="library-shelf-title">Outros projetos</h2>}
                       <div
                         key={fp}
                         ref={(el) => {
@@ -540,10 +541,10 @@ export const WelcomeScreen: React.FC<{host?:LibraryHost}> = ({host}) => {
 
                         <div className="studio-caption">
                           <Film size={16} aria-hidden="true" />
-                          <div>{idx===0 && !search && <small>Continuar projeto</small>}<strong>{title}</strong>{folder && <small>{folder}</small>}</div>
+                          <div>{idx===0 && !search && <small>Projeto em destaque</small>}<strong>{title}</strong>{folder && <small>{folder}</small>}{idx===0 && !search && <span className="library-open-label">Abrir projeto →</span>}</div>
                         </div>
                       </div>
-                    );
+                    </React.Fragment>);
                   })}
                 </div>
               </div>

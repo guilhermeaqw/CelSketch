@@ -1,3 +1,4 @@
+import type { LibraryAction } from './libraryAction';
 import { app, BrowserWindow, ipcMain, dialog, Menu, shell } from 'electron';
 import * as path from 'path';
 import * as fs from 'fs';
@@ -25,7 +26,7 @@ let refWindow: BrowserWindow | null = null;
 let sharedRefBoardJson: string | null = null;
 let hasUnsavedChanges = false;
 let forceClosing = false;
-type LibraryAction = 'new' | 'warmup';
+
 let pendingLibraryAction: LibraryAction | null = null;
 let editorReady = false;
 let pendingLaunchFile: string | null = null;
@@ -318,9 +319,9 @@ function createEditorWindow(initialFile?: string | null) {
 
   const isDev = !app.isPackaged;
   if (isDev) {
-    mainWindow.loadURL('http://localhost:5173');
+    mainWindow.loadURL('http://localhost:5173' + (pendingLibraryAction ? '?libraryAction=1' : ''));
   } else {
-    mainWindow.loadFile(path.join(__dirname, '../dist/index.html'));
+    mainWindow.loadFile(path.join(__dirname, '../dist/index.html'), {query: pendingLibraryAction ? {libraryAction:'1'} : {}});
   }
 
   mainWindow.on('close', (event) => {
@@ -480,7 +481,7 @@ ipcMain.handle('launcher:takeAction', event => {
   return action;
 });
 ipcMain.handle('launcher:launchEditor', (_event, opts?: { projectPath?: string | null; action?: LibraryAction }) => {
-  if (!opts?.projectPath && (opts?.action === 'new' || opts?.action === 'warmup')) {
+  if (!opts?.projectPath && opts?.action) {
     if (mainWindow && editorReady) mainWindow.webContents.send('launcher:action', opts.action);
     else pendingLibraryAction = opts.action;
   }

@@ -1,3 +1,4 @@
+import type { LibraryAction } from '../../electron/libraryAction';
 import type { SavedStudy } from '../types/study';
 export type ToolId =
   | 'select'
@@ -350,9 +351,9 @@ declare global {
       getAppInfo?: () => Promise<{ version: string; installMode: InstallMode; platform: string; editorOpen: boolean }>;
       getLauncherPrefs?: () => Promise<{ autoLaunchIfUpToDate: boolean }>;
       setLauncherPrefs?: (prefs: { autoLaunchIfUpToDate?: boolean }) => Promise<{ autoLaunchIfUpToDate: boolean }>;
-      takeLibraryAction?: () => Promise<'new'|'warmup'|null>;
-      onLibraryAction?: (callback: (action:'new'|'warmup')=>void)=>()=>void;
-      launchEditor?: (opts?: { projectPath?: string | null; action?: 'new'|'warmup' }) => Promise<{ ok: boolean }>;
+      takeLibraryAction?: () => Promise<LibraryAction|null>;
+      onLibraryAction?: (callback: (action:LibraryAction)=>void)=>()=>void;
+      launchEditor?: (opts?: { projectPath?: string | null; action?: LibraryAction }) => Promise<{ ok: boolean }>;
       openLauncher?: () => Promise<{ ok: boolean }>;
       pickProjectFile?: () => Promise<{ canceled: boolean; filePath?: string; error?: string }>;
       checkForUpdates?: () => Promise<UpdateCheckResult>;

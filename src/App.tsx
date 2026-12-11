@@ -1,3 +1,4 @@
+import type { LibraryAction } from '../electron/libraryAction';
 import { useStudio } from './store/illustration';
 import { IllustrationShelf } from './components/IllustrationShelf';
 import { FocusBrushControls } from './components/FocusBrushControls';
@@ -108,6 +109,7 @@ const StatusBarFrame: React.FC = () => {
 const ToolWheel = React.lazy(() => import('./components/ToolWheel').then(m => ({ default: m.ToolWheel })));
 
 export const App: React.FC = () => {
+  const [startingFromLibrary, setStartingFromLibrary] = useState(() => new URLSearchParams(location.search).has('libraryAction'));
   const workspace = useStudio(s => s.workspace);
   const pointer = React.useRef<{ x: number; y: number } | null>(null);
   const [wheelOrigin,setWheelOrigin] = useState<{ x: number; y: number } | null>(null);
@@ -256,13 +258,14 @@ export const App: React.FC = () => {
     const api = window.harmonyAPI;
     if (!api) return;
 
-    const performAction = (action: 'new'|'warmup'|null) => {
+    const performAction = (action: LibraryAction|null) => {
       const state = useHarmonyStore.getState();
+      if (action && typeof action === 'object') state.createNewScene(action.name, action.width, action.height, action.fps, action.frames);
       if (action === 'new') state.setNewProjectModalOpen(true);
       if (action === 'warmup') state.createWarmupScene();
     };
     const unsubAction = api.onLibraryAction?.(performAction);
-    api.takeLibraryAction?.().then(performAction);
+    api.takeLibraryAction?.().then(performAction).finally(() => setStartingFromLibrary(false));
     api.getLaunchFile?.().then((launchFile) => {
       if (launchFile) {
         openProjectPathDirectly(launchFile);
@@ -828,6 +831,7 @@ export const App: React.FC = () => {
     </div>
   ) : null;
 
+  if (showWelcome && startingFromLibrary) return null;
   if (showWelcome) {
     return (
       <Suspense fallback={<div style={{ width: '100vw', height: '100vh', background: '#171920' }} />}>

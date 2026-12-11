@@ -12,7 +12,9 @@ app.on('window-all-closed', () => {
 });
 
 // Minimal IPC stubs so the renderer boots cleanly in headless test mode
-ipcMain.handle('launcher:takeAction', () => null);
+let requestedScene;
+ipcMain.handle('launcher:launchEditor', (_event, opts) => { requestedScene = opts.action; return {ok:true}; });
+ipcMain.handle('launcher:takeAction', () => requestedScene ?? null);
 ipcMain.handle('file:getLaunchFile', () => null);
 ipcMain.handle('file:checkRecovery', () => ({ exists: false }));
 let offerUpdate = false;
@@ -105,6 +107,19 @@ app.whenReady().then(async () => {
         hasTabs: Boolean(document.querySelector('[data-launcher-tab="general"]') && document.querySelector('[data-launcher-tab="news"]'))
       }))()
     `);
+    const clickLauncher = selector => launcherWin.webContents.executeJavaScript(
+      `document.querySelector(${JSON.stringify(selector)}).click()`
+    );
+    await clickLauncher('[data-welcome-new]');
+    await clickLauncher('.project-form footer button[type=button]');
+    if (requestedScene || await launcherWin.webContents.executeJavaScript("!!document.querySelector('.project-form')")) {
+      throw new Error('Cancelar deve manter o launcher na biblioteca');
+    }
+    await clickLauncher('[data-welcome-new]');
+    if (requestedScene) throw new Error('Editor abriu antes de confirmar');
+    await clickLauncher('[data-new-project-create]');
+    if (requestedScene?.width !== 1920 || requestedScene?.height !== 1080) throw new Error('Configuração de projeto perdida');
+    requestedScene = null;
     offerUpdate = true;
     editorRunning = true;
     await launcherWin.loadFile(distHtml, { query: { mode: 'launcher' } });
@@ -142,7 +157,7 @@ app.whenReady().then(async () => {
         // v1.8.3: Verify Welcome Screen has zero duplicate New/Open buttons and Warmup is in left sidebar
         const sidebar = document.querySelector('[data-welcome-sidebar="true"]');
         const welcomeCleanSidebar = Boolean(
-          sidebar && /Projetos recentes/i.test(document.querySelector('main')?.textContent || '') &&
+          sidebar && document.querySelector('main h1')?.textContent === 'Biblioteca' &&
           document.querySelectorAll('[data-welcome-new="true"]').length === 1 &&
           document.querySelectorAll('[data-welcome-open="true"]').length === 1 &&
           document.querySelectorAll('[data-welcome-warmup="true"]').length === 1 &&

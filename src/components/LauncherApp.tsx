@@ -1,3 +1,6 @@
+import type { LibraryAction } from '../../electron/libraryAction';
+import { NewProjectModal } from './NewProjectModal';
+import { useHarmonyStore } from '../store/useHarmonyStore';
 import { WelcomeScreen } from './WelcomeScreen';
 import { StudioNav } from './StudioNav';
 import { House, Newspaper } from 'lucide-react';
@@ -115,7 +118,7 @@ const ReleaseNotesBody: React.FC<{ notes: string }> = ({ notes }) => {
 };
 
 export const LauncherApp: React.FC = () => {
-  const [appVersion, setAppVersion] = useState('1.22.2');
+  const [appVersion, setAppVersion] = useState('1.23.0');
   const [installMode, setInstallMode] = useState<InstallMode>('installed');
   const [editorOpen, setEditorOpen] = useState(false);
 
@@ -208,7 +211,8 @@ export const LauncherApp: React.FC = () => {
   useEffect(() => {
     if (autoLaunchCountdown === null) return;
     if (autoLaunchCountdown <= 0) {
-      handleLaunchEditor(null,'new');
+      setAutoLaunchCountdown(null);
+      useHarmonyStore.getState().setNewProjectModalOpen(true);
       return;
     }
     const id = window.setTimeout(() => {
@@ -228,7 +232,7 @@ export const LauncherApp: React.FC = () => {
     await window.harmonyAPI?.setLauncherPrefs?.({ autoLaunchIfUpToDate: checked });
   };
 
-  const handleLaunchEditor = async (projectPath?: string | null, action?: 'new'|'warmup') => {
+  const handleLaunchEditor = async (projectPath?: string | null, action?: LibraryAction) => {
     if (launching) return;
     cancelAutoLaunch();
     setLaunching(true);
@@ -359,11 +363,11 @@ export const LauncherApp: React.FC = () => {
     error: 'Falha na atualização'
   }[phase];
 
-  return <WelcomeScreen host={{
+  return <><WelcomeScreen host={{
     interact: cancelAutoLaunch,
     openFile: path => handleLaunchEditor(path),
     pickFile: handlePickProject,
-    create: action => handleLaunchEditor(null,action),
+    create: action => action === 'new' ? useHarmonyStore.getState().setNewProjectModalOpen(true) : handleLaunchEditor(null,action),
     busy: launching || isBusyUpdating,
     showNews: activeTab === 'news',
     news: (<section className="launcher-news" data-launcher-news="true">
@@ -403,6 +407,6 @@ export const LauncherApp: React.FC = () => {
             <button onClick={cancelAutoLaunch}>Cancelar</button></div>}
       <label className="launcher-pref"><input type="checkbox" checked={autoLaunchPref} onChange={e=>handleToggleAutoLaunch(e.target.checked)}/>Abrir direto quando atualizado</label>
     </footer>
-  }}/>;
+  }}/><NewProjectModal onCreate={settings => handleLaunchEditor(null, settings)} /></>;
 };
 export default LauncherApp;
