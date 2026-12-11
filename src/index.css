@@ -543,8 +543,6 @@ textarea {
   border: 1px solid transparent; border-radius: 4px; padding: 9px 10px; text-align: left; cursor: pointer;
 }
 .studio-actions button:hover, .studio-utilities button:hover, .studio-gallery header button:hover { background: #373737; color: white; }
-.studio-actions [data-welcome-new] { background: #294368; color: #e9f2ff; border-color: #456796; }
-.studio-actions [data-welcome-new]:hover { background: #345780; }
 .studio-actions kbd { margin-left: auto; opacity: .68; font: 10px 'Segoe UI', sans-serif; }
 .studio-utilities { margin-top: auto; padding-top: 12px; border-top: 1px solid #424242; color: #b3b3b3; }
 .studio-utilities button { font-size: 12px; padding: 6px 9px; }
