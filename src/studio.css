@@ -135,3 +135,28 @@ input[type=range],input[type=checkbox] { accent-color:var(--accent-blue); }
   .tool-rail-indicator { transition:transform 185ms cubic-bezier(.22,.8,.25,1); }
   .tools-rail .tool-btn > svg { transition:transform 155ms ease-out; }
 }
+
+/* Fit the colour inspector to its contents; give the remaining height to the layer list. */
+.right-pane:has(+ .illustration-shelf):has(.studio-nav button:first-of-type[aria-pressed=true]) {
+  flex:0 1 auto; height:auto; max-height:62%;
+}
+.illustration-shelf { flex:1 1 38%; min-height:min(150px,35%); padding:4px 7px; }
+.illustration-shelf header { padding:2px 1px; }
+.layer-actions,.layer-properties,.layer-properties label,.layer-options button,.layer-options label { display:flex; align-items:center; gap:4px; }
+.layer-properties { gap:8px; padding:3px 0 6px; }
+.layer-properties select,.layer-options select,.layer-name-input { min-width:0; background:var(--bg-input); border:1px solid var(--studio-line); color:inherit; border-radius:5px; padding:3px; }
+.layer-properties select,.layer-properties label { flex:1; min-width:0; }
+.layer-properties input { width:100%; min-width:0; }
+.layer-properties output { min-width:30px; text-align:right; font-size:11px; }
+.layer-options { display:grid; grid-template-columns:1fr 1fr; gap:6px; padding:6px; background:var(--bg-input); border-radius:6px; margin-bottom:5px; }
+.layer-options button { background:var(--bg-panel-header); color:inherit; border:0; padding:4px; border-radius:4px; cursor:pointer; }
+.layer-options button:disabled { opacity:.4; }
+.layer-entry { gap:3px; }
+.layer-entry .layer-lock { opacity:.3; }
+.layer-entry:hover .layer-lock,.layer-entry:focus-within .layer-lock,.layer-entry .layer-lock[aria-pressed=true] { opacity:1; }
+.layer-entry > svg { flex:none; color:var(--text-muted); }
+.layer-name-input { flex:1; width:0; }
+.illustration-shelf .illustration-layers { flex:1; min-height:54px; }
+.illustration-shelf { overflow-y:auto; }
+.illustration-shelf > :not(.illustration-layers) { flex-shrink:0; }
+.illustration-shelf > .illustration-brushes { border-top:1px solid var(--studio-line); }
