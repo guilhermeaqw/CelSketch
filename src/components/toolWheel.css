@@ -1,0 +1,25 @@
+.wheel-dialog { color:#e9edf4; font:inherit; box-sizing:border-box; }
+.wheel-popup { --wheel-size:min(294px,98vw,98vh); position:fixed; margin:0; inset:auto; width:var(--wheel-size); height:var(--wheel-size); max-width:none; max-height:none; padding:0; background:transparent; border:0; overflow:visible; }
+.wheel-popup::backdrop { background:transparent; }
+.wheel-popup > svg { width:100%; height:100%; filter:drop-shadow(0 4px 8px #0008); }
+.wheel-popup g[role=button] { cursor:pointer; outline:none; color:#d0d9e8; }
+.wheel-popup g[role=button] > path { fill:#232730; stroke:#414755; stroke-width:1; }
+.wheel-popup g[role=button]:is(:hover,:focus-visible) > path { fill:#355677; stroke:#71a9ef; }
+.wheel-hub { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); width:39%; height:39%; border-radius:100%; background:#1c2028; border:1px solid #49505c; display:flex; flex-direction:column; align-items:center; justify-content:center; }
+.wheel-hub button { background:transparent; border:0; color:inherit; cursor:pointer; }
+.wheel-hub > button { display:grid; justify-items:center; align-content:center; gap:6px; border-radius:25%; padding:5px; max-width:95%; font-family:inherit; font-weight:600; font-size:12px; line-height:1.15; }
+.wheel-hub span { overflow-wrap:anywhere; }
+.wheel-pages { display:flex; align-items:center; font-size:10px; }
+.wheel-editor { width:min(360px,95vw); max-height:90vh; padding:14px; border:1px solid #47505e; border-radius:10px; background:#22262d; box-shadow:0 10px 40px #0006; }
+.wheel-editor::backdrop { background:#1116; }
+.wheel-editor header,.wheel-row { display:flex; gap:6px; align-items:center; }
+.wheel-editor header { justify-content:space-between; margin-bottom:12px; }
+.wheel-row { margin:4px 0; }
+.wheel-row span,.wheel-row select,.wheel-row input { flex:1; min-width:0; }
+.wheel-editor :is(button,select,input) { border:1px solid #434b58; border-radius:4px; padding:5px; color:inherit; background:#30363f; }
+.wheel-editor button { display:inline-flex; align-items:center; cursor:pointer; }
+.wheel-editor button:hover { background:#3c4b60; }
+.wheel-editor button:disabled { opacity:.35; cursor:default; }
+.wheel-items { max-height:44vh; overflow:auto; padding:4px 0; margin:7px 0; border-block:1px solid #3b424d; }
+.wheel-items button { border-color:transparent; background:transparent; }
+

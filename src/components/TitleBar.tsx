@@ -111,7 +111,10 @@ function saveRecentPath(filePath: string): string[] {
 
 import { useStudio } from '../store/illustration';
 
-export const TitleBar: React.FC = () => {
+import { formatShortcutLabel } from '../utils/shortcuts';
+
+export const TitleBar: React.FC<{ onOpenWheel: () => void }> = ({ onOpenWheel }) => {
+  const wheelKey = useHarmonyStore(s => s.customShortcuts.tool_wheel);
   const hasStudy = useHarmonyStore(s => Boolean(s.study));
   const workspace = useStudio(s => s.workspace);
   const [openMenu, setOpenMenu] = useState<string | null>(null);
@@ -683,6 +686,7 @@ export const TitleBar: React.FC = () => {
             </button>
             {openMenu === 'view' && (
               <div className="dropdown-menu" style={{ minWidth: 230 }}>
+                <button className="dropdown-item" onClick={() => { setOpenMenu(null); onOpenWheel(); }}><span>Menu radial</span><span>{formatShortcutLabel(wheelKey)}</span></button>
                 <div className="prop-label">Espaço de trabalho</div>
                 {(['animation','illustration'] as const).map(space => <button key={space} className="dropdown-item" onClick={() => { useStudio.getState().switchWorkspace(space); setOpenMenu(null); }}>
                   <span>{space === 'animation' ? 'Animação' : 'Ilustração'}</span><span>{workspace === space && '✓'}</span>

@@ -726,6 +726,7 @@ export const CanvasStage: React.FC = () => {
   useEffect(() => {
     if (!cropMode) return;
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.target instanceof Element && e.target.closest(".wheel-dialog")) return;
       if (hasAnyBlockingModal(useHarmonyStore.getState())) return;
       if (e.key === 'Enter') {
         e.preventDefault();
@@ -1247,6 +1248,7 @@ export const CanvasStage: React.FC = () => {
   // Ctrl+T to open Transform, Ctrl+Z / Ctrl+Shift+Z step undo/redo inside Transform, Enter to commit, Escape to cancel, Arrow keys to nudge
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.target instanceof Element && e.target.closest(".wheel-dialog")) return;
       if (hasAnyBlockingModal(useHarmonyStore.getState())) return;
       if (isTextEditingTarget(e.target)) return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 't') {
@@ -1300,6 +1302,7 @@ export const CanvasStage: React.FC = () => {
   // Selection keyboard controls: Ctrl+A (Select All), Alt+Backspace (Fill), Delete/Backspace, Enter, Esc/Ctrl+D
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.target instanceof Element && e.target.closest(".wheel-dialog")) return;
       if (hasAnyBlockingModal(useHarmonyStore.getState())) return;
       if (isTextEditingTarget(e.target)) return;
 
@@ -1429,6 +1432,7 @@ export const CanvasStage: React.FC = () => {
   // Hold Space to pan, Hold R to rotate canvas
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.target instanceof Element && e.target.closest(".wheel-dialog")) return;
       if (hasAnyBlockingModal(useHarmonyStore.getState())) return;
       if (isTextEditingTarget(e.target)) return;
       if (e.code === 'Space' && !e.shiftKey) {

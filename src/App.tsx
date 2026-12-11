@@ -105,8 +105,13 @@ const StatusBarFrame: React.FC = () => {
   );
 };
 
+const ToolWheel = React.lazy(() => import('./components/ToolWheel').then(m => ({ default: m.ToolWheel })));
+
 export const App: React.FC = () => {
   const workspace = useStudio(s => s.workspace);
+  const pointer = React.useRef<{ x: number; y: number } | null>(null);
+  const [wheelOrigin,setWheelOrigin] = useState<{ x: number; y: number } | null>(null);
+  const openWheel = () => setWheelOrigin(pointer.current ?? { x: window.innerWidth/2, y: window.innerHeight/2 });
   const [focused, setFocused] = useState(false);
   const [recoveryOffer, setRecoveryOffer] = useState<{ content?: string; bytes?: Uint8Array; mtimeMs: number } | null>(null);
   const [closeConfirmOpen, setCloseConfirmOpen] = useState(false);
@@ -387,6 +392,11 @@ export const App: React.FC = () => {
         return;
       }
       if (isTextEditingTarget(e.target)) return;
+      if (matchesShortcutCombo(e,s.customShortcuts.tool_wheel)) {
+        e.preventDefault();
+        if (!e.repeat) openWheel();
+        return;
+      }
 
       if (e.ctrlKey || e.metaKey) {
         const k = e.key.toLowerCase();
@@ -823,7 +833,8 @@ export const App: React.FC = () => {
 
   return (
     <div className="app-shell" data-drawing-focus={focused}>
-      <TitleBar />
+      <TitleBar onOpenWheel={() => setWheelOrigin({x:window.innerWidth/2,y:window.innerHeight/2})} />
+      {wheelOrigin && <Suspense fallback={null}><ToolWheel origin={wheelOrigin} onClose={()=>setWheelOrigin(null)} /></Suspense>}
 
       <div className="workspace-main">
         <DockablePanel
@@ -840,7 +851,7 @@ export const App: React.FC = () => {
           <ToolsBar />
         </DockablePanel>
 
-        <div className="center-pane">
+        <div className="center-pane" onPointerMove={e => { if (!e.buttons) pointer.current = { x:e.clientX,y:e.clientY }; }}>
           <div className="panel-tabs" style={{ overflowX: 'auto' }}>
             {openScenes.map((scene) => {
               const isActive = scene.id === activeSceneId;

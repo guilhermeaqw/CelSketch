@@ -759,6 +759,42 @@ app.whenReady().then(async () => {
         };
         await workspaceMenu('Ilustração');
         const illustrationOpened = Boolean(document.querySelector('.illustration-shelf')) && !document.querySelector('.timeline-pane');
+        const openWheel = async () => {
+          window.dispatchEvent(new KeyboardEvent('keydown',{key:'F2',bubbles:true}));
+          for (let i=0;i<40 && !document.querySelector('.wheel-hub');i++) await sleep(30);
+          const edit = document.querySelector('.wheel-hub > button');
+          if (!edit) throw Error('Menu radial ausente');
+          edit.click();
+          await sleep(50);
+        };
+        await openWheel();
+        const model = () => document.querySelector('[aria-label="Modelo ativo"]');
+        const defaultsWorked = model().value === 'drawing' && model().options.length === 2;
+        document.querySelector('[title="Criar modelo"]').click();
+        await sleep(40);
+        const nameInput = document.querySelector('[aria-label="Nome do novo modelo"]');
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(nameInput,'Estudo de cor');
+        nameInput.dispatchEvent(new Event('input',{bubbles:true}));
+        await sleep(40);
+        nameInput.form.requestSubmit();
+        await sleep(50);
+        const customId = model().value;
+        const add = document.querySelector('[aria-label="Adicionar ferramenta"]');
+        for (const id of ['pencil','eraser','brush','paint','prev','next','undo','redo','values']) {
+          add.value=id;add.dispatchEvent(new Event('change',{bubbles:true}));await sleep(20);
+        }
+        Array.from(document.querySelectorAll('.wheel-editor button')).find(b=>b.textContent==='Usar roda').click();
+        await sleep(40);
+        document.querySelector('[title="Próxima página"]').click();
+        await sleep(40);
+        document.querySelector('[role="button"][aria-label="Conferir valores"]').dispatchEvent(new MouseEvent('click',{bubbles:true}));
+        await sleep(60);
+        const gray = document.querySelector('.center-pane canvas[style*="touch-action"]').style.filter;
+        await openWheel();
+        const radialWorked = defaultsWorked && model().value===customId && gray.includes('grayscale');
+        document.querySelector('.wheel-editor [title="Fechar"]').click();
+        await sleep(50);
+        window.dispatchEvent(new KeyboardEvent('keydown',{key:'y',ctrlKey:true,bubbles:true}));
         await workspaceMenu('Adicionar referência');
         for (let step = 0; step < 30 && !document.querySelector('[data-lock-reference]'); step++) await sleep(50);
         const modelSelect = document.querySelector('[aria-label=Modelo]');
@@ -805,6 +841,7 @@ app.whenReady().then(async () => {
           welcomeCleanSidebar,
           newProjectModalOpened,
           perSceneRefBoardIsolated,
+          radialWorked,
           illustrationWorked,
           gifOptSliderWorked,
           smartFillDebug: window.__smartFillDebug || null,
@@ -979,6 +1016,7 @@ app.whenReady().then(async () => {
       report.editor.welcomeCleanSidebar &&
       report.editor.newProjectModalOpened &&
       report.editor.perSceneRefBoardIsolated &&
+      report.editor.radialWorked &&
       report.editor.illustrationWorked &&
       report.editor.gifOptSliderWorked &&
       report.gifExport.isValidGif89a &&
