@@ -25,6 +25,9 @@ let refWindow: BrowserWindow | null = null;
 let sharedRefBoardJson: string | null = null;
 let hasUnsavedChanges = false;
 let forceClosing = false;
+type LibraryAction = 'new' | 'warmup';
+let pendingLibraryAction: LibraryAction | null = null;
+let editorReady = false;
 let pendingLaunchFile: string | null = null;
 let lastUpdateCheck: UpdateCheckResult | null = null;
 
@@ -192,10 +195,10 @@ function createLauncherWindow() {
   }
 
   launcherWindow = new BrowserWindow({
-    width: 780,
-    height: 520,
-    resizable: false,
-    maximizable: false,
+    width: 1040,
+    height: 720,
+    minWidth: 700,
+    minHeight: 480,
     center: true,
     show: false,
     title: 'CelSketch',
@@ -331,6 +334,8 @@ function createEditorWindow(initialFile?: string | null) {
 
   mainWindow.on('closed', () => {
     mainWindow = null;
+    editorReady = false;
+    pendingLibraryAction = null;
     forceClosing = false;
     hasUnsavedChanges = false;
     if (refWindow && !refWindow.isDestroyed()) {
@@ -467,7 +472,18 @@ ipcMain.handle('app:getInfo', () => ({
 ipcMain.handle('launcher:getPrefs', async () => readLauncherPrefs());
 ipcMain.handle('launcher:setPrefs', async (_event, prefs: Partial<LauncherPrefs>) => writeLauncherPrefs(prefs));
 
-ipcMain.handle('launcher:launchEditor', (_event, opts?: { projectPath?: string | null }) => {
+ipcMain.handle('launcher:takeAction', event => {
+  if (event.sender !== mainWindow?.webContents) return null;
+  editorReady = true;
+  const action = pendingLibraryAction;
+  pendingLibraryAction = null;
+  return action;
+});
+ipcMain.handle('launcher:launchEditor', (_event, opts?: { projectPath?: string | null; action?: LibraryAction }) => {
+  if (!opts?.projectPath && (opts?.action === 'new' || opts?.action === 'warmup')) {
+    if (mainWindow && editorReady) mainWindow.webContents.send('launcher:action', opts.action);
+    else pendingLibraryAction = opts.action;
+  }
   createEditorWindow(opts?.projectPath || null);
   return { ok: true };
 });

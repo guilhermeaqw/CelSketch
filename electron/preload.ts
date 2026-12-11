@@ -48,7 +48,13 @@ contextBridge.exposeInMainWorld('harmonyAPI', {
   getAppInfo: () => ipcRenderer.invoke('app:getInfo'),
   getLauncherPrefs: () => ipcRenderer.invoke('launcher:getPrefs'),
   setLauncherPrefs: (prefs: { autoLaunchIfUpToDate?: boolean }) => ipcRenderer.invoke('launcher:setPrefs', prefs),
-  launchEditor: (opts?: { projectPath?: string | null }) => ipcRenderer.invoke('launcher:launchEditor', opts),
+  takeLibraryAction: () => ipcRenderer.invoke('launcher:takeAction'),
+  onLibraryAction: (callback: (action: 'new'|'warmup')=>void) => {
+    const listener = (_event: Electron.IpcRendererEvent, action: 'new'|'warmup') => callback(action);
+    ipcRenderer.on('launcher:action',listener);
+    return () => ipcRenderer.removeListener('launcher:action',listener);
+  },
+  launchEditor: (opts?: { projectPath?: string | null; action?: 'new'|'warmup' }) => ipcRenderer.invoke('launcher:launchEditor', opts),
   openLauncher: () => ipcRenderer.invoke('launcher:openLauncher'),
   pickProjectFile: () => ipcRenderer.invoke('launcher:pickProjectFile'),
   checkForUpdates: () => ipcRenderer.invoke('updater:check'),

@@ -1,3 +1,4 @@
+import { WelcomeScreen } from './WelcomeScreen';
 import { StudioNav } from './StudioNav';
 import { House, Newspaper } from 'lucide-react';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -5,8 +6,7 @@ import { Download, ExternalLink, FileImage, Film, FolderOpen, Minus, Play, Refre
 import type { InstallMode, UpdateCheckResult, UpdateDownloadProgress } from '../types/harmony';
 
 const RELEASES_URL = 'https://github.com/guilhermeaqw/CelSketch/releases/latest';
-const RECENT_KEY = 'celsketch_recent_projects';
-const THUMBS_KEY = 'celsketch_recent_thumbs';
+
 
 type UpdaterPhase =
   | 'checking'
@@ -31,30 +31,6 @@ function formatReleaseDate(iso?: string): string {
     return d.toLocaleDateString('pt-BR', { day: '2-digit', month: 'short', year: 'numeric' });
   } catch {
     return '';
-  }
-}
-
-function loadRecentCards(): Array<{ path: string; name: string; folder: string; thumb: string | null }> {
-  try {
-    const raw = localStorage.getItem(RECENT_KEY);
-    const paths: unknown = raw ? JSON.parse(raw) : [];
-    const thumbs: Record<string, string> = JSON.parse(localStorage.getItem(THUMBS_KEY) || '{}');
-    if (!Array.isArray(paths)) return [];
-    return paths
-      .filter((p): p is string => typeof p === 'string' && p.length > 0)
-      .slice(0, 3)
-      .map((fp) => {
-        const parts = fp.split(/[\\/]/).filter(Boolean);
-        const fileName = parts[parts.length - 1] || fp;
-        return {
-          path: fp,
-          name: fileName.replace(/\.(celsketch|nexo|hrm)$/i, ''),
-          folder: parts.length > 1 ? parts[parts.length - 2] : '',
-          thumb: typeof thumbs[fp] === 'string' ? thumbs[fp] : null
-        };
-      });
-  } catch {
-    return [];
   }
 }
 
@@ -139,7 +115,7 @@ const ReleaseNotesBody: React.FC<{ notes: string }> = ({ notes }) => {
 };
 
 export const LauncherApp: React.FC = () => {
-  const [appVersion, setAppVersion] = useState('1.21.0');
+  const [appVersion, setAppVersion] = useState('1.22.0');
   const [installMode, setInstallMode] = useState<InstallMode>('installed');
   const [editorOpen, setEditorOpen] = useState(false);
 
@@ -157,7 +133,7 @@ export const LauncherApp: React.FC = () => {
   const attemptedVersion = useRef<string | null>(null);
   const downloading = useRef(false);
   const installing = useRef(false);
-  const recentCards = useMemo(() => loadRecentCards(), []);
+
 
   const runUpdateCheck = async (allowAutoLaunch = false) => {
     const api = window.harmonyAPI;
@@ -232,7 +208,7 @@ export const LauncherApp: React.FC = () => {
   useEffect(() => {
     if (autoLaunchCountdown === null) return;
     if (autoLaunchCountdown <= 0) {
-      handleLaunchEditor();
+      handleLaunchEditor(null,'new');
       return;
     }
     const id = window.setTimeout(() => {
@@ -252,12 +228,12 @@ export const LauncherApp: React.FC = () => {
     await window.harmonyAPI?.setLauncherPrefs?.({ autoLaunchIfUpToDate: checked });
   };
 
-  const handleLaunchEditor = async (projectPath?: string | null) => {
+  const handleLaunchEditor = async (projectPath?: string | null, action?: 'new'|'warmup') => {
     if (launching) return;
     cancelAutoLaunch();
     setLaunching(true);
     try {
-      await window.harmonyAPI?.launchEditor?.({ projectPath: projectPath || null });
+      await window.harmonyAPI?.launchEditor?.({ projectPath: projectPath || null, action });
     } catch {
       setLaunching(false);
     }
@@ -383,37 +359,26 @@ export const LauncherApp: React.FC = () => {
     error: 'Falha na atualização'
   }[phase];
 
-  return (
-    <div data-launcher-shell="true" className="studio-home launcher-home">
-      <header className="title-bar drag-region">
-        <span>CelSketch Launcher</span>
-        <div className="no-drag">
-          <button className="win-ctrl-btn" title="Minimizar" onClick={() => window.harmonyAPI?.minimize()}><Minus size={13} /></button>
-          <button className="win-ctrl-btn close" title="Fechar" onClick={() => window.harmonyAPI?.close()}><X size={14} /></button>
-        </div>
-      </header>
-      <div className="studio-layout">
-        <aside className="studio-sidebar">
-          <div className="studio-brand"><img src="./icon.png" alt="" />CelSketch</div>
-          <div className="studio-actions">
-            <button className="launcher-primary" data-launcher-open-btn="true" disabled={launching || isBusyUpdating}
-              onClick={() => handleLaunchEditor(null)}><Play size={15} />
-              {launching ? 'Abrindo…' : editorOpen ? 'Voltar ao editor' : 'Abrir CelSketch'}
-            </button>
-            <button disabled={launching || isBusyUpdating} onClick={handlePickProject}><FolderOpen size={16} />Abrir projeto</button>
-          </div>
-          <div className="studio-utilities">
-            <label className="launcher-pref"><input type="checkbox" checked={autoLaunchPref}
-              onChange={e => handleToggleAutoLaunch(e.target.checked)} />Abrir direto quando atualizado</label>
-            <button onClick={() => window.harmonyAPI?.openExternal?.(RELEASES_URL)}><ExternalLink size={14} />GitHub</button>
-          </div>
-        </aside>
-        <main className="launcher-workspace">
-          <StudioNav launcher label="Seções do launcher" value={activeTab} onChange={setActiveTab} choices={[
-            {id:'general',label:'Início',icon:House},{id:'news',label:'Novidades',icon:Newspaper}
-          ]}/>
-          {activeTab === 'general' ? <>
-            <section className="launcher-update" data-launcher-hero="true">
+  return <WelcomeScreen host={{
+    interact: cancelAutoLaunch,
+    openFile: path => handleLaunchEditor(path),
+    pickFile: handlePickProject,
+    create: action => handleLaunchEditor(null,action),
+    busy: launching || isBusyUpdating,
+    showNews: activeTab === 'news',
+    news: (<section className="launcher-news" data-launcher-news="true">
+            <h2>{updateInfo?.releaseName || `CelSketch v${version}`}</h2>
+            {updateInfo?.publishedAt && <small>Publicado em {formatReleaseDate(updateInfo.publishedAt)}</small>}
+            <ReleaseNotesBody notes={updateInfo?.releaseNotes || ''} />
+            <button onClick={() => window.harmonyAPI?.openExternal?.(updateInfo?.htmlUrl || RELEASES_URL)}>Ver lançamento no GitHub <ExternalLink size={13} /></button>
+          </section>),
+    controls: <>
+      <StudioNav launcher label="Seções do launcher" value={activeTab} onChange={tab=>{cancelAutoLaunch();setActiveTab(tab);}} choices={[
+        {id:'general',label:'Biblioteca',icon:House},{id:'news',label:'Novidades',icon:Newspaper}
+      ]}/>
+      {editorOpen && <button className="library-return" disabled={launching || isBusyUpdating} onClick={()=>handleLaunchEditor(null)}>Voltar ao editor</button>}
+    </>,
+    status: <footer className="library-status">            <section className="launcher-update" data-launcher-hero="true">
               <div className="launcher-status">
                 <div><h2 role="status">{status}</h2><small>Versão instalada · {appVersion}</small></div>
                 <button className="icon-btn" title="Verificar atualizações" disabled={isBusyUpdating || phase === 'checking' || phase === 'ready'}
@@ -434,29 +399,10 @@ export const LauncherApp: React.FC = () => {
               </>}
               {phase === 'ready' && <button className="launcher-update-action" onClick={() => handleInstallNow(false)}>Instalar agora</button>}
             </section>
-            <section className="launcher-recents">
-              <h2>Projetos recentes</h2>
-              {recentCards.length ? <div className="launcher-cards">
-                {recentCards.map(card => <button key={card.path} className="studio-card" title={card.path}
-                  disabled={launching || isBusyUpdating} onClick={() => handleLaunchEditor(card.path)}>
-                  <div className="studio-preview">{card.thumb ? <img src={card.thumb} alt="" /> : <FileImage size={24} />}</div>
-                  <div className="studio-caption"><Film size={14} /><div><strong>{card.name}</strong><small>{card.folder}</small></div></div>
-                </button>)}
-              </div> : <div className="studio-empty"><div className="studio-sheet" aria-hidden="true"><i /><i /><i /></div>
-                <p>Abra ou salve uma cena para encontrá-la aqui.</p></div>}
-            </section>
-          </> : <section className="launcher-news" data-launcher-news="true">
-            <h2>{updateInfo?.releaseName || `CelSketch v${version}`}</h2>
-            {updateInfo?.publishedAt && <small>Publicado em {formatReleaseDate(updateInfo.publishedAt)}</small>}
-            <ReleaseNotesBody notes={updateInfo?.releaseNotes || ''} />
-            <button onClick={() => window.harmonyAPI?.openExternal?.(updateInfo?.htmlUrl || RELEASES_URL)}>Ver lançamento no GitHub <ExternalLink size={13} /></button>
-          </section>}
-          {autoLaunchCountdown !== null && <div className="launcher-transfer">Abrindo em {autoLaunchCountdown}s…
+{autoLaunchCountdown !== null && <div className="launcher-transfer">Abrindo em {autoLaunchCountdown}s…
             <button onClick={cancelAutoLaunch}>Cancelar</button></div>}
-        </main>
-      </div>
-    </div>
-  );
+      <label className="launcher-pref"><input type="checkbox" checked={autoLaunchPref} onChange={e=>handleToggleAutoLaunch(e.target.checked)}/>Abrir direto quando atualizado</label>
+    </footer>
+  }}/>;
 };
-
 export default LauncherApp;

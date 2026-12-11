@@ -572,7 +572,7 @@ export const TitleBar: React.FC<{ onOpenWheel: () => void }> = ({ onOpenWheel })
             </button>
             {openMenu === 'file' && (
               <div className="dropdown-menu">
-                <button className="dropdown-item" onClick={() => { setShowWelcome(true); setOpenMenu(null); }}>
+                <button className="dropdown-item" onClick={() => { if (window.harmonyAPI?.openLauncher) window.harmonyAPI.openLauncher(); else setShowWelcome(true); setOpenMenu(null); }}>
                   <span>Projetos recentes</span>
                 </button>
                 <div className="dropdown-sep" />

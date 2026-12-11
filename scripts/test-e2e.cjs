@@ -12,6 +12,7 @@ app.on('window-all-closed', () => {
 });
 
 // Minimal IPC stubs so the renderer boots cleanly in headless test mode
+ipcMain.handle('launcher:takeAction', () => null);
 ipcMain.handle('file:getLaunchFile', () => null);
 ipcMain.handle('file:checkRecovery', () => ({ exists: false }));
 let offerUpdate = false;
@@ -99,7 +100,7 @@ app.whenReady().then(async () => {
     report.launcher = await launcherWin.webContents.executeJavaScript(`
       (() => ({
         hasTitle: document.body.innerText.includes('CelSketch'),
-        hasOpenBtn: /Abrir CelSketch/i.test(document.body.innerText),
+        hasOpenBtn: Boolean(document.querySelector('[data-launcher-open-btn]') && document.querySelector('[data-welcome-open]')),
         hasHeroCard: Boolean(document.querySelector('[data-launcher-hero="true"]')),
         hasTabs: Boolean(document.querySelector('[data-launcher-tab="general"]') && document.querySelector('[data-launcher-tab="news"]'))
       }))()

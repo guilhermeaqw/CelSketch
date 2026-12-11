@@ -222,6 +222,7 @@ export const App: React.FC = () => {
     if (!window.harmonyAPI) return;
     try {
       const res = await window.harmonyAPI.openProjectByPath(filePath);
+      if (res.error) throw new Error(res.error);
       if (res.canceled || (!res.content && !res.bytes) || !res.filePath) return;
       const parsed = await unpackProjectPayload(res);
       const st = useHarmonyStore.getState();
@@ -245,6 +246,7 @@ export const App: React.FC = () => {
       }
     } catch (err) {
       console.error('Failed to open project file:', err);
+      window.alert('Não foi possível abrir o projeto. Confira se o arquivo ainda está disponível.');
     }
   };
 
@@ -254,8 +256,15 @@ export const App: React.FC = () => {
     const api = window.harmonyAPI;
     if (!api) return;
 
+    const performAction = (action: 'new'|'warmup'|null) => {
+      const state = useHarmonyStore.getState();
+      if (action === 'new') state.setNewProjectModalOpen(true);
+      if (action === 'warmup') state.createWarmupScene();
+    };
+    const unsubAction = api.onLibraryAction?.(performAction);
+    api.takeLibraryAction?.().then(performAction);
     api.getLaunchFile?.().then((launchFile) => {
-      if (active && launchFile) {
+      if (launchFile) {
         openProjectPathDirectly(launchFile);
       }
     });
@@ -273,6 +282,7 @@ export const App: React.FC = () => {
     return () => {
       active = false;
       unsubOpen?.();
+      unsubAction?.();
     };
   }, []);
 

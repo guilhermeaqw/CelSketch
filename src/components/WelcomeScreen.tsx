@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 import { useHarmonyStore } from '../store/useHarmonyStore';
 import { unpackProjectPayload } from '../utils/projectCodec';
-import { decodeAudioBufferTrack } from '../App';
+import { decodeAudioBufferTrack } from '../utils/appUtils';
 import {
   buildProjectPreviewFrames,
   clearAllCachedPreviews,
@@ -67,7 +67,20 @@ function formatParentFolder(fp: string): string {
   return parts[parts.length - 2] || '';
 }
 
-export const WelcomeScreen: React.FC = () => {
+interface LibraryHost {
+  openFile:(path:string)=>void;
+  pickFile:()=>void;
+  create:(action:'new'|'warmup')=>void;
+  busy:boolean;
+  interact:()=>void;
+  controls:React.ReactNode;
+  status:React.ReactNode;
+  news:React.ReactNode;
+  showNews:boolean;
+}
+export const WelcomeScreen: React.FC<{host?:LibraryHost}> = ({host}) => {
+  const [search,setSearch] = useState('');
+  const launchNew = () => { if (!host) setNewProjectModalOpen(true); else if (!host.busy) host.create('new'); };
   const { createWarmupScene, loadProjectData, setShowWelcome, setNewProjectModalOpen } = useHarmonyStore();
   const [recentProjects, setRecentProjects] = useState<string[]>(() => loadRecentPaths());
   const [recentThumbs, setRecentThumbs] = useState<Record<string, string>>(() => loadRecentThumbs());
@@ -291,6 +304,7 @@ export const WelcomeScreen: React.FC = () => {
   };
 
   const handleOpenExisting = async () => {
+    if(host){if(!host.busy)host.pickFile();return;}
     if (!window.harmonyAPI) return;
     const res = await window.harmonyAPI.openProject();
     if (res.error) {
@@ -313,6 +327,7 @@ export const WelcomeScreen: React.FC = () => {
 
   const handleOpenRecent = async (filePath: string) => {
     if (didDragRef.current) return;
+    if(host){if(!host.busy)host.openFile(filePath);return;}
     if (!window.harmonyAPI) return;
     const res = await window.harmonyAPI.openProjectByPath(filePath);
     if (res.error) {
@@ -353,7 +368,7 @@ export const WelcomeScreen: React.FC = () => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'n') {
         e.preventDefault();
-        setNewProjectModalOpen(true);
+        launchNew();
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'o') {
         e.preventDefault();
         handleOpenExisting();
@@ -361,10 +376,10 @@ export const WelcomeScreen: React.FC = () => {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [setNewProjectModalOpen]);
+  }, [host,setNewProjectModalOpen]);
 
   return (
-    <div data-welcome-screen="true" className="studio-home">
+    <div data-welcome-screen="true" data-launcher-shell={host ? "true" : undefined} className="studio-home project-library" onPointerDownCapture={host?.interact} onKeyDownCapture={host?.interact}>
       <div className="title-bar drag-region">
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <img
@@ -391,19 +406,20 @@ export const WelcomeScreen: React.FC = () => {
         <aside data-welcome-sidebar="true" className="studio-sidebar">
           <div className="studio-brand"><img src="./icon.png" alt="" />CelSketch</div>
           <div className="studio-actions">
-            <button data-welcome-new="true" onClick={() => setNewProjectModalOpen(true)}>
+            <button data-welcome-new="true" data-launcher-open-btn={host ? "true" : undefined} disabled={host?.busy} onClick={launchNew}>
               <FilePlus size={16} />Novo projeto<kbd>Ctrl+N</kbd>
             </button>
-            <button data-welcome-open="true" onClick={handleOpenExisting}>
+            <button data-welcome-open="true" disabled={host?.busy} onClick={handleOpenExisting}>
               <FolderOpen size={16} />Abrir projeto<kbd>Ctrl+O</kbd>
             </button>
-            <button data-welcome-warmup="true" onClick={() => createWarmupScene()}>
+            <button data-welcome-warmup="true" disabled={host?.busy} onClick={() => host ? host.create("warmup") : createWarmupScene()}>
               <Flame size={16} />Aquecimento
             </button>
           </div>
+          {host?.controls}
           <div className="studio-utilities">
             <button onClick={() => setShowShortcutsModal(true)}><Keyboard size={15} />Atalhos do teclado</button>
-            <button onClick={() => window.harmonyAPI?.openLauncher?.()}><Download size={15} />Launcher e atualizações</button>
+            {!host && <button onClick={() => window.harmonyAPI?.openLauncher?.()}><Download size={15} />Launcher e atualizações</button>}
             <button onClick={() => window.harmonyAPI?.openExternal
               ? window.harmonyAPI.openExternal('https://github.com/guilhermeaqw/CelSketch')
               : window.harmonyAPI?.openPath('https://github.com/guilhermeaqw/CelSketch')}>
@@ -412,9 +428,12 @@ export const WelcomeScreen: React.FC = () => {
           </div>
         </aside>
         <main className="studio-gallery">
+          {host?.showNews ? host.news : <>
           <header><h1>Projetos recentes</h1>
+            {recentProjects.length>0 && <input type="search" aria-label="Buscar projetos" placeholder="Buscar projetos" value={search} onChange={e=>setSearch(e.target.value)}/>}
             {recentProjects.length > 0 && <button onClick={handleClearRecents}>Limpar lista</button>}
           </header>
+          {recentProjects.length>0 && search && !recentProjects.some(fp=>formatProjectTitle(fp).toLowerCase().includes(search.toLowerCase())) && <p>Nenhum projeto encontrado.</p>}
           {recentProjects.length === 0 && (
             <div className="studio-empty">
               <div className="studio-sheet" aria-hidden="true"><i /><i /><i /></div>
@@ -424,6 +443,7 @@ export const WelcomeScreen: React.FC = () => {
           )}
           <div className="studio-scroll"><div className="studio-grid">
                   {recentProjects.map((fp, idx) => {
+                    if (!formatProjectTitle(fp).toLowerCase().includes(search.toLowerCase())) return null;
                     const title = formatProjectTitle(fp);
                     const folder = formatParentFolder(fp);
                     const animInfo = recentAnimData[fp];
@@ -448,11 +468,11 @@ export const WelcomeScreen: React.FC = () => {
                         onMouseEnter={() => setHoveredPath(fp)}
                         onMouseLeave={() => setHoveredPath(null)}
                         title={`${fp}\nClique para abrir • Arraste para reorganizar`}
-                        className="studio-card"
+                        className={"studio-card"+(idx===0 && !search?" library-feature":"")}
                         data-dragged={isBeingDragged}
                         data-target={isDropTarget}
                       >
-                        <button className="studio-card-open" aria-label={`Abrir ${title}`} onClick={e => {
+                        <button className="studio-card-open" disabled={host?.busy} aria-label={`Abrir ${title}`} onClick={e => {
                           e.stopPropagation();
                           handleOpenRecent(fp);
                         }} />
@@ -521,7 +541,7 @@ export const WelcomeScreen: React.FC = () => {
 
                         <div className="studio-caption">
                           <Film size={16} aria-hidden="true" />
-                          <div><strong>{title}</strong>{folder && <small>{folder}</small>}</div>
+                          <div>{idx===0 && !search && <small>Continuar projeto</small>}<strong>{title}</strong>{folder && <small>{folder}</small>}</div>
                         </div>
                       </div>
                     );
@@ -529,6 +549,8 @@ export const WelcomeScreen: React.FC = () => {
                 </div>
               </div>
 
+          </>}
+          {host?.status}
         </main>
       </div>
 

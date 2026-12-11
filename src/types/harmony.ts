@@ -350,7 +350,9 @@ declare global {
       getAppInfo?: () => Promise<{ version: string; installMode: InstallMode; platform: string; editorOpen: boolean }>;
       getLauncherPrefs?: () => Promise<{ autoLaunchIfUpToDate: boolean }>;
       setLauncherPrefs?: (prefs: { autoLaunchIfUpToDate?: boolean }) => Promise<{ autoLaunchIfUpToDate: boolean }>;
-      launchEditor?: (opts?: { projectPath?: string | null }) => Promise<{ ok: boolean }>;
+      takeLibraryAction?: () => Promise<'new'|'warmup'|null>;
+      onLibraryAction?: (callback: (action:'new'|'warmup')=>void)=>()=>void;
+      launchEditor?: (opts?: { projectPath?: string | null; action?: 'new'|'warmup' }) => Promise<{ ok: boolean }>;
       openLauncher?: () => Promise<{ ok: boolean }>;
       pickProjectFile?: () => Promise<{ canceled: boolean; filePath?: string; error?: string }>;
       checkForUpdates?: () => Promise<UpdateCheckResult>;
