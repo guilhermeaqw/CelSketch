@@ -24,7 +24,9 @@ export function StudioNav<T extends string>({ label,choices,value,onChange,launc
       <button type="button" key={id} className="panel-tab" aria-pressed={value===id}
         onPointerEnter={e=>{if(e.pointerType!=='touch')setHover(i);}} onFocus={()=>setFocus(i)}
         onKeyDown={e=>{
-          const offsets: Record<string,number> = {ArrowRight:1,ArrowLeft:-1};
+          const offsets: Record<string,number> = launcher
+            ? {ArrowDown:1,ArrowUp:-1,ArrowRight:1,ArrowLeft:-1}
+            : {ArrowRight:1,ArrowLeft:-1};
           if (!(e.key in offsets)) return;
           e.preventDefault(); e.stopPropagation();
           const next=(i+offsets[e.key]+choices.length)%choices.length;
