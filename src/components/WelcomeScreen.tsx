@@ -113,8 +113,8 @@ export const WelcomeScreen: React.FC<{host?:LibraryHost}> = ({host}) => {
         onPartial: (partial) => {
           if (isCancelled?.()) return;
           setRecentAnimData((prev) => ({ ...prev, [fp]: partial }));
-          if (partial.frames[0]) {
-            setRecentThumbs((prev) => (prev[fp] ? prev : { ...prev, [fp]: partial.frames[0] }));
+          if (partial.poster) {
+            setRecentThumbs((prev) => (prev[fp] ? prev : { ...prev, [fp]: partial.poster }));
           }
         }
       });
@@ -125,13 +125,13 @@ export const WelcomeScreen: React.FC<{host?:LibraryHost}> = ({host}) => {
       saveCachedPreview(fp, finalPreview).catch(() => {});
 
       const thumbs = loadRecentThumbs();
-      thumbs[fp] = finalPreview.frames[0];
+      thumbs[fp] = finalPreview.poster;
       try {
         localStorage.setItem(THUMBS_KEY, JSON.stringify(thumbs));
       } catch {
         // ignore storage quota
       }
-      setRecentThumbs({ ...thumbs });
+      setRecentThumbs(prev => ({ ...prev, [fp]: finalPreview.poster }));
     } catch {
       // skip unreadable files
     } finally {
@@ -156,7 +156,7 @@ export const WelcomeScreen: React.FC<{host?:LibraryHost}> = ({host}) => {
           if (hit && hit.frames.length > 0) {
             cachedEntries[fp] = hit;
             loadedFullRef.current.add(fp);
-            thumbUpdates[fp] = hit.frames[0];
+            thumbUpdates[fp] = hit.poster;
           } else {
             missing.push(fp);
           }
@@ -166,7 +166,7 @@ export const WelcomeScreen: React.FC<{host?:LibraryHost}> = ({host}) => {
       if (cancelled) return;
       if (Object.keys(cachedEntries).length > 0) {
         setRecentAnimData((prev) => ({ ...cachedEntries, ...prev }));
-        setRecentThumbs((prev) => ({ ...thumbUpdates, ...prev }));
+        setRecentThumbs((prev) => ({ ...prev, ...thumbUpdates }));
       }
 
       // Gently pre-warm top 6 uncached cards in background so hovering any of them is instant!
@@ -385,7 +385,7 @@ export const WelcomeScreen: React.FC<{host?:LibraryHost}> = ({host}) => {
           <img
             src="./icon.png"
             alt="CelSketch"
-            style={{ width: 17, height: 17, borderRadius: 4, objectFit: 'cover' }}
+            style={{ width: 17, height: 17, borderRadius: 4, objectFit: 'contain' }}
           />
           <span style={{ fontWeight: 600, color: '#e5e7eb', fontSize: 12 }}>CelSketch</span>
         </div>
@@ -436,7 +436,6 @@ export const WelcomeScreen: React.FC<{host?:LibraryHost}> = ({host}) => {
           {recentProjects.length>0 && search && !recentProjects.some(fp=>formatProjectTitle(fp).toLowerCase().includes(search.toLowerCase())) && <p>Nenhum projeto encontrado.</p>}
           {recentProjects.length === 0 && (
             <div className="studio-empty">
-              <img className="library-studio-art" src="./library-studio.webp" alt="" />
               <h2>Nenhum projeto recente</h2>
               <p>Abra ou salve uma cena para encontrá-la aqui.</p>
             </div>
@@ -485,8 +484,8 @@ export const WelcomeScreen: React.FC<{host?:LibraryHost}> = ({host}) => {
                               style={{
                                 width: '100%',
                                 height: '100%',
-                                objectFit: 'cover',
-                                background: '#ffffff'
+                                objectFit: 'contain',
+                                background: '#1a1b22'
                               }}
                             />
                           ) : (

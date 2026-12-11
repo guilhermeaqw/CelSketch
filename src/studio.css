@@ -263,10 +263,5 @@ input[type=range],input[type=checkbox] { accent-color:var(--accent-blue); }
   min-height:clamp(240px,47vh,450px); align-content:end; justify-items:start;
   text-align:left; padding:clamp(18px,3vw,36px); color:white;
 }
-.library-studio-art { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; z-index:-2; }
-.project-library .studio-empty::before {
-  content:""; position:absolute; inset:0; z-index:-1;
-  background:linear-gradient(25deg,#130e1ce8,transparent 66%);
-}
 .project-library .studio-empty h2 { margin:0; font-size:clamp(20px,3vw,32px); letter-spacing:-.04em; }
 .project-library .studio-empty p { color:#ecdfdd; margin:6px 0 0; }

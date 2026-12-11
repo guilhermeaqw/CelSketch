@@ -2,6 +2,7 @@ import type { DrawingLayer, HarmonyProjectData } from '../types/harmony';
 import { getEffectiveCelSourceFrame, isLayerEffectivelyVisible, preloadFrameImages, renderFrameToCanvas } from './canvasRenderer';
 
 export interface CachedAnimPreview {
+  poster: string;
   frames: string[];
   fps: number;
   step: number;
@@ -62,7 +63,7 @@ export async function getCachedPreview(filePath: string): Promise<CachedAnimPrev
       const req = tx.objectStore(STORE_NAME).get(filePath);
       req.onsuccess = () => {
         const val = req.result as CachedAnimPreview | undefined;
-        resolve(val && Array.isArray(val.frames) && val.frames.length > 0 ? val : null);
+        resolve(val?.poster && Array.isArray(val.frames) && val.frames.length > 0 ? val : null);
       };
       req.onerror = () => resolve(null);
     } catch {
@@ -142,6 +143,25 @@ function frameVisualSignature(layers: DrawingLayer[], frame: number): string {
   return sig;
 }
 
+function previewCanvas(width: number, height: number, maxEdge: number) {
+  const scale = Math.min(1, maxEdge / Math.max(width, height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(width * scale));
+  canvas.height = Math.max(1, Math.round(height * scale));
+  return canvas;
+}
+
+function encodePreview(source: HTMLCanvasElement, target: HTMLCanvasElement, quality: number) {
+  const ctx = target.getContext('2d')!;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(source, 0, 0, target.width, target.height);
+  return target.toDataURL('image/webp', quality);
+}
+
+export function projectPoster(source: HTMLCanvasElement) {
+  return encodePreview(source, previewCanvas(source.width, source.height, 1600), 0.94);
+}
+
 /**
  * Fast, non-blocking, hold-frame-deduplicated preview generator.
  * Streams early frames via `onPartial` so hover playback starts almost immediately,
@@ -197,11 +217,10 @@ export async function buildProjectPreviewFrames(
   if (options?.isCancelled?.()) return null;
 
   const src = document.createElement('canvas');
-  const thumb = document.createElement('canvas');
-  thumb.width = 240;
-  thumb.height = Math.max(2, Math.round((240 * height) / Math.max(1, width)));
-  const tctx = thumb.getContext('2d');
-  if (!tctx) return null;
+  const thumb = previewCanvas(width, height, 768);
+  const posterFrame = Number.isFinite(minF) ? Math.max(startF, Math.min(maxF, minF)) : startF;
+  renderFrameToCanvas(src, layers, posterFrame, width, height, '#ffffff');
+  const poster = projectPoster(src);
 
   const frames: string[] = [];
   const renderedBySig = new Map<string, string>();
@@ -213,9 +232,7 @@ export async function buildProjectPreviewFrames(
     let dataUrl = renderedBySig.get(sig);
     if (!dataUrl) {
       renderFrameToCanvas(src, layers, f, width, height, '#ffffff');
-      tctx.clearRect(0, 0, thumb.width, thumb.height);
-      tctx.drawImage(src, 0, 0, thumb.width, thumb.height);
-      dataUrl = thumb.toDataURL('image/jpeg', 0.68);
+      dataUrl = encodePreview(src, thumb, 0.90);
       renderedBySig.set(sig, dataUrl);
       rendersSinceYield++;
     }
@@ -223,7 +240,7 @@ export async function buildProjectPreviewFrames(
 
     // Stream early frames so hover playback starts moving after just 3 frames instead of waiting for all frames!
     if (options?.onPartial && (frames.length === 3 || frames.length === 8 || frames.length === 14)) {
-      options.onPartial({ frames: [...frames], fps: projectFps, step, updatedAt: Date.now() });
+      options.onPartial({ poster, frames: [...frames], fps: projectFps, step, updatedAt: Date.now() });
     }
     if (rendersSinceYield >= 2) {
       rendersSinceYield = 0;
@@ -232,6 +249,7 @@ export async function buildProjectPreviewFrames(
   }
 
   return {
+    poster,
     frames,
     fps: projectFps,
     step,

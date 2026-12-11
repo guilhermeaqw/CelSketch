@@ -24,7 +24,7 @@ import { pickSupportedVideoCodec } from '../utils/exporter';
 import { decodeAudioBufferTrack } from '../utils/appUtils';
 import { packProjectToZip, unpackProjectPayload } from '../utils/projectCodec';
 import { countPendingTasks } from '../utils/notesUtils';
-import { buildProjectPreviewFrames, saveCachedPreview } from '../utils/previewCache';
+import { buildProjectPreviewFrames, projectPoster, saveCachedPreview } from '../utils/previewCache';
 
 const RECENT_KEY = 'celsketch_recent_projects';
 const THUMBS_KEY = 'celsketch_recent_thumbs';
@@ -45,13 +45,7 @@ export async function saveProjectThumbnail(filePath: string) {
     await preloadFrameImages(s.layers, previewFrame, previewFrame);
     const src = document.createElement('canvas');
     renderFrameToCanvas(src, s.layers, previewFrame, s.canvasWidth, s.canvasHeight, '#ffffff');
-    const thumb = document.createElement('canvas');
-    thumb.width = 240;
-    thumb.height = Math.round((240 * s.canvasHeight) / s.canvasWidth) || 135;
-    const tctx = thumb.getContext('2d');
-    if (!tctx) return;
-    tctx.drawImage(src, 0, 0, thumb.width, thumb.height);
-    const dataUrl = thumb.toDataURL('image/jpeg', 0.78);
+    const dataUrl = projectPoster(src);
     const map = JSON.parse(localStorage.getItem(THUMBS_KEY) || '{}');
     map[filePath] = dataUrl;
     // Prune orphaned thumbnails not in the active recent projects list (prevents 5MB localStorage exhaustion!)
@@ -60,7 +54,7 @@ export async function saveProjectThumbnail(filePath: string) {
     for (const k of Object.keys(map)) {
       if (!activeRecents.has(k)) delete map[k];
     }
-    localStorage.setItem(THUMBS_KEY, JSON.stringify(map));
+    try { localStorage.setItem(THUMBS_KEY, JSON.stringify(map)); } catch { /* IndexedDB stores the full preview below. */ }
     // Also pre-generate & cache animated hover preview frames in IndexedDB on idle so Welcome Screen hover is 0ms instant!
     const snap = {
       layers: s.layers,
