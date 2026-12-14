@@ -1,3 +1,5 @@
+import { usePressureCurve } from '../../store/pressureCurves';
+import { response } from '../../utils/responseCurve';
 import React, { useEffect, useRef, useState } from 'react';
 import { renderStroke } from '../../utils/canvasRenderer';
 import type { BrushPresetId, Stroke, ToolId } from '../../types/harmony';
@@ -35,6 +37,7 @@ export const BrushStrokeThumbnail: React.FC<{
   minRatio: number;
   opacity: number;
 }> = ({ preset, size, minRatio, opacity, color = '#f0f0f0', pressureEnabled = true, tool = 'brush' }) => {
+  const {curve}=usePressureCurve(preset);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [imgTick, setImgTick] = useState(0);
 
@@ -65,7 +68,7 @@ export const BrushStrokeThumbnail: React.FC<{
       const x = 16 + t * (canvas.width - 32);
       const y = canvas.height / 2 + Math.sin(t * Math.PI * 2) * 10;
       const pressure = Math.sin(t * Math.PI);
-      points.push({ x, y, pressure: pressureEnabled ? Math.max(0.08, pressure) : 1 });
+      points.push({ x, y, pressure: pressureEnabled ? response(Math.max(0.08, pressure),curve) : 1 });
     }
 
     const demoStroke: Stroke = {
@@ -82,7 +85,7 @@ export const BrushStrokeThumbnail: React.FC<{
       points
     };
     renderStroke(ctx, demoStroke);
-  }, [preset, size, minRatio, opacity, imgTick, color, pressureEnabled, tool]);
+  }, [preset, size, minRatio, opacity, imgTick, color, pressureEnabled, tool, curve]);
 
   return <canvas ref={canvasRef} width={220} height={38} style={{ display: 'block', width: '100%', height: 38 }} />;
 };

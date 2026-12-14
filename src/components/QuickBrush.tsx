@@ -1,3 +1,5 @@
+import { usePressureCurve } from '../store/pressureCurves';
+import { response } from '../utils/responseCurve';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Circle, Droplet } from 'lucide-react';
@@ -6,6 +8,9 @@ import { renderStroke } from '../utils/canvasRenderer';
 import './QuickBrush.css';
 
 function Sample({size,opacity,anchor}:{size:number;opacity:number;anchor:DOMRect}) {
+  const eraseMode=useHarmonyStore(s=>s.activeTool==='eraser');
+  const preset=useHarmonyStore(s=>eraseMode?s.eraserPreset:s.activeBrushPreset);
+  const {curve}=usePressureCurve(preset,eraseMode);
   const canvas = useRef<HTMLCanvasElement>(null);
   useEffect(()=>{
     const frame=requestAnimationFrame(()=>{
@@ -25,7 +30,7 @@ function Sample({size,opacity,anchor}:{size:number;opacity:number;anchor:DOMRect
       const points=Array.from({length:45},(_,i)=>{
         const t=i/44;
         return {x:(margin+(220-2*margin)*t)/scale,y:(42+Math.sin(t*2*Math.PI)*10)/scale,
-          pressure:s.usePressure?Math.max(.08,Math.sin(Math.PI*t)):1};
+          pressure:s.usePressure?response(Math.max(.08,Math.sin(Math.PI*t)),curve):1};
       });
       renderStroke(ctx,{id:'quick-sample',tool:erase?'eraser':s.activeTool==='pencil'?'pencil':'brush',
         preset:erase?s.eraserPreset:s.activeBrushPreset,artLayer:'LA',swatchId:'preview',
@@ -34,7 +39,7 @@ function Sample({size,opacity,anchor}:{size:number;opacity:number;anchor:DOMRect
       ctx.restore();
     });
     return ()=>cancelAnimationFrame(frame);
-  },[size,opacity]);
+  },[size,opacity,curve]);
   return createPortal(<div className="quick-sample" aria-hidden style={{
     left:Math.max(6,Math.min(innerWidth-240,anchor.left+anchor.width/2-117)),
     top:anchor.bottom+130<innerHeight?anchor.bottom+9:Math.max(4,anchor.top-127)}}>

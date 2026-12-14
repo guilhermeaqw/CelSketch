@@ -3,7 +3,7 @@
 ## Pendentes
 
 ### Próximo passo · Pincéis
-- [ ] Editar curvas de resposta no pincel comum e reutilizá-las nos nós.
+- [ ] Reutilizar a curva de pressão nos nós e separar as respostas de tamanho e opacidade.
 - [ ] Alternar entre editor comum e nós, sincronizando parâmetros e preservando conexões complexas.
 - [ ] Ramificar e recombinar pressão, carimbo, opacidade e cálculos com múltiplas entradas e saídas.
 - [ ] Animar e distorcer o traço com tempo, ruído, aleatoriedade e funções matemáticas.
@@ -61,6 +61,9 @@
 ---
 
 ## Concluídas
+
+### 1.26.12
+- [x] Editar a curva de pressão por preset de pincel e borracha.
 
 ### 1.26.11
 - [x] Ajustar tamanho e opacidade do pincel e da borracha com prévia durante o arraste.

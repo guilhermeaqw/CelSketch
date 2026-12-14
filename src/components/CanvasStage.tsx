@@ -1,3 +1,5 @@
+import { usePressureCurve } from '../store/pressureCurves';
+import { response } from '../utils/responseCurve';
 import { usePostComparison } from './canvas/postComparison';
 import { resolveGraphics } from '../utils/graphicsProfiles';
 import { createPointerMapper, samplePointer, appendSamples } from './canvas/pointerInput';
@@ -2418,13 +2420,18 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number})=>vo
     selectionPolys
   ]);
 
+  const {curve:brushCurve}=usePressureCurve(activeBrushPreset);
+  const {curve:eraserCurve}=usePressureCurve(eraserPreset,true);
   const getPointFromEvent = useCallback(
     (ev: { clientX: number; clientY: number } & PressureInput): Point => {
       const base = screenToCanvas(ev.clientX, ev.clientY);
-      const pressure = resolvePressure(ev, usePressure);
+      const raw = resolvePressure(ev, usePressure);
+      const erase=activeTool==='eraser'||(ev.pointerType==='pen'&&((ev as PointerEvent).buttons&32)!==0);
+      const curve=erase?eraserCurve:activeTool==='brush'||activeTool==='pencil'?brushCurve:null;
+      const pressure=curve?Math.max(.02,response(raw,curve)):raw;
       return { x: base.x, y: base.y, pressure };
     },
-    [screenToCanvas, usePressure]
+    [screenToCanvas, usePressure, activeTool, brushCurve, eraserCurve]
   );
 
   const readColorAtClient = useCallback(

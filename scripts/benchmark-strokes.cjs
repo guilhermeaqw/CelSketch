@@ -124,6 +124,20 @@ app.whenReady().then(async()=>{
     await js('window.done');
     return performance.now()-start;
   };
+  if(process.argv.includes('--curve-check')){
+    await js("Array.from(document.querySelectorAll('.panel-tab')).find(b=>/Ferramenta/i.test(b.textContent))?.click()");
+    await pause(250);
+    await js("document.querySelector('.brush-pressure summary').click()");
+    await pause(120);
+    await js("const select=document.querySelector('.brush-pressure select');select.value='Suave';select.dispatchEvent(new Event('change',{bubbles:true}))");
+    await pause(150);
+    if(!await js("localStorage.getItem('studio.pressure.v1')?.includes('[0.7,0.92]')"))throw Error('Persistence');
+    await js("document.querySelector('.brush-pressure circle').dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true}))");
+    await pause(100);
+    if(!await js("document.querySelector('.brush-pressure circle').getAttribute('aria-valuenow')==='68'"))throw Error('Curve edit');
+    console.log('Curve OK');
+    w.destroy();app.exit(0);return;
+  }
   if(process.argv.includes('--quick-brush-check')){
     const before=await ink();
     const values=()=>js("Array.from(document.querySelectorAll('.quick-brush input'),e=>Number(e.value))");

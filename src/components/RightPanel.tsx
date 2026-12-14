@@ -1,3 +1,4 @@
+import { PressureCurve } from './PressureCurve';
 import './PanelContents.css';
 import { StudioNav } from './StudioNav';
 import { Palette, SlidersHorizontal, Brush, Paintbrush } from 'lucide-react';
@@ -1164,6 +1165,7 @@ function ToolContents({ rightTab }: { rightTab: 'properties' | 'brushes' }) {
                   }}
                 />
               </div>
+              {usePressure && <PressureCurve key={eraserPreset} preset={eraserPreset} erase/>}
             </div>
           ) : activeTool === 'text' ? (
             <div className="prop-group">
@@ -1357,6 +1359,7 @@ function ToolContents({ rightTab }: { rightTab: 'properties' | 'brushes' }) {
                       }}
                     />
                   </div>
+                  {usePressure && <PressureCurve key={activeBrushPreset} preset={activeBrushPreset}/>}
                 </details>
               )}
 
