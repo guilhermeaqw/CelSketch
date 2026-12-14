@@ -4,7 +4,7 @@ O usuário solicitou revisões recorrentes por agentes especializados. Em cada r
 mudanças estruturais ou preparação de versão, chamar os três revisores abaixo em paralelo.
 Para uma revisão geral, cobrir também os módulos fora do diff. Trabalhar em lotes se
 houver limite de agentes. Se a delegação estiver indisponível, aplicar os critérios
-localmente e indicar essa limitação. Não agendar execuções nem publicar por conta própria.
+localmente e indicar essa limitação. Não agendar execuções por conta própria.
 
 - **Arquitetura de Software** — verificar responsabilidades, direção das dependências,
   tipagem dos contratos e regras duplicadas entre comandos, atalhos e janelas. Propor
@@ -42,3 +42,7 @@ Usar o setor como nome de trabalho na primeira linha de cada delegação, nos pl
 ## Regra permanente de trabalho em equipe
 
 Em toda solicitação do CelSketch, identificar as frentes independentes e delegar o máximo de trabalho útil aos setores disponíveis, em paralelo. Distribuir também implementação, testes e revisão independente, respeitando o escopo autorizado. Em tarefas de análise, manter todos em leitura. Para mudanças autorizadas, separar responsáveis por arquivo ou trecho e definir critérios de aceitação. Se as vagas acabarem, organizar uma segunda rodada. Evitar duplicar esforço ou gerar edições concorrentes. Manter com a coordenação as decisões compartilhadas, integração, testes finais e comunicação dos resultados. Registrar limitações quando faltar capacidade de delegação.
+
+## Entrega pelo launcher
+
+Ao concluir mudanças no aplicativo, compilar e testar a versão do Windows. Com as verificações aprovadas, enviar o código ao Git e publicar no canal normal do launcher sem pedir nova confirmação, salvo orientação diferente do usuário. Conferir a integridade dos pacotes e a versão no canal. Preservar a instalação local para o usuário testar a atualização.
