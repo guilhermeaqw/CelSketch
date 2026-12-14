@@ -65,7 +65,7 @@ export interface Stroke {
   gradientToTransparent?: boolean;
   size: number;
   minSizeRatio?: number;
-  pressureMapping?: { size: readonly [number,number]; opacity: readonly [number,number] };
+  pressureMapping?: { sizeCode?:import('../utils/brushProgram').Program; inkCode?:import('../utils/brushProgram').Program; seed?:number; size: readonly [number,number]; opacity: readonly [number,number] };
   opacity: number;
   smoothing: number;
   points: Point[];

@@ -1,3 +1,4 @@
+import { compileProgram, operations, type Operation } from '../utils/brushProgram';
 import { sumiGraph } from '../utils/sumiGraph';
 import { useMemo } from 'react';
 import { create } from 'zustand';
@@ -36,7 +37,7 @@ export function usePressureCurve(preset:string,erase=false,alpha=false){
 }
 
 type Pair=[number,number];
-export type BrushNode={name?:string;kind:'mix'|'curve';inputs:Pair;percent:number;curve:ResponseCurve};
+export type BrushNode={name?:string;kind:'mix'|'curve'|'noise'|'random'|'math';op?:Operation;scale?:number;seed?:number;inputs:Pair;percent:number;curve:ResponseCurve};
 export type Graph={outputs:Pair;nodes:BrushNode[]};
 const graphKey='brushGraph.v1';
 const legacyOutputs=preference<Record<string,Pair>>('brushOutputs.v1',{});
@@ -50,7 +51,7 @@ export function depends(nodes:BrushNode[],source:number,target:number){
     if(seen.has(id))continue;
     seen.add(id);
     const node=nodes[id-3];
-    if(node?.kind==='mix')stack.push(...node.inputs);
+    if(node?.kind==='mix'||node?.kind==='math')stack.push(...node.inputs);
   }
   return false;
 }
@@ -58,9 +59,12 @@ export function depends(nodes:BrushNode[],source:number,target:number){
 function valid(g:Graph){
   const pair=(p:Pair)=>Array.isArray(p)&&p.length===2&&p.every(i=>Number.isInteger(i)&&i>=0&&i<3+g.nodes.length);
   return g&&Array.isArray(g.nodes)&&pair(g.outputs)&&g.nodes.every(n=>n&&
-    (n.kind==='mix'||n.kind==='curve')&&pair(n.inputs)&&Number.isFinite(n.percent)&&n.percent>=0&&n.percent<=100&&
+    ['mix','curve','math','noise','random'].includes(n.kind)&&
+    (n.op===undefined||Object.prototype.hasOwnProperty.call(operations,n.op))&&
+    (n.scale===undefined||Number.isFinite(n.scale)&&n.scale>=1&&n.scale<=256)&&
+    (n.seed===undefined||Number.isInteger(n.seed))&&pair(n.inputs)&&Number.isFinite(n.percent)&&n.percent>=0&&n.percent<=100&&
     Array.isArray(n.curve)&&n.curve.length===2&&n.curve.every(v=>Number.isFinite(v)&&v>=0&&v<=1))&&
-    g.nodes.every((n,i)=>n.kind==='curve'||!n.inputs.some(id=>depends(g.nodes,id,i+3)));
+    g.nodes.every((n,i)=>(n.kind!=='math'&&n.kind!=='mix')||!n.inputs.some(id=>depends(g.nodes,id,i+3)));
 }
 const savedGraphs=preference<Record<string,Graph>>(graphKey,{});
 const graphs=create<Record<string,Graph>>(()=>Object.fromEntries(Object.entries(savedGraphs??{}).filter(([,g])=>valid(g))));
@@ -99,7 +103,7 @@ export function resolveCurve(graph:Graph,source:number,size:ResponseCurve,opacit
   function resolve(id:number):ResponseCurve{
     if(cache[id])return cache[id];
     const node=graph.nodes[id-3];
-    return cache[id]=node.kind==='curve'?node.curve:
+    return cache[id]=node.kind==='curve'?node.curve:node.kind!=='mix'?linear:
       mixCurves(resolve(node.inputs[0]),resolve(node.inputs[1]),node.percent/100);
   }
   return resolve(source);
@@ -112,5 +116,11 @@ export function useOutputCurve(preset:string,erase=false,alpha=false){
   const opacity=usePressureCurve(preset,erase,true);
   const curve=useMemo(()=>resolveCurve(graph,source,size.curve,opacity.curve),
     [size.curve,opacity.curve,graph,source]);
-  return {curve,enabled:source!==2||opacity.enabled};
+  const programs=useMemo(()=>{
+    const inputs=[linear,size.curve,opacity.curve];
+    const sizeCode=compileProgram(graph,graph.outputs[0],inputs);
+    const inkCode=compileProgram(graph,graph.outputs[1],inputs);
+    return sizeCode||inkCode?{sizeCode,inkCode}:undefined;
+  },[graph,size.curve,opacity.curve]);
+  return {curve,programs,enabled:!!programs||source!==2||opacity.enabled};
 }

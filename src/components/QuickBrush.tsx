@@ -61,14 +61,14 @@ function Sample({size,opacity,anchor,kind,before,value}:Preview & {size:number;o
         return {x:(margin+(220-2*margin)*t)/scale,y:(42+Math.sin(t*2*Math.PI)*10)/scale,
           pressure:s.usePressure?alpha.enabled?Math.max(.08,Math.sin(Math.PI*t)):response(Math.max(.08,Math.sin(Math.PI*t)),curve):1};
       });
-      renderStroke(ctx,{id:'quick-sample',pressureMapping:s.usePressure&&alpha.enabled?{size:curve,opacity:alpha.curve}:undefined,tool:erase?'eraser':s.activeTool==='pencil'?'pencil':'brush',
+      renderStroke(ctx,{id:'quick-sample',pressureMapping:(s.usePressure||alpha.programs)&&alpha.enabled?{...alpha.programs,size:curve,opacity:alpha.curve}:undefined,tool:erase?'eraser':s.activeTool==='pencil'?'pencil':'brush',
         preset:erase?s.eraserPreset:s.activeBrushPreset,artLayer:'LA',swatchId:'preview',
         color:s.activeColor,size,opacity:opacity/100,smoothing:s.brushSmoothing,
-        minSizeRatio:s.usePressure?(erase?s.eraserMinSize:s.brushMinSize)/100:1,points});
+        minSizeRatio:s.usePressure||alpha.programs?.sizeCode?(erase?s.eraserMinSize:s.brushMinSize)/100:1,points});
       ctx.restore();
     });
     return ()=>cancelAnimationFrame(frame);
-  },[size,opacity,curve,alpha.curve,alpha.enabled,smoothing,value]);
+  },[size,opacity,curve,alpha.curve,alpha.programs,alpha.enabled,smoothing,value]);
   return createPortal(<div className="quick-sample" aria-hidden style={{
     left:Math.max(6,Math.min(innerWidth-240,anchor.left+anchor.width/2-117)),
     top:anchor.bottom+162<innerHeight?anchor.bottom+9:Math.max(4,anchor.top-160)}}>

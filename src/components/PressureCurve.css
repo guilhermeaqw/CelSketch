@@ -1,0 +1,19 @@
+.pressure-preview {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 5px;
+  margin-bottom: 14px;
+}
+.pressure-preview > .active-brush-sample,
+.pressure-preview > .curve-open {
+  margin: 0;
+  box-sizing: border-box;
+}
+.pressure-preview > [role="img"] {
+  cursor: default;
+  pointer-events: none;
+}
+.pressure-preview > .curve-open:focus-visible {
+  outline: 2px solid var(--accent-blue);
+  outline-offset: 1px;
+}

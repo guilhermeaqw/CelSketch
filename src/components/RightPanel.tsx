@@ -1,4 +1,4 @@
-import { PressureCurve } from './PressureCurve';
+import { CurveOpenButton, PressureCurve } from './PressureCurve';
 import './PanelContents.css';
 import { StudioNav } from './StudioNav';
 import { Palette, SlidersHorizontal, Brush, Paintbrush } from 'lucide-react';
@@ -1087,6 +1087,14 @@ function ToolContents({ rightTab }: { rightTab: 'properties' | 'brushes' }) {
                 Borracha Independente (E)
               </div>
 
+              <div className="pressure-preview">
+                <div className="active-brush-sample" role="img" aria-label="Prévia da borracha">
+                  <BrushStrokeThumbnail preset={eraserPreset} tool="eraser"
+                    size={Math.min(30, eraserSize)} minRatio={usePressure ? eraserMinSize / 100 : 1}
+                    opacity={eraserOpacity} pressureEnabled={usePressure} />
+                </div>
+                <CurveOpenButton key={eraserPreset} preset={eraserPreset} erase />
+              </div>
               <div className="prop-label">
                 <span>Ponta da Borracha</span>
               </div>
@@ -1279,12 +1287,15 @@ function ToolContents({ rightTab }: { rightTab: 'properties' | 'brushes' }) {
           ) : (
             <div className="prop-group">
               {activeTool === 'brush' || activeTool === 'pencil' ? (
-                <button className="active-brush-sample" data-light-ink={lightInk} title="Escolher pincel" onClick={() => setRightTab('brushes')}>
-                  <BrushStrokeThumbnail preset={activeBrushPreset} tool={activeTool} color={activeColor}
-                    size={Math.min(30, brushSize)} minRatio={usePressure ? brushMinSize / 100 : 1}
-                    opacity={brushOpacity} pressureEnabled={usePressure} />
-                  <strong>{brushLabel(activeBrushPreset)}</strong>
-                </button>
+                <div className="pressure-preview">
+                  <button className="active-brush-sample" data-light-ink={lightInk} title="Escolher pincel" onClick={() => setRightTab('brushes')}>
+                    <BrushStrokeThumbnail preset={activeBrushPreset} tool={activeTool} color={activeColor}
+                      size={Math.min(30, brushSize)} minRatio={usePressure ? brushMinSize / 100 : 1}
+                      opacity={brushOpacity} pressureEnabled={usePressure} />
+                    <strong>{brushLabel(activeBrushPreset)}</strong>
+                  </button>
+                  <CurveOpenButton key={activeBrushPreset} preset={activeBrushPreset} />
+                </div>
               ) : (
               <div style={{ fontSize: 11, fontWeight: 600, color: '#eee', marginBottom: 8, textTransform: 'uppercase' }}>
                 {activeTool === 'line'

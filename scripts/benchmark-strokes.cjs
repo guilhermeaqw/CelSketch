@@ -189,7 +189,7 @@ app.whenReady().then(async()=>{
     w.destroy();app.exit(0);return;
   }
   if(process.argv.includes('--sumi-check')){
-    for(const selector of ['.active-brush-sample','button[title="Sumi · Nós"]','.brush-pressure summary','.curve-open']){
+    for(const selector of ['.active-brush-sample','button[title="Sumi · Nós"]','.curve-open']){
       await js("document.querySelector("+JSON.stringify(selector)+").click()");
       await pause(400);
     }
@@ -245,6 +245,8 @@ app.whenReady().then(async()=>{
     await click('.curve-tabs button:last-child');
     await click('.curve-unlink');
     if(!await js("document.querySelector('.brush-pressure select').value==='Firme'"))throw Error('Unlink lost curve');
+    await click('.brush-pressure summary');
+    if(!await js("document.querySelector('.curve-open')?.getClientRects().length"))throw Error('Nodes hidden with pressure collapsed');
     await click('.curve-open');
     await pause(200);
     await click('.jack[data-source="2"]');
@@ -307,6 +309,29 @@ app.whenReady().then(async()=>{
     await js("(()=>{const box=document.querySelector('.node-picker input');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(box,'pressao');box.dispatchEvent(new Event('input',{bubbles:true}))})()");
     await pause(120);
     if(!await js("document.querySelectorAll('[data-add-node]').length===1&&!!document.querySelector('[data-add-node=curve]')"))throw Error('Search failed');
+    await js("document.querySelector('.node-picker input').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))");
+    await pause(120);
+    for(const [i,kind] of ['math','noise','random'].entries()){
+      const count=await js("document.querySelectorAll('.node-board section').length");
+      await addNode(kind,10+i*140);
+      const source=await js("document.querySelectorAll('.node-board section')["+count+"]?.querySelector('.jack.out')?.dataset.source");
+      if(!source)throw Error('Missing output for '+kind);
+      await click('.jack[data-source="'+source+'"]');
+      await click('[data-node="3"] .jack[data-channel="0"]');
+      if(await js("document.querySelector('[data-node=\"3\"] .route select').value")!==source)throw Error('Result connection failed for '+kind);
+    }
+    await click('.jack[data-source="7"]');
+    await click('[data-node="7"] .jack[data-channel="0"]');
+    await click('.jack[data-source="8"]');
+    await click('[data-node="7"] .jack[data-channel="1"]');
+    await click('.jack[data-source="6"]');
+    await click('[data-node="3"] .jack[data-channel="0"]');
+    await click('.jack[data-source="7"]');
+    await click('[data-node="3"] .jack[data-channel="1"]');
+    await click('.brush-nodes>header button:last-child');
+    const clean=await ink();
+    await draw(3);await pause(400);
+    if(await ink()<=clean)throw Error('Procedural graph produced no ink');
     console.log('Curve and nodes OK');
     w.destroy();app.exit(0);return;
   }

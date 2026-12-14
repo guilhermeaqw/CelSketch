@@ -1,11 +1,16 @@
+import { evaluate } from './brushProgram';
 import type { Point, Stroke } from '../types/harmony';
 import { response } from './responseCurve';
 
 type Mapping=NonNullable<Stroke['pressureMapping']>;
-export function sizePressure(s:Stroke,p:number){
+export function sizePressure(s:Stroke,p:number,pt?:Point){
+  const m=s.pressureMapping;
+  if(m?.sizeCode)return evaluate(m.sizeCode,p,pt?.x??0,pt?.y??0,m.seed??0);
   return s.pressureMapping?response(Math.max(0,Math.min(1,p)),s.pressureMapping.size):p;
 }
-export function inkPressure(s:Stroke,p:number,original:number){
+export function inkPressure(s:Stroke,p:number,original:number,pt?:Point){
+  const m=s.pressureMapping;
+  if(m?.inkCode)return evaluate(m.inkCode,p,pt?.x??0,pt?.y??0,m.seed??0);
   return s.pressureMapping?response(Math.max(0,Math.min(1,p)),s.pressureMapping.opacity):original;
 }
 
@@ -16,13 +21,13 @@ export function ribbonInk(ctx:CanvasRenderingContext2D,points:Point[],size:numbe
   const first=points[0];
   if(!first)return;
   let x=first.x,y=first.y,right=x,bottom=y;
-  let constant=true;
+  let constant=!mapping.inkCode||points.length===1;
   for(const p of points){
     if(p.pressure!==first.pressure)constant=false;
     x=Math.min(x,p.x);y=Math.min(y,p.y);right=Math.max(right,p.x);bottom=Math.max(bottom,p.y);
   }
   if(constant){
-    ctx.globalAlpha*=response(first.pressure??1,mapping.opacity);
+    ctx.globalAlpha*=mapping.inkCode?evaluate(mapping.inkCode,first.pressure??1,x,y,mapping.seed??0):response(first.pressure??1,mapping.opacity);
     return;
   }
   const pad=size+5;
@@ -49,7 +54,8 @@ export function ribbonInk(ctx:CanvasRenderingContext2D,points:Point[],size:numbe
     c.globalCompositeOperation='destination-out';
     c.globalAlpha=1;c.stroke();
     c.globalCompositeOperation='source-over';
-    c.globalAlpha=response(((a.pressure??1)+(b.pressure??1))/2,mapping.opacity);
+    const pressure=((a.pressure??1)+(b.pressure??1))/2;
+    c.globalAlpha=mapping.inkCode?evaluate(mapping.inkCode,pressure,b.x,b.y,mapping.seed??0):response(pressure,mapping.opacity);
     c.stroke();
     a=b;
   }

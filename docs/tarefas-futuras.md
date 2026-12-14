@@ -4,7 +4,7 @@
 
 ### Próximo passo · Pincéis
 - [ ] Ramificar e recombinar pressão, carimbo, opacidade e cálculos com múltiplas entradas e saídas.
-- [ ] Animar e distorcer o traço com tempo, ruído, aleatoriedade e funções matemáticas.
+- [ ] Animar e distorcer os parâmetros do pincel ao longo do tempo.
 - [ ] Criar carimbos animados com desenhos em sequência, GIF ou MP4.
 - [ ] Capturar uma área por atalho para carimbar e misturar cores com o Mixer Brush.
 
@@ -59,6 +59,9 @@
 ---
 
 ## Concluídas
+
+### 1.26.27
+- [x] Acesso direto aos nós, operações matemáticas, ruído suave e aleatoriedade por área.
 
 ### 1.26.24
 - [x] Criar, excluir e conectar curvas e misturas por pincel, preservando o grafo entre editores.

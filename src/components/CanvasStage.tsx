@@ -3039,8 +3039,8 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
         id: `st-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         tool: effectiveTool,
         preset: isEr ? eraserPreset : activeBrushPreset,
-        pressureMapping: usePressure && (isEr || effectiveTool==='brush' || effectiveTool==='pencil') && (isEr?eraserAlpha:brushAlpha).enabled
-          ? {size:isEr?eraserCurve:brushCurve,opacity:(isEr?eraserAlpha:brushAlpha).curve}:undefined,
+        pressureMapping: (usePressure || (isEr?eraserAlpha:brushAlpha).programs) && (isEr || effectiveTool==='brush' || effectiveTool==='pencil') && (isEr?eraserAlpha:brushAlpha).enabled
+          ? {...(isEr?eraserAlpha:brushAlpha).programs,seed:(isEr?eraserAlpha:brushAlpha).programs?Math.floor(Math.random()*2147483647):undefined,size:isEr?eraserCurve:brushCurve,opacity:(isEr?eraserAlpha:brushAlpha).curve}:undefined,
         artLayer: activeArtLayer,
         swatchId: activeSwatch.id,
         color: activeColor,
@@ -3049,7 +3049,7 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
         gradientToTransparent: effectiveTool === 'gradient' ? gradientToTransparent : undefined,
         size: isEr ? eraserSize : brushSize,
         // When Pen Pressure is OFF, force minSizeRatio = 1 (100% uniform single-size stroke!)
-        minSizeRatio: usePressure ? (isEr ? eraserMinSize : brushMinSize) / 100 : 1,
+        minSizeRatio: usePressure || (isEr?eraserAlpha:brushAlpha).programs?.sizeCode ? (isEr ? eraserMinSize : brushMinSize) / 100 : 1,
         opacity: isEr ? eraserOpacity : brushOpacity,
         smoothing: brushSmoothing,
         points: effectiveTool === 'gradient' ? [pt, pt] : [pt],

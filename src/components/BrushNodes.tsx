@@ -1,3 +1,4 @@
+import { operations, type Operation } from '../utils/brushProgram';
 import { sumiPositions } from '../utils/sumiGraph';
 import { AddBrushNode } from './AddBrushNode';
 import { useLayoutEffect, useRef, useState } from 'react';
@@ -98,14 +99,14 @@ export default function BrushNodes({preset,erase,close}:{preset:BrushPresetId;er
   },[]);
   const [source,pick]=useState<number|null>(null);
   const names=['Pressão','Tamanho','Opacidade',...nodes.map((n,k)=>
-    n.name??(n.kind==='curve'?'Curva':'Mistura')+(k?' '+(k+1):''))];
+    n.name??({curve:'Curva',mix:'Mistura',math:'Matemática',noise:'Ruído',random:'Aleatório'}[n.kind])+(k?' '+(k+1):''))];
   const index=(n:number)=>n>=3?n+1:n;
   const links=[[0,1],[linked?1:0,2],[index(outputs[0]),3],[index(outputs[1]),3]];
   nodes.forEach((node,k)=>{
-    if(node.kind==='mix')links.push([index(node.inputs[0]),k+4,58],[index(node.inputs[1]),k+4,88]);
+    if(node.kind==='mix'||node.kind==='math')links.push([index(node.inputs[0]),k+4,58],[index(node.inputs[1]),k+4,88]);
   });
   function add(kind:BrushNode['kind']){
-    const node:BrushNode={kind,inputs:[source??1,2],curve:[.7,.92],percent:50};
+    const node:BrushNode={kind,inputs:[source??1,2],curve:[.7,.92],percent:50,scale:kind==='random'?6:24,seed:nodes.length+1};
     save({...graph,nodes:[...nodes,node]});
     if(!menu)return;
     const box=scroll.current!;
@@ -120,7 +121,7 @@ export default function BrushNodes({preset,erase,close}:{preset:BrushPresetId;er
     save({...graph,nodes:nodes.map((node,j)=>j===k?{...node,...patch}:node)});
   }
   function drop(k:number){
-    if((outputs.includes(k+3)||nodes.some(n=>n.kind==='mix'&&n.inputs.includes(k+3)))&&
+    if((outputs.includes(k+3)||nodes.some(n=>(n.kind==='mix'||n.kind==='math')&&n.inputs.includes(k+3)))&&
       !window.confirm('Excluir este nó? As entradas afetadas voltarão às curvas de tamanho e opacidade.'))return;
     save(removeNode(graph,k+3));
     position(pos.filter((_,j)=>j!==k+4));
@@ -260,6 +261,24 @@ export default function BrushNodes({preset,erase,close}:{preset:BrushPresetId;er
               B {nodes[i-4].percent}%
             </label>
             <div className="mix-note">Opacidade original usa pressão linear.</div>
+          </>:nodes[i-4].kind==='math'?<>
+            {port(i-4,0)}{port(i-4,1)}
+            <label className="route">Operação
+              <select value={nodes[i-4].op??'multiply'} onChange={e=>change(i-4,{op:e.target.value as Operation})}>
+                {Object.entries(operations).map(([op,title])=><option key={op} value={op}>{title}</option>)}
+              </select>
+            </label>
+            <div className="mix-note">Saída limitada entre 0 e 100%</div>
+          </>:nodes[i-4].kind!=='curve'?<>
+            <label className="route">Variação
+              <input style={{width:92}} type="range" value={nodes[i-4].percent} onChange={e=>change(i-4,{percent:e.target.valueAsNumber})}/>
+              {nodes[i-4].percent}%
+            </label>
+            <label className="route">Escala
+              <input style={{width:92}} type="range" min={1} max={128} value={nodes[i-4].scale??24} onChange={e=>change(i-4,{scale:e.target.valueAsNumber})}/>
+              {nodes[i-4].scale??24} px
+            </label>
+            <button className="node-link" onClick={()=>change(i-4,{seed:(nodes[i-4].seed??1)+1})}>Variar padrão · {nodes[i-4].seed??1}</button>
           </>:<>
             {nodes[i-4].curve.map((v,j)=><label key={j} className="route">
               {j?'Fim':'Início'}
@@ -281,7 +300,7 @@ export default function BrushNodes({preset,erase,close}:{preset:BrushPresetId;er
     </div>
       {menu&&<AddBrushNode add={add} close={()=>{showMenu(null);scroll.current?.focus()}}
         x={Math.max(4,Math.min(menu.x,scroll.current!.clientWidth-252))}
-        y={Math.max(4,Math.min(menu.y,scroll.current!.clientHeight-236))}/>}
+        y={Math.max(4,Math.min(menu.y,scroll.current!.clientHeight-424))}/>}
     </div>
   </dialog>,document.body);
 }

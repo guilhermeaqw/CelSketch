@@ -54,7 +54,7 @@ export const BrushStrokeThumbnail: React.FC<{
     }
 
     const demoStroke: Stroke = {
-      pressureMapping:pressureEnabled&&alpha.enabled?{size:curve,opacity:alpha.curve}:undefined,
+      pressureMapping:(pressureEnabled||alpha.programs)&&alpha.enabled?{...alpha.programs,size:curve,opacity:alpha.curve}:undefined,
       id: `preview-${preset}`,
       tool,
       preset,
@@ -68,7 +68,7 @@ export const BrushStrokeThumbnail: React.FC<{
       points
     };
     renderStroke(ctx, demoStroke);
-  }, [preset, size, minRatio, opacity, imgTick, color, pressureEnabled, tool, curve, alpha.enabled, alpha.curve]);
+  }, [preset, size, minRatio, opacity, imgTick, color, pressureEnabled, tool, curve, alpha.enabled, alpha.curve, alpha.programs]);
 
   return <canvas ref={canvasRef} width={220} height={38} style={{ display: 'block', width: '100%', height: 38 }} />;
 };
