@@ -8,9 +8,17 @@ const curves=Object.fromEntries(Object.entries(saved).filter(([,c])=>
   Array.isArray(c)&&c.length===2&&c.every(v=>Number.isFinite(v)&&v>=0&&v<=1)));
 const useCurves=create<Record<string,ResponseCurve>>(()=>curves);
 
+const linkKey='curveLinks.v1';
+const links=create<Record<string,boolean>>(()=>preference(linkKey,{}));
+
 export function usePressureCurve(preset:string,erase=false,alpha=false){
   const base=(erase?'eraser:':'brush:')+preset;
-  const id=alpha?"opacity:"+base:base;
+  const linked=links(s=>s[base]===true);
+  function toggleLink(){
+    links.setState({[base]:!linked});
+    remember(linkKey,links.getState());
+  }
+  const id=alpha&&!linked?"opacity:"+base:base;
   const enabled=useCurves(s=>!!s[id]);
   const curve=useCurves(s=>s[id]??linear);
   function update(next:ResponseCurve){
@@ -22,5 +30,5 @@ export function usePressureCurve(preset:string,erase=false,alpha=false){
     useCurves.setState(copy,true);
     remember(key,copy);
   }
-  return {curve,enabled,reset,update,save:()=>remember(key,useCurves.getState())};
+  return {curve,enabled:enabled||(alpha&&linked),linked,toggleLink,reset,update,save:()=>remember(key,useCurves.getState())};
 }

@@ -1,0 +1,23 @@
+.brush-nodes{background:var(--bg-panel);color:var(--text-main);border:1px solid var(--studio-line);border-radius:14px;padding:0;margin:auto;width:848px;max-width:95vw;max-height:92vh;box-shadow:0 22px 70px #0006;font-size:13px}
+.brush-nodes::backdrop{background:#090b1299}
+.brush-nodes header,.brush-nodes button,.node-ramp{display:flex;align-items:center;gap:8px}
+.brush-nodes>header{padding:10px 14px}
+.brush-nodes strong{flex:1}
+.brush-nodes button{background:var(--bg-input);border:0;color:inherit;border-radius:7px;padding:7px;cursor:pointer}
+.brush-nodes button:hover{background:var(--studio-selected)}
+.node-scroll{overflow:auto;max-height:calc(92vh - 54px)}
+.node-board{position:relative;width:100%;min-width:830px;height:540px;background:radial-gradient(var(--studio-line) 1px,transparent 1px) 0 0/17px 17px,var(--bg-input)}
+.node-board section{position:absolute;box-sizing:border-box;background:var(--bg-panel);padding:0 12px 12px;border-radius:11px;box-shadow:0 5px 15px #0002,inset 0 0 0 1px var(--studio-line)}
+.node-board section:focus-within,.node-board section:hover{z-index:1}
+.node-board section header{height:38px;border-bottom:1px solid var(--studio-line);cursor:grab;touch-action:none;user-select:none;font-weight:600}
+.node-board section header:active{cursor:grabbing}
+.node-board section::before,.node-board section::after,.node-board small::before{content:"";position:absolute;top:15px;width:9px;height:9px;border-radius:50%;background:var(--accent-blue);left:-4px}
+.node-board section::after{left:auto;right:-4px}
+.node-board [data-node="0"]::before,.node-board [data-node="3"]::after{display:none}
+.node-board small::before{top:64px;background:#a289fa}
+.node-board [data-node="2"]::before,.node-board [data-node="2"]::after{background:#a289fa}
+.node-board select{max-width:112px;color:var(--text-main);background:var(--bg-input);padding:3px;border:0;border-radius:5px}
+.node-board canvas{margin:10px 0;border-radius:6px;background:#eee}
+.node-board .node-link{margin-top:7px;font-size:11px;justify-content:center;width:100%}
+.node-ramp{font-size:11px;margin-top:12px}
+.node-ramp span{flex:1;background:linear-gradient(90deg,var(--accent-blue),#a289fa);height:12px;clip-path:polygon(0 50%,100% 0,100% 100%)}

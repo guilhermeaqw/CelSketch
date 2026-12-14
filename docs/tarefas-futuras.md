@@ -3,8 +3,7 @@
 ## Pendentes
 
 ### Próximo passo · Pincéis
-- [ ] Reutilizar as curvas de tamanho e opacidade nos nós.
-- [ ] Alternar entre editor comum e nós, sincronizando parâmetros e preservando conexões complexas.
+- [ ] Permitir conexões livres e preservar grafos complexos ao alternar editores.
 - [ ] Ramificar e recombinar pressão, carimbo, opacidade e cálculos com múltiplas entradas e saídas.
 - [ ] Animar e distorcer o traço com tempo, ruído, aleatoriedade e funções matemáticas.
 - [ ] Criar carimbos animados com desenhos em sequência, GIF ou MP4.
@@ -61,6 +60,9 @@
 ---
 
 ## Concluídas
+
+### 1.26.19
+- [x] Sincronizar curvas de tamanho e opacidade entre os nós e o editor comum.
 
 ### 1.26.13
 - [x] Separar curvas de tamanho e opacidade por pincel e borracha.

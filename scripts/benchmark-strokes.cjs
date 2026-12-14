@@ -216,7 +216,23 @@ app.whenReady().then(async()=>{
     await js("document.querySelector('.curve-tabs button:first-child').click()");
     await pause(100);
     if(!await js("document.querySelector('.brush-pressure circle').getAttribute('aria-valuenow')==='68'"))throw Error('Size changed');
-    console.log('Curve OK');
+    const click=async selector=>{
+      await js("document.querySelector("+JSON.stringify(selector)+").click()");
+      await pause(160);
+    };
+    await click('.curve-open');
+    await pause(300);
+    await js("const alphaNode=document.querySelector('.node-board section:nth-of-type(3) select');alphaNode.value='Firme';alphaNode.dispatchEvent(new Event('change',{bubbles:true}))");
+    await pause(200);
+    if(process.env.CS_CAPTURE)require('fs').writeFileSync('../nodes19.png',(await wc.capturePage()).toPNG());
+    await click('.node-link');
+    await js("document.querySelector('.node-board circle[role=slider]').dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true}))");
+    await click('.brush-nodes>header button:last-child');
+    if(!await js("document.querySelector('.brush-pressure circle').getAttribute('aria-valuenow')==='66'"))throw Error('Node sync');
+    await click('.curve-tabs button:last-child');
+    await click('.curve-unlink');
+    if(!await js("document.querySelector('.brush-pressure select').value==='Firme'"))throw Error('Unlink lost curve');
+    console.log('Curve and nodes OK');
     w.destroy();app.exit(0);return;
   }
   if(process.argv.includes('--quick-brush-check')){

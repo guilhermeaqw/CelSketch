@@ -12,13 +12,13 @@ export const BrushStrokeThumbnail: React.FC<{
   preset: BrushPresetId;
   color?: string;
   pressureEnabled?: boolean;
-  tool?: 'brush' | 'pencil';
+  tool?: 'brush' | 'pencil' | 'eraser';
   size: number;
   minRatio: number;
   opacity: number;
 }> = ({ preset, size, minRatio, opacity, color = '#f0f0f0', pressureEnabled = true, tool = 'brush' }) => {
-  const {curve}=usePressureCurve(preset);
-  const alpha=usePressureCurve(preset,false,true);
+  const {curve}=usePressureCurve(preset,tool==='eraser');
+  const alpha=usePressureCurve(preset,tool==='eraser',true);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [imgTick, setImgTick] = useState(0);
 
@@ -35,6 +35,7 @@ export const BrushStrokeThumbnail: React.FC<{
     if (!ctx) return;
     ctx.clearRect(0, 0, canvas.width, canvas.height);
 
+    if(tool==='eraser'){ctx.fillStyle='#414559';ctx.fillRect(0,0,canvas.width,canvas.height)}
     if (preset === 'blur_soft' || preset === 'blur_smudge') {
       ctx.fillStyle = '#3b82f6';
       ctx.fillRect(14, 7, canvas.width - 28, 12);
