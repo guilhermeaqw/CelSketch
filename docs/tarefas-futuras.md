@@ -3,7 +3,6 @@
 ## Pendentes
 
 ### Próximo passo · Pincéis
-- [ ] Ajustar tamanho e opacidade com dois controles compactos e prévia do pincel durante o arraste.
 - [ ] Editar curvas de resposta no pincel comum e reutilizá-las nos nós.
 - [ ] Alternar entre editor comum e nós, sincronizando parâmetros e preservando conexões complexas.
 - [ ] Ramificar e recombinar pressão, carimbo, opacidade e cálculos com múltiplas entradas e saídas.
@@ -62,6 +61,9 @@
 ---
 
 ## Concluídas
+
+### 1.26.11
+- [x] Ajustar tamanho e opacidade do pincel e da borracha com prévia durante o arraste.
 
 ### 1.26.10
 - [x] Abrir e fechar a roda pelo botão direito na tela de desenho, preservando o menu de transformação.

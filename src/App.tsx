@@ -1,3 +1,4 @@
+import { QuickBrush } from './components/QuickBrush';
 import { EditorUpdateOffer } from './components/UpdateOffer';
 import { useActivityClock } from './store/useActivityClock';
 import { isWarmup } from './store/isWarmup';
@@ -825,7 +826,7 @@ export const App: React.FC = () => {
                 <Plus size={13} />
               </button>
             </div>
-            {!focused && <StabilizerControl />}
+            {!focused && <><QuickBrush /><StabilizerControl /></>}
             <button className="icon-btn focus-enter" onClick={() => setFocused(true)} title="Modo de desenho focado (F8)">
               <Maximize2 size={14} />
             </button>

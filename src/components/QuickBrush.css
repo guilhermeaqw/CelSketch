@@ -1,0 +1,34 @@
+.quick-brush { display:flex; gap:5px; flex:none; }
+.quick-scrub {
+  position:relative; display:flex; align-items:center; justify-content:space-between;
+  width:66px; height:24px; box-sizing:border-box; padding:0 6px;
+  background:var(--bg-input); color:var(--text-muted); border-radius:6px;
+  overflow:hidden; font-size:10px; cursor:ew-resize;
+}
+.quick-scrub:is(:hover,:focus-within) { color:var(--text-main); background:var(--studio-selected); }
+.quick-scrub:focus-within { outline:1px solid var(--accent-blue); }
+.center-pane .quick-brush .quick-scrub input {
+  position:absolute; inset:0; width:100%; height:100%; box-sizing:border-box; border:0; outline:none;
+  padding:0 17px 0 19px; background:transparent; color:var(--text-main); text-align:center;
+  font:600 11px 'Segoe UI',sans-serif; font-variant-numeric:tabular-nums;
+  touch-action:none; cursor:ew-resize;
+}
+.quick-scrub i {position:absolute; bottom:0; left:0; height:2px; pointer-events:none; background:linear-gradient(90deg,var(--accent-blue),#a188ff)}
+.quick-sample {
+  position:fixed; z-index:4000; pointer-events:none; padding:6px; border-radius:11px;
+  background:var(--bg-panel); color:var(--text-main); border:1px solid var(--studio-line);
+  box-shadow:0 6px 20px #0004; text-align:center; font-size:11px; font-variant-numeric:tabular-nums;
+}
+.quick-sample canvas { display:block; width:220px; height:84px; margin-bottom:5px; border-radius:6px;
+  background:repeating-conic-gradient(#cacbd1 0 25%,#f6f6fa 0 50%) 0 0/16px 16px; }
+@container (max-width:740px) {
+  .scene-header .stabilizer-control span { display:none }
+  .center-pane .scene-header .stabilizer-control input[type=range]{width:clamp(42px,12cqw,90px)}
+}
+@container (max-width:460px) {
+  .quick-scrub {width:45px}
+  .quick-scrub span {display:none}
+  .center-pane .quick-brush .quick-scrub input {padding-right:2px}
+  .scene-header .stabilizer-control output {display:none}
+}
+.center-pane .focus-brush-controls {max-width:calc(100% - 24px); flex-wrap:wrap; justify-content:flex-end}
