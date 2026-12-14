@@ -61,6 +61,9 @@
 
 ## Concluídas
 
+### 1.26.22
+- [x] Misturar duas respostas à pressão e usar o resultado em tamanho e opacidade.
+
 ### 1.26.21
 - [x] Conectar pressão direta ou curvas às saídas de tamanho e opacidade por pincel e borracha.
 

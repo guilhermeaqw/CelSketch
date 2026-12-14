@@ -32,3 +32,6 @@
 .node-board .route{display:flex;align-items:center;justify-content:space-between;font-size:11px;margin-top:9px}
 .node-board .route select{font-size:11px}
 .brush-nodes>header span{font-size:11px;color:var(--text-muted)}
+
+.node-board [data-node="4"]::before{display:none}
+.mix-note{font-size:11px;color:var(--text-muted);margin-top:6px}

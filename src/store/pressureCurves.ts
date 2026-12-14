@@ -1,6 +1,7 @@
+import { useMemo } from 'react';
 import { create } from 'zustand';
 import { preference, remember } from './illustration';
-import { linear, type ResponseCurve } from '../utils/responseCurve';
+import { linear, mixCurves, type ResponseCurve } from '../utils/responseCurve';
 
 const key='pressure.v1';
 const saved=preference<Record<string,ResponseCurve>>(key,{});
@@ -33,7 +34,7 @@ export function usePressureCurve(preset:string,erase=false,alpha=false){
   return {curve,enabled:enabled||(alpha&&linked),linked,toggleLink,reset,update,save:()=>remember(key,useCurves.getState())};
 }
 
-export type Source=0|1|2;
+export type Source=0|1|2|3;
 type Routes=readonly [Source,Source];
 const defaults:Routes=[1,2];
 const routingKey='brushOutputs.v1';
@@ -41,7 +42,7 @@ const routing=create<Record<string,Routes>>(()=>preference(routingKey,{}));
 export function useOutputs(preset:string,erase:boolean){
   const id=(erase?'eraser:':'brush:')+preset;
   const saved=routing(s=>s[id]);
-  const outputs=Array.isArray(saved)&&saved.length===2&&saved.every(n=>[0,1,2].includes(n))?saved:defaults;
+  const outputs=Array.isArray(saved)&&saved.length===2&&saved.every(n=>[0,1,2,3].includes(n))?saved:defaults;
   function connect(channel:0|1,source:Source){
     const next:Routes=channel===0?[source,outputs[1]]:[outputs[0],source];
     routing.setState({[id]:next});
@@ -50,10 +51,35 @@ export function useOutputs(preset:string,erase:boolean){
   return {outputs,connect};
 }
 
-// Resolve before rendering, keeping the original editable curves intact.
+type Input=0|1|2;
+type Mix={a:Input;b:Input;percent:number};
+const mixKey='brushMix.v1';
+const mixes=create<Record<string,Mix>>(()=>preference(mixKey,{}));
+const standard:Mix={a:1,b:2,percent:50};
+export function useMix(preset:string,erase:boolean){
+  const id=(erase?'eraser:':'brush:')+preset;
+  const saved=mixes(s=>s[id]);
+  const mix=saved&&[saved.a,saved.b].every(v=>[0,1,2].includes(v))&&
+    Number.isInteger(saved.percent)&&saved.percent>=0&&saved.percent<=100?saved:standard;
+  function change(patch:Partial<Mix>){
+    mixes.setState({[id]:{...mix,...patch}});
+    remember(mixKey,mixes.getState());
+  }
+  return {mix,change};
+}
+
+// Both cubics share the same horizontal handles, so interpolation is exact.
 export function useOutputCurve(preset:string,erase=false,alpha=false){
   const {outputs}=useOutputs(preset,erase);
   const source=outputs[alpha?1:0];
-  const input=usePressureCurve(preset,erase,source===2);
-  return {curve:source===0?linear:input.curve,enabled:source!==2||input.enabled};
+  const {mix}=useMix(preset,erase);
+  const size=usePressureCurve(preset,erase);
+  const opacity=usePressureCurve(preset,erase,true);
+  const curve=useMemo<ResponseCurve>(()=>{
+    const inputs=[linear,size.curve,opacity.curve];
+    if(source!==3)return inputs[source];
+    const a=inputs[mix.a],b=inputs[mix.b],t=mix.percent/100;
+    return mixCurves(a,b,t);
+  },[size.curve,opacity.curve,mix,source]);
+  return {curve,enabled:source!==2||opacity.enabled};
 }

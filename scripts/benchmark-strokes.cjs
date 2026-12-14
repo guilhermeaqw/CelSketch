@@ -241,7 +241,13 @@ app.whenReady().then(async()=>{
     await click('.brush-nodes>header button:last-child');
     await click('.curve-open');
     await pause(200);
-    if(!await js("Array.from(document.querySelectorAll('.route select'),s=>s.value).join() === '2,1'"))throw Error('Lost output routing');
+    if(!await js("Array.from(document.querySelectorAll('.route select'),s=>s.value).slice(0,2).join() === '2,1'"))throw Error('Lost output routing');
+    await click('.jack[data-source="3"]');
+    await click('[data-node="3"] .jack[data-channel="0"]');
+    await click('.brush-nodes>header button:last-child');
+    await click('.curve-open');
+    await pause(200);
+    if(!await js("document.querySelector('.route select').value==='3'"))throw Error('Lost mix');
     console.log('Curve and nodes OK');
     w.destroy();app.exit(0);return;
   }
