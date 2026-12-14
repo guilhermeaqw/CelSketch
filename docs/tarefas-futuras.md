@@ -2,7 +2,33 @@
 
 ## Pendentes
 
-### Próximo objetivo
+### Próximo passo · Pincéis
+- [ ] Ajustar tamanho e opacidade com dois controles compactos e prévia do pincel durante o arraste.
+- [ ] Editar curvas de resposta no pincel comum e reutilizá-las nos nós.
+- [ ] Alternar entre editor comum e nós, sincronizando parâmetros e preservando conexões complexas.
+- [ ] Ramificar e recombinar pressão, carimbo, opacidade e cálculos com múltiplas entradas e saídas.
+- [ ] Animar e distorcer o traço com tempo, ruído, aleatoriedade e funções matemáticas.
+- [ ] Criar carimbos animados com desenhos em sequência, GIF ou MP4.
+- [ ] Capturar uma área por atalho para carimbar e misturar cores com o Mixer Brush.
+
+### Acesso e cores
+- [ ] Buscar e executar comandos por atalho global, com categorias e teclas visíveis.
+- [ ] Definir atalhos pelo botão direito em comandos, ferramentas e painéis, avisando sobre conflitos.
+- [ ] Revisar com UI/UX como forma, cursor e resposta visual indicam o que dá para clicar e arrastar.
+- [ ] Alternar o centro da roda de matiz entre triângulo, quadrado e seletor 3D.
+- [ ] Alternar controles sob a roda entre HSL (padrão), RGB, HSV e Lab.
+
+### Camadas e composição
+- [ ] Criar ajustes não destrutivos de curvas e desfoque gaussiano com duplo clique para editar e máscara de recorte.
+- [ ] Alternar entre lista e grafo de camadas, combinando ajustes, texturas e efeitos animados.
+
+### Tela e padrões
+- [ ] Criar tela infinita sem resolução inicial e definir a região de exportação.
+- [ ] Personalizar dimensões e contornos da tela, incluindo círculo, ondas e formas livres.
+- [ ] Repetir padrões sem emendas no eixo X, Y ou em ambos.
+- [ ] Criar molduras e bordas desenhadas ou texturizadas, com intensidade e distribuição por trecho.
+
+### Espaço de trabalho
 - [ ] Personalizar todo o espaço de trabalho por arraste, incluindo ferramentas, painéis e timeline.
 - [ ] Reposicionar, encaixar, redimensionar, recolher, restaurar e maximizar painéis sem setas repetidas.
 - [ ] Lembrar cada layout e permitir restaurar o padrão.
@@ -32,11 +58,13 @@
 - [ ] Preservar máscaras de recorte, opacidade, modos de mesclagem (como Sobrepor) e ajustes originais dos efeitos.
 - [ ] Converter MP4 e GIF em quadros editáveis e sincronizar áudio na timeline.
 - [ ] Adicionar modelos 3D com pintura hand-painted em camadas e opacidade por modelo, camada ou grupo.
-- [ ] Criar um editor de pincéis por nós (nodes), completo e simples de usar.
 
 ---
 
 ## Concluídas
+
+### 1.26.10
+- [x] Abrir e fechar a roda pelo botão direito na tela de desenho, preservando o menu de transformação.
 
 ### Em desenvolvimento local
 - [x] Medir 100 traços em 1080p e 4K com e sem timelapse.

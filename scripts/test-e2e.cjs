@@ -865,6 +865,14 @@ app.whenReady().then(async () => {
 
         await workspaceMenu('Ilustração');
         const illustrationOpened = Boolean(document.querySelector('.illustration-shelf')) && !document.querySelector('.timeline-pane');
+        const rightClick = target => target.dispatchEvent(new MouseEvent('contextmenu',{button:2,bubbles:true,cancelable:true,clientX:420,clientY:320}));
+        rightClick(document.querySelector('[data-drawing-canvas]'));
+        for(let i=0;i<50 && !document.querySelector('.wheel-popup[open]');i++) await sleep(30);
+        const radial = document.querySelector('.wheel-popup[open]');
+        if(!radial) throw Error('Roda pelo botão direito');
+        rightClick(radial);
+        await sleep(100);
+        if(document.querySelector('.wheel-popup')) throw Error('Fechar roda pelo botão direito');
         const openWheel = async () => {
           window.dispatchEvent(new KeyboardEvent('keydown',{key:'F2',bubbles:true}));
           for (let i=0;i<40 && !document.querySelector('.wheel-hub');i++) await sleep(30);

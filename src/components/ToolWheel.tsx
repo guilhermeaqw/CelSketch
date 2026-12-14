@@ -62,6 +62,7 @@ export function ToolWheel({ origin, onClose }: { origin:WheelOrigin; onClose:()=
   return <dialog ref={dialog} aria-label={editing?'Personalizar menu radial':'Menu radial'} className={'wheel-dialog '+(editing?'wheel-editor':'wheel-popup')}
     style={editing?undefined:{left:`clamp(0px, calc(${origin.x}px - var(--wheel-size)/2), calc(100vw - var(--wheel-size)))`,
       top:`clamp(0px, calc(${origin.y}px - var(--wheel-size)/2), calc(100vh - var(--wheel-size)))`}}
+    onContextMenu={e=>{if(!editing){e.preventDefault();onClose();}}}
     onCancel={e=>{e.preventDefault();onClose();}} onKeyDown={e=>e.stopPropagation()}
     onPointerDown={e=>{if(e.target===dialog.current){const r=dialog.current.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)onClose();}}}>
     {editing ? <>

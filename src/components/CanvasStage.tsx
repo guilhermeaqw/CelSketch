@@ -98,7 +98,7 @@ const ART_LAYERS: { id: ArtLayerId; label: string }[] = [
 import { newStudy } from '../types/study';
 const StudyEditor = React.lazy(() => import('./canvas/StudyEditor'));
 
-export const CanvasStage: React.FC = () => {
+export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number})=>void}> = ({onOpenWheel}) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const containerRectRef = useRef<DOMRect | null>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -4119,7 +4119,7 @@ export const CanvasStage: React.FC = () => {
 
       <canvas
         key={canvasRecoveryKey}
-        ref={canvasRef}
+        ref={canvasRef} data-drawing-canvas
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
@@ -4132,13 +4132,14 @@ export const CanvasStage: React.FC = () => {
         }}
         onDoubleClick={handleDoubleClick}
         onContextMenu={(e) => {
-          if (transformActive) {
-            e.preventDefault();
-            const rect = containerRef.current?.getBoundingClientRect();
-            if (rect) {
-              setTransformMenuPos({ x: e.clientX - rect.left, y: e.clientY - rect.top });
-            }
+          e.preventDefault();
+          if (activePointer.current !== null || editingStudy) return;
+          if (!transformActive) {
+            if (e.button === 2) onOpenWheel({x:e.clientX,y:e.clientY});
+            return;
           }
+          const rect = containerRef.current?.getBoundingClientRect();
+          if (rect) setTransformMenuPos({ x: e.clientX - rect.left, y: e.clientY - rect.top });
         }}
         style={{
           display: 'block',

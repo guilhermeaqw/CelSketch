@@ -416,7 +416,7 @@ export const TitleBar: React.FC<{ onOpenWheel: () => void }> = ({ onOpenWheel })
 
           {/* View Menu */}
           <TitleMenu name="view" label="Exibir" openMenu={openMenu} setOpenMenu={setOpenMenu} width={230}>
-            <button role="menuitem" className="dropdown-item" onClick={() => { setOpenMenu(null); onOpenWheel(); }}><span>Menu radial</span><span>{formatShortcutLabel(wheelKey)}</span></button>
+            <button role="menuitem" className="dropdown-item" title="Botão direito na tela de desenho" onClick={() => { setOpenMenu(null); onOpenWheel(); }}><span>Menu radial</span><span>{formatShortcutLabel(wheelKey)}</span></button>
             <TitleMenu label="Guias e animação">
               <button role="menuitem" className="dropdown-item" onClick={() => { toggleOnionSkin(); setOpenMenu(null); }}>
                 <span>Onion Skin</span><span>{onionSkin ? '✓' : ''}</span>

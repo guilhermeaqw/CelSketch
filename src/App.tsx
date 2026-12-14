@@ -833,7 +833,10 @@ export const App: React.FC = () => {
 
           {focused && <FocusBrushControls onExit={() => setFocused(false)} />}
           {warmup && <WarmupGuide />}
-          <CanvasStage />
+          <CanvasStage onOpenWheel={origin=>{
+            const state = useHarmonyStore.getState();
+            if (!state.showWelcome && !hasAnyBlockingModal(state) && !closeConfirmOpen) setWheelOrigin(origin);
+          }} />
         </div>
 
       </PanelWorkspace>
