@@ -1,7 +1,7 @@
 .layout-trigger .menu-btn{display:flex;align-items:center;gap:9px;border-radius:7px;background:var(--bg-panel);padding:4px 10px}
 .layout-trigger .menu-btn:after{content:"";width:5px;height:5px;transform:translateY(-1px) rotate(45deg);border:solid currentColor;border-width:0 1px 1px 0}
 .panel-rail,.panel-unit,.panel-body{display:flex;min-width:0;min-height:0;flex-direction:column}
-.panel-rail{gap:5px;max-width:42vw;flex-shrink:0}
+.panel-rail{gap:0;max-width:42vw;flex-shrink:0}
 .rail-bottom{flex-direction:row;max-width:none;max-height:62vh}
 .rail-float{display:contents}
 .panel-unit{position:relative;background:var(--bg-panel);color:var(--text-main);border-radius:9px;box-shadow:0 1px 4px #0003,inset 0 1px #ffffff0f}
@@ -19,7 +19,22 @@
 .panel-resize:is(.left,.right){inset:0 -4px 0 auto;width:7px;cursor:ew-resize}
 .panel-resize.right{left:-4px;right:auto}
 .panel-resize:is(.bottom,.split){inset:-4px 0 auto;height:7px;cursor:ns-resize}
-.panel-resize.split{top:auto;bottom:-5px}
+.panel-resize.split{top:auto;bottom:-3px}
+.panel-rail:not(.rail-float)>.panel-unit:not(.expanded){
+  border-radius:var(--tl,9px) var(--tr,9px) var(--br,9px) var(--bl,9px);
+  box-shadow:none;
+}
+.panel-rail:not(.rail-float)>.panel-unit:not(.expanded)>.panel-body{border-radius:0 0 var(--br,9px) var(--bl,9px)}
+.panel-rail:not(.rail-float)>.panel-unit:not(.expanded)>.panel-handle{border-radius:var(--tl,9px) var(--tr,9px) 0 0}
+:is(.rail-left,.rail-right)>.panel-unit:not(:first-child){--tl:0px;--tr:0px}
+:is(.rail-left,.rail-right)>.panel-unit:not(:last-child){--bl:0px;--br:0px}
+.rail-bottom>.panel-unit:not(:first-child){--tl:0px;--bl:0px}
+.rail-bottom>.panel-unit:not(:last-child){--tr:0px;--br:0px}
+:is(.panel-resize.split,.rail-bottom .panel-resize.left)::after{
+  content:"";position:absolute;inset:3px 0;background:var(--studio-line);pointer-events:none;
+}
+.rail-bottom .panel-resize.left::after{inset:0 3px}
+:is(.panel-resize.split,.rail-bottom .panel-resize.left):hover::after{background:var(--accent-blue)}
 .panel-resize.float{bottom:0;right:0;width:13px;height:13px;cursor:nwse-resize}
 .panel-preview{position:fixed;pointer-events:none;z-index:9999;background:var(--bg-panel);color:var(--text-main);padding:8px;border-radius:7px;box-shadow:0 3px 15px #0005;border:1px solid #8499ff;font-size:12px}
 

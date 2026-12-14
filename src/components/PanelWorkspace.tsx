@@ -156,7 +156,7 @@ export function PanelWorkspace({workspace,focused,contents,children,notes}:{
               {compact?<GripHorizontal size={14}/>:names[t]}</button>)}
             {floating&&!big&&<button className="panel-redock" title="Voltar ao encaixe" aria-label={'Reencaixar '+names[id]}
               onPointerDown={e=>e.stopPropagation()} onClick={()=>update(workspace,l=>redock(l,id))}><Undo2 size={14}/></button>}
-            {!compact&&<button className="panel-hide" aria-label={'Ocultar '+names[id]} title="Ocultar · Reabra em Layout"
+            {!compact&&<button className="panel-hide" aria-label={'Ocultar '+names[id]} title="Ocultar · Reabra em Exibir → Painéis"
               onPointerDown={e=>e.stopPropagation()} onClick={()=>{maximize(undefined);reveal(workspace,id,true)}}><X size={13}/></button>}
           </div>
           <div className="panel-body">{contents[id]}</div>

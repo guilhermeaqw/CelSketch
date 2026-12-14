@@ -164,12 +164,19 @@ app.whenReady().then(async()=>{
     };
     if(await order()!=='color,recent,layers')throw Error('Initial '+await order());
     if(process.env.CS_CAPTURE)require('fs').writeFileSync('../panels16.png',(await wc.capturePage()).toPNG());
+    const contiguous=async()=>{
+      const [color,recent,layers]=await Promise.all(['color','recent','layers'].map(id=>rect(id)));
+      if(Math.abs(color[1]+color[3]-recent[1])>1||Math.abs(recent[1]+recent[3]-layers[1])>1)throw Error('Gap between panels');
+      if(!await js("Array.from(document.querySelectorAll('.rail-right .panel-resize.split')).every(el=>{const r=el.getBoundingClientRect();return document.elementFromPoint(r.x+50,r.y+3)===el})"))throw Error('Divider blocked');
+    };
+    await contiguous();
     await dragPanel('layers',245,180);
     const [l,t]=await rect('layers','.panel-redock');
     if(!await js("!!document.elementFromPoint("+l+"+8,"+t+"+8)?.closest('.panel-redock')"))throw Error('Redock blocked');
     await js("document.querySelector('.panel-redock').click()");
     await pause(140);
     if(await order()!=='color,recent,layers')throw Error('Restore '+await order());
+    await contiguous();
     const [x,y,width,height]=await rect('recent');
     await dragPanel('layers',x+85,y+6);
     if(await order()!=='color,layers,recent')throw Error('Before '+await order());
