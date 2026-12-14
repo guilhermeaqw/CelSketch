@@ -1,4 +1,4 @@
-import { usePressureCurve } from '../store/pressureCurves';
+import { useOutputCurve } from '../store/pressureCurves';
 import { response } from '../utils/responseCurve';
 import { usePostComparison } from './canvas/postComparison';
 import { resolveGraphics } from '../utils/graphicsProfiles';
@@ -2420,10 +2420,10 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
     selectionPolys
   ]);
 
-  const {curve:brushCurve}=usePressureCurve(activeBrushPreset);
-  const {curve:eraserCurve}=usePressureCurve(eraserPreset,true);
-  const brushAlpha=usePressureCurve(activeBrushPreset,false,true);
-  const eraserAlpha=usePressureCurve(eraserPreset,true,true);
+  const {curve:brushCurve}=useOutputCurve(activeBrushPreset);
+  const {curve:eraserCurve}=useOutputCurve(eraserPreset,true);
+  const brushAlpha=useOutputCurve(activeBrushPreset,false,true);
+  const eraserAlpha=useOutputCurve(eraserPreset,true,true);
   const getPointFromEvent = useCallback(
     (ev: { clientX: number; clientY: number } & PressureInput): Point => {
       const base = screenToCanvas(ev.clientX, ev.clientY);

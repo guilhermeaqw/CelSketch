@@ -61,6 +61,9 @@
 
 ## Concluídas
 
+### 1.26.21
+- [x] Conectar pressão direta ou curvas às saídas de tamanho e opacidade por pincel e borracha.
+
 ### 1.26.19
 - [x] Sincronizar curvas de tamanho e opacidade entre os nós e o editor comum.
 

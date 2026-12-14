@@ -232,6 +232,16 @@ app.whenReady().then(async()=>{
     await click('.curve-tabs button:last-child');
     await click('.curve-unlink');
     if(!await js("document.querySelector('.brush-pressure select').value==='Firme'"))throw Error('Unlink lost curve');
+    await click('.curve-open');
+    await pause(200);
+    await click('.jack[data-source="2"]');
+    await click('.jack[data-channel="0"]');
+    await click('.jack[data-source="1"]');
+    await click('.jack[data-channel="1"]');
+    await click('.brush-nodes>header button:last-child');
+    await click('.curve-open');
+    await pause(200);
+    if(!await js("Array.from(document.querySelectorAll('.route select'),s=>s.value).join() === '2,1'"))throw Error('Lost output routing');
     console.log('Curve and nodes OK');
     w.destroy();app.exit(0);return;
   }

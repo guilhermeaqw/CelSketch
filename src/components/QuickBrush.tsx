@@ -1,4 +1,4 @@
-import { usePressureCurve } from '../store/pressureCurves';
+import { useOutputCurve } from '../store/pressureCurves';
 import { response } from '../utils/responseCurve';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -37,8 +37,8 @@ function Sample({size,opacity,anchor,kind,before,value}:Preview & {size:number;o
   const unit=kind==='size'?' px':'%';
   const eraseMode=useHarmonyStore(s=>s.activeTool==='eraser');
   const preset=useHarmonyStore(s=>eraseMode?s.eraserPreset:s.activeBrushPreset);
-  const {curve}=usePressureCurve(preset,eraseMode);
-  const alpha=usePressureCurve(preset,eraseMode,true);
+  const {curve}=useOutputCurve(preset,eraseMode);
+  const alpha=useOutputCurve(preset,eraseMode,true);
   const canvas = useRef<HTMLCanvasElement>(null);
   useEffect(()=>{
     const frame=requestAnimationFrame(()=>{

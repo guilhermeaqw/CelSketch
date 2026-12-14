@@ -21,3 +21,14 @@
 .node-board .node-link{margin-top:7px;font-size:11px;justify-content:center;width:100%}
 .node-ramp{font-size:11px;margin-top:12px}
 .node-ramp span{flex:1;background:linear-gradient(90deg,var(--accent-blue),#a289fa);height:12px;clip-path:polygon(0 50%,100% 0,100% 100%)}
+.node-board section::after,.node-board small::before,.node-board [data-node="3"]::before{display:none}
+.node-board button.jack{position:absolute;left:-10px;top:9px;width:20px;height:20px;padding:0;border-radius:50%;border:5px solid transparent;background:var(--accent-blue);background-clip:padding-box}
+.node-board button.jack.out{left:auto;right:-10px}
+.node-board button.jack[data-channel="0"]{top:48px}
+.node-board button.jack[data-channel="1"]{top:78px}
+.node-board button.jack:is([data-source="2"],[data-channel="1"]){background-color:#a289fa}
+.node-board button.jack:disabled{cursor:default;opacity:1}
+.node-board button.jack:is(:hover,[aria-pressed=true],:focus-visible),.node-board button[data-channel]:enabled{box-shadow:0 0 0 1px var(--accent-blue)}
+.node-board .route{display:flex;align-items:center;justify-content:space-between;font-size:11px;margin-top:9px}
+.node-board .route select{font-size:11px}
+.brush-nodes>header span{font-size:11px;color:var(--text-muted)}

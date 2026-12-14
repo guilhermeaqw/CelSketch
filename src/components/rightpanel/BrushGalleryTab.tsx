@@ -1,4 +1,4 @@
-import { usePressureCurve } from '../../store/pressureCurves';
+import { useOutputCurve } from '../../store/pressureCurves';
 import { response } from '../../utils/responseCurve';
 import React, { useEffect, useRef, useState } from 'react';
 import { renderStroke } from '../../utils/canvasRenderer';
@@ -17,8 +17,8 @@ export const BrushStrokeThumbnail: React.FC<{
   minRatio: number;
   opacity: number;
 }> = ({ preset, size, minRatio, opacity, color = '#f0f0f0', pressureEnabled = true, tool = 'brush' }) => {
-  const {curve}=usePressureCurve(preset,tool==='eraser');
-  const alpha=usePressureCurve(preset,tool==='eraser',true);
+  const {curve}=useOutputCurve(preset,tool==='eraser');
+  const alpha=useOutputCurve(preset,tool==='eraser',true);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [imgTick, setImgTick] = useState(0);
 
