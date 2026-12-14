@@ -1,11 +1,9 @@
 import React from 'react';
-import { Plus } from 'lucide-react';
 import { ColorWheel } from '../ColorWheel';
 
 export interface ColorPanelTabProps {
   activeColor: string;
   secondaryColor: string;
-  recentColors: string[];
   onChangeColor: (hex: string) => void;
   onPushRecentColor: (hex: string) => void;
   onSwapColors: () => void;
@@ -14,7 +12,6 @@ export interface ColorPanelTabProps {
 export const ColorPanelTab: React.FC<ColorPanelTabProps> = ({
   activeColor,
   secondaryColor,
-  recentColors,
   onChangeColor,
   onPushRecentColor,
   onSwapColors
@@ -76,40 +73,5 @@ export const ColorPanelTab: React.FC<ColorPanelTabProps> = ({
       </button>
     </div>
 
-    <div className="prop-group" style={{ borderTop: '1px solid #383838', borderBottom: 'none' }}>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
-        <span style={{ fontSize: 10.5, color: '#999' }}>Cores Recentes</span>
-        <button
-          className="icon-btn"
-          onClick={() => onPushRecentColor(activeColor)}
-          title="Adicionar cor atual às recentes"
-        >
-          <Plus size={12} />
-        </button>
-      </div>
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
-        {recentColors.map((hex, idx) => {
-          const selected = hex.toLowerCase() === activeColor.toLowerCase();
-          return (
-            <button
-              key={`${hex}-${idx}`}
-              onClick={() => onChangeColor(hex)}
-              className="recent-swatch" aria-pressed={selected}
-              aria-label={'Selecionar cor '+hex.toUpperCase()}
-              title={hex.toUpperCase()}
-              style={{
-                width: 24,
-                height: 24,
-                borderRadius: 3,
-                background: hex,
-                border: selected ? '2px solid #ffffff' : '1px solid #555',
-                cursor: 'pointer',
-                boxShadow: selected ? '0 0 0 1px #3a86ff' : 'none'
-              }}
-            />
-          );
-        })}
-      </div>
-    </div>
   </div>
 );

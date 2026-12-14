@@ -27,11 +27,10 @@ export function BrushPicker() {
 }
 
 function ColorControls() {
-  const { activeColor, secondaryColor, recentColors, setActiveColor, pushRecentColor, swapColors } =
+  const { activeColor, secondaryColor, setActiveColor, pushRecentColor, swapColors } =
     useHarmonyStore(useShallow(s => ({
       activeColor: s.activeColor,
       secondaryColor: s.secondaryColor,
-      recentColors: s.recentColors,
       setActiveColor: s.setActiveColor,
       pushRecentColor: s.pushRecentColor,
       swapColors: s.swapColors
@@ -40,7 +39,6 @@ function ColorControls() {
     <ColorPanelTab
       activeColor={activeColor}
       secondaryColor={secondaryColor}
-      recentColors={recentColors}
       onChangeColor={setActiveColor}
       onPushRecentColor={pushRecentColor}
       onSwapColors={swapColors}

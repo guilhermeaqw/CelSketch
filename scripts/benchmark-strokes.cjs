@@ -57,7 +57,7 @@ app.whenReady().then(async()=>{
   await pause(100);
   await js("document.querySelector('[data-new-project-create]').click()"); await pause(600);
   if(!await js("document.querySelector('.scene-title').innerText.includes('"+width+"')"))throw Error('Wrong project size');
-  if(!process.argv.includes('--illustration')){
+  if(!process.argv.includes('--illustration')&&!process.argv.includes('--dock-check')){
     await js("document.querySelector('[data-action=layout]').click()");
     await pause(100);
     await js("Array.from(document.querySelectorAll('.dropdown-item')).find(b=>b.textContent.includes('Animação')).click()");
@@ -124,6 +124,35 @@ app.whenReady().then(async()=>{
     await js('window.done');
     return performance.now()-start;
   };
+  if(process.argv.includes('--dock-check')){
+    const rect=async(id,selector='')=>js("(()=>{const r=document.querySelector('[data-group="+id+"] "+selector+"').getBoundingClientRect();return [r.left,r.top,r.width,r.height].map(Math.round)})()");
+    const order=()=>js("Array.from(document.querySelectorAll('.rail-right>.panel-unit'),n=>n.dataset.group).join()");
+    const dragPanel=async(id,x,y)=>{
+      const [l,t]=await rect(id,'.panel-handle button');
+      wc.sendInputEvent({type:'mouseDown',x:l+10,y:t+10,button:'left',clickCount:1,modifiers:['leftButtonDown']});
+      await pause(70);mouse('mouseMove',x,y);await pause(130);
+      console.log(await js("document.querySelector('.panel-preview')?.textContent"));
+      mouse('mouseUp',x,y);await pause(170);
+    };
+    if(await order()!=='color,recent,layers')throw Error('Initial '+await order());
+    if(process.env.CS_CAPTURE)require('fs').writeFileSync('../panels16.png',(await wc.capturePage()).toPNG());
+    await dragPanel('layers',245,180);
+    const [l,t]=await rect('layers','.panel-redock');
+    if(!await js("!!document.elementFromPoint("+l+"+8,"+t+"+8)?.closest('.panel-redock')"))throw Error('Redock blocked');
+    await js("document.querySelector('.panel-redock').click()");
+    await pause(140);
+    if(await order()!=='color,recent,layers')throw Error('Restore '+await order());
+    const [x,y,width,height]=await rect('recent');
+    await dragPanel('layers',x+85,y+6);
+    if(await order()!=='color,layers,recent')throw Error('Before '+await order());
+    const r=await rect('recent');
+    await dragPanel('layers',x+80,r[1]+r[3]-7);
+    if(await order()!=='color,recent,layers')throw Error('After '+await order());
+    await dragPanel('layers',x+85,y+Math.round(height/2));
+    if(!await js("!!document.querySelector('[data-group=layers] [aria-label=\"Cores recentes\"]')"))throw Error('Group '+await order());
+    console.log('Dock OK');
+    w.destroy();app.exit(0);return;
+  }
   if(process.argv.includes('--curve-check')){
     await js("Array.from(document.querySelectorAll('.panel-tab')).find(b=>/Ferramenta/i.test(b.textContent))?.click()");
     await pause(250);

@@ -33,3 +33,12 @@
 .panel-unit[data-group=layers][data-single=true] .panel-handle{min-height:32px;box-sizing:border-box}
 .panel-unit[data-group=layers][data-single=true] .panel-handle button:first-child{margin-right:85px}
 .panel-unit[data-group=layers][data-single=true] .panel-body{container-type:normal}
+.panel-zone.panel-target{inset:auto;background:#7686ff30;box-shadow:inset 0 0 0 2px #91a6ff}
+.panel-handle button.panel-redock{margin-left:auto;cursor:pointer;opacity:.9;padding:4px}
+.panel-handle .panel-redock+button.panel-hide{margin-left:1px}
+.recent-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(20px,1fr));gap:5px;overflow:auto;padding:6px 9px;align-content:start}
+.recent-grid button{display:grid;place-items:center;min-width:0;height:21px;padding:0;border:1px solid var(--studio-line);border-radius:5px;color:var(--text-muted);background:var(--bg-input);cursor:pointer}
+.recent-grid .recent-swatch[aria-pressed=true]{outline:1px solid var(--text-main);outline-offset:1px}
+.rail-float .panel-unit[data-group=layers][data-single=true] .illustration-shelf>header{position:static}
+.rail-float .panel-unit[data-group=layers][data-single=true] .panel-handle button:first-child{margin-right:0}
+.panel-unit[data-group=recent][data-single=true]{min-height:68px}

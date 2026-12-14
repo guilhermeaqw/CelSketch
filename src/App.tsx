@@ -1,3 +1,4 @@
+import { RecentColors } from './components/RecentColors';
 import { QuickBrush } from './components/QuickBrush';
 import { EditorUpdateOffer } from './components/UpdateOffer';
 import { useActivityClock } from './store/useActivityClock';
@@ -747,7 +748,7 @@ export const App: React.FC = () => {
 
       <PanelWorkspace workspace={workspace} focused={focused} contents={{
         post:<Suspense fallback={null}><PostProcessModal /></Suspense>,
-        tools:<ToolsBar />, color:<ColorPanel />, properties:<PropertiesPanel />,
+        tools:<ToolsBar />, color:<ColorPanel />, recent:<RecentColors />, properties:<PropertiesPanel />,
         layers:<IllustrationShelf />, timeline:<TimelinePanel hidden={focused} />
       }} notes={notesPanelOpen && (
           <DockablePanel

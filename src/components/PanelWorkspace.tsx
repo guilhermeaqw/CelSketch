@@ -1,21 +1,39 @@
 import { useEffect, useState, type ReactNode, type PointerEvent as ReactPointer } from 'react';
-import { GripHorizontal, X } from 'lucide-react';
-import { useLayoutStore, names, movePanel, type Group, type Side, type Panel } from '../store/panelLayout';
+import { GripHorizontal, X, Undo2 } from 'lucide-react';
+import { useLayoutStore, names, redock, movePanel, type Group, type Side, type Panel } from '../store/panelLayout';
 import { useStudio, type Workspace } from '../store/illustration';
 import { useHarmonyStore } from '../store/useHarmonyStore';
 import './PanelWorkspace.css';
 
-type Drop = {side:Side; target?:Panel; x:number; y:number};
+type Drop = {side:Side; target?:Panel;position?:'before'|'after';zone?:{left:number;top:number;width:number;height:number}; x:number; y:number};
 const labels = {left:'Esquerda',right:'Direita',bottom:'Embaixo',float:'Flutuar'};
 const clamp=(v:number,max:number,min=0)=>Math.max(min,Math.min(v,max));
 
 function destination(x:number,y:number,id:Panel):Drop {
-  const hit=document.elementFromPoint(x,y)?.closest<HTMLElement>('[data-group]');
+  const hit=document.elementsFromPoint(x,y).find(el=>el instanceof HTMLElement && el.matches('[data-group]') && el.dataset.group!==id) as HTMLElement|undefined;
   const target=hit?.dataset.group as Panel|undefined;
-  const side=y>innerHeight-40?'bottom':x<36?'left':x>innerWidth-36?'right':null;
-  if(side)return {side,x,y};
-  if(hit && target && target!==id)return {side:hit.dataset.side as Side,target,x,y};
-  return {side:'float',x,y};
+  if(hit&&target){
+    const side=hit.dataset.side as Side;
+    const {left,top,width,height}=hit.getBoundingClientRect();
+    const across=side==='bottom';
+    const ratio=across?(x-left)/width:(y-top)/height;
+    const position=side==='float'?undefined:ratio<.28?'before':ratio>.65?'after':undefined;
+    const zone={left,top,width,height};
+    if(position){
+      if(across){zone.width/=2;if(position==='after')zone.left+=zone.width}
+      else{zone.height/=2;if(position==='after')zone.top+=zone.height}
+    }
+    return {side,target,position,zone,x,y};
+  }
+  const side=y>innerHeight-75?'bottom':x<72?'left':x>innerWidth-72?'right':'float';
+  return {side,x,y};
+}
+
+function hint(d:Drop){
+  if(!d.target)return labels[d.side];
+  if(!d.position)return 'Aba com '+names[d.target];
+  const before=d.position==='before';
+  return (d.side==='bottom'?(before?'À esquerda de ':'À direita de '):(before?'Acima de ':'Abaixo de '))+names[d.target];
 }
 
 export function PanelWorkspace({workspace,focused,contents,children,notes}:{
@@ -85,8 +103,14 @@ export function PanelWorkspace({workspace,focused,contents,children,notes}:{
       }
       update(workspace,()=>l,false);
     }
+    function cancel(){end(new PointerEvent('pointercancel',{pointerId}))}
+    function escape(e:KeyboardEvent){if(e.key==='Escape')cancel()}
+    window.addEventListener('blur',cancel);
+    window.addEventListener('keydown',escape,true);
     function end(p:PointerEvent){
       if(p.pointerId!==pointerId)return;
+      window.removeEventListener('blur',cancel);
+      window.removeEventListener('keydown',escape,true);
       window.removeEventListener('pointermove',move,true);
       window.removeEventListener('pointercancel',end,true);
       window.removeEventListener('pointerup',end,true);
@@ -94,11 +118,11 @@ export function PanelWorkspace({workspace,focused,contents,children,notes}:{
       if(kind!=='move'){update(workspace,l=>l);return}
       if(p.type!=='pointerup')return;
       if(drop){
-        const {side,target,x:px,y:py}=drop;
+        const {side,target,position,x:px,y:py}=destination(p.clientX,p.clientY,id);
         maximize(undefined);
         update(workspace,l=>{
-          const result=movePanel(l,id,side,px-Math.min(x-box.left,120),py-14,target);
-          if(!target && (side==='left'||side==='right') && id!=='tools')result[side]=Math.max(246,l[side]);
+          const result=movePanel(l,id,side,px-Math.min(x-box.left,120),py-14,target,position);
+          if((side==='left'||side==='right') && id!=='tools')result[side]=Math.max(246,l[side]);
           return result;
         });
         raise(id);
@@ -130,6 +154,8 @@ export function PanelWorkspace({workspace,focused,contents,children,notes}:{
               onPointerDown={e=>{e.stopPropagation();gesture(e,g,t,'move')}}
               onClick={e=>{if(!e.detail)reveal(workspace,t)}}>
               {compact?<GripHorizontal size={14}/>:names[t]}</button>)}
+            {floating&&!big&&<button className="panel-redock" title="Voltar ao encaixe" aria-label={'Reencaixar '+names[id]}
+              onPointerDown={e=>e.stopPropagation()} onClick={()=>update(workspace,l=>redock(l,id))}><Undo2 size={14}/></button>}
             {!compact&&<button className="panel-hide" aria-label={'Ocultar '+names[id]} title="Ocultar · Reabra em Layout"
               onPointerDown={e=>e.stopPropagation()} onClick={()=>{maximize(undefined);reveal(workspace,id,true)}}><X size={13}/></button>}
           </div>
@@ -143,8 +169,9 @@ export function PanelWorkspace({workspace,focused,contents,children,notes}:{
   return <>
     <div className="workspace-main">{rail('left')}{children}{rail('right')}{notes}{rail('float')}</div>
     {rail('bottom')}
+    {preview?.zone&&<div aria-hidden className="panel-zone panel-target" style={preview.zone}/>}
     {preview && !preview.target && preview.side!=='float' && <div aria-hidden className={'panel-zone zone-'+preview.side}/>}
     {preview&&<div className="panel-preview" style={{left:clamp(preview.x+12,innerWidth-160),top:clamp(preview.y+12,innerHeight-40)}}>
-      {preview.target?'Agrupar com '+names[preview.target]:labels[preview.side]}</div>}
+      {hint(preview)}</div>}
   </>;
 }
