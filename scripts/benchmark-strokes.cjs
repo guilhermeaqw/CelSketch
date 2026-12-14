@@ -347,7 +347,7 @@ app.whenReady().then(async()=>{
     if(!await js("document.querySelectorAll('[data-add-node]').length===1&&!!document.querySelector('[data-add-node=curve]')"))throw Error('Search failed');
     await js("document.querySelector('.node-picker input').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))");
     await pause(120);
-    for(const [i,kind] of ['math','noise','random'].entries()){
+    for(const [i,kind] of ['math','noise','random','time'].entries()){
       const count=await js("document.querySelectorAll('.node-board section').length");
       await addNode(kind,10+i*140);
       const source=await js("document.querySelectorAll('.node-board section')["+count+"]?.querySelector('.jack.out')?.dataset.source");
@@ -358,12 +358,15 @@ app.whenReady().then(async()=>{
     }
     await click('.jack[data-source="7"]');
     await click('[data-node="7"] .jack[data-channel="0"]');
-    await click('.jack[data-source="8"]');
+    await click('.jack[data-source="9"]');
     await click('[data-node="7"] .jack[data-channel="1"]');
     await click('.jack[data-source="6"]');
     await click('[data-node="3"] .jack[data-channel="0"]');
     await click('.jack[data-source="7"]');
     await click('[data-node="3"] .jack[data-channel="1"]');
+    await click('.brush-nodes>header button:last-child');
+    await click('.curve-open');
+    if(!await js("!!document.querySelector('.node-board input[aria-label*=Hz]')"))throw Error('Tempo not restored');
     await click('.brush-nodes>header button:last-child');
     const clean=await ink();
     await draw(3);await pause(400);

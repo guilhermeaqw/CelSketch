@@ -65,6 +65,14 @@ export function trimEndpointHooks(pts: Point[]): Point[] {
   return start === 0 && end === pts.length ? pts : pts.slice(start, end);
 }
 
+// Keep untimed strokes untimed, including segments with only one known timestamp.
+export function interpolateElapsedMs(a: Point, b: Point, t: number): number | undefined {
+  if (t === 0) return a.elapsedMs;
+  if (t === 1) return b.elapsedMs;
+  if (a.elapsedMs === undefined || b.elapsedMs === undefined) return undefined;
+  return a.elapsedMs + (b.elapsedMs - a.elapsedMs) * t;
+}
+
 export function smoothPoints(pts: Point[], strength: number, maxPassesOverride?: number): Point[] {
   const cleaned = trimEndpointHooks(pts);
   if (cleaned.length < 3 || strength <= 0) return cleaned;
@@ -89,7 +97,10 @@ export function smoothPoints(pts: Point[], strength: number, maxPassesOverride?:
   // Gentle micro-smoothing (1-2 passes max) preserving endpoints and sharp intentional corners
   const rawPasses = strength > 50 ? 2 : 1;
   const passes = maxPassesOverride !== undefined ? Math.min(rawPasses, maxPassesOverride) : rawPasses;
-  let cur = spaced.map((p) => ({ x: p.x, y: p.y, pressure: p.pressure ?? 1 }));
+  let cur = spaced.map((p) => ({
+    x: p.x, y: p.y, pressure: p.pressure ?? 1,
+    ...(p.elapsedMs !== undefined && { elapsedMs: p.elapsedMs })
+  }));
   let next = cur.map((p) => ({ ...p }));
 
   for (let pass = 0; pass < passes; pass++) {
@@ -114,6 +125,12 @@ export function smoothPoints(pts: Point[], strength: number, maxPassesOverride?:
       const centerW = 1 - w * 2;
       next[i].x = cur[i - 1].x * w + cur[i].x * centerW + cur[i + 1].x * w;
       next[i].y = cur[i - 1].y * w + cur[i].y * centerW + cur[i + 1].y * w;
+      const before = cur[i - 1].elapsedMs;
+      const current = cur[i].elapsedMs;
+      const after = cur[i + 1].elapsedMs;
+      if (before !== undefined && current !== undefined && after !== undefined) {
+        next[i].elapsedMs = before * w + current * centerW + after * w;
+      }
       next[i].pressure = cur[i - 1].pressure * 0.22 + cur[i].pressure * 0.56 + cur[i + 1].pressure * 0.22;
     }
     const tmp = cur;
@@ -123,31 +140,26 @@ export function smoothPoints(pts: Point[], strength: number, maxPassesOverride?:
   return cur;
 }
 
-/**
- * Subdivide points along quadratic midpoints for silky-smooth curves
- */
+function midpoint(a: Point, b: Point): Point {
+  const point: Point = {
+    x: (a.x + b.x) / 2,
+    y: (a.y + b.y) / 2,
+    pressure: ((a.pressure ?? 1) + (b.pressure ?? 1)) / 2
+  };
+  const time = interpolateElapsedMs(a, b, 0.5);
+  if (time !== undefined) point.elapsedMs = time;
+  return point;
+}
+
+/** Subdivide points along quadratic midpoints for silky-smooth curves. */
 export function subdivideCurve(pts: Point[]): Point[] {
   if (pts.length < 3) return pts;
   const result: Point[] = [pts[0]];
 
   for (let i = 1; i < pts.length - 1; i++) {
-    const p0 =
-      i === 1
-        ? pts[0]
-        : {
-            x: (pts[i - 1].x + pts[i].x) / 2,
-            y: (pts[i - 1].y + pts[i].y) / 2,
-            pressure: ((pts[i - 1].pressure ?? 1) + (pts[i].pressure ?? 1)) / 2
-          };
     const p1 = pts[i];
-    const p2 =
-      i === pts.length - 2
-        ? pts[pts.length - 1]
-        : {
-            x: (pts[i].x + pts[i + 1].x) / 2,
-            y: (pts[i].y + pts[i + 1].y) / 2,
-            pressure: ((pts[i].pressure ?? 1) + (pts[i + 1].pressure ?? 1)) / 2
-          };
+    const p0 = i === 1 ? pts[0] : midpoint(pts[i - 1], p1);
+    const p2 = i === pts.length - 2 ? pts[i + 1] : midpoint(p1, pts[i + 1]);
 
     const dist = Math.hypot(p2.x - p0.x, p2.y - p0.y);
     const steps = Math.max(2, Math.min(12, Math.ceil(dist / 2.5)));
@@ -161,7 +173,13 @@ export function subdivideCurve(pts: Point[]): Point[] {
         inv * inv * (p0.pressure ?? 1) +
         2 * inv * t * (p1.pressure ?? 1) +
         t * t * (p2.pressure ?? 1);
-      result.push({ x, y, pressure });
+      const point: Point = { x, y, pressure };
+      if (s === steps && p2.elapsedMs !== undefined) {
+        point.elapsedMs = p2.elapsedMs;
+      } else if (p0.elapsedMs !== undefined && p1.elapsedMs !== undefined && p2.elapsedMs !== undefined) {
+        point.elapsedMs = inv * inv * p0.elapsedMs + 2 * inv * t * p1.elapsedMs + t * t * p2.elapsedMs;
+      }
+      result.push(point);
     }
   }
   return result;
@@ -209,13 +227,16 @@ export function resampleByDistance(pts: Point[], spacing: number): ResampledPoin
     let d = step - carry;
     while (d <= segLen) {
       const f = d / segLen;
-      out.push({
+      const point: ResampledPoint = {
         x: a.x + dx * f,
         y: a.y + dy * f,
         pressure: pa + (pb - pa) * f,
         angle,
         t: Math.min(1, (walked + d) / totalDist)
-      });
+      };
+      const time = interpolateElapsedMs(a, b, f);
+      if (time !== undefined) point.elapsedMs = time;
+      out.push(point);
       d += step;
     }
     carry = segLen - (d - step);

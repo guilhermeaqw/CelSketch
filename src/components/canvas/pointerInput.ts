@@ -44,6 +44,7 @@ export function appendSamples(points:Point[], samples:Point[], smoothing:number,
         y:from.y+(sample.y-from.y)*alpha,
         pressure:interpolatePressure(from.pressure ?? 1,sample.pressure ?? 1,.35)
       };
+      if(sample.elapsedMs!==undefined)next.elapsedMs=sample.elapsedMs;
       tip = next;
     }
     if (!last || Math.hypot(next.x-last.x,next.y-last.y) >= (smoothing > 0 ? .75 : .6)) {

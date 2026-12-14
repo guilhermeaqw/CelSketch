@@ -217,6 +217,7 @@ export function createLiveDabState(): LiveDabState {
 }
 
 interface SteppedDab {
+  elapsedMs?:number;
   x: number;
   y: number;
   pressure: number;
@@ -247,6 +248,7 @@ function stepDabsIncremental(
       emit({
         x: pts[0].x,
         y: pts[0].y,
+        elapsedMs:pts[0].elapsedMs,
         pressure: pts[0].pressure ?? 1,
         angle: 0,
         index: 0,
@@ -293,6 +295,7 @@ function stepDabsIncremental(
       emit({
         x: pts[0].x,
         y: pts[0].y,
+        elapsedMs:pts[0].elapsedMs,
         pressure: pts[0].pressure ?? 1,
         angle,
         index: 0
@@ -310,6 +313,7 @@ function stepDabsIncremental(
       emit({
         x: a.x + dx * f,
         y: a.y + dy * f,
+        elapsedMs:b.elapsedMs===undefined?undefined:(a.elapsedMs??0)*(1-f)+b.elapsedMs*f,
         pressure: pa + (pb - pa) * f,
         angle,
         index: state.dabIndex++
@@ -325,6 +329,7 @@ function stepDabsIncremental(
       emit({
         x: pts[0].x,
         y: pts[0].y,
+        elapsedMs:pts[0].elapsedMs,
         pressure: pts[0].pressure ?? 1,
         angle: 0,
         index: 0,
@@ -336,6 +341,7 @@ function stepDabsIncremental(
       emit({
         x: last.x,
         y: last.y,
+        elapsedMs:last.elapsedMs,
         pressure: last.pressure ?? 1,
         angle: Math.atan2(state.dirY, state.dirX),
         index: state.dabIndex++

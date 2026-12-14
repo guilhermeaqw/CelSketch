@@ -38,7 +38,7 @@ export function usePressureCurve(preset:string,erase=false,alpha=false){
 }
 
 type Pair=[number,number];
-export type BrushNode={name?:string;kind:'mix'|'curve'|'noise'|'random'|'math';op?:Operation;scale?:number;seed?:number;inputs:Pair;percent:number;curve:ResponseCurve};
+export type BrushNode={name?:string;kind:'mix'|'curve'|'noise'|'random'|'math'|'time';wave?:'sine'|'triangle'|'ramp'|'pulse';frequency?:number;op?:Operation;scale?:number;seed?:number;inputs:Pair;percent:number;curve:ResponseCurve};
 export type Graph={outputs:Pair;nodes:BrushNode[]};
 const graphKey='brushGraph.v1';
 const legacyOutputs=preference<Record<string,Pair>>('brushOutputs.v1',{});
@@ -60,7 +60,9 @@ export function depends(nodes:BrushNode[],source:number,target:number){
 function valid(g:Graph){
   const pair=(p:Pair)=>Array.isArray(p)&&p.length===2&&p.every(i=>Number.isInteger(i)&&i>=0&&i<3+g.nodes.length);
   return g&&Array.isArray(g.nodes)&&pair(g.outputs)&&g.nodes.every(n=>n&&
-    ['mix','curve','math','noise','random'].includes(n.kind)&&
+    ['mix','curve','math','noise','random','time'].includes(n.kind)&&
+    (n.wave===undefined||['sine','triangle','ramp','pulse'].includes(n.wave))&&
+    (n.frequency===undefined||Number.isFinite(n.frequency)&&n.frequency>=.1&&n.frequency<=12)&&
     (n.op===undefined||Object.prototype.hasOwnProperty.call(operations,n.op))&&
     (n.scale===undefined||Number.isFinite(n.scale)&&n.scale>=1&&n.scale<=256)&&
     (n.seed===undefined||Number.isInteger(n.seed))&&pair(n.inputs)&&Number.isFinite(n.percent)&&n.percent>=0&&n.percent<=100&&

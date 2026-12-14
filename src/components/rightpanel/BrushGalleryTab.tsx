@@ -71,7 +71,7 @@ export const BrushStrokeThumbnail: React.FC<{
       const x = 16 + t * (canvas.width - 32);
       const y = canvas.height / 2 + Math.sin(t * Math.PI * 2) * (blur ? 5 : 10);
       const pressure = Math.sin(t * Math.PI);
-      points.push({ x, y, pressure: pressureEnabled ? alpha.enabled ? Math.max(.08,pressure) : response(Math.max(0.08, pressure),curve) : 1 });
+      points.push({ x, y, elapsedMs:t*1000, pressure: pressureEnabled ? alpha.enabled ? Math.max(.08,pressure) : response(Math.max(0.08, pressure),curve) : 1 });
     }
 
     const demoStroke: Stroke = {

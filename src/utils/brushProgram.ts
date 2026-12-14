@@ -4,6 +4,7 @@ import type { Graph } from '../store/pressureCurves';
 export const operations = {multiply:'Multiplicar',add:'Somar',subtract:'Subtrair',min:'Mínimo',max:'Máximo',difference:'Diferença'};
 export type Operation=keyof typeof operations;
 type Instruction =
+  | {kind:'time';wave:'sine'|'triangle'|'ramp'|'pulse';frequency:number;amount:number}
   | {kind:'curve';curve:ResponseCurve}
   | {kind:'noise'|'random';scale:number;amount:number;seed:number}
   | {kind:'math'|'mix';a:number;b:number;op:Operation;weight:number};
@@ -18,6 +19,10 @@ export function compileProgram(graph:Graph,id:number,inputs:ResponseCurve[]):Pro
     if(slot!==undefined)return slot;
     const node=graph.nodes[i-3];
     if(i<3||node.kind==='curve')code.push({kind:'curve',curve:i<3?inputs[i]:node.curve});
+    else if(node.kind==='time'){
+      procedural=true;
+      code.push({kind:'time',wave:node.wave??'sine',frequency:node.frequency??2,amount:node.percent/100});
+    }
     else if(node.kind==='noise'||node.kind==='random'){
       procedural=true;
       code.push({kind:node.kind,scale:node.scale??24,amount:node.percent/100,seed:node.seed??1});
@@ -48,12 +53,18 @@ function sample(x:number,y:number,seed:number,continuous:boolean){
   return mix(mix(v,hash(i+1,j,seed),u),mix(hash(i,j+1,seed),hash(i+1,j+1,seed),u),smooth(y-j));
 }
 const scratch=new WeakMap<Program,Float64Array>();
-export function evaluate(code:Program,p:number,x:number,y:number,seed:number){
+export function evaluate(code:Program,p:number,x:number,y:number,seed:number,elapsedMs=0){
   let values=scratch.get(code);
   if(!values){values=new Float64Array(code.length);scratch.set(code,values)}
   for(let i=0;i<code.length;i++){
     const n=code[i];
     if(n.kind==='curve')values[i]=response(p,n.curve);
+    else if(n.kind==='time'){
+      const phase=(elapsedMs*n.frequency/1000)%1;
+      const wave=n.wave==='ramp'?phase:n.wave==='triangle'?1-Math.abs(2*phase-1):
+        n.wave==='pulse'?(phase<.5?1:0):.5+.5*Math.cos(2*Math.PI*phase);
+      values[i]=1-n.amount*(1-wave);
+    }
     else if('scale' in n){
       const v=sample(x/n.scale,y/n.scale,n.seed+seed,n.kind==='noise');
       values[i]=1-n.amount*(1-v);

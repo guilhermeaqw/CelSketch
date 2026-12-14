@@ -23,3 +23,15 @@ for(const kind of ['noise','random'])test(kind+' survives JSON and varies by pos
   assert.equal(v(2)===v(3),kind==='random');
   for(let i=-500;i<500;i++)assert.ok(v(i)>=0&&v(i)<=1);
 });
+for(const [wave,expected] of Object.entries({
+  sine:[1,.5,0,.5,1],triangle:[0,.5,1,.5,0],ramp:[0,.25,.5,.75,0],pulse:[1,1,0,0,1]
+}))test('Timed brush '+wave+' repeats after 500ms and survives replay',()=>{
+  const program=compileProgram({nodes:[
+    {kind:'time',frequency:2,percent:100,wave},
+    {kind:'math',inputs:[0,3],op:'multiply',percent:100}
+  ]},4,inputs);
+  const replay=JSON.parse(JSON.stringify(program));
+  expected.forEach((v,i)=>{
+    assert.ok(Math.abs(evaluate(replay,.8,1,1,0,i*125)-.8*v)<1e-9);
+  });
+});

@@ -99,14 +99,16 @@ export default function BrushNodes({preset,erase,close}:{preset:BrushPresetId;er
   },[]);
   const [source,pick]=useState<number|null>(null);
   const names=['Pressão','Tamanho','Opacidade',...nodes.map((n,k)=>
-    n.name??({curve:'Curva',mix:'Mistura',math:'Matemática',noise:'Ruído',random:'Aleatório'}[n.kind])+(k?' '+(k+1):''))];
+    n.name??({curve:'Curva',mix:'Mistura',math:'Matemática',noise:'Ruído',random:'Aleatório',time:'Tempo'}[n.kind])+(k?' '+(k+1):''))];
   const index=(n:number)=>n>=3?n+1:n;
   const links=[[0,1],[linked?1:0,2],[index(outputs[0]),3],[index(outputs[1]),3]];
   nodes.forEach((node,k)=>{
     if(node.kind==='mix'||node.kind==='math')links.push([index(node.inputs[0]),k+4,58],[index(node.inputs[1]),k+4,88]);
   });
   function add(kind:BrushNode['kind']){
-    const node:BrushNode={kind,inputs:[source??1,2],curve:[.7,.92],percent:50,scale:kind==='random'?6:24,seed:nodes.length+1};
+    const node:BrushNode=kind==='time'
+      ? {kind,inputs:[0,0],curve:[.7,.92],wave:'sine',frequency:2,percent:50}
+      : {kind,inputs:[source??1,2],curve:[.7,.92],percent:50,scale:kind==='random'?6:24,seed:nodes.length+1};
     save({...graph,nodes:[...nodes,node]});
     if(!menu)return;
     const box=scroll.current!;
@@ -269,6 +271,28 @@ export default function BrushNodes({preset,erase,close}:{preset:BrushPresetId;er
               </select>
             </label>
             <div className="mix-note">Saída limitada entre 0 e 100%</div>
+          </>:nodes[i-4].kind==='time'?<>
+            <label className="route">Forma de onda
+              <select value={nodes[i-4].wave??'sine'}
+                onChange={e=>change(i-4,{wave:e.target.value as BrushNode['wave']})}>
+                <option value="sine">Senoidal</option>
+                <option value="triangle">Triangular</option>
+                <option value="ramp">Rampa</option>
+                <option value="pulse">Pulso</option>
+              </select>
+            </label>
+            <label className="route">Frequência
+              <input type="range" min={0.1} max={12} step={0.1} style={{width:76}}
+                aria-label="Frequência em Hz" value={nodes[i-4].frequency??2}
+                onChange={e=>change(i-4,{frequency:e.target.valueAsNumber})}/>
+              <span style={{minWidth:44,textAlign:'right'}}>{(nodes[i-4].frequency??2).toFixed(1).replace('.',',')} Hz</span>
+            </label>
+            <label className="route">Intensidade
+              <input type="range" min={0} max={100} step={1} style={{width:76}}
+                aria-label="Intensidade em porcentagem" value={nodes[i-4].percent??50}
+                onChange={e=>change(i-4,{percent:e.target.valueAsNumber})}/>
+              <span style={{minWidth:44,textAlign:'right'}}>{nodes[i-4].percent??50}%</span>
+            </label>
           </>:nodes[i-4].kind!=='curve'?<>
             <label className="route">Variação
               <input style={{width:92}} type="range" value={nodes[i-4].percent} onChange={e=>change(i-4,{percent:e.target.valueAsNumber})}/>

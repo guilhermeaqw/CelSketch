@@ -204,6 +204,7 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
   const [imageTick, setImageTick] = useState(0);
   const [panStart, setPanStart] = useState<Point>({ x: 0, y: 0 });
   // Zero-re-render refs for live pen strokes (coalesced to 1 requestAnimationFrame per display refresh!)
+  const timedStart=useRef<number|null>(null);
   const draftStrokeRef = useRef<Stroke | null>(null);
   const stabilizerCursorRef = useRef<Point | null>(null);
   const stabilizerTipRef = useRef<Point | null>(null);
@@ -3059,6 +3060,9 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
         polygonSides:
           effectiveTool === 'polygon' || effectiveTool === 'star' ? polygonSides : undefined
       };
+      const mapping=newStroke.pressureMapping;
+      timedStart.current=mapping?.sizeCode?.some(n=>n.kind==='time')||mapping?.inkCode?.some(n=>n.kind==='time')?e.timeStamp:null;
+      if(timedStart.current!==null)pt.elapsedMs=0;
       draftStrokeRef.current = newStroke;
       stabilizerCursorRef.current = null;
       stabilizerTipRef.current = pt;
@@ -3438,7 +3442,12 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
 
     // Use coalesced events for high-polling-rate drawing tablets (200Hz+) — ZERO React setState per pointermove!
     const nativeEv = e.nativeEvent as PointerEvent;
-    const newPoints = samplePointer(nativeEv, getPointFromEvent);
+    const start=timedStart.current;
+    const newPoints = samplePointer(nativeEv, start===null||prev.points[0]?.elapsedMs===undefined?getPointFromEvent:sample=>{
+      const point=getPointFromEvent(sample);
+      point.elapsedMs=Math.max(0,sample.timeStamp-start);
+      return point;
+    });
     const lastPt = newPoints[newPoints.length - 1];
     const now = performance.now();
     // Update Pen HUD directly via DOM ref — ZERO React re-renders while painting!
@@ -3498,6 +3507,7 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
           straightPts.push({
             x: origin.x + (endX - origin.x) * t,
             y: origin.y + (endY - origin.y) * t,
+            elapsedMs:lastPt.elapsedMs===undefined?undefined:lastPt.elapsedMs*t,
             pressure: steadyPressure
           });
         }
@@ -3728,6 +3738,7 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
             finalPoints.push({
               x: lastEmitted.x + (endTarget.x - lastEmitted.x) * frac,
               y: lastEmitted.y + (endTarget.y - lastEmitted.y) * frac,
+              elapsedMs:lastEmitted.elapsedMs===undefined?undefined:lastEmitted.elapsedMs+((endTarget.elapsedMs??lastEmitted.elapsedMs)-lastEmitted.elapsedMs)*frac,
               pressure: interpolatePressure(p0, pEnd, s / steps)
             });
           }

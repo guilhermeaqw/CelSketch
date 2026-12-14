@@ -49,6 +49,7 @@ export type BrushPresetId =
   | `smudge:${string}`;
 
 export interface Point {
+  elapsedMs?: number;
   x: number;
   y: number;
   pressure?: number;
