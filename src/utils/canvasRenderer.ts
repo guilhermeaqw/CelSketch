@@ -1,3 +1,4 @@
+import { smudgeRegion } from './smudgeRegion';
 import { DrawingLayer, Point, PostProcessSettings, Stroke } from '../types/harmony';
 import { getCachedImage, getEffectiveCelSourceFrame, getEffectiveFrameStrokes, getInterpolatedLayerTransform, getLayerEffectiveOpacity, isLayerEffectivelyVisible, preloadFrameImages } from './layerResolver';
 import {
@@ -99,7 +100,7 @@ function getSketchScratch(w: number, h: number): { canvas: HTMLCanvasElement; ct
     sketchScratchCanvas = document.createElement('canvas');
     sketchScratchCanvas.width = cw;
     sketchScratchCanvas.height = ch;
-    sketchScratchCtx = sketchScratchCanvas.getContext('2d')!;
+    sketchScratchCtx = sketchScratchCanvas.getContext('2d', { willReadFrequently:true })!;
   } else if (sketchScratchCanvas.width < cw || sketchScratchCanvas.height < ch) {
     sketchScratchCanvas.width = Math.min(3072, Math.max(sketchScratchCanvas.width, cw));
     sketchScratchCanvas.height = Math.min(3072, Math.max(sketchScratchCanvas.height, ch));
@@ -609,7 +610,8 @@ export function renderStroke(
   ctx.save();
   try {
   // Clip stroke strictly inside active selection polygon(s) if drawn while a selection was active!
-  if (stroke.clipPolys && stroke.clipPolys.length > 0) {
+  const smudge = stroke.preset === 'blur_smudge' && (stroke.tool === 'brush' || stroke.tool === 'pencil');
+  if (!smudge && stroke.clipPolys && stroke.clipPolys.length > 0) {
     const cw = ctx.canvas?.width || 10000;
     const ch = ctx.canvas?.height || 10000;
     traceSelectionPath(ctx, stroke.clipPolys, Boolean(stroke.clipInverted), cw, ch);
@@ -762,7 +764,7 @@ export function renderStroke(
             targetCtx.globalAlpha = 0.42;
             targetCtx.translate(-ox, -oy);
             targetCtx.fillStyle = scratch.pattern;
-            targetCtx.fillRect(ox, oy, bw + pw, bh + ph);
+            targetCtx.fillRect(ox, oy, bw, bh);
             targetCtx.restore();
           }
           ctx.globalAlpha = stroke.opacity * opacityMultiplier;
@@ -840,13 +842,25 @@ export function renderStroke(
         const dabs = resampleByDistance(curvePts, spacing);
         const brushDiam = Math.max(6, Math.min(160, Math.round(stroke.size * 1.25)));
         const half = brushDiam / 2;
-        const pickupBuf = getReusableCanvas('A', brushDiam, brushDiam);
-        const softTip = getProceduralTip('soft', '#000000');
-        if (pickupBuf && dabs.length > 0) {
-          const { canvas: pickup, ctx: pctx } = pickupBuf;
+        const tip = getProceduralTip('soft', '#000000');
+        const local = smudgeRegion(ctx, dabs, brushDiam, tip);
+        const pctx = local?.pickup ?? getReusableCanvas('A', brushDiam, brushDiam)?.ctx;
+        if (pctx && dabs.length > 0) {
+          const pickup = pctx.canvas;
+          const softTip = local?.mask ?? tip;
+          const dest = local?.region ?? ctx;
+          const dx = half + (local?.x ?? 0), dy = half + (local?.y ?? 0);
+          // Clip the individual dabs, not the copied region, so a selection
+          // edge is blended exactly once and pickup still samples both sides.
+          if (stroke.clipPolys?.length) {
+            if (local) dest.save();
+            traceSelectionPath(dest, stroke.clipPolys, Boolean(stroke.clipInverted),
+              srcCanvas.width, srcCanvas.height, local?.x, local?.y);
+            dest.clip('evenodd');
+          }
           // Initialize pickup from first dab
           pctx.clearRect(0, 0, brushDiam, brushDiam);
-          pctx.drawImage(srcCanvas, dabs[0].x - half, dabs[0].y - half, brushDiam, brushDiam, 0, 0, brushDiam, brushDiam);
+          pctx.drawImage(dest.canvas, dabs[0].x - dx, dabs[0].y - dy, brushDiam, brushDiam, 0, 0, brushDiam, brushDiam);
           pctx.globalCompositeOperation = 'destination-in';
           pctx.drawImage(softTip, 0, 0, brushDiam, brushDiam);
           pctx.globalCompositeOperation = 'source-over';
@@ -856,20 +870,22 @@ export function renderStroke(
             const pt = dabs[i];
             const p = minRatio >= 0.99 ? 1 : Math.max(0.15, Math.min(1, pt.pressure ?? 1));
             const dabAlpha = Math.min(0.92, strength * (0.4 + 0.6 * p));
-            ctx.save();
-            ctx.globalAlpha = dabAlpha;
-            ctx.drawImage(pickup, pt.x - half, pt.y - half, brushDiam, brushDiam);
-            ctx.restore();
+            dest.save();
+            dest.globalAlpha = dabAlpha;
+            dest.drawImage(pickup, pt.x - dx, pt.y - dy, brushDiam, brushDiam);
+            dest.restore();
 
             // Refresh pickup buffer from the newly blended canvas area
             pctx.globalCompositeOperation = 'source-over';
             pctx.globalAlpha = 0.35;
-            pctx.drawImage(srcCanvas, pt.x - half, pt.y - half, brushDiam, brushDiam, 0, 0, brushDiam, brushDiam);
+            pctx.drawImage(dest.canvas, pt.x - dx, pt.y - dy, brushDiam, brushDiam, 0, 0, brushDiam, brushDiam);
             pctx.globalAlpha = 1;
             pctx.globalCompositeOperation = 'destination-in';
             pctx.drawImage(softTip, 0, 0, brushDiam, brushDiam);
             pctx.globalCompositeOperation = 'source-over';
           }
+          if (local && stroke.clipPolys?.length) dest.restore();
+          local?.commit();
         }
       }
     } else if (preset === 'blur_soft' || preset === 'blur_smudge') {
