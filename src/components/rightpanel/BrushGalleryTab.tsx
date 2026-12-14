@@ -6,8 +6,29 @@ import type { BrushPresetId, Stroke, ToolId } from '../../types/harmony';
 
 import { useStudio } from '../../store/illustration';
 
-import { DEFAULT_BRUSHES, BLUR_BRUSHES } from '../../utils/brushCatalog';
+import { DEFAULT_BRUSHES, BLUR_BRUSHES, isSmudge, createSmudge } from '../../utils/brushCatalog';
 export { brushLabel } from '../../utils/brushCatalog';
+
+// Repaint sharp source pixels before each stroke so edits never accumulate.
+function paintBlurSample(ctx: CanvasRenderingContext2D, smudge: boolean) {
+  const { width, height } = ctx.canvas;
+  const colors = ['#24478c', '#83def2', '#f6b35d', '#d45c72'];
+  const band = smudge ? 22 : 12;
+  ctx.save();
+  for (let x = 0; x < width; x += band) {
+    ctx.fillStyle = colors[(x / band) % colors.length];
+    ctx.fillRect(x, 0, band, height);
+    // Fine edges reveal softening, wider bands show pigment carried sideways.
+    ctx.fillStyle = 'rgba(255,255,255,.82)';
+    ctx.fillRect(x + 2, 0, smudge ? 3 : 1, height);
+    ctx.fillStyle = 'rgba(13,22,49,.55)';
+    for (let y = 3; y < height; y += 8) {
+      ctx.fillRect(x + band / 2, y, band / 2, 4);
+    }
+  }
+  ctx.restore();
+}
+
 export const BrushStrokeThumbnail: React.FC<{
   preset: BrushPresetId;
   color?: string;
@@ -35,12 +56,12 @@ export const BrushStrokeThumbnail: React.FC<{
     if (!ctx) return;
     ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-    if(tool==='eraser'){ctx.fillStyle='#414559';ctx.fillRect(0,0,canvas.width,canvas.height)}
-    if (preset === 'blur_soft' || preset === 'blur_smudge') {
-      ctx.fillStyle = '#3b82f6';
-      ctx.fillRect(14, 7, canvas.width - 28, 12);
-      ctx.fillStyle = '#f59e0b';
-      ctx.fillRect(14, 19, canvas.width - 28, 12);
+    const blur = preset === 'blur_soft' || isSmudge(preset);
+    if (blur) {
+      paintBlurSample(ctx, isSmudge(preset));
+    } else if (tool === 'eraser') {
+      ctx.fillStyle = '#414559';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
     }
 
     const points = [];
@@ -48,7 +69,7 @@ export const BrushStrokeThumbnail: React.FC<{
     for (let i = 0; i <= steps; i++) {
       const t = i / steps;
       const x = 16 + t * (canvas.width - 32);
-      const y = canvas.height / 2 + Math.sin(t * Math.PI * 2) * 10;
+      const y = canvas.height / 2 + Math.sin(t * Math.PI * 2) * (blur ? 5 : 10);
       const pressure = Math.sin(t * Math.PI);
       points.push({ x, y, pressure: pressureEnabled ? alpha.enabled ? Math.max(.08,pressure) : response(Math.max(0.08, pressure),curve) : 1 });
     }
@@ -89,7 +110,12 @@ export const BrushGalleryTab: React.FC<BrushGalleryTabProps> = ({
   onSelectEraser
 }) => {
   const favorites = useStudio(s => s.favorites);
-  const [brushCategory, setBrushCategory] = useState<'padrao' | 'borrar'>('padrao');
+  const [draft,setDraft]=useState<string|null>(null);
+  const [failure,setFailure]=useState('');
+  const [brushCategory, setBrushCategory] = useState<'padrao' | 'borrar'>(() => {
+    const selected = activeTool === 'eraser' ? eraserPreset : activeBrushPreset;
+    return BLUR_BRUSHES.some(brush => brush.id === selected) ? 'borrar' : 'padrao';
+  });
 
   return (
     <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
@@ -117,6 +143,27 @@ export const BrushGalleryTab: React.FC<BrushGalleryTabProps> = ({
       )}
 
       <div style={{ flex: 1, overflowY: 'auto', padding: 8, display: 'flex', flexDirection: 'column', gap: 6 }}>
+        {brushCategory==='borrar'&&activeTool!=='eraser'&&(draft===null?
+          <button className="icon-btn" data-new-smudge onClick={()=>{setDraft('');setFailure('')}}>+ Novo pincel de borrar</button>:
+          <form onSubmit={e=>{
+            e.preventDefault();
+            const name=draft.trim();
+            if(!name)return;
+            if([...DEFAULT_BRUSHES,...BLUR_BRUSHES].some(b=>b.label.toLowerCase()===name.toLowerCase())){
+              setFailure('Esse nome já está em uso.');return;
+            }
+            try{onSelectBrush(createSmudge(name))}
+            catch{setFailure('Não foi possível salvar o pincel.')}
+          }}>
+            <input autoFocus className="harmony-input" aria-label="Nome do pincel de borrar" placeholder="Nome do pincel"
+              maxLength={48} style={{width:'100%'}} value={draft} onChange={e=>setDraft(e.target.value)}
+              onKeyDown={e=>{if(e.key==='Escape')setDraft(null)}}/>
+            <div style={{display:'flex',justifyContent:'flex-end',gap:6,marginTop:5}}>
+              <button type="button" className="icon-btn" onClick={()=>setDraft(null)}>Cancelar</button>
+              <button className="icon-btn" disabled={!draft.trim()}>Criar</button>
+            </div>
+            {failure&&<small role="alert">{failure}</small>}
+          </form>)}
         {(brushCategory === 'padrao' ? DEFAULT_BRUSHES : BLUR_BRUSHES).map((brush) => {
           const active = activeTool === 'eraser' ? eraserPreset === brush.id : activeBrushPreset === brush.id;
           return (
@@ -140,6 +187,7 @@ export const BrushGalleryTab: React.FC<BrushGalleryTabProps> = ({
               </div>
               <BrushStrokeThumbnail
                 preset={brush.id}
+                tool={activeTool === 'eraser' || activeTool === 'pencil' ? activeTool : 'brush'}
                 size={brush.previewSize}
                 minRatio={brush.minRatio}
                 opacity={brush.opacity}

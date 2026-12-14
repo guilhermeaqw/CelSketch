@@ -10,6 +10,7 @@ export function sizePressure(s:Stroke,p:number,pt?:Point){
 }
 export function inkPressure(s:Stroke,p:number,original:number,pt?:Point){
   const m=s.pressureMapping;
+  if(m?.originalInk)return original;
   if(m?.inkCode)return evaluate(m.inkCode,p,pt?.x??0,pt?.y??0,m.seed??0);
   return s.pressureMapping?response(Math.max(0,Math.min(1,p)),s.pressureMapping.opacity):original;
 }

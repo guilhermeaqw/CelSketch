@@ -619,7 +619,8 @@ export const WelcomeScreen: React.FC<{host?:LibraryHost}> = ({host}) => {
               {[
                 ['B / E / G / Shift+F', 'Pincel / Borracha / Balde / Preenchimento Inteligente'],
                 ['[ / ]', 'Diminuir / Aumentar tamanho do pincel'],
-                ['Q / Shift+Q', 'Laço Livre / Laço Poligonal'],
+                ['B / Q', 'Pincel / Borrar'],
+                ['A / Shift+Q', 'Laço Livre / Laço Poligonal'],
                 ['Ctrl+Alt+G', 'Clipping Mask (Recorte na camada abaixo)'],
                 ['Ctrl+E', 'Mesclar camadas selecionadas'],
                 ['Ctrl+T / C', 'Transformar / Cortar tela (Crop)'],

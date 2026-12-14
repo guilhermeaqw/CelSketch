@@ -1,5 +1,6 @@
 export type ShortcutActionId =
   | 'tool_brush'
+  | 'tool_smudge'
   | 'tool_eraser'
   | 'tool_pencil'
   | 'tool_paint'
@@ -38,13 +39,14 @@ export interface ShortcutDefinition {
 
 export const SHORTCUT_DEFINITIONS: ShortcutDefinition[] = [
   // Ferramentas
+  { id: 'tool_smudge', label: 'Borrar / Misturar', category: 'Ferramentas', defaultKey: 'q' },
   { id: 'tool_brush', label: 'Pincel (Brush)', category: 'Ferramentas', defaultKey: 'b' },
   { id: 'tool_eraser', label: 'Borracha (Eraser)', category: 'Ferramentas', defaultKey: 'e' },
   { id: 'tool_pencil', label: 'Lápis (Pencil)', category: 'Ferramentas', defaultKey: 'p' },
   { id: 'tool_paint', label: 'Balde de Tinta (Paint Bucket)', category: 'Ferramentas', defaultKey: 'g' },
   { id: 'tool_enclosefill', label: 'Fechar e Preencher (Enclose & Fill)', category: 'Ferramentas', defaultKey: 'shift+f' },
   { id: 'tool_gradient', label: 'Degradê (Gradiente)', category: 'Ferramentas', defaultKey: 'k' },
-  { id: 'tool_lasso', label: 'Laço de Seleção', category: 'Ferramentas', defaultKey: 'q' },
+  { id: 'tool_lasso', label: 'Laço de Seleção', category: 'Ferramentas', defaultKey: 'a' },
   { id: 'tool_magicwand', label: 'Varinha Mágica', category: 'Ferramentas', defaultKey: 'w' },
   { id: 'tool_liquify', label: 'Liquify (Deformar)', category: 'Ferramentas', defaultKey: 'j' },
   { id: 'tool_line', label: 'Linha', category: 'Ferramentas', defaultKey: 'l' },
@@ -92,8 +94,14 @@ export function loadCustomShortcuts(): ShortcutMap {
     if (!raw) return defaults;
     const parsed = JSON.parse(raw);
     if (parsed && typeof parsed === 'object') {
+      // Older versions persisted the entire map, including the former default Q.
+      if(!('tool_smudge' in parsed)){
+        const used=Object.values(parsed);
+        if(parsed.tool_lasso==='q')parsed.tool_lasso=used.includes('a')?'q':'a';
+        if(Object.values(parsed).includes('q'))defaults.tool_smudge='';
+      }
       for (const def of SHORTCUT_DEFINITIONS) {
-        if (typeof parsed[def.id] === 'string' && parsed[def.id].trim()) {
+        if (typeof parsed[def.id] === 'string' && (parsed[def.id].trim()||def.id==='tool_smudge')) {
           defaults[def.id] = parsed[def.id].trim();
         }
       }

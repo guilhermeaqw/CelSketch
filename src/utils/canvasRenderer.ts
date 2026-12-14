@@ -1,3 +1,4 @@
+import { isSmudge } from './brushCatalog';
 import { sizePressure, inkPressure, ribbonInk } from './pressureInk';
 import { smudgeRegion } from './smudgeRegion';
 import { DrawingLayer, Point, PostProcessSettings, Stroke } from '../types/harmony';
@@ -614,7 +615,7 @@ export function renderStroke(
   ctx.save();
   try {
   // Clip stroke strictly inside active selection polygon(s) if drawn while a selection was active!
-  const smudge = stroke.preset === 'blur_smudge' && (stroke.tool === 'brush' || stroke.tool === 'pencil');
+  const smudge = isSmudge(stroke.preset) && (stroke.tool === 'brush' || stroke.tool === 'pencil');
   if (!smudge && stroke.clipPolys && stroke.clipPolys.length > 0) {
     const cw = ctx.canvas?.width || 10000;
     const ch = ctx.canvas?.height || 10000;
@@ -843,7 +844,7 @@ export function renderStroke(
           }
         }
       }
-    } else if (preset === 'blur_smudge' && stroke.tool !== 'eraser') {
+    } else if (isSmudge(preset) && stroke.tool !== 'eraser') {
       // Real Pixel Smudge Brush: picks up existing pixels and drags/blends them along the stroke!
       const srcCanvas = ctx.canvas;
       if (srcCanvas && srcCanvas.width > 0 && srcCanvas.height > 0 && curvePts.length > 0) {
@@ -881,13 +882,18 @@ export function renderStroke(
             const dabAlpha = Math.min(0.92, strength * inkPressure(stroke,pt.pressure??1,(0.4 + 0.6 * p),pt));
             dest.save();
             dest.globalAlpha = dabAlpha;
-            dest.drawImage(pickup, pt.x - dx, pt.y - dy, brushDiam, brushDiam);
+            const diameter=stroke.pressureMapping
+              ? Math.max(1,brushDiam*(minRatio+(1-minRatio)*sizePressure(stroke,pt.pressure??1,pt)))
+              : brushDiam;
+            const left=pt.x-dx+(brushDiam-diameter)/2;
+            const top=pt.y-dy+(brushDiam-diameter)/2;
+            dest.drawImage(pickup,left,top,diameter,diameter);
             dest.restore();
 
             // Refresh pickup buffer from the newly blended canvas area
             pctx.globalCompositeOperation = 'source-over';
             pctx.globalAlpha = 0.35;
-            pctx.drawImage(dest.canvas, pt.x - dx, pt.y - dy, brushDiam, brushDiam, 0, 0, brushDiam, brushDiam);
+            pctx.drawImage(dest.canvas,left,top,diameter,diameter,0,0,brushDiam,brushDiam);
             pctx.globalAlpha = 1;
             pctx.globalCompositeOperation = 'destination-in';
             pctx.drawImage(softTip, 0, 0, brushDiam, brushDiam);
@@ -897,7 +903,7 @@ export function renderStroke(
           local?.commit();
         }
       }
-    } else if (preset === 'blur_soft' || preset === 'blur_smudge') {
+    } else if (preset === 'blur_soft' || isSmudge(preset)) {
       // Eraser fallback if user selected soft blur/smudge preset as eraser
       const tip = getProceduralTip('soft', tipColor);
       const spacing = Math.max(2.0, stroke.size * 0.22) * ecoMult;

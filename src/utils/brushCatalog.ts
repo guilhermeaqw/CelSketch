@@ -21,3 +21,29 @@ export function brushLabel(preset: BrushPresetId) {
   const known = [...DEFAULT_BRUSHES, ...BLUR_BRUSHES].find(b => b.id === preset);
   return known?.label || ({sketch_graphite: 'Grafite', sai_brush: 'Pincel', sai_marker: 'Marcador'} as Partial<Record<BrushPresetId, string>>)[preset] || preset;
 }
+
+const customKey='studio.smudgePresets.v1';
+export function isSmudge(id?:string){
+  return id==='blur_smudge'||id?.startsWith('smudge:')===true;
+}
+export function isBlurBrush(id:BrushPresetId){
+  return id==='blur_soft'||isSmudge(id);
+}
+function customEntry(id:BrushPresetId,label:string){
+  return {...BLUR_BRUSHES[1],id,label};
+}
+try {
+  const entries=JSON.parse(localStorage.getItem(customKey)??'[]');
+  if(Array.isArray(entries))for(const entry of entries){
+    if(typeof entry?.id==='string'&&entry.id.startsWith('smudge:')&&typeof entry.label==='string')
+      BLUR_BRUSHES.push(customEntry(entry.id,entry.label));
+  }
+}catch{/* The default gallery also works without local storage. */}
+
+export function createSmudge(name:string):BrushPresetId{
+  const id:BrushPresetId=`smudge:${crypto.randomUUID()}`;
+  const entry=customEntry(id,name.trim());
+  localStorage.setItem(customKey,JSON.stringify([...BLUR_BRUSHES.slice(2),entry]));
+  BLUR_BRUSHES.push(entry);
+  return id;
+}

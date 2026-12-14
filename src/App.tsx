@@ -1,3 +1,4 @@
+import { switchBrush } from './store/useHarmonyStore';
 import { RecentColors } from './components/RecentColors';
 import { QuickBrush } from './components/QuickBrush';
 import { EditorUpdateOffer } from './components/UpdateOffer';
@@ -580,7 +581,8 @@ export const App: React.FC = () => {
         if (!e.repeat) s.setCropMode(!s.cropMode);
         return;
       }
-      if (matchesShortcutCombo(e, sc.tool_brush)) { s.setTool('brush'); return; }
+      if (matchesShortcutCombo(e, sc.tool_brush)) { switchBrush(false); return; }
+      if (matchesShortcutCombo(e, sc.tool_smudge)) { switchBrush(true); return; }
       if (matchesShortcutCombo(e, sc.tool_eraser)) { s.setTool('eraser'); return; }
       if (matchesShortcutCombo(e, sc.tool_pencil)) { s.setTool('pencil'); return; }
       if (matchesShortcutCombo(e, sc.tool_paint)) { s.setTool('paint'); return; }

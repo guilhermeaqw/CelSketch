@@ -59,7 +59,7 @@ const TOOL_SHORTCUT_ACTION: Partial<Record<ToolId, ShortcutActionId>> = {
 };
 
 const SELECTION_TOOLS: ToolItem[] = [
-  { id: 'lasso', label: 'Laço Livre (Alt = Poligonal)', shortcut: 'Q', icon: <Lasso size={16} /> },
+  { id: 'lasso', label: 'Laço Livre (Alt = Poligonal)', shortcut: 'A', icon: <Lasso size={16} /> },
   { id: 'polylasso', label: 'Laço Poligonal', shortcut: 'Shift+Q', icon: <Pentagon size={15} /> },
   { id: 'lassofill', label: 'Laço Fill (Preencher)', shortcut: 'Shift+G', icon: <PaintBucket size={15} /> },
   {

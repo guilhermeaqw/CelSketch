@@ -45,7 +45,8 @@ export type BrushPresetId =
   | 'sai_binary'
   | 'sai_opacity_pen'
   | 'blur_soft'
-  | 'blur_smudge';
+  | 'blur_smudge'
+  | `smudge:${string}`;
 
 export interface Point {
   x: number;
@@ -65,7 +66,7 @@ export interface Stroke {
   gradientToTransparent?: boolean;
   size: number;
   minSizeRatio?: number;
-  pressureMapping?: { sizeCode?:import('../utils/brushProgram').Program; inkCode?:import('../utils/brushProgram').Program; seed?:number; size: readonly [number,number]; opacity: readonly [number,number] };
+  pressureMapping?: { originalInk?:boolean; sizeCode?:import('../utils/brushProgram').Program; inkCode?:import('../utils/brushProgram').Program; seed?:number; size: readonly [number,number]; opacity: readonly [number,number] };
   opacity: number;
   smoothing: number;
   points: Point[];

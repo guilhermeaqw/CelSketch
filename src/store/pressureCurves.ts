@@ -1,3 +1,4 @@
+import { isSmudge } from '../utils/brushCatalog';
 import { compileProgram, operations, type Operation } from '../utils/brushProgram';
 import { sumiGraph } from '../utils/sumiGraph';
 import { useMemo } from 'react';
@@ -120,7 +121,9 @@ export function useOutputCurve(preset:string,erase=false,alpha=false){
     const inputs=[linear,size.curve,opacity.curve];
     const sizeCode=compileProgram(graph,graph.outputs[0],inputs);
     const inkCode=compileProgram(graph,graph.outputs[1],inputs);
-    return sizeCode||inkCode?{sizeCode,inkCode}:undefined;
-  },[graph,size.curve,opacity.curve]);
+    const sizeOnly=isSmudge(preset)&&
+      graph.outputs[1]===2&&!opacity.enabled&&(size.enabled||graph.outputs[0]!==1);
+    return sizeCode||inkCode||sizeOnly?{sizeCode,inkCode,originalInk:sizeOnly}:undefined;
+  },[graph,size.curve,opacity.curve,size.enabled,opacity.enabled,preset]);
   return {curve,programs,enabled:!!programs||source!==2||opacity.enabled};
 }

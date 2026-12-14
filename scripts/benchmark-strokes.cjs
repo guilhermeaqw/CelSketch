@@ -188,6 +188,42 @@ app.whenReady().then(async()=>{
     console.log('Dock OK');
     w.destroy();app.exit(0);return;
   }
+  if(process.argv.includes('--smudge-check')){
+    const key=async keyCode=>{
+      for(const type of ['keyDown','keyUp'])wc.sendInputEvent({type,keyCode});
+      await pause(280);
+    };
+    const name=()=>js("document.querySelector('.active-brush-sample strong')?.textContent");
+    const click=async selector=>{
+      await js("document.querySelector("+JSON.stringify(selector)+").click()");
+      await pause(300);
+    };
+    const original=await name();
+    await draw(1);
+    await key('Q');
+    if(await name()!=='Borrar / Misturar')throw Error('Q did not select smudge');
+    await click('.active-brush-sample');
+    await click('[data-new-smudge]');
+    await js("(()=>{const b=document.querySelector('input[placeholder^=Nome][aria-label$=borrar]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(b,'Teste 28');b.dispatchEvent(new Event('input',{bubbles:true}))})()");
+    await pause(120);
+    await click('form button:not([type])');
+    if(await name()!=='Teste 28')throw Error('Custom smudge not selected');
+    await click('.curve-open');
+    await js("document.querySelector('.node-scroll').dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,clientX:230,clientY:180}))");
+    await pause(150);
+    await click('[data-add-node=noise]');
+    await click('.jack[data-source="4"]');
+    await click('[data-node="3"] .jack[data-channel="0"]');
+    await click('.brush-nodes>header button:last-child');
+    await draw(2);
+    await key('B');
+    if(await name()!==original)throw Error('Lost paint brush');
+    await key('Q');
+    if(await name()!=='Teste 28')throw Error('Lost smudge brush');
+    await click('.curve-open');
+    if(!await js("document.querySelector('.route select').value==='4'"))throw Error('Lost graph');
+    console.log('Smudge OK');w.destroy();app.exit(0);return;
+  }
   if(process.argv.includes('--sumi-check')){
     for(const selector of ['.active-brush-sample','button[title="Sumi · Nós"]','.curve-open']){
       await js("document.querySelector("+JSON.stringify(selector)+").click()");

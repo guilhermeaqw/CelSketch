@@ -1,3 +1,4 @@
+import { isBlurBrush } from '../utils/brushCatalog';
 import { resolveGraphics, loadGraphics } from '../utils/graphicsProfiles';
 import { getGraphicsPreference, useProfileFilters } from '../utils/graphicsPreference';
 import { create } from 'zustand';
@@ -34,6 +35,22 @@ import { createProjectSlice } from './slices/projectSlice';
 
 export type { AudioTrackData, HarmonyState, ImportedLayerSpec, SceneTab };
 export { resolveEffectiveStrokes };
+
+type BrushSettings=Pick<HarmonyState,'activeBrushPreset'|'brushSize'|'brushMinSize'|'brushOpacity'>;
+const lastBrush:Partial<Record<'paint'|'smudge',BrushSettings>>={};
+export function switchBrush(smudge:boolean){
+  const s=useHarmonyStore.getState();
+  const {activeBrushPreset,brushSize,brushMinSize,brushOpacity}=s;
+  const current=isBlurBrush(activeBrushPreset);
+  if(current!==smudge){
+    lastBrush[current?'smudge':'paint']={activeBrushPreset,brushSize,brushMinSize,brushOpacity};
+    const previous=lastBrush[smudge?'smudge':'paint'];
+    if(previous)useHarmonyStore.setState(previous);
+    else s.selectBrushPreset(smudge?'blur_smudge':'sai_pen');
+  }
+  s.setTool('brush');
+  if(s.rightTab==='brushes')s.setRightTab('properties');
+}
 
 export const useHarmonyStore = create<HarmonyState>((set, get) => ({
   openScenes: [],
@@ -232,7 +249,11 @@ export const useHarmonyStore = create<HarmonyState>((set, get) => ({
       blur_soft: { size: 42, minSize: 30, opacity: 0.22 },
       blur_smudge: { size: 32, minSize: 20, opacity: 0.35 }
     };
-    const cfg = configs[preset];
+    const {activeBrushPreset,brushSize,brushMinSize,brushOpacity}=get();
+    if(isBlurBrush(activeBrushPreset)!==isBlurBrush(preset)){
+      lastBrush[isBlurBrush(activeBrushPreset)?'smudge':'paint']={activeBrushPreset,brushSize,brushMinSize,brushOpacity};
+    }
+    const cfg = configs[preset]??configs.blur_smudge;
     set({
       activeBrushPreset: preset,
       activeTool: 'brush',
