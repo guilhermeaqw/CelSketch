@@ -1582,6 +1582,8 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
     ctx.save();
     try {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = safeZoom*dpr<1 ? 'high' : 'low';
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
     ctx.filter = 'none';
@@ -2949,6 +2951,7 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
         id: `st-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         tool: effectiveTool,
         preset: isEr ? eraserPreset : activeBrushPreset,
+        smoothEdges: true,
         pressureMapping: (usePressure || (isEr?eraserAlpha:brushAlpha).programs) && (isEr || effectiveTool==='brush' || effectiveTool==='pencil') && (isEr?eraserAlpha:brushAlpha).enabled
           ? {...(isEr?eraserAlpha:brushAlpha).programs,seed:(isEr?eraserAlpha:brushAlpha).programs?Math.floor(Math.random()*2147483647):undefined,size:isEr?eraserCurve:brushCurve,opacity:(isEr?eraserAlpha:brushAlpha).curve}:undefined,
         artLayer: activeArtLayer,
@@ -3426,7 +3429,8 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
           shiftLineAxisRef.current = null;
           prev.smoothing = brushSmoothing;
         }
-        stabilizerTipRef.current = appendSamples(prev.points, newPoints, brushSmoothing, stabilizerTipRef.current);
+        stabilizerTipRef.current = appendSamples(prev.points, newPoints, brushSmoothing, stabilizerTipRef.current,
+          prev.preset!=='sai_binary' && ['brush','pencil','eraser'].includes(prev.tool) ? zoom : 0);
       }
     }
     scheduleLivePaint();

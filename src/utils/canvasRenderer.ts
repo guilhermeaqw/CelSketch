@@ -767,7 +767,7 @@ export function renderStroke(
 
     if (stroke.pressureMapping && ['sai_pen','sai_inkpen','node_sumi','node_kuro'].includes(preset)) {
       ribbonInk(ctx,curvePts,stroke.size,tipColor,stroke.pressureMapping);
-      renderVariableWidthRibbon(ctx,curvePts,calcRadius);
+      renderVariableWidthRibbon(ctx,curvePts,calcRadius, undefined, stroke.smoothEdges);
       return;
     }
     if (preset === 'csp_sketch') {
@@ -838,7 +838,7 @@ export function renderStroke(
           ctx.drawImage(scratch.canvas, 0, 0, bw, bh, bx, by, bw, bh);
         }
       } else {
-        renderVariableWidthRibbon(ctx, curvePts, calcRadius);
+        renderVariableWidthRibbon(ctx, curvePts, calcRadius, undefined, stroke.smoothEdges);
       }
     } else if (preset === 'sai_airbrush') {
       // Distance-resampled Gaussian Feathered Airbrush / Soft Eraser
@@ -1128,14 +1128,14 @@ export function renderStroke(
           sctx.translate(-bx, -by);
           sctx.fillStyle = tipColor;
           sctx.globalAlpha = 1;
-          renderVariableWidthRibbon(sctx, curvePts, calcRadius);
+          renderVariableWidthRibbon(sctx, curvePts, calcRadius, undefined, stroke.smoothEdges);
           sctx.restore();
           ctx.globalAlpha = baseOp;
           ctx.drawImage(scratch.canvas, 0, 0, bw, bh, bx, by, bw, bh);
           return;
         }
       }
-      renderVariableWidthRibbon(ctx, curvePts, calcRadius);
+      renderVariableWidthRibbon(ctx, curvePts, calcRadius, undefined, stroke.smoothEdges);
     }
   } else if (stroke.tool === 'line' && pts.length >= 2) {
     const start = pts[0];

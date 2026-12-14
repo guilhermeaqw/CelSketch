@@ -457,22 +457,25 @@ export function fillTwoCircleCapsule(
   r0: number,
   x1: number,
   y1: number,
-  r1: number
+  r1: number,
+  batch = false
 ): void {
   const dx = x1 - x0;
   const dy = y1 - y0;
   const d = Math.hypot(dx, dy);
 
   if (d <= 0.001 || d + r1 <= r0) {
-    ctx.beginPath();
+    if (!batch) ctx.beginPath();
+    ctx.moveTo(x0+r0,y0);
     ctx.arc(x0, y0, r0, 0, Math.PI * 2);
-    ctx.fill();
+    if (!batch) ctx.fill();
     return;
   }
   if (d + r0 <= r1) {
-    ctx.beginPath();
+    if (!batch) ctx.beginPath();
+    ctx.moveTo(x1+r1,y1);
     ctx.arc(x1, y1, r1, 0, Math.PI * 2);
-    ctx.fill();
+    if (!batch) ctx.fill();
     return;
   }
 
@@ -482,11 +485,12 @@ export function fillTwoCircleCapsule(
 
   // In Y-down Canvas 2D: clockwise (false) from (alpha+phi) to (alpha-phi) sweeps outward around c0,
   // and clockwise (false) from (alpha-phi) to (alpha+phi) sweeps outward around c1!
-  ctx.beginPath();
+  if (!batch) ctx.beginPath();
+  ctx.moveTo(x0+r0*Math.cos(alpha+phi),y0+r0*Math.sin(alpha+phi));
   ctx.arc(x0, y0, r0, alpha + phi, alpha - phi, false);
   ctx.arc(x1, y1, r1, alpha - phi, alpha + phi, false);
   ctx.closePath();
-  ctx.fill();
+  if (!batch) ctx.fill();
 }
 
 /**
@@ -500,7 +504,7 @@ export function renderVariableWidthRibbon(
   ctx: CanvasRenderingContext2D,
   rawPts: Point[],
   calcRadius: (p: number, idx: number, total: number) => number,
-  chiselAngleRad?: number
+  chiselAngleRad?: number, batch = false
 ) {
   if (rawPts.length === 0) return;
 
@@ -548,7 +552,10 @@ export function renderVariableWidthRibbon(
     radii[i] = calcRadius(pts[i].pressure ?? 1, i, n);
   }
 
+  // Fill overlapping capsules once to avoid accumulating alpha on the edges.
+  if (batch) ctx.beginPath();
   for (let i = 0; i < n - 1; i++) {
-    fillTwoCircleCapsule(ctx, pts[i].x, pts[i].y, radii[i], pts[i + 1].x, pts[i + 1].y, radii[i + 1]);
+    fillTwoCircleCapsule(ctx, pts[i].x, pts[i].y, radii[i], pts[i + 1].x, pts[i + 1].y, radii[i + 1], batch);
   }
+  if (batch) ctx.fill();
 }

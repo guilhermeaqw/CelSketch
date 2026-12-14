@@ -72,6 +72,7 @@ export interface Stroke {
   minSizeRatio?: number;
   pressureMapping?: { stamp?:import('../utils/stampLibrary').Stamp; shapeCode?:import('../utils/brushProgram').Program; originalInk?:boolean; sizeCode?:import('../utils/brushProgram').Program; inkCode?:import('../utils/brushProgram').Program; seed?:number; size: readonly [number,number]; opacity: readonly [number,number] };
   opacity: number;
+  smoothEdges?: boolean;
   smoothing: number;
   points: Point[];
   extraPolys?: Point[][];

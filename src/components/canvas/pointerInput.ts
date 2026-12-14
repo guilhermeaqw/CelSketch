@@ -1,3 +1,4 @@
+import { refineSample } from './refineSample';
 import type { Point, DrawingLayer } from '../../types/harmony';
 import { getActiveCameraLayer, getInterpolatedCamera, cameraViewToArtwork } from '../../utils/cameraUtils';
 import { interpolatePressure } from './penPressure';
@@ -32,10 +33,11 @@ export function samplePointer(event:PointerEvent, map:(sample:PointerEvent)=>Poi
 }
 
 // Only mutate the in-progress stroke. The stabilizer tip moves even below the emission threshold.
-export function appendSamples(points:Point[], samples:Point[], smoothing:number, tip:Point|null) {
+export function appendSamples(points:Point[], samples:Point[], smoothing:number, tip:Point|null, zoom=0) {
   let last = points[points.length-1];
   const alpha = smoothing > 0 ? Math.max(.06,Math.pow(1-smoothing/100,1.65)) : 1;
-  for (const sample of samples) {
+  for (const raw of samples) {
+    const sample=zoom>0 ? refineSample(points,raw,zoom) : raw;
     let next = sample;
     if (smoothing > 0) {
       const from = tip ?? last ?? sample;
@@ -47,7 +49,7 @@ export function appendSamples(points:Point[], samples:Point[], smoothing:number,
       if(sample.elapsedMs!==undefined)next.elapsedMs=sample.elapsedMs;
       tip = next;
     }
-    if (!last || Math.hypot(next.x-last.x,next.y-last.y) >= (smoothing > 0 ? .75 : .6)) {
+    if (!last || Math.hypot(next.x-last.x,next.y-last.y) >= (smoothing > 0 ? .75 : .6)/Math.max(1,zoom)) {
       points.push(next);
       last=next;
     }
