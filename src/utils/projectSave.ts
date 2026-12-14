@@ -184,3 +184,34 @@ async function writeScene(mode: SaveMode): Promise<SaveResult> {
     ? { status: 'auto', snapshot, savedToProject: true }
     : { status: 'saved', recentPaths };
 }
+
+export async function saveOpenScenes(): Promise<boolean> {
+  // Save EVERY dirty open scene tab (active AND background tabs) before closing!
+  const initial = useHarmonyStore.getState();
+  const dirtyIds: string[] = [];
+  if (initial.isDirty && initial.activeSceneId) dirtyIds.push(initial.activeSceneId);
+  for (const sc of initial.openScenes) {
+    if (sc.id !== initial.activeSceneId && sc.isDirty) {
+      dirtyIds.push(sc.id);
+    }
+  }
+
+  for (const tabId of dirtyIds) {
+    let cur = useHarmonyStore.getState();
+    if (cur.activeSceneId !== tabId) {
+      cur.switchSceneTab(tabId);
+      cur = useHarmonyStore.getState();
+    }
+    if (cur.activeSceneId !== tabId) return false;
+    if (!cur.isDirty) continue;
+    const result = await saveProject('close');
+    if (result.status === 'error') {
+      throw Error('Erro ao salvar "' + cur.projectName + '": ' + result.error);
+    }
+    if (result.status !== 'saved') return false;
+  }
+
+  const latest = useHarmonyStore.getState();
+  if (latest.isDirty || latest.openScenes.some(sc => sc.id !== latest.activeSceneId && sc.isDirty)) return false;
+  return true;
+}

@@ -30,7 +30,7 @@ export interface TitleBarPopoversProps {
   timelapseBusy: boolean;
   onToggleRecording: () => void;
   onSetTimelapseRootDir: (dir: string) => void;
-  onExportTimelapse: () => void;
+  onExportTimelapse: (files?: File[]) => void;
   onClearTimelapse: () => void;
 }
 
@@ -182,6 +182,25 @@ export const TitleBarPopovers: React.FC<TitleBarPopoversProps> = ({
           >
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
               <Video size={12} /> {timelapseBusy ? 'Exportando...' : `Exportar Timelapse (${timelapseCount})`}
+            </span>
+          </button>
+          <button className="dropdown-item" disabled={timelapseBusy} data-rec-images
+            title="Selecione as imagens da pasta do REC. A ordem segue a numeração dos arquivos."
+            onClick={() => {
+              const input = document.createElement('input');
+              input.type = 'file';
+              input.multiple = true;
+              input.accept = '.jpg,.jpeg,.png';
+              input.onchange = () => {
+                const order = new Intl.Collator('pt-BR', { numeric: true });
+                const files = Array.from(input.files ?? []).sort((a,b) => order.compare(a.name,b.name));
+                if (files.length) onExportTimelapse(files);
+              };
+              input.click();
+              onClose();
+            }}>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+              <FolderOpen size={12} /> Criar MP4 de imagens…
             </span>
           </button>
           {timelapseCount > 0 && (

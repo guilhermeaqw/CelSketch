@@ -419,7 +419,10 @@ ipcMain.handle('launcher:takeAction', event => {
   pendingLibraryAction = null;
   return action;
 });
-ipcMain.handle('launcher:launchEditor', (_event, opts?: { projectPath?: string | null; action?: LibraryAction }) => {
+ipcMain.handle('launcher:launchEditor', (_event, opts?: { projectPath?: string | null; action?: LibraryAction; reviewUpdate?: boolean }) => {
+  if(opts?.reviewUpdate && mainWindow && lastUpdateCheck?.updateAvailable){
+    mainWindow.webContents.send('updater:statusChanged',{...lastUpdateCheck,reviewUpdate:true});
+  }
   if (!opts?.projectPath && opts?.action) {
     if (mainWindow && editorReady) mainWindow.webContents.send('launcher:action', opts.action);
     else pendingLibraryAction = opts.action;
@@ -428,7 +431,12 @@ ipcMain.handle('launcher:launchEditor', (_event, opts?: { projectPath?: string |
   return { ok: true };
 });
 
-ipcMain.handle('launcher:openLauncher', () => {
+let approvedUpdate: {version:string; expires:number} | undefined;
+ipcMain.handle('launcher:openLauncher', (event, version?:string) => {
+  if(version && event.sender===mainWindow?.webContents && lastUpdateCheck?.updateAvailable && version===lastUpdateCheck.latestVersion){
+    if(launcherWindow) launcherWindow.webContents.send('updater:statusChanged',{...lastUpdateCheck,approvedByEditor:true});
+    else approvedUpdate = {version,expires:Date.now()+60000};
+  }
   createLauncherWindow();
   return { ok: true };
 });
@@ -449,11 +457,16 @@ ipcMain.handle('launcher:pickProjectFile', async (event) => {
   }
 });
 
-ipcMain.handle('updater:check', async () => {
+ipcMain.handle('updater:check', async (event) => {
   const res = await checkForUpdates();
   lastUpdateCheck = res;
   if (mainWindow && !mainWindow.isDestroyed()) {
     mainWindow.webContents.send('updater:statusChanged', res);
+  }
+  if(event.sender===launcherWindow?.webContents && approvedUpdate){
+    const approved=approvedUpdate;
+    approvedUpdate=undefined;
+    if(approved.version===res.latestVersion && approved.expires>Date.now())return {...res,approvedByEditor:true};
   }
   return res;
 });
@@ -483,16 +496,10 @@ ipcMain.handle('updater:cancelDownload', () => {
 ipcMain.handle(
   'updater:install',
   async (_event, { filePath, installMode, automatic }: { filePath: string; installMode: InstallMode; automatic?: boolean }) => {
-    if (automatic && mainWindow) {
+    if (mainWindow) {
       return { ok: false, needsSave: true, error: 'A atualização será instalada ao fechar o editor.' };
     }
-    if (mainWindow && hasUnsavedChanges) {
-      return {
-        ok: false,
-        needsSave: true,
-        error: 'Você tem alterações não salvas no editor do CelSketch. Salve seu projeto antes de instalar a atualização.'
-      };
-    }
+
     // Security guard: only execute update files residing strictly inside CelSketch's dedicated temp updates folder
     const updatesRoot = path.resolve(path.join(app.getPath('temp'), 'CelSketch-Updates'));
     const resolvedTarget = path.resolve(String(filePath || ''));

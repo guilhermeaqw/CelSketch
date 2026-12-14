@@ -261,6 +261,8 @@ export interface HarmonyProjectData {
 export type InstallMode = 'installed' | 'portable' | 'unpacked' | 'dev';
 
 export interface UpdateCheckResult {
+  approvedByEditor?: boolean;
+  reviewUpdate?: boolean;
   currentVersion: string;
   latestVersion: string;
   updateAvailable: boolean;
@@ -363,8 +365,8 @@ declare global {
       setLauncherPrefs?: (prefs: { alwaysAnimate?: boolean; autoLaunchIfUpToDate?: boolean }) => Promise<{ alwaysAnimate?: boolean; autoLaunchIfUpToDate: boolean }>;
       takeLibraryAction?: () => Promise<LibraryAction|null>;
       onLibraryAction?: (callback: (action:LibraryAction)=>void)=>()=>void;
-      launchEditor?: (opts?: { projectPath?: string | null; action?: LibraryAction }) => Promise<{ ok: boolean }>;
-      openLauncher?: () => Promise<{ ok: boolean }>;
+      launchEditor?: (opts?: { projectPath?: string | null; action?: LibraryAction; reviewUpdate?: boolean }) => Promise<{ ok: boolean }>;
+      openLauncher?: (approvedVersion?:string) => Promise<{ ok: boolean }>;
       pickProjectFile?: () => Promise<{ canceled: boolean; filePath?: string; error?: string }>;
       checkForUpdates?: () => Promise<UpdateCheckResult>;
       getLastUpdateCheck?: () => Promise<UpdateCheckResult | null>;

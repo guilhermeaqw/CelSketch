@@ -56,8 +56,8 @@ contextBridge.exposeInMainWorld('harmonyAPI', {
     ipcRenderer.on('launcher:action',listener);
     return () => ipcRenderer.removeListener('launcher:action',listener);
   },
-  launchEditor: (opts?: { projectPath?: string | null; action?: LibraryAction }) => ipcRenderer.invoke('launcher:launchEditor', opts),
-  openLauncher: () => ipcRenderer.invoke('launcher:openLauncher'),
+  launchEditor: (opts?: { projectPath?: string | null; action?: LibraryAction; reviewUpdate?: boolean }) => ipcRenderer.invoke('launcher:launchEditor', opts),
+  openLauncher: (approvedVersion?:string) => ipcRenderer.invoke('launcher:openLauncher', approvedVersion),
   pickProjectFile: () => ipcRenderer.invoke('launcher:pickProjectFile'),
   checkForUpdates: () => ipcRenderer.invoke('updater:check'),
   getLastUpdateCheck: () => ipcRenderer.invoke('updater:getLastCheck'),

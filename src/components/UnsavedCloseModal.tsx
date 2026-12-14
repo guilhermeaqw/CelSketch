@@ -2,7 +2,7 @@ import React, { useLayoutEffect, useRef, useState } from 'react';
 import { Files, FilePenLine, Save } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { useHarmonyStore } from '../store/useHarmonyStore';
-import { discardSceneRecovery, saveProject } from '../utils/projectSave';
+import { discardSceneRecovery, saveOpenScenes } from '../utils/projectSave';
 
 import './UnsavedCloseModal.css';
 
@@ -46,36 +46,10 @@ export const UnsavedCloseModal: React.FC<UnsavedCloseModalProps> = ({ open, onCl
     setPending('save');
     setError('');
     try {
-      // Save EVERY dirty open scene tab (active AND background tabs) before closing!
-      const initial = useHarmonyStore.getState();
-      const dirtyIds: string[] = [];
-      if (initial.isDirty && initial.activeSceneId) dirtyIds.push(initial.activeSceneId);
-      for (const sc of initial.openScenes) {
-        if (sc.id !== initial.activeSceneId && sc.isDirty) {
-          dirtyIds.push(sc.id);
-        }
-      }
-
-      for (const tabId of dirtyIds) {
-        let cur = useHarmonyStore.getState();
-        if (cur.activeSceneId !== tabId) {
-          cur.switchSceneTab(tabId);
-          cur = useHarmonyStore.getState();
-        }
-        if (cur.activeSceneId !== tabId) return;
-        if (!cur.isDirty) continue;
-        const result = await saveProject('close');
-        if (result.status === 'error') {
-          setError('Erro ao salvar "' + cur.projectName + '": ' + result.error);
-        }
-        if (result.status !== 'saved') return;
-      }
-
-      const latest = useHarmonyStore.getState();
-      if (latest.isDirty || latest.openScenes.some(sc => sc.id !== latest.activeSceneId && sc.isDirty)) return;
+      if(!await saveOpenScenes()) return;
       await window.harmonyAPI.confirmClose?.(true);
     } catch (err) {
-      setError('Não foi possível concluir o salvamento. Tente novamente.');
+      setError(err instanceof Error ? err.message : 'Não foi possível concluir o salvamento. Tente novamente.');
     } finally {
       setPending(null);
     }

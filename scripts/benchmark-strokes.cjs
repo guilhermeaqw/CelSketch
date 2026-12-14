@@ -15,7 +15,14 @@ for(const [key,value] of Object.entries({
   'updater:getLastCheck':null,'window:setDirty':null,'system:listFonts':['Segoe UI','Arial'],
   'ref:setBoardState':{ok:true},'ref:getBoardState':null,'file:autoSave':{ok:true}
 })) ipcMain.handle(key,()=>value);
-const recording=process.argv.includes('--record');
+const testRec = process.argv.includes('--rec-check');
+const recording=testRec || process.argv.includes('--record');
+let saved=0;
+if(testRec)ipcMain.handle('file:saveBinaryFile',(_,data)=>{
+  const file=path.join(profile,'rec-'+(++saved)+'.mp4');
+  fs.writeFileSync(file,data.bytes);
+  return {canceled:false,filePath:file};
+});
 const width=process.argv.includes('--4k')?3840:1920;
 const count=process.argv.includes('--100')?100:50;
 const mode=process.argv.includes('--eco')?'eco':'auto';
@@ -117,6 +124,75 @@ app.whenReady().then(async()=>{
     await js('window.done');
     return performance.now()-start;
   };
+  if(process.argv.includes('--update-check')){
+    const actions=[];
+    let attempt=0;
+    ipcMain.handle('file:saveProject',()=>{
+      actions.push('save');
+      attempt++;
+      if(attempt===1)return {canceled:true};
+      if(attempt===2)return {error:'Disco cheio'};
+      return {filePath:'C:/Temp/rec.celsketch',canceled:false};
+    });
+    ipcMain.handle('launcher:openLauncher',(_,v)=>{actions.push(v);return {ok:true}});
+    ipcMain.handle('window:confirmClose',()=>{actions.push('close')});
+    await draw(1);
+    await pause(200);
+    wc.send('updater:statusChanged',{updateAvailable:true,latestVersion:'2.0.0',installMode:'installed'});
+    await pause(200);
+    for(let i=0;i<3;i++){
+      await js("document.querySelector('[data-update-accept]').click()");
+      await pause(600);
+      if(i<2 && actions.length!==i+1)throw Error('Unexpected close '+actions);
+    }
+    if(actions.join()!=='save,save,save,2.0.0,close')throw Error(actions.join());
+    console.log('Save guards OK');
+    w.destroy();app.exit(0);return;
+  }
+  if(testRec){
+    await js('window.alert=msg=>{window.err=msg};void 0');
+    async function exportRec(images=false){
+      await pause(300);
+      await js("Array.from(document.querySelectorAll('.top-toolbar button')).find(b=>/REC/i.test(b.textContent)).click()");
+      await pause(180);
+      const prev=saved;
+      if(images)await js(`(async()=>{
+        const files=new DataTransfer(),canvas=document.createElement('canvas');
+        canvas.width=321;canvas.height=181;
+        for(const i of [10,1,2]){
+          const c=canvas.getContext('2d');
+          c.fillStyle=i===10?'blue':i===1?'red':'green';c.fillRect(0,0,321,181);
+          files.items.add(new File([await new Promise(r=>canvas.toBlob(r,'image/jpeg'))],'step_'+i+'.jpg',{type:'image/jpeg'}));
+        }
+        const original=HTMLInputElement.prototype.click;
+        HTMLInputElement.prototype.click=function(){this.files=files.files;this.dispatchEvent(new Event('change'))};
+        try{document.querySelector('[data-rec-images]').click()}finally{HTMLInputElement.prototype.click=original}
+      })()`);
+      else await js("Array.from(document.querySelectorAll('[data-tb-popover] button')).find(b=>b.textContent.includes('Exportar Timelapse')).click()");
+      for(let i=0;i<100&&saved===prev;i++){
+        await pause(120);
+        const err=await js('window.err');
+        if(err)throw Error(err);
+      }
+      if(saved===prev)throw Error('Timeout');
+    }
+    await draw(1);await exportRec();
+    for(let k=2;k<=30;k++)await draw(k);
+    await exportRec();
+    await exportRec(true);
+    const {execFileSync}=require('node:child_process');
+    for(const [i,count] of [1,30,3].entries()){
+      const file=path.join(profile,'rec-'+(i+1)+'.mp4');
+      const stream=JSON.parse(execFileSync('ffprobe',['-v','error','-count_frames','-show_streams','-of','json',file])).streams[0];
+      if(stream.codec_name!=='h264'||Number(stream.nb_read_frames)!==count||Math.abs(Number(stream.duration)-count/15)>.001)throw Error('Invalid MP4 '+file);
+      if(i===2){
+        const rgb=execFileSync('ffmpeg',['-v','error','-i',file,'-vf','scale=1:1','-f','rawvideo','-pix_fmt','rgb24','-']);
+        if(rgb[0]<180||rgb[4]<90||rgb[8]<180)throw Error('Incorrect sequence order');
+      }
+      console.log('MP4 OK',count,stream.width,stream.height);
+    }
+    w.destroy();app.exit(0);return;
+  }
   if(process.argv.includes('--brushes')){
     const presets=await js("window.benchPresets");
     if(!presets?.length)throw Error('Run node scripts/build-brush-bench.cjs first and set CELSKETCH_BENCH_DIR');

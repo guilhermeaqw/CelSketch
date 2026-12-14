@@ -22,7 +22,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { useHarmonyStore } from '../store/useHarmonyStore';
 import { hasActivePostProcess } from '../utils/postProcessUtils';
 import { parseExternalArtwork } from '../utils/importer';
-import { pickSupportedVideoCodec } from '../utils/exporter';
+
 import { decodeAudioBufferTrack } from '../utils/appUtils';
 import { unpackProjectPayload } from '../utils/projectCodec';
 import { countPendingTasks } from '../utils/notesUtils';
@@ -40,7 +40,8 @@ export const TitleBar: React.FC<{ onOpenWheel: () => void }> = ({ onOpenWheel })
   const [openMenu, setOpenMenu] = useState<string | null>(null);
   const [openPopover, setOpenPopover] = useState<{ kind: 'guides' | 'rec' | 'stroke'; left: number; top: number } | null>(null);
   const [recentProjects, setRecentProjects] = useState<string[]>(() => loadRecentPaths());
-  const [timelapseBusy, setTimelapseBusy] = useState(false);
+  const [recProgress, setRecProgress] = useState<number | null>(null);
+  const timelapseBusy = recProgress !== null;
   const layoutRef = useRef<HTMLDivElement>(null);
 
   const hidden = useLayoutStore(s=>s[workspace].hidden);
@@ -200,81 +201,24 @@ export const TitleBar: React.FC<{ onOpenWheel: () => void }> = ({ onOpenWheel })
     setNewProjectModalOpen(true);
   };
 
-  const handleExportTimelapse = async () => {
-    const timelapseFrames = useHarmonyStore.getState().timelapseFrames;
-    if (!window.harmonyAPI || timelapseFrames.length === 0 || timelapseBusy) return;
-    setTimelapseBusy(true);
-    let stream: MediaStream | null = null;
+  const handleExportTimelapse = async (files?: File[]) => {
+    const frames = files ?? useHarmonyStore.getState().timelapseFrames;
+    if (!window.harmonyAPI || !frames.length || timelapseBusy) return;
+    setRecProgress(0);
     try {
-      const firstImg = new Image();
-      firstImg.src = timelapseFrames[0];
-      await new Promise<void>((r) => {
-        firstImg.onload = () => r();
-        firstImg.onerror = () => r();
-      });
-      const canvas = document.createElement('canvas');
-      canvas.width = firstImg.naturalWidth || 960;
-      canvas.height = firstImg.naturalHeight || 540;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return;
-
-      const codec = pickSupportedVideoCodec();
-      stream = canvas.captureStream(0);
-      let videoTrack = stream.getVideoTracks()[0] as MediaStreamTrack & { requestFrame?: () => void };
-      if (!videoTrack || typeof videoTrack.requestFrame !== 'function') {
-        stream.getTracks().forEach((t) => t.stop());
-        stream = canvas.captureStream(15);
-        videoTrack = stream.getVideoTracks()[0] as MediaStreamTrack & { requestFrame?: () => void };
-      }
-      const recorder = new MediaRecorder(stream, { mimeType: codec.mimeType, videoBitsPerSecond: 6_000_000 });
-      const chunks: Blob[] = [];
-      recorder.ondataavailable = (ev) => {
-        if (ev.data.size > 0) chunks.push(ev.data);
-      };
-      const done = new Promise<Blob>((resolve, reject) => {
-        recorder.onstop = () => resolve(new Blob(chunks, { type: codec.mimeType }));
-        recorder.onerror = (ev) =>
-          reject(new Error(`Erro no MediaRecorder: ${(ev as ErrorEvent).message || 'falha'}`));
-      });
-      ctx.drawImage(firstImg, 0, 0, canvas.width, canvas.height);
-      recorder.start();
-      let nextTick = performance.now();
-      for (let i = 0; i < timelapseFrames.length; i++) {
-        if (i > 0) {
-          const img = new Image();
-          img.src = timelapseFrames[i];
-          await new Promise<void>((r) => {
-            img.onload = () => r();
-            img.onerror = () => r();
-          });
-          ctx.clearRect(0, 0, canvas.width, canvas.height);
-          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        }
-        videoTrack?.requestFrame?.();
-        const now = performance.now();
-        nextTick = Math.max(nextTick + 66.7, now + 45);
-        await new Promise((r) => setTimeout(r, Math.max(1, nextTick - now)));
-      }
-      await new Promise((r) => setTimeout(r, 67));
-      if (recorder.state !== 'inactive') recorder.stop();
-      const blob = await done;
-      const buf = await blob.arrayBuffer();
+      const { encodeTimelapse } = await import('../utils/encodeTimelapse');
+      const bytes = await encodeTimelapse(frames, setRecProgress);
       const safeName = (projectName || 'CelSketch').replace(/[<>:"/\\|?*\x00-\x1f]/g, '_');
-      const saveRes = await window.harmonyAPI.saveBinaryFile(
-        `${safeName}_timelapse.${codec.ext}`,
-        `${codec.label} Timelapse`,
-        [codec.ext],
-        new Uint8Array(buf)
+      const result = await window.harmonyAPI.saveBinaryFile(
+        safeName + '_timelapse.mp4', 'Timelapse MP4', ['mp4'], bytes
       );
-      if (saveRes?.error) {
-        window.alert(`Erro ao salvar timelapse: ${saveRes.error}`);
-      }
-    } catch (err) {
-      console.error('Timelapse export failed:', err);
-      window.alert('Não foi possível exportar o vídeo de Timelapse.');
+      if (result?.error) window.alert('Erro ao salvar o vídeo: ' + result.error);
+    } catch (error) {
+      console.error('Timelapse export failed:', error);
+      window.alert(error instanceof Error && error.message.startsWith('Não foi possível ler')
+        ? error.message : 'Falha ao gerar o MP4. As imagens foram preservadas. Tente novamente com a sequência salva.');
     } finally {
-      stream?.getTracks().forEach((t) => t.stop());
-      setTimelapseBusy(false);
+      setRecProgress(null);
     }
   };
 
@@ -743,7 +687,7 @@ export const TitleBar: React.FC<{ onOpenWheel: () => void }> = ({ onOpenWheel })
           data-recording={timelapseRecording}
           title="Gravação de Processo / Timelapse (Auto-Rec)"
         >
-          <span>{timelapseRecording ? '● REC' : '○ REC'}</span>
+          <span>{timelapseBusy ? 'MP4 ' + recProgress + '%' : timelapseRecording ? '● REC' : '○ REC'}</span>
           {timelapseCount > 0 && (
             <span className="action-count">
               {timelapseCount}

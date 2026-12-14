@@ -1,3 +1,4 @@
+import { UpdateOffer, useUpdatePoll } from './UpdateOffer';
 import { LauncherUpdateOverlay, UpdateNotice } from './LauncherUpdateOverlay';
 import { ActivityPanel } from './ActivityPanel';
 import type { LibraryAction } from '../../electron/libraryAction';
@@ -133,6 +134,7 @@ export const LauncherApp: React.FC = () => {
   const [editorOpen, setEditorOpen] = useState(false);
 
   const [activeTab, setActiveTab] = useState<'general' | 'news' | 'activity'>('general');
+  const [dismissed,setDismissed]=useState('');
   const [phase, setPhase] = useState<UpdaterPhase>('checking');
   const [updateInfo, setUpdateInfo] = useState<UpdateCheckResult | null>(null);
   const [progress, setProgress] = useState<UpdateDownloadProgress | null>(null);
@@ -156,7 +158,20 @@ export const LauncherApp: React.FC = () => {
   const installing = useRef(false);
 
 
+  useUpdatePoll(!launching && (phase==='up-to-date'||phase==='error'||phase==='available'),async()=>{
+    const api=window.harmonyAPI;
+    if(!api?.checkForUpdates || downloading.current || installing.current)return;
+    try{
+      const result=await api.checkForUpdates();
+      if(result.error || downloading.current || installing.current || attemptedVersion.current===result.latestVersion)return;
+      setUpdateInfo(result);
+      if(result.updateAvailable)setAutoLaunchCountdown(null);
+      setPhase(result.updateAvailable?'available':'up-to-date');
+    }catch{ /* Keep background network failures silent. */ }
+  });
+
   const runUpdateCheck = async (allowAutoLaunch = false) => {
+    setDismissed('');
     const api = window.harmonyAPI;
     if (!api?.checkForUpdates) {
       setPhase('up-to-date');
@@ -224,11 +239,19 @@ export const LauncherApp: React.FC = () => {
       if (active) runUpdateCheck(true);
     })();
 
+    const unsubStatus = api?.onUpdateStatusChanged?.(result=>{
+      if(active && result.approvedByEditor && !downloading.current && !installing.current){
+        attemptedVersion.current=null;
+        setUpdateInfo(result);
+        setPhase('available');
+      }
+    });
     const unsubProgress = api?.onUpdateProgress?.((p) => {
       if (active) setProgress(p);
     });
     return () => {
       active = false;
+      unsubStatus?.();
       unsubProgress?.();
     };
   }, []);
@@ -283,7 +306,13 @@ export const LauncherApp: React.FC = () => {
       return;
     }
     if (downloading.current) return;
+    if (!updateInfo.approvedByEditor && (await window.harmonyAPI.getAppInfo?.())?.editorOpen) {
+      await window.harmonyAPI.launchEditor?.({reviewUpdate:true});
+      return;
+    }
+    if (downloading.current) return;
     downloading.current = true;
+    setDismissed(updateInfo.latestVersion);
     attemptedVersion.current = updateInfo.latestVersion;
     visibleSince.current = performance.now();
     setPhase('downloading');
@@ -324,7 +353,7 @@ export const LauncherApp: React.FC = () => {
   };
 
   useEffect(() => {
-    if (phase !== 'available' || installMode === 'dev' || launching ||
+    if (!updateInfo?.approvedByEditor || phase !== 'available' || installMode === 'dev' || launching ||
         !updateInfo?.assetUrl || !updateInfo.assetName || !window.harmonyAPI?.downloadUpdate ||
         attemptedVersion.current === updateInfo.latestVersion) return;
     void handleDownloadUpdate();
@@ -398,7 +427,10 @@ export const LauncherApp: React.FC = () => {
     error: 'Falha na atualização'
   }[phase];
 
-  return <><WelcomeScreen host={{
+  return <>
+    {phase==='available' && !updateInfo?.approvedByEditor && !launching && dismissed!==version && installMode!=='dev' &&
+      <UpdateOffer version={version} accept={handleDownloadUpdate} later={()=>setDismissed(version)}/>}
+    <WelcomeScreen host={{
     interact: cancelAutoLaunch,
     openFile: path => handleLaunchEditor(path),
     pickFile: handlePickProject,
@@ -429,7 +461,7 @@ export const LauncherApp: React.FC = () => {
                 <Download size={14} />Atualizar{updateInfo?.assetSize ? ` · ${formatBytes(updateInfo.assetSize)}` : ''}
               </button>}
 
-              {phase === 'ready' && <button className="launcher-update-action" onClick={() => handleInstallNow(false)}>Instalar agora</button>}
+              {phase === 'ready' && !editorOpen && <button className="launcher-update-action" onClick={() => handleInstallNow(false)}>Instalar agora</button>}
             </section>
 {autoLaunchCountdown !== null && <div className="launcher-transfer">Abrindo em {autoLaunchCountdown}s…
             <button onClick={cancelAutoLaunch}>Cancelar</button></div>}

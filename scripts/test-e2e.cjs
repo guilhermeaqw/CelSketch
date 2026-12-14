@@ -31,6 +31,7 @@ ipcMain.handle('updater:check', () => ({
   installMode: 'installed', assetUrl: 'https://example.invalid/test.asar', assetName: 'test.asar'
 }));
 ipcMain.handle('updater:download', () => {
+  editorRunning = true; // Editor opened during the transfer.
   downloadCount++;
   return { ok: true, filePath: 'test.asar' };
 });
@@ -122,8 +123,8 @@ app.whenReady().then(async () => {
     await clickLauncher('[data-new-project-create]');
     if (requestedScene?.width !== 1920 || requestedScene?.height !== 1080) throw new Error('Configuração de projeto perdida');
     requestedScene = null;
-    offerUpdate = true;
-    editorRunning = true;
+    offerUpdate = false;
+    editorRunning = false;
     await launcherWin.loadFile(distHtml, { query: { mode: 'launcher' } });
     const waitUntil = async (condition) => {
       for (let i = 0; i < 100; i++) {
@@ -132,6 +133,20 @@ app.whenReady().then(async () => {
       }
       throw new Error('Launcher update state timed out');
     };
+    await waitUntil(()=>launcherWin.webContents.executeJavaScript("document.querySelector('.launcher-status h2')?.textContent.includes('está atualizado')"));
+    offerUpdate = true;
+    await launcherWin.webContents.executeJavaScript(`(()=>{
+      const now=Date.now;
+      Date.now=()=>now()+61000;
+      window.dispatchEvent(new Event('focus'));
+      Date.now=now;
+    })()`);
+    await waitUntil(()=>launcherWin.webContents.executeJavaScript("!!document.querySelector('[data-update-later]')"));
+    await clickLauncher('[data-update-later]');
+    if(downloadCount || installRequests.length)throw Error('Download sem consentimento');
+    await clickLauncher('button[title="Verificar atualizações"]');
+    await waitUntil(()=>launcherWin.webContents.executeJavaScript("!!document.querySelector('[data-update-accept]')"));
+    await clickLauncher('[data-update-accept]');
     await waitUntil(() => launcherWin.webContents.executeJavaScript(
       "document.querySelector('[role=status]')?.textContent.includes('ao fechar o editor')"
     ));
