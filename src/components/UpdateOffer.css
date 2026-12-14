@@ -15,3 +15,31 @@
 
 .cs-offer button[data-update-later]{float:right;display:grid;place-items:center;margin:-6px -6px 0 4px;color:var(--text-muted)}
 .cs-offer button[data-update-discard]:hover{background:color-mix(in srgb,#f34456 14%,transparent)}
+
+dialog.cs-save-update { margin:auto; }
+.cs-discard-update {
+  box-sizing:border-box;
+  width:min(408px,calc(100vw - 32px));
+  padding:22px;
+}
+.cs-discard-update::backdrop { background:rgb(8 10 16 / 52%); }
+.cs-discard-heading,.cs-discard-actions { display:flex;align-items:center;gap:10px; }
+.cs-discard-heading svg { flex:none;color:color-mix(in srgb,#f25454 78%,var(--text-main)); }
+.cs-discard-heading h2 { margin:0;font-size:16px;font-weight:600;line-height:1.35; }
+.cs-discard-update p { margin:12px 0 22px;line-height:1.55;color:var(--text-muted); }
+.cs-discard-update strong { color:var(--text-main);font-weight:600; }
+.cs-discard-actions { justify-content:flex-end;flex-wrap:wrap; }
+.cs-discard-actions button {
+  padding:9px 14px;
+  font:inherit;
+  font-weight:500;
+  border:1px solid var(--studio-line);
+  border-radius:8px;
+  color:var(--text-main);
+  background:var(--bg-input);
+  cursor:pointer;
+}
+.cs-discard-actions button:hover { background:var(--studio-selected); }
+.cs-discard-actions button[data-confirm-discard] { background:#b62c3c;color:white;border-color:transparent; }
+.cs-discard-actions button[data-confirm-discard]:hover { background:#a02032; }
+.cs-discard-actions button:focus { outline:2px solid var(--accent-blue);outline-offset:3px; }

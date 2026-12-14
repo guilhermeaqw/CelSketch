@@ -1,3 +1,4 @@
+import { AddBrushNode } from './AddBrushNode';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Trash2, GripVertical, Link2, RotateCcw, Workflow, X } from 'lucide-react';
@@ -45,12 +46,39 @@ export default function BrushNodes({preset,erase,close}:{preset:BrushPresetId;er
     const saved=preference(layoutKey,load());
     return Array.isArray(saved)&&saved.length===nodes.length+4&&saved.every(p=>p&&Number.isFinite(p.x)&&Number.isFinite(p.y))?saved:layout(nodes.length);
   });
-  const height=Math.max(540,...pos.map((p,i)=>p.y+(i>=4?180:240)));
   const [tip,setTip]=useState<Point|null>(null);
   const cable=useRef<{x:number;y:number;id:number;previous:number|null}>();
   const movedCable=useRef(false);
   const width=(i:number)=>widths[i]??230;
   const scroll=useRef<HTMLDivElement>(null);
+  const [view,setView]=useState({x:0,y:0,z:1});
+  const [menu,showMenu]=useState<Point|null>(null);
+  const pan=useRef<{id:number;x:number;y:number}>();
+  const pointer=useRef<Point>();
+  const local=(x:number,y:number)=>({x:(x-view.x)/view.z,y:(y-view.y)/view.z});
+  function frame(){
+    const box=scroll.current!;
+    const left=Math.min(...pos.map(p=>p.x)),top=Math.min(...pos.map(p=>p.y));
+    const w=Math.max(...pos.map((p,i)=>p.x+width(i)))-left;
+    const h=Math.max(...pos.map((p,i)=>p.y+([80,210,240,190][i]??175)))-top;
+    const z=Math.max(.05,Math.min(1,(box.clientWidth-44)/w,(box.clientHeight-44)/h));
+    setView({x:(box.clientWidth-w*z)/2-left*z,y:(box.clientHeight-h*z)/2-top*z,z});
+  }
+  useLayoutEffect(()=>{
+    const box=scroll.current!;
+    function wheel(e:WheelEvent){
+      if((e.target as HTMLElement).closest('.node-picker'))return;
+      e.preventDefault();
+      if(pan.current||drag.current||cable.current)return;
+      const r=box.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;
+      setView(v=>{
+        const z=Math.max(.05,Math.min(3,v.z*Math.exp(-Math.sign(e.deltaY)*.14)));
+        return {z,x:x-(x-v.x)*z/v.z,y:y-(y-v.y)*z/v.z};
+      });
+    }
+    box.addEventListener('wheel',wheel,{passive:false});
+    return ()=>box.removeEventListener('wheel',wheel);
+  },[]);
   function position(next:Point[]){
     setPos(next);
     remember(layoutKey,next);
@@ -77,13 +105,14 @@ export default function BrushNodes({preset,erase,close}:{preset:BrushPresetId;er
   function add(kind:BrushNode['kind']){
     const node:BrushNode={kind,inputs:[source??1,2],curve:[.7,.92],percent:50};
     save({...graph,nodes:[...nodes,node]});
-    const next=layout(nodes.length+1);
-    const slot=next.slice(4).find(q=>pos.every((p,i)=>
-      p.x+width(i)+8<=q.x||p.x>=q.x+238||i<4&&p.y+[80,210,240,190][i]+8<=q.y||
-      (i>=4&&p.y+174<=q.y)||p.y>=q.y+174));
-    position([...pos,slot??{x:22,y:height+12}]);
+    if(!menu)return;
+    const box=scroll.current!;
+    const x=Math.max(12,Math.min(menu.x,box.clientWidth-242*view.z));
+    const y=Math.max(12,Math.min(menu.y,box.clientHeight-185*view.z));
+    position([...pos,local(x,y)]);
     pick(null);
-    requestAnimationFrame(()=>scroll.current?.scrollTo({top:scroll.current.scrollHeight}));
+    showMenu(null);
+    box.focus();
   }
   function change(k:number,patch:Partial<BrushNode>){
     save({...graph,nodes:nodes.map((node,j)=>j===k?{...node,...patch}:node)});
@@ -118,16 +147,46 @@ export default function BrushNodes({preset,erase,close}:{preset:BrushPresetId;er
     </div>;
   }
   return createPortal(<dialog ref={dialog} className="brush-nodes" aria-label="Nós do pincel"
-    onKeyDown={e=>{e.stopPropagation();if(e.key==='Escape'&&source!==null){e.preventDefault();pick(null)}}} onCancel={e=>{e.preventDefault();close()}}>
+    onKeyDown={e=>{
+      e.stopPropagation();
+      if(e.defaultPrevented||menu)return;
+      if(e.key==='Escape'&&source!==null){e.preventDefault();pick(null)}
+      if(e.key==='Home'){e.preventDefault();frame()}
+      if(e.shiftKey&&e.code==='KeyA'){
+        e.preventDefault();
+        showMenu(pointer.current??{x:scroll.current!.clientWidth/2,y:scroll.current!.clientHeight/2});
+      }
+    }} onCancel={e=>{e.preventDefault();close()}}>
     <header><Workflow size={18}/><strong>{erase?'Borracha':brushLabel(preset)}</strong>
-      <button onClick={()=>add('curve')}>+ Curva</button>
-      <button onClick={()=>add('mix')}>+ Mistura</button>
-      {source!==null?<button onClick={()=>pick(null)}>{names[source]} → escolha uma entrada · Cancelar</button>:<span>Saída → entrada</span>}
-      <button title="Restaurar posições" onClick={()=>{position(layout(nodes.length))}}><RotateCcw size={15}/></button>
+      <button title="Enquadrar todos (Home)" onClick={frame}>{Math.round(view.z*100)}%</button>
+      {source!==null?<button onClick={()=>pick(null)}>{names[source]} → escolha uma entrada · Cancelar</button>:<span>Adicionar · Shift+A</span>}
+      <button title="Restaurar posições" onClick={()=>{position(layout(nodes.length));setView({x:0,y:0,z:1})}}><RotateCcw size={15}/></button>
       <button title="Voltar ao editor comum" onClick={close}><X size={17}/></button>
     </header>
-    <div ref={scroll} className="node-scroll"><div className="node-board" style={{height}}>
-      <svg width="830" height={height} aria-hidden>{links.map(([a,b,y],i)=>
+    <div ref={scroll} className="node-scroll" tabIndex={-1}
+      style={{backgroundPosition:view.x+'px '+view.y+'px',backgroundSize:Math.max(7,17*view.z)+'px '+Math.max(7,17*view.z)+'px'}}
+      onContextMenu={e=>{
+        e.preventDefault();e.stopPropagation();
+        if((e.target as HTMLElement).closest('section,.node-picker'))return;
+        const r=e.currentTarget.getBoundingClientRect();
+        showMenu({x:e.clientX-r.left,y:e.clientY-r.top});
+      }}
+      onPointerDownCapture={e=>{
+        if(e.button!==1||menu||drag.current||cable.current)return;
+        e.preventDefault();e.stopPropagation();
+        e.currentTarget.setPointerCapture(e.pointerId);
+        pan.current={id:e.pointerId,x:e.clientX-view.x,y:e.clientY-view.y};
+        e.currentTarget.style.cursor='grabbing';
+      }}
+      onPointerMove={e=>{
+        const r=e.currentTarget.getBoundingClientRect();
+        pointer.current={x:e.clientX-r.left,y:e.clientY-r.top};
+        const p=pan.current;
+        if(p?.id===e.pointerId)setView({...view,x:e.clientX-p.x,y:e.clientY-p.y});
+      }}
+      onLostPointerCapture={e=>{if(pan.current?.id===e.pointerId){pan.current=undefined;e.currentTarget.style.cursor=''}}}>
+      <div className="node-board" style={{transform:'translate('+view.x+'px,'+view.y+'px) scale('+view.z+')'}}>
+      <svg width="830" height="540" style={{overflow:"visible"}} aria-hidden>{links.map(([a,b,y],i)=>
         <path key={i} d={wire({x:pos[a].x+width(a),y:pos[a].y+19},
           {x:pos[b].x,y:pos[b].y+(y??(i>=2?(i%2?88:58):19))})} fill="none" stroke={i%2?'#a289fa':'var(--accent-blue)'} strokeWidth={2}/>
       )}
@@ -144,8 +203,8 @@ export default function BrushNodes({preset,erase,close}:{preset:BrushPresetId;er
             const d=drag.current;
             if(!d||d.id!==e.pointerId)return;
             setPos(d.points.map((p,j)=>i!==j?p:{
-              x:Math.max(0,Math.min(830-width(i),p.x+e.clientX-d.start.x)),
-              y:Math.max(0,Math.min(height-(i>=4?180:240),p.y+e.clientY-d.start.y))}));
+              x:p.x+(e.clientX-d.start.x)/view.z,
+              y:p.y+(e.clientY-d.start.y)/view.z}));
           }} onPointerUp={e=>{
             if(drag.current?.id===e.pointerId){remember(layoutKey,pos);drag.current=undefined}
           }} onLostPointerCapture={()=>{if(drag.current)setPos(drag.current.points);drag.current=undefined}}>
@@ -167,9 +226,7 @@ export default function BrushNodes({preset,erase,close}:{preset:BrushPresetId;er
               pick(i>3?i-1:i);
               const box=scroll.current!;
               const rect=box.getBoundingClientRect();
-              if(e.clientY<rect.top+32)box.scrollTop-=12;
-              if(e.clientY>rect.bottom-32)box.scrollTop+=12;
-              setTip({x:e.clientX-rect.left+box.scrollLeft,y:e.clientY-rect.top+box.scrollTop});
+              setTip(local(e.clientX-rect.left,e.clientY-rect.top));
             }}
             onPointerUp={e=>{
               if(cable.current?.id!==e.pointerId)return;
@@ -219,6 +276,10 @@ export default function BrushNodes({preset,erase,close}:{preset:BrushPresetId;er
             <small>{size} px · {Math.round(opacity*100)}%{size>28?' · reduzido':''}</small>
           </>}
         </section>)}
-    </div></div>
+    </div>
+      {menu&&<AddBrushNode add={add} close={()=>{showMenu(null);scroll.current?.focus()}}
+        x={Math.max(4,Math.min(menu.x,scroll.current!.clientWidth-252))}
+        y={Math.max(4,Math.min(menu.y,scroll.current!.clientHeight-236))}/>}
+    </div>
   </dialog>,document.body);
 }

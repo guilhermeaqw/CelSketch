@@ -248,8 +248,13 @@ app.whenReady().then(async()=>{
     await click('.curve-open');
     await pause(200);
     if(!await js("document.querySelector('.route select').value==='3'"))throw Error('Lost mix');
-    await click('.brush-nodes>header button:first-of-type');
-    await click('.brush-nodes>header button:nth-of-type(2)');
+    async function addNode(kind,y){
+      await js("(()=>{const b=document.querySelector('.node-scroll'),r=b.getBoundingClientRect();b.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,clientX:r.x+12,clientY:r.y+"+y+"}))})()");
+      await pause(100);
+      await click('[data-add-node='+kind+']');
+    }
+    await addNode('curve',10);
+    await addNode('mix',310);
     await click('.jack[data-source="4"]');
     await click('[data-node="6"] .jack[data-channel="0"]');
     await click('.jack[data-source="3"]');
@@ -261,7 +266,7 @@ app.whenReady().then(async()=>{
     await click('.curve-open');
     await pause(200);
     if(!await js("Array.from(document.querySelectorAll('.route select'),e=>e.value).join()==='5,1,1,2,4,3'"))throw Error('Graph not restored');
-    await click('.brush-nodes>header button:first-of-type');
+    await addNode('curve',10);
     await click('[data-node="7"] .remove-node');
     if(!await js("document.querySelectorAll('.node-board section').length===7"))throw Error('Delete failed');
     await js("document.querySelector('.node-scroll').scrollTop=0");
@@ -273,6 +278,22 @@ app.whenReady().then(async()=>{
     mouse('mouseMove',tx,ty);await pause(80);
     mouse('mouseUp',tx,ty);await pause(200);
     if(!await js("document.querySelector('.route select').value==='0'"))throw Error('Cable drag failed');
+    const transform=()=>js("document.querySelector('.node-board').style.transform");
+    const startView=await transform();
+    await js("document.querySelector('.node-scroll').dispatchEvent(new WheelEvent('wheel',{clientX:300,clientY:250,deltaY:-120,bubbles:true}))");
+    await pause(150);
+    const zoomed=await transform();
+    if(zoomed===startView)throw Error('Zoom failed');
+    for(const [type,x] of [['mouseDown',310],['mouseMove',390],['mouseUp',390]]){
+      wc.sendInputEvent({type,x,y:280,button:'middle',clickCount:1,modifiers:type==='mouseUp'?[]:['middleButtonDown']});
+      await pause(100);
+    }
+    if(zoomed===await transform())throw Error('Pan failed');
+    await js("document.querySelector('.brush-nodes').dispatchEvent(new KeyboardEvent('keydown',{bubbles:true,code:'KeyA',shiftKey:true}))");
+    await pause(120);
+    await js("(()=>{const box=document.querySelector('.node-picker input');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(box,'pressao');box.dispatchEvent(new Event('input',{bubbles:true}))})()");
+    await pause(120);
+    if(!await js("document.querySelectorAll('[data-add-node]').length===1&&!!document.querySelector('[data-add-node=curve]')"))throw Error('Search failed');
     console.log('Curve and nodes OK');
     w.destroy();app.exit(0);return;
   }
@@ -373,7 +394,10 @@ app.whenReady().then(async()=>{
     await draw(2);
     await pause(200);
     for(const confirm of [false,true]){
-      await js("window.confirm=()=>"+confirm+";document.querySelector('[data-update-discard]').click()");
+      await js("document.querySelector('[data-update-discard]').click()");
+      await pause(150);
+      if(!await js("document.activeElement.textContent.trim()==='Cancelar'"))throw Error('Unsafe initial focus');
+      await js(confirm?"document.querySelector('[data-confirm-discard]').click()":"document.activeElement.click()");
       await pause(300);
       if(actions.length!==(confirm?7:5))throw Error(actions.join());
     }

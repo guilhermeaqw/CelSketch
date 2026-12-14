@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
-import { Download, X } from 'lucide-react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { AlertTriangle, Download, X } from 'lucide-react';
 import type { UpdateCheckResult } from '../types/harmony';
 import { useHarmonyStore } from '../store/useHarmonyStore';
 import { saveOpenScenes } from '../utils/projectSave';
@@ -42,6 +42,41 @@ export function UpdateOffer({version, accept, later, discard, error='', busy=fal
   </aside>;
 }
 
+function DiscardUpdateDialog({version, cancel, confirm}:{
+  version:string; cancel:()=>void; confirm:()=>void;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const safeAction = useRef<HTMLButtonElement>(null);
+
+  useLayoutEffect(()=>{
+    const modal = dialog.current!;
+    modal.showModal();
+    safeAction.current?.focus();
+    return ()=>modal.close();
+  },[]);
+
+  return <dialog ref={dialog} className="cs-save-update cs-discard-update"
+    aria-labelledby="cs-discard-title" aria-describedby="cs-discard-description"
+    onKeyDown={e=>e.stopPropagation()}
+    onCancel={e=>{e.preventDefault();cancel()}}>
+    <div className="cs-discard-heading">
+      <AlertTriangle size={20} aria-hidden="true"/>
+      <h2 id="cs-discard-title">Descartar alterações e atualizar?</h2>
+    </div>
+    <p id="cs-discard-description">
+      Ao atualizar para o CelSketch {version}, você perderá as alterações não salvas
+      de <strong>todos os projetos abertos</strong>. Essa ação não pode ser desfeita.
+    </p>
+    <div className="cs-discard-actions">
+      <button type="button" ref={safeAction} onClick={cancel}>Cancelar</button>
+      <button type="button" data-confirm-discard onClick={()=>{
+        dialog.current?.close();
+        confirm();
+      }}>Descartar e atualizar</button>
+    </div>
+  </dialog>;
+}
+
 export function EditorUpdateOffer() {
   const [offer,setOffer] = useState<UpdateCheckResult>();
   const [error,setError] = useState('');
@@ -64,11 +99,14 @@ export function EditorUpdateOffer() {
   useUpdatePoll(!busy,()=>{void window.harmonyAPI?.checkForUpdates?.().catch(()=>{})});
   const dirty = useHarmonyStore(s=>s.isDirty || s.openScenes.some(scene=>scene.id!==s.activeSceneId && scene.isDirty));
   const [discarding,setDiscarding] = useState(false);
+  const [discardVersion,setDiscardVersion] = useState<string|null>(null);
+  useEffect(()=>{
+    if(!dirty || discardVersion!==offer?.latestVersion) setDiscardVersion(null);
+  },[dirty,discardVersion,offer?.latestVersion]);
   if(!offer)return null;
   async function accept(discard=false){
     const api=window.harmonyAPI;
     if(busy||!offer||!api?.openLauncher||!api.confirmClose)return;
-    if(discard && !window.confirm('Descartar as alterações não salvas de todos os projetos abertos e atualizar? Esta ação não pode ser desfeita.')) return;
     setDiscarding(discard);
     setBusy(true);
     setError('');
@@ -89,8 +127,12 @@ export function EditorUpdateOffer() {
     }
   }
   return <>
-    <UpdateOffer version={offer.latestVersion} discard={dirty?()=>accept(true):undefined} busy={busy} error={error} accept={()=>accept()}
+    <UpdateOffer version={offer.latestVersion} discard={dirty?()=>setDiscardVersion(offer.latestVersion):undefined} busy={busy} error={error} accept={()=>accept()}
       later={()=>{dismissed.current=offer.latestVersion;setOffer(undefined);setError('')}}/>
-    <dialog ref={dialog} className="cs-save-update" onCancel={e=>e.preventDefault()}>{discarding || !dirty?'Preparando atualização…':'Salvando projetos…'}</dialog>
+    {dirty && !busy && discardVersion===offer.latestVersion &&
+      <DiscardUpdateDialog version={offer.latestVersion}
+        cancel={()=>setDiscardVersion(null)}
+        confirm={()=>{setDiscardVersion(null);void accept(true)}}/>}
+    <dialog ref={dialog} className="cs-save-update" onKeyDown={e=>e.stopPropagation()} onCancel={e=>e.preventDefault()}>{discarding || !dirty?'Preparando atualização…':'Salvando projetos…'}</dialog>
   </>;
 }
