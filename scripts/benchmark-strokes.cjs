@@ -110,7 +110,7 @@ app.whenReady().then(async()=>{
     let n=0;for(let i=3;i<d.length;i+=4)n+=d[i];return n
   }).reduce((a,b)=>a+b,0)`);
   const mouse=(type,x,y)=>wc.sendInputEvent({type,x,y,button:'left',clickCount:1,
-    modifiers:(type==='mouseMove'||(type==='mouseDown'&&process.argv.includes('--quick-brush-check')))?['leftButtonDown']:[]});
+    modifiers:(type==='mouseMove'||(type==='mouseDown'&&(process.argv.includes('--quick-brush-check')||process.argv.includes('--curve-check'))))?['leftButtonDown']:[]});
   const draw=async k=>{
     await js(`window.done=new Promise(resolve=>window.addEventListener('pointerup',()=>
       requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(true))),{once:true,capture:true}));void 0`);
@@ -248,6 +248,31 @@ app.whenReady().then(async()=>{
     await click('.curve-open');
     await pause(200);
     if(!await js("document.querySelector('.route select').value==='3'"))throw Error('Lost mix');
+    await click('.brush-nodes>header button:first-of-type');
+    await click('.brush-nodes>header button:nth-of-type(2)');
+    await click('.jack[data-source="4"]');
+    await click('[data-node="6"] .jack[data-channel="0"]');
+    await click('.jack[data-source="3"]');
+    await click('[data-node="6"] .jack[data-channel="1"]');
+    await click('.jack[data-source="5"]');
+    if(!await js("document.querySelectorAll('.node-board section')[4].querySelector('.jack[data-channel]').disabled"))throw Error('Cycle allowed');
+    await click('[data-node="3"] .jack[data-channel="0"]');
+    await click('.brush-nodes>header button:last-child');
+    await click('.curve-open');
+    await pause(200);
+    if(!await js("Array.from(document.querySelectorAll('.route select'),e=>e.value).join()==='5,1,1,2,4,3'"))throw Error('Graph not restored');
+    await click('.brush-nodes>header button:first-of-type');
+    await click('[data-node="7"] .remove-node');
+    if(!await js("document.querySelectorAll('.node-board section').length===7"))throw Error('Delete failed');
+    await js("document.querySelector('.node-scroll').scrollTop=0");
+    await pause(120);
+    const coords=await js("Array.from(document.querySelectorAll('.jack.out, .jack[data-channel]'),b=>{const r=b.getBoundingClientRect();return [Math.round(r.x+10),Math.round(r.y+10)]})");
+    const [sx,sy]=coords[0], [tx,ty]=coords[3];
+    mouse('mouseDown',sx,sy);await pause(80);
+    mouse('mouseMove',sx+30,sy);await pause(80);
+    mouse('mouseMove',tx,ty);await pause(80);
+    mouse('mouseUp',tx,ty);await pause(200);
+    if(!await js("document.querySelector('.route select').value==='0'"))throw Error('Cable drag failed');
     console.log('Curve and nodes OK');
     w.destroy();app.exit(0);return;
   }

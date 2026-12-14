@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { GripVertical, Link2, RotateCcw, Workflow, X } from 'lucide-react';
-import { useMix, useOutputs, type Source, usePressureCurve } from '../store/pressureCurves';
+import { Trash2, GripVertical, Link2, RotateCcw, Workflow, X } from 'lucide-react';
+import { useGraph, depends, removeNode, type BrushNode, usePressureCurve } from '../store/pressureCurves';
 import { useHarmonyStore } from '../store/useHarmonyStore';
 import { preference, remember } from '../store/illustration';
 import { brushLabel } from '../utils/brushCatalog';
@@ -35,7 +35,26 @@ function wire(a:Point,b:Point){
 }
 export default function BrushNodes({preset,erase,close}:{preset:BrushPresetId;erase:boolean;close:()=>void}){
   const dialog=useRef<HTMLDialogElement>(null);
-  const [pos,setPos]=useState(load);
+  const {graph,save,id}=useGraph(preset,erase);
+  const {outputs,nodes}=graph;
+  const layoutKey='graphPositions.'+id;
+  const layout=(count:number)=>Array.from({length:count+4},(_,i)=>initial[i]??{
+    x:20+((i-5)%3)*272,y:540+Math.floor((i-5)/3)*200
+  });
+  const [pos,setPos]=useState(()=>{
+    const saved=preference(layoutKey,load());
+    return Array.isArray(saved)&&saved.length===nodes.length+4&&saved.every(p=>p&&Number.isFinite(p.x)&&Number.isFinite(p.y))?saved:layout(nodes.length);
+  });
+  const height=Math.max(540,...pos.map((p,i)=>p.y+(i>=4?180:240)));
+  const [tip,setTip]=useState<Point|null>(null);
+  const cable=useRef<{x:number;y:number;id:number;previous:number|null}>();
+  const movedCable=useRef(false);
+  const width=(i:number)=>widths[i]??230;
+  const scroll=useRef<HTMLDivElement>(null);
+  function position(next:Point[]){
+    setPos(next);
+    remember(layoutKey,next);
+  }
   const drag=useRef<{id:number;start:Point;points:Point[]}>();
   const {linked,toggleLink}=usePressureCurve(preset,erase,true);
   const size=useHarmonyStore(s=>erase?s.eraserSize:s.brushSize);
@@ -47,26 +66,76 @@ export default function BrushNodes({preset,erase,close}:{preset:BrushPresetId;er
     node.showModal();
     return ()=>node.close();
   },[]);
-  const {outputs,connect}=useOutputs(preset,erase);
-  const [source,pick]=useState<Source|null>(null);
-  const {mix,change}=useMix(preset,erase);
-  const names=['Pressão','Tamanho','Opacidade','Mistura'];
-  const index=(n:Source)=>n===3?4:n;
-  const links=[[0,1],[linked?1:0,2],[index(outputs[0]),3],[index(outputs[1]),3],[mix.a,4],[mix.b,4]];
+  const [source,pick]=useState<number|null>(null);
+  const names=['Pressão','Tamanho','Opacidade',...nodes.map((n,k)=>
+    (n.kind==='curve'?'Curva':'Mistura')+(k?' '+(k+1):''))];
+  const index=(n:number)=>n>=3?n+1:n;
+  const links=[[0,1],[linked?1:0,2],[index(outputs[0]),3],[index(outputs[1]),3]];
+  nodes.forEach((node,k)=>{
+    if(node.kind==='mix')links.push([index(node.inputs[0]),k+4,58],[index(node.inputs[1]),k+4,88]);
+  });
+  function add(kind:BrushNode['kind']){
+    const node:BrushNode={kind,inputs:[source??1,2],curve:[.7,.92],percent:50};
+    save({...graph,nodes:[...nodes,node]});
+    const next=layout(nodes.length+1);
+    const slot=next.slice(4).find(q=>pos.every((p,i)=>
+      p.x+width(i)+8<=q.x||p.x>=q.x+238||i<4&&p.y+[80,210,240,190][i]+8<=q.y||
+      (i>=4&&p.y+174<=q.y)||p.y>=q.y+174));
+    position([...pos,slot??{x:22,y:height+12}]);
+    pick(null);
+    requestAnimationFrame(()=>scroll.current?.scrollTo({top:scroll.current.scrollHeight}));
+  }
+  function change(k:number,patch:Partial<BrushNode>){
+    save({...graph,nodes:nodes.map((node,j)=>j===k?{...node,...patch}:node)});
+  }
+  function drop(k:number){
+    if((outputs.includes(k+3)||nodes.some(n=>n.kind==='mix'&&n.inputs.includes(k+3)))&&
+      !window.confirm('Excluir este nó? As entradas afetadas voltarão às curvas de tamanho e opacidade.'))return;
+    save(removeNode(graph,k+3));
+    position(pos.filter((_,j)=>j!==k+4));
+    pick(null);
+  }
+  function port(k:number,channel:0|1){
+    const output=k<0;
+    const pair=output?outputs:nodes[k].inputs;
+    const allowed=(n:number)=>output||!depends(nodes,n,k+3);
+    const label=output?names[channel+1]:channel?'B':'A';
+    function connect(n:number){
+      if(!allowed(n))return;
+      const next:[number,number]=[...pair];
+      next[channel]=n;
+      if(output)save({...graph,outputs:next});
+      else change(k,{inputs:next});
+      pick(null);
+    }
+    return <div className="route" key={channel}>
+      <button className="jack" data-channel={channel} disabled={source===null||!allowed(source)}
+        title={'Enviar para '+label} onClick={()=>source!==null&&connect(source)}/>
+      {label}
+      <select aria-label={'Entrada de '+label} value={pair[channel]} onChange={e=>connect(Number(e.target.value))}>
+        {names.map((n,j)=><option key={j} disabled={!allowed(j)} value={j}>{j===0?'Pressão direta':n}</option>)}
+      </select>
+    </div>;
+  }
   return createPortal(<dialog ref={dialog} className="brush-nodes" aria-label="Nós do pincel"
     onKeyDown={e=>{e.stopPropagation();if(e.key==='Escape'&&source!==null){e.preventDefault();pick(null)}}} onCancel={e=>{e.preventDefault();close()}}>
     <header><Workflow size={18}/><strong>{erase?'Borracha':brushLabel(preset)}</strong>
-      {source!==null?<button onClick={()=>pick(null)}>{names[source]} → escolha uma entrada · Cancelar</button>:<span>Conecte uma saída ao Resultado</span>}
-      <button title="Restaurar posições" onClick={()=>{setPos(initial);remember(key,initial)}}><RotateCcw size={15}/></button>
+      <button onClick={()=>add('curve')}>+ Curva</button>
+      <button onClick={()=>add('mix')}>+ Mistura</button>
+      {source!==null?<button onClick={()=>pick(null)}>{names[source]} → escolha uma entrada · Cancelar</button>:<span>Saída → entrada</span>}
+      <button title="Restaurar posições" onClick={()=>{position(layout(nodes.length))}}><RotateCcw size={15}/></button>
       <button title="Voltar ao editor comum" onClick={close}><X size={17}/></button>
     </header>
-    <div className="node-scroll"><div className="node-board">
-      <svg width="830" height="540" aria-hidden>{links.map(([a,b],i)=>
-        <path key={i} d={wire({x:pos[a].x+widths[a],y:pos[a].y+19},
-          {x:pos[b].x,y:pos[b].y+(i>=2?(i%2?88:58):19)})} fill="none" stroke={i%2?'#a289fa':'var(--accent-blue)'} strokeWidth={2}/>
-      )}</svg>
-      {['Pressão','Tamanho','Opacidade','Resultado','Mistura'].map((title,i)=>
-        <section key={title} data-node={i} style={{left:pos[i].x,top:pos[i].y,width:widths[i]}}>
+    <div ref={scroll} className="node-scroll"><div className="node-board" style={{height}}>
+      <svg width="830" height={height} aria-hidden>{links.map(([a,b,y],i)=>
+        <path key={i} d={wire({x:pos[a].x+width(a),y:pos[a].y+19},
+          {x:pos[b].x,y:pos[b].y+(y??(i>=2?(i%2?88:58):19))})} fill="none" stroke={i%2?'#a289fa':'var(--accent-blue)'} strokeWidth={2}/>
+      )}
+      {tip&&source!==null&&<path d={wire({x:pos[index(source)].x+width(index(source)),y:pos[index(source)].y+19},tip)}
+        stroke="var(--accent-blue)" fill="none" strokeWidth={2} strokeDasharray="5 4"/>}
+      </svg>
+      {[...names.slice(0,3),'Resultado',...names.slice(3)].map((title,i)=>
+        <section key={title} data-node={i} style={{left:pos[i].x,top:pos[i].y,width:width(i)}}>
           <header onPointerDown={e=>{
             if(e.button!==0||drag.current)return;
             e.currentTarget.setPointerCapture(e.pointerId);
@@ -75,51 +144,76 @@ export default function BrushNodes({preset,erase,close}:{preset:BrushPresetId;er
             const d=drag.current;
             if(!d||d.id!==e.pointerId)return;
             setPos(d.points.map((p,j)=>i!==j?p:{
-              x:Math.max(0,Math.min(830-widths[i],p.x+e.clientX-d.start.x)),
-              y:Math.max(0,Math.min(i===4?360:300,p.y+e.clientY-d.start.y))}));
+              x:Math.max(0,Math.min(830-width(i),p.x+e.clientX-d.start.x)),
+              y:Math.max(0,Math.min(height-(i>=4?180:240),p.y+e.clientY-d.start.y))}));
           }} onPointerUp={e=>{
-            if(drag.current?.id===e.pointerId){remember(key,pos);drag.current=undefined}
+            if(drag.current?.id===e.pointerId){remember(layoutKey,pos);drag.current=undefined}
           }} onLostPointerCapture={()=>{if(drag.current)setPos(drag.current.points);drag.current=undefined}}>
             <GripVertical size={14}/>{title}
           </header>
-          {i!==3&&<button className="jack out" data-source={Math.min(i,3)} aria-pressed={source===Math.min(i,3)}
-            title={'Conectar '+title} onClick={()=>pick(source===Math.min(i,3)?null:Math.min(i,3) as Source)}/>}
+          {i!==3&&<button className="jack out" data-source={(i>3?i-1:i)} aria-pressed={source===(i>3?i-1:i)}
+            title={'Conectar '+title}
+            onPointerDown={e=>{
+              if(e.button!==0)return;
+              movedCable.current=false;
+              cable.current={id:e.pointerId,x:e.clientX,y:e.clientY,previous:source};
+              e.currentTarget.setPointerCapture(e.pointerId);
+            }}
+            onPointerMove={e=>{
+              const start=cable.current;
+              if(!start||start.id!==e.pointerId)return;
+              if(!movedCable.current&&Math.hypot(e.clientX-start.x,e.clientY-start.y)<4)return;
+              movedCable.current=true;
+              pick(i>3?i-1:i);
+              const box=scroll.current!;
+              const rect=box.getBoundingClientRect();
+              if(e.clientY<rect.top+32)box.scrollTop-=12;
+              if(e.clientY>rect.bottom-32)box.scrollTop+=12;
+              setTip({x:e.clientX-rect.left+box.scrollLeft,y:e.clientY-rect.top+box.scrollTop});
+            }}
+            onPointerUp={e=>{
+              if(cable.current?.id!==e.pointerId)return;
+              if(movedCable.current){
+                document.elementFromPoint(e.clientX,e.clientY)?.closest<HTMLButtonElement>('button.jack[data-channel]:enabled')?.click();
+                pick(null);setTip(null);
+              }
+              cable.current=undefined;
+            }}
+            onLostPointerCapture={()=>{
+              if(cable.current){pick(cable.current.previous);cable.current=undefined;setTip(null)}
+            }}
+            onClick={e=>{
+              if(!e.detail||!movedCable.current)pick(source===(i>3?i-1:i)?null:(i>3?i-1:i));
+              movedCable.current=false;
+            }}/>}
           {i===0&&<div className="node-ramp">0 <span/> 100%</div>}
           {i===1&&<CurveEditor preset={preset} erase={erase} alpha={false}/>}
           {i===2&&<>
             <CurveEditor preset={preset} erase={erase} alpha/>
             {!linked&&<button className="node-link" onClick={toggleLink}><Link2 size={14}/>Usar curva de tamanho</button>}
           </>}
-          {i===4&&<>
-            {(['a','b'] as const).map((port,k)=><div className="route" key={port}>
-              <button className="jack" data-channel={k} disabled={source===null||source===3}
-                title={'Entrada '+port.toUpperCase()} onClick={()=>{
-                  if(source!==null&&source!==3)change({[port]:source});
-                  pick(null);
-                }}/>
-              {port.toUpperCase()}
-              <select aria-label={'Mistura '+port.toUpperCase()} value={mix[port]}
-                onChange={e=>{change({[port]:Number(e.target.value)});pick(null)}}>
-                {names.slice(0,3).map((n,k)=><option key={k} value={k}>{k===0?'Pressão direta':n}</option>)}
-              </select>
-            </div>)}
-            <label className="route">A {100-mix.percent}%
-              <input type="range" aria-label="Peso de B" style={{width:95}} value={mix.percent}
-                onChange={e=>change({percent:e.target.valueAsNumber})}/>
-              B {mix.percent}%
+          {i>=4&&<button className="remove-node" title={'Excluir '+title} onClick={()=>drop(i-4)}><Trash2 size={13}/></button>}
+          {i>=4&&(nodes[i-4].kind==='mix'?<>
+            {port(i-4,0)}{port(i-4,1)}
+            <label className="route">A {100-nodes[i-4].percent}%
+              <input type="range" aria-label="Peso de B" style={{width:95}} value={nodes[i-4].percent}
+                onChange={e=>change(i-4,{percent:e.target.valueAsNumber})}/>
+              B {nodes[i-4].percent}%
             </label>
             <div className="mix-note">Opacidade original usa pressão linear.</div>
-          </>}
+          </>:<>
+            {nodes[i-4].curve.map((v,j)=><label key={j} className="route">
+              {j?'Fim':'Início'}
+              <input type="range" value={Math.round(v*100)} onChange={e=>{
+                const curve:[number,number]=[...nodes[i-4].curve];
+                curve[j]=e.target.valueAsNumber/100;
+                change(i-4,{curve});
+              }}/>{Math.round(v*100)}%
+            </label>)}
+            <div className="mix-note">Resposta à pressão da caneta</div>
+          </>)}
           {i===3&&<>
-            {([0,1] as const).map(channel=><div className="route" key={channel}>
-              <button className="jack" data-channel={channel} disabled={source===null}
-                title={'Enviar para '+names[channel+1]} onClick={()=>{if(source!==null)connect(channel,source);pick(null)}}/>
-              {names[channel+1]}
-              <select aria-label={'Entrada de '+names[channel+1]} value={outputs[channel]}
-                onChange={e=>{connect(channel,Number(e.target.value) as Source);pick(null)}}>
-                {names.map((n,k)=><option key={k} value={k}>{k===0?'Pressão direta':n}</option>)}
-              </select>
-            </div>)}
+            {port(-1,0)}{port(-1,1)}
             <BrushStrokeThumbnail preset={preset} tool={erase?'eraser':tool==='pencil'?'pencil':'brush'}
               size={Math.min(28,size)} opacity={opacity} minRatio={min/100} color="#202128"/>
             <small>{size} px · {Math.round(opacity*100)}%{size>28?' · reduzido':''}</small>

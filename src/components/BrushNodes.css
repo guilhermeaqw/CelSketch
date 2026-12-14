@@ -35,3 +35,11 @@
 
 .node-board [data-node="4"]::before{display:none}
 .mix-note{font-size:11px;color:var(--text-muted);margin-top:6px}
+
+.node-board section:not([data-node="1"]):not([data-node="2"])::before{display:none}
+.node-board .remove-node{position:absolute;right:12px;top:5px;color:var(--text-muted)}
+.node-board .remove-node:hover{color:var(--text-main)}
+.brush-nodes>header{flex-wrap:wrap}
+.brush-nodes>header strong{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+
+.node-board .jack.out{touch-action:none;cursor:crosshair}

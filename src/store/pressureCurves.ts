@@ -34,52 +34,81 @@ export function usePressureCurve(preset:string,erase=false,alpha=false){
   return {curve,enabled:enabled||(alpha&&linked),linked,toggleLink,reset,update,save:()=>remember(key,useCurves.getState())};
 }
 
-export type Source=0|1|2|3;
-type Routes=readonly [Source,Source];
-const defaults:Routes=[1,2];
-const routingKey='brushOutputs.v1';
-const routing=create<Record<string,Routes>>(()=>preference(routingKey,{}));
-export function useOutputs(preset:string,erase:boolean){
-  const id=(erase?'eraser:':'brush:')+preset;
-  const saved=routing(s=>s[id]);
-  const outputs=Array.isArray(saved)&&saved.length===2&&saved.every(n=>[0,1,2,3].includes(n))?saved:defaults;
-  function connect(channel:0|1,source:Source){
-    const next:Routes=channel===0?[source,outputs[1]]:[outputs[0],source];
-    routing.setState({[id]:next});
-    remember(routingKey,routing.getState());
+type Pair=[number,number];
+export type BrushNode={kind:'mix'|'curve';inputs:Pair;percent:number;curve:ResponseCurve};
+export type Graph={outputs:Pair;nodes:BrushNode[]};
+const graphKey='brushGraph.v1';
+const legacyOutputs=preference<Record<string,Pair>>('brushOutputs.v1',{});
+const legacyMix=preference<Record<string,{a:number;b:number;percent:number}>>('brushMix.v1',{});
+
+export function depends(nodes:BrushNode[],source:number,target:number){
+  const seen=new Set<number>(), stack=[source];
+  while(stack.length){
+    const id=stack.pop()!;
+    if(id===target)return true;
+    if(seen.has(id))continue;
+    seen.add(id);
+    const node=nodes[id-3];
+    if(node?.kind==='mix')stack.push(...node.inputs);
   }
-  return {outputs,connect};
+  return false;
 }
 
-type Input=0|1|2;
-type Mix={a:Input;b:Input;percent:number};
-const mixKey='brushMix.v1';
-const mixes=create<Record<string,Mix>>(()=>preference(mixKey,{}));
-const standard:Mix={a:1,b:2,percent:50};
-export function useMix(preset:string,erase:boolean){
+function valid(g:Graph){
+  const pair=(p:Pair)=>Array.isArray(p)&&p.length===2&&p.every(i=>Number.isInteger(i)&&i>=0&&i<3+g.nodes.length);
+  return g&&Array.isArray(g.nodes)&&pair(g.outputs)&&g.nodes.every(n=>n&&
+    (n.kind==='mix'||n.kind==='curve')&&pair(n.inputs)&&Number.isFinite(n.percent)&&n.percent>=0&&n.percent<=100&&
+    Array.isArray(n.curve)&&n.curve.length===2&&n.curve.every(v=>Number.isFinite(v)&&v>=0&&v<=1))&&
+    g.nodes.every((n,i)=>n.kind==='curve'||!n.inputs.some(id=>depends(g.nodes,id,i+3)));
+}
+const savedGraphs=preference<Record<string,Graph>>(graphKey,{});
+const graphs=create<Record<string,Graph>>(()=>Object.fromEntries(Object.entries(savedGraphs??{}).filter(([,g])=>valid(g))));
+function migrate(id:string):Graph{
+  const m=legacyMix?.[id];
+  const old:Graph={outputs:legacyOutputs?.[id]??[1,2],nodes:[
+    {kind:'mix',inputs:[m?.a??1,m?.b??2],percent:m?.percent??50,curve:linear}
+  ]};
+  return valid(old)?old:{outputs:[1,2],nodes:[{kind:'mix',inputs:[1,2],percent:50,curve:linear}]};
+}
+export function useGraph(preset:string,erase:boolean){
   const id=(erase?'eraser:':'brush:')+preset;
-  const saved=mixes(s=>s[id]);
-  const mix=saved&&[saved.a,saved.b].every(v=>[0,1,2].includes(v))&&
-    Number.isInteger(saved.percent)&&saved.percent>=0&&saved.percent<=100?saved:standard;
-  function change(patch:Partial<Mix>){
-    mixes.setState({[id]:{...mix,...patch}});
-    remember(mixKey,mixes.getState());
+  const fallback=useMemo(()=>migrate(id),[id]);
+  const graph=graphs(s=>s[id]??fallback);
+  function save(next:Graph){
+    if(!valid(next))return;
+    graphs.setState({[id]:next});
+    remember(graphKey,graphs.getState());
   }
-  return {mix,change};
+  return {graph,save,id};
 }
 
-// Both cubics share the same horizontal handles, so interpolation is exact.
+export function removeNode(graph:Graph,id:number):Graph{
+  const remap=(p:Pair):Pair=>{
+    const shift=(x:number,fallback:number)=>x===id?fallback:x>id?x-1:x;
+    return [shift(p[0],1),shift(p[1],2)];
+  };
+  return {outputs:remap(graph.outputs),nodes:graph.nodes.filter((_,i)=>i+3!==id)
+    .map(n=>({...n,inputs:remap(n.inputs)}))};
+}
+
+// Compile the graph to a cubic once per edit, outside the stroke loop.
+export function resolveCurve(graph:Graph,source:number,size:ResponseCurve,opacity:ResponseCurve){
+  const cache:ResponseCurve[]=[linear,size,opacity];
+  function resolve(id:number):ResponseCurve{
+    if(cache[id])return cache[id];
+    const node=graph.nodes[id-3];
+    return cache[id]=node.kind==='curve'?node.curve:
+      mixCurves(resolve(node.inputs[0]),resolve(node.inputs[1]),node.percent/100);
+  }
+  return resolve(source);
+}
+
 export function useOutputCurve(preset:string,erase=false,alpha=false){
-  const {outputs}=useOutputs(preset,erase);
-  const source=outputs[alpha?1:0];
-  const {mix}=useMix(preset,erase);
+  const {graph}=useGraph(preset,erase);
+  const source=graph.outputs[alpha?1:0];
   const size=usePressureCurve(preset,erase);
   const opacity=usePressureCurve(preset,erase,true);
-  const curve=useMemo<ResponseCurve>(()=>{
-    const inputs=[linear,size.curve,opacity.curve];
-    if(source!==3)return inputs[source];
-    const a=inputs[mix.a],b=inputs[mix.b],t=mix.percent/100;
-    return mixCurves(a,b,t);
-  },[size.curve,opacity.curve,mix,source]);
+  const curve=useMemo(()=>resolveCurve(graph,source,size.curve,opacity.curve),
+    [size.curve,opacity.curve,graph,source]);
   return {curve,enabled:source!==2||opacity.enabled};
 }

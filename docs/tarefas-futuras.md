@@ -3,7 +3,6 @@
 ## Pendentes
 
 ### Próximo passo · Pincéis
-- [ ] Permitir conexões livres e preservar grafos complexos ao alternar editores.
 - [ ] Ramificar e recombinar pressão, carimbo, opacidade e cálculos com múltiplas entradas e saídas.
 - [ ] Animar e distorcer o traço com tempo, ruído, aleatoriedade e funções matemáticas.
 - [ ] Criar carimbos animados com desenhos em sequência, GIF ou MP4.
@@ -60,6 +59,9 @@
 ---
 
 ## Concluídas
+
+### 1.26.24
+- [x] Criar, excluir e conectar curvas e misturas por pincel, preservando o grafo entre editores.
 
 ### 1.26.22
 - [x] Misturar duas respostas à pressão e usar o resultado em tamanho e opacidade.
