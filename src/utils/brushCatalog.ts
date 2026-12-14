@@ -1,5 +1,8 @@
 import type { BrushPresetId } from '../types/harmony';
 export const DEFAULT_BRUSHES: { id: BrushPresetId; label: string; previewSize: number; minRatio: number; opacity: number }[] = [
+  { id: 'node_kuro', label: 'Kuro · Mangá', previewSize: 17, minRatio: .015, opacity: 1 },
+  { id: 'node_mina', label: 'Mina · Sketch', previewSize: 11, minRatio: .13, opacity: .84 },
+  { id: 'node_trama', label: 'Trama · Hachura', previewSize: 30, minRatio: .16, opacity: 1 },
   { id: 'csp_line', label: 'Line (Seu Brush)', previewSize: 13, minRatio: 0.05, opacity: 1 },
   { id: 'csp_sketch', label: 'Sketch (Seu Brush)', previewSize: 15, minRatio: 0.15, opacity: 0.85 },
   { id: 'sai_pen', label: 'G-Pen Lineart', previewSize: 10, minRatio: 0.04, opacity: 1 },

@@ -40,6 +40,9 @@ export type BrushPresetId =
   | 'sai_brush'
   | 'sai_water'
   | 'sai_marker'
+  | 'node_kuro'
+  | 'node_mina'
+  | 'node_trama'
   | 'node_sumi'
   | 'sai_inkpen'
   | 'sai_binary'
@@ -67,7 +70,7 @@ export interface Stroke {
   gradientToTransparent?: boolean;
   size: number;
   minSizeRatio?: number;
-  pressureMapping?: { originalInk?:boolean; sizeCode?:import('../utils/brushProgram').Program; inkCode?:import('../utils/brushProgram').Program; seed?:number; size: readonly [number,number]; opacity: readonly [number,number] };
+  pressureMapping?: { shapeCode?:import('../utils/brushProgram').Program; originalInk?:boolean; sizeCode?:import('../utils/brushProgram').Program; inkCode?:import('../utils/brushProgram').Program; seed?:number; size: readonly [number,number]; opacity: readonly [number,number] };
   opacity: number;
   smoothing: number;
   points: Point[];

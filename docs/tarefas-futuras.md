@@ -60,6 +60,9 @@
 
 ## Concluídas
 
+### 1.26.30
+- [x] Pincéis secos por nós para mangá, esboço e hachura, com distorção de ponta no Mina e no Trama.
+
 ### 1.26.29
 - [x] Modular tamanho e opacidade com o tempo de cada pincelada.
 

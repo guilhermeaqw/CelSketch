@@ -224,6 +224,48 @@ app.whenReady().then(async()=>{
     if(!await js("document.querySelector('.route select').value==='4'"))throw Error('Lost graph');
     console.log('Smudge OK');w.destroy();app.exit(0);return;
   }
+  if(process.argv.includes('--dry-check')){
+    const brushes=['Kuro · Mangá','Mina · Sketch','Trama · Hachura'];
+    const click=async selector=>{
+      await js("document.querySelector("+JSON.stringify(selector)+").click()");
+      await pause(350);
+    };
+    for(const [i,label] of brushes.entries()){
+      await click('.active-brush-sample');
+      const selector='button[title="'+label+'"]';
+      if(!await js("!!document.querySelector("+JSON.stringify(selector)+")"))throw Error('Missing gallery brush: '+label);
+      if(i===0){
+        await js("document.querySelector("+JSON.stringify(selector)+").scrollIntoView({block:'center'})");
+        await pause(250);
+        const sample=await js(`(()=>{
+          const sheet=document.createElement('canvas');sheet.width=432;sheet.height=180;
+          const ctx=sheet.getContext('2d');
+          ctx.fillStyle='#202024';ctx.fillRect(0,0,432,180);
+          ctx.font='500 15px Segoe UI';ctx.fillStyle='#eeeef3';
+          for(const [j,label] of ${JSON.stringify(brushes)}.entries()){
+            const brush=document.querySelector('button[title="'+label+'"] canvas');
+            ctx.fillText(label,20,36+j*60);
+            ctx.drawImage(brush,184,11+j*60);
+          }
+          return sheet.toDataURL();
+        })()`);
+        fs.writeFileSync('../dry.png',Buffer.from(sample.split(',')[1],'base64'));
+      }
+      await click(selector);
+      if(await js("document.querySelector('.active-brush-sample strong')?.textContent")!==label)throw Error('Wrong brush: '+label);
+      const before=await ink();
+      await draw(i+1);
+      await pause(400);
+      if(await ink()<=before)throw Error('No new ink: '+label);
+      await click('.curve-open');
+      if(await js("document.querySelector('.brush-nodes[open]>header strong')?.textContent")!==label ||
+        !await js("!!document.querySelector('.brush-nodes[open] .node-board section')"))throw Error('Missing graph: '+label);
+      await click('.brush-nodes>header button:last-child');
+      if(await js("!!document.querySelector('.brush-nodes[open]')"))throw Error('Graph still open: '+label);
+      console.log(label+' OK');
+    }
+    w.destroy();app.exit(0);return;
+  }
   if(process.argv.includes('--sumi-check')){
     for(const selector of ['.active-brush-sample','button[title="Sumi · Nós"]','.curve-open']){
       await js("document.querySelector("+JSON.stringify(selector)+").click()");

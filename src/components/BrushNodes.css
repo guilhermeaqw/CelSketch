@@ -52,3 +52,5 @@
 .node-picker button{width:100%;text-align:left;background:none}
 .node-picker button small{margin:2px 0 0}
 .node-picker button[data-active=true]{background:color-mix(in srgb,var(--accent-blue) 15%,var(--bg-input))}
+
+.node-board button.jack[data-channel="2"]{top:108px}

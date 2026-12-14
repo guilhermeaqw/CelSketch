@@ -1,3 +1,4 @@
+import { dryGraph,dryPreset } from '../utils/dryBrushes';
 import { operations, type Operation } from '../utils/brushProgram';
 import { sumiPositions } from '../utils/sumiGraph';
 import { AddBrushNode } from './AddBrushNode';
@@ -41,7 +42,9 @@ export default function BrushNodes({preset,erase,close}:{preset:BrushPresetId;er
   const {graph,save,id}=useGraph(preset,erase);
   const {outputs,nodes}=graph;
   const layoutKey='graphPositions.'+id;
-  const layout=(count:number)=>preset==='node_sumi'&&count===20?sumiPositions:Array.from({length:count+4},(_,i)=>initial[i]??{
+  const dry=dryPreset(preset);
+  const factory=useState(()=>dry?dryGraph(dry):undefined)[0];
+  const layout=(count:number)=>factory&&count===factory.graph.nodes.length?factory.positions:preset==='node_sumi'&&count===20?sumiPositions:Array.from({length:count+4},(_,i)=>initial[i]??{
     x:20+((i-5)%3)*272,y:540+Math.floor((i-5)/3)*200
   });
   const [pos,setPos]=useState(()=>{
@@ -102,6 +105,7 @@ export default function BrushNodes({preset,erase,close}:{preset:BrushPresetId;er
     n.name??({curve:'Curva',mix:'Mistura',math:'Matemática',noise:'Ruído',random:'Aleatório',time:'Tempo'}[n.kind])+(k?' '+(k+1):''))];
   const index=(n:number)=>n>=3?n+1:n;
   const links=[[0,1],[linked?1:0,2],[index(outputs[0]),3],[index(outputs[1]),3]];
+  if(graph.shape!==undefined&&!erase)links.push([index(graph.shape),3,118]);
   nodes.forEach((node,k)=>{
     if(node.kind==='mix'||node.kind==='math')links.push([index(node.inputs[0]),k+4,58],[index(node.inputs[1]),k+4,88]);
   });
@@ -123,7 +127,7 @@ export default function BrushNodes({preset,erase,close}:{preset:BrushPresetId;er
     save({...graph,nodes:nodes.map((node,j)=>j===k?{...node,...patch}:node)});
   }
   function drop(k:number){
-    if((outputs.includes(k+3)||nodes.some(n=>(n.kind==='mix'||n.kind==='math')&&n.inputs.includes(k+3)))&&
+    if((graph.shape===k+3||outputs.includes(k+3)||nodes.some(n=>(n.kind==='mix'||n.kind==='math')&&n.inputs.includes(k+3)))&&
       !window.confirm('Excluir este nó? As entradas afetadas voltarão às curvas de tamanho e opacidade.'))return;
     save(removeNode(graph,k+3));
     position(pos.filter((_,j)=>j!==k+4));
@@ -131,19 +135,20 @@ export default function BrushNodes({preset,erase,close}:{preset:BrushPresetId;er
   }
   function port(k:number,channel:0|1){
     const output=k<0;
-    const pair=output?outputs:nodes[k].inputs;
+    const pair=k===-2?[graph.shape??0,0] as [number,number]:output?outputs:nodes[k].inputs;
     const allowed=(n:number)=>output||!depends(nodes,n,k+3);
-    const label=output?names[channel+1]:channel?'B':'A';
+    const label=k===-2?'Distorção':output?names[channel+1]:channel?'B':'A';
     function connect(n:number){
       if(!allowed(n))return;
       const next:[number,number]=[...pair];
       next[channel]=n;
-      if(output)save({...graph,outputs:next});
+      if(k===-2)save({...graph,shape:n});
+      else if(output)save({...graph,outputs:next});
       else change(k,{inputs:next});
       pick(null);
     }
     return <div className="route" key={channel}>
-      <button className="jack" data-channel={channel} disabled={source===null||!allowed(source)}
+      <button className="jack" data-channel={k===-2?2:channel} disabled={source===null||!allowed(source)}
         title={'Enviar para '+label} onClick={()=>source!==null&&connect(source)}/>
       {label}
       <select aria-label={'Entrada de '+label} value={pair[channel]} onChange={e=>connect(Number(e.target.value))}>
@@ -316,6 +321,7 @@ export default function BrushNodes({preset,erase,close}:{preset:BrushPresetId;er
           </>)}
           {i===3&&<>
             {port(-1,0)}{port(-1,1)}
+            {graph.shape!==undefined&&!erase&&port(-2,0)}
             <BrushStrokeThumbnail preset={preset} tool={erase?'eraser':tool==='pencil'?'pencil':'brush'}
               size={Math.min(28,size)} opacity={opacity} minRatio={min/100} color="#202128"/>
             <small>{size} px · {Math.round(opacity*100)}%{size>28?' · reduzido':''}</small>

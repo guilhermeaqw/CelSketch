@@ -35,3 +35,34 @@ for(const [wave,expected] of Object.entries({
     assert.ok(Math.abs(evaluate(replay,.8,1,1,0,i*125)-.8*v)<1e-9);
   });
 });
+const dryModule={exports:{}};
+new Function('module',buildSync({entryPoints:['src/utils/dryBrushes.ts'],bundle:true,write:false,format:'cjs'}).outputFiles[0].text)(dryModule);
+for(const id of dryModule.exports.dryIds)test(id+' uses every node and reproduces its dry stroke',()=>{
+  const {graph,positions}=dryModule.exports.dryGraph(id);
+  const seen=new Set();
+  function visit(index){
+    if(seen.has(index))return;
+    seen.add(index);
+    if(index<3)return;
+    const n=graph.nodes[index-3];
+    if(['math','mix'].includes(n.kind)){
+      for(const parent of n.inputs){assert.ok(parent<index);visit(parent)}
+    }
+  }
+  const channels=[...graph.outputs];
+  if(graph.shape!==undefined)channels.push(graph.shape);
+  for(const channel of channels){
+    visit(channel);
+    const program=compileProgram(graph,channel,inputs);
+    const snapshot=JSON.parse(JSON.stringify(program));
+    for(let i=0;i<=100;i++){
+      const args=[i/100,i,0,41,i*10];
+      const v=evaluate(program,...args);
+      assert.ok(v>=0&&v<=1);
+      assert.equal(v,evaluate(snapshot,...args));
+    }
+  }
+  assert.equal(seen.size,graph.nodes.length+3);
+  assert.equal(positions.length,graph.nodes.length+4);
+  assert.equal(new Set(graph.nodes.map(n=>n.kind)).size,6);
+});

@@ -1,3 +1,4 @@
+import {dryGraph,dryPreset} from '../utils/dryBrushes';
 import { isSmudge } from '../utils/brushCatalog';
 import { compileProgram, operations, type Operation } from '../utils/brushProgram';
 import { sumiGraph } from '../utils/sumiGraph';
@@ -39,7 +40,7 @@ export function usePressureCurve(preset:string,erase=false,alpha=false){
 
 type Pair=[number,number];
 export type BrushNode={name?:string;kind:'mix'|'curve'|'noise'|'random'|'math'|'time';wave?:'sine'|'triangle'|'ramp'|'pulse';frequency?:number;op?:Operation;scale?:number;seed?:number;inputs:Pair;percent:number;curve:ResponseCurve};
-export type Graph={outputs:Pair;nodes:BrushNode[]};
+export type Graph={shape?:number;outputs:Pair;nodes:BrushNode[]};
 const graphKey='brushGraph.v1';
 const legacyOutputs=preference<Record<string,Pair>>('brushOutputs.v1',{});
 const legacyMix=preference<Record<string,{a:number;b:number;percent:number}>>('brushMix.v1',{});
@@ -59,7 +60,7 @@ export function depends(nodes:BrushNode[],source:number,target:number){
 
 function valid(g:Graph){
   const pair=(p:Pair)=>Array.isArray(p)&&p.length===2&&p.every(i=>Number.isInteger(i)&&i>=0&&i<3+g.nodes.length);
-  return g&&Array.isArray(g.nodes)&&pair(g.outputs)&&g.nodes.every(n=>n&&
+  return g&&Array.isArray(g.nodes)&&pair(g.outputs)&&(g.shape===undefined||pair([g.shape,0]))&&g.nodes.every(n=>n&&
     ['mix','curve','math','noise','random','time'].includes(n.kind)&&
     (n.wave===undefined||['sine','triangle','ramp','pulse'].includes(n.wave))&&
     (n.frequency===undefined||Number.isFinite(n.frequency)&&n.frequency>=.1&&n.frequency<=12)&&
@@ -72,6 +73,8 @@ function valid(g:Graph){
 const savedGraphs=preference<Record<string,Graph>>(graphKey,{});
 const graphs=create<Record<string,Graph>>(()=>Object.fromEntries(Object.entries(savedGraphs??{}).filter(([,g])=>valid(g))));
 function migrate(id:string):Graph{
+  const dry=dryPreset(id.split(':')[1]);
+  if(dry)return dryGraph(dry).graph;
   if(id.endsWith(':node_sumi'))return sumiGraph();
   const m=legacyMix?.[id];
   const old:Graph={outputs:legacyOutputs?.[id]??[1,2],nodes:[
@@ -96,7 +99,7 @@ export function removeNode(graph:Graph,id:number):Graph{
     const shift=(x:number,fallback:number)=>x===id?fallback:x>id?x-1:x;
     return [shift(p[0],1),shift(p[1],2)];
   };
-  return {outputs:remap(graph.outputs),nodes:graph.nodes.filter((_,i)=>i+3!==id)
+  return {shape:graph.shape===undefined?undefined:remap([graph.shape,0])[0],outputs:remap(graph.outputs),nodes:graph.nodes.filter((_,i)=>i+3!==id)
     .map(n=>({...n,inputs:remap(n.inputs)}))};
 }
 
@@ -123,9 +126,10 @@ export function useOutputCurve(preset:string,erase=false,alpha=false){
     const inputs=[linear,size.curve,opacity.curve];
     const sizeCode=compileProgram(graph,graph.outputs[0],inputs);
     const inkCode=compileProgram(graph,graph.outputs[1],inputs);
+    const shapeCode=graph.shape===undefined||erase?undefined:compileProgram(graph,graph.shape,inputs)??[{kind:'curve' as const,curve:resolveCurve(graph,graph.shape,size.curve,opacity.curve)}];
     const sizeOnly=isSmudge(preset)&&
       graph.outputs[1]===2&&!opacity.enabled&&(size.enabled||graph.outputs[0]!==1);
-    return sizeCode||inkCode||sizeOnly?{sizeCode,inkCode,originalInk:sizeOnly}:undefined;
-  },[graph,size.curve,opacity.curve,size.enabled,opacity.enabled,preset]);
+    return sizeCode||inkCode||shapeCode||sizeOnly?{shapeCode,sizeCode,inkCode,originalInk:sizeOnly}:undefined;
+  },[graph,size.curve,opacity.curve,size.enabled,opacity.enabled,preset,erase]);
   return {curve,programs,enabled:!!programs||source!==2||opacity.enabled};
 }

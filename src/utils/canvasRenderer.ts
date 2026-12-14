@@ -1,3 +1,4 @@
+import {evaluate} from './brushProgram';
 import { isSmudge } from './brushCatalog';
 import { sizePressure, inkPressure, ribbonInk } from './pressureInk';
 import { smudgeRegion } from './smudgeRegion';
@@ -358,6 +359,7 @@ export function canRenderLiveIncremental(stroke: Stroke): boolean {
   if (stroke.tool !== 'brush' && stroke.tool !== 'pencil') return false;
   const p = stroke.preset || 'sai_pen';
   return (
+    p === 'node_trama' || p === 'node_mina' ||
     p === 'csp_line' ||
     p === 'sai_airbrush' ||
     p === 'sai_water' ||
@@ -380,6 +382,8 @@ export function liveIncrementalUsesScratch(stroke: Stroke): boolean {
 
 function getIncrementalDabSpacing(preset: string, size: number, ecoMult: number): number {
   switch (preset) {
+    case 'node_trama':return Math.max(3,size*.19);
+    case 'node_mina':return Math.max(.7,size*.085);
     case 'csp_line':
       return Math.max(1.1, size * 0.11) * ecoMult;
     case 'sai_airbrush':
@@ -427,7 +431,35 @@ function renderIncrementalDabsWithState(
     return Math.max(0.4, width / 2);
   };
 
-  if (preset === 'csp_line') {
+  if(preset==='node_trama'||preset==='node_mina'){
+    const mapping=stroke.pressureMapping;
+    const tip=preset==='node_mina'?getProceduralTip('graphite',tipColor):null;
+    stepDabsIncremental(srcPts,spacing,state,pt=>{
+      const r=calcDabRadius(sizePressure(stroke,pt.pressure,pt));
+      const shape=mapping?.shapeCode?evaluate(mapping.shapeCode,pt.pressure,pt.x,pt.y,mapping.seed??0,pt.elapsedMs):.5;
+      const amount=inkPressure(stroke,pt.pressure,1,pt);
+      ctx.save();
+      ctx.translate(pt.x,pt.y);
+      if(tip){
+        ctx.rotate(hash2d(pt.index,7.13)*Math.PI);
+        ctx.translate(0,r*(shape-.7)*.48);
+        ctx.scale(1.16,.5+.42*shape);
+        ctx.globalAlpha=baseOpacity*amount;
+        ctx.drawImage(tip,-r,-r,r*2,r*2);
+      }else{
+        // A tapered dry nib, tilted across the direction of travel.
+        ctx.rotate(pt.angle+.72+.88*shape);
+        const w=Math.max(.48,stroke.size*.024)*(.68+shape*.65);
+        ctx.globalAlpha=baseOpacity*amount;
+        ctx.fillStyle=tipColor;
+        ctx.beginPath();ctx.moveTo(-r,0);
+        ctx.quadraticCurveTo(-r*.14,-w*1.8,r,0);
+        ctx.quadraticCurveTo(r*.08,w*1.6,-r,0);
+        ctx.fill();
+      }
+      ctx.restore();
+    },finalize);
+  } else if (preset === 'csp_line') {
     const tip = getTintedSutTip('line', tipColor);
     if (!tip) return;
     ctx.globalAlpha = isScratchAlphaOne ? 1 : baseOpacity;
@@ -658,7 +690,7 @@ export function renderStroke(
     // Unified deterministic path for all 8 incremental dab brushes (100% pixel-identical live & committed!)
     if (
       stroke.tool !== 'eraser' &&
-      (preset === 'csp_line' ||
+      (preset === 'node_trama' || preset === 'node_mina' || preset === 'csp_line' ||
         preset === 'sai_airbrush' ||
         preset === 'sai_water' ||
         preset === 'sai_brush' ||
@@ -714,7 +746,7 @@ export function renderStroke(
       return Math.max(0.35, width / 2);
     };
 
-    if (stroke.pressureMapping && ['sai_pen','sai_inkpen','node_sumi'].includes(preset)) {
+    if (stroke.pressureMapping && ['sai_pen','sai_inkpen','node_sumi','node_kuro'].includes(preset)) {
       ribbonInk(ctx,curvePts,stroke.size,tipColor,stroke.pressureMapping);
       renderVariableWidthRibbon(ctx,curvePts,calcRadius);
       return;

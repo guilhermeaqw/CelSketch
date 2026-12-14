@@ -3061,7 +3061,7 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
           effectiveTool === 'polygon' || effectiveTool === 'star' ? polygonSides : undefined
       };
       const mapping=newStroke.pressureMapping;
-      timedStart.current=mapping?.sizeCode?.some(n=>n.kind==='time')||mapping?.inkCode?.some(n=>n.kind==='time')?e.timeStamp:null;
+      timedStart.current=mapping?.shapeCode?.some(n=>n.kind==='time')||mapping?.sizeCode?.some(n=>n.kind==='time')||mapping?.inkCode?.some(n=>n.kind==='time')?e.timeStamp:null;
       if(timedStart.current!==null)pt.elapsedMs=0;
       draftStrokeRef.current = newStroke;
       stabilizerCursorRef.current = null;
