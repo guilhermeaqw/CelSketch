@@ -24,8 +24,9 @@ let editorRunning = false;
 let downloadCount = 0;
 const installRequests = [];
 ipcMain.handle('app:getInfo', () => ({ version: installedVersion, installMode: 'installed', platform: process.platform, editorOpen: editorRunning }));
-ipcMain.handle('launcher:getPrefs', () => ({ autoLaunchIfUpToDate: false }));
-ipcMain.handle('launcher:setPrefs', (_e, p) => ({ autoLaunchIfUpToDate: Boolean(p?.autoLaunchIfUpToDate) }));
+const launcherPrefs={autoLaunchIfUpToDate:false,autoUpdate:false};
+ipcMain.handle('launcher:getPrefs', () => launcherPrefs);
+ipcMain.handle('launcher:setPrefs', (_e, p) => Object.assign(launcherPrefs,p));
 ipcMain.handle('updater:check', () => ({
   updateAvailable: offerUpdate, currentVersion: installedVersion, latestVersion: offerUpdate ? '1.9.4' : installedVersion,
   installMode: 'installed', assetUrl: 'https://example.invalid/test.asar', assetName: 'test.asar'
@@ -161,6 +162,20 @@ app.whenReady().then(async () => {
       throw new Error('Expected one automatic installation after editor close');
     }
     report.launcher.automaticUpdate = true;
+    offerUpdate=false;
+    await launcherWin.loadFile(distHtml,{query:{mode:'launcher'}});
+    await waitUntil(()=>launcherWin.webContents.executeJavaScript("document.querySelector('.launcher-status h2')?.textContent.includes('está atualizado')"));
+    await clickLauncher('[data-auto-update]');
+    await waitUntil(()=>launcherPrefs.autoUpdate);
+    offerUpdate=true;
+    await launcherWin.webContents.executeJavaScript("(()=>{const now=Date.now;Date.now=()=>now()+61000;window.dispatchEvent(new Event('focus'));Date.now=now;})()");
+    await waitUntil(()=>downloadCount===2);
+    if(await launcherWin.webContents.executeJavaScript("!!document.querySelector('[data-update-accept]')"))throw Error('Automatic update prompted');
+    await new Promise(resolve=>setTimeout(resolve,2400));
+    if(installRequests.length!==1)throw Error('Editor interrupted');
+    editorRunning=false;
+    await waitUntil(()=>installRequests.length===2);
+    report.launcher.backgroundUpdate=true;
     offerUpdate = false;
     installedVersion = '1.9.4';
     await launcherWin.loadFile(distHtml, { query: { mode: 'launcher' } });

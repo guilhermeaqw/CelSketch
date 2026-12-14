@@ -49,7 +49,7 @@ contextBridge.exposeInMainWorld('harmonyAPI', {
   // Launcher & Auto-Updater APIs
   getAppInfo: () => ipcRenderer.invoke('app:getInfo'),
   getLauncherPrefs: () => ipcRenderer.invoke('launcher:getPrefs'),
-  setLauncherPrefs: (prefs: { alwaysAnimate?: boolean; autoLaunchIfUpToDate?: boolean }) => ipcRenderer.invoke('launcher:setPrefs', prefs),
+  setLauncherPrefs: (prefs: { autoUpdate?: boolean; autoLaunchIfUpToDate?: boolean }) => ipcRenderer.invoke('launcher:setPrefs', prefs),
   takeLibraryAction: () => ipcRenderer.invoke('launcher:takeAction'),
   onLibraryAction: (callback: (action: LibraryAction)=>void) => {
     const listener = (_event: Electron.IpcRendererEvent, action: LibraryAction) => callback(action);

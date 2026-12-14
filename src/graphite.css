@@ -287,3 +287,17 @@ html:root[data-theme=light] {
   outline:1px solid var(--signal); outline-offset:1px;
 }
 .illustration-shelf .layer-name { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+
+/* Abertura do launcher. A biblioteca continua interativa desde o primeiro quadro. */
+@media (prefers-reduced-motion: no-preference) {
+  [data-launcher-shell] .studio-brand img { animation: cs-mark-in 460ms cubic-bezier(.2,.78,.23,1) both; }
+  [data-launcher-shell] .studio-brand { animation: cs-brand-in 380ms ease-out both; }
+  [data-launcher-shell] .studio-gallery { animation: cs-library-in 400ms 55ms cubic-bezier(.2,.78,.23,1) backwards; }
+}
+@keyframes cs-mark-in {
+  from { transform:scale(.76) rotate(-9deg); filter:drop-shadow(0 0 0 transparent) }
+  55% { transform:scale(1.04); filter:drop-shadow(0 0 9px #737cff99) }
+  to { transform:none; filter:none }
+}
+@keyframes cs-brand-in { from {opacity:.15;transform:translateY(4px)} to {opacity:1;transform:none} }
+@keyframes cs-library-in { from {opacity:.25;transform:translateY(8px)} to {opacity:1;transform:none} }

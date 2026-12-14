@@ -142,7 +142,7 @@ export const LauncherApp: React.FC = () => {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [launching, setLaunching] = useState(false);
 
-  const [alwaysAnimate, setAlwaysAnimate] = useState(false);
+  const [autoUpdate, setAutoUpdate] = useState(false);
   const [autoLaunchPref, setAutoLaunchPref] = useState(false);
   const [autoLaunchCountdown, setAutoLaunchCountdown] = useState<number | null>(null);
   const autoLaunchCancelledRef = useRef(false);
@@ -158,11 +158,14 @@ export const LauncherApp: React.FC = () => {
   const installing = useRef(false);
 
 
+  const checkId=useRef(0);
   useUpdatePoll(!launching && (phase==='up-to-date'||phase==='error'||phase==='available'),async()=>{
     const api=window.harmonyAPI;
     if(!api?.checkForUpdates || downloading.current || installing.current)return;
     try{
+      const id=++checkId.current;
       const result=await api.checkForUpdates();
+      if(id!==checkId.current)return;
       if(result.error || downloading.current || installing.current || attemptedVersion.current===result.latestVersion)return;
       setUpdateInfo(result);
       if(result.updateAvailable)setAutoLaunchCountdown(null);
@@ -171,6 +174,7 @@ export const LauncherApp: React.FC = () => {
   });
 
   const runUpdateCheck = async (allowAutoLaunch = false) => {
+    const id=++checkId.current;
     setDismissed('');
     const api = window.harmonyAPI;
     if (!api?.checkForUpdates) {
@@ -184,6 +188,7 @@ export const LauncherApp: React.FC = () => {
 
     try {
       const res = await api.checkForUpdates();
+      if(id!==checkId.current)return;
       setUpdateInfo(res);
       setAppVersion(res.currentVersion || appVersion);
       setInstallMode(res.installMode || installMode);
@@ -233,7 +238,7 @@ export const LauncherApp: React.FC = () => {
       if (api?.getLauncherPrefs) {
         const prefs = await api.getLauncherPrefs();
         if (!active) return;
-        setAlwaysAnimate(Boolean(prefs?.alwaysAnimate));
+        setAutoUpdate(Boolean(prefs?.autoUpdate));
         setAutoLaunchPref(Boolean(prefs?.autoLaunchIfUpToDate));
       }
       if (active) runUpdateCheck(true);
@@ -241,6 +246,7 @@ export const LauncherApp: React.FC = () => {
 
     const unsubStatus = api?.onUpdateStatusChanged?.(result=>{
       if(active && result.approvedByEditor && !downloading.current && !installing.current){
+        checkId.current++;
         attemptedVersion.current=null;
         setUpdateInfo(result);
         setPhase('available');
@@ -283,6 +289,7 @@ export const LauncherApp: React.FC = () => {
   const handleLaunchEditor = async (projectPath?: string | null, action?: LibraryAction) => {
     if (launching) return;
     cancelAutoLaunch();
+    checkId.current++;
     setLaunching(true);
     try {
       await window.harmonyAPI?.launchEditor?.({ projectPath: projectPath || null, action });
@@ -299,18 +306,19 @@ export const LauncherApp: React.FC = () => {
     }
   };
 
-  const handleDownloadUpdate = async () => {
+  const handleDownloadUpdate = async (automatic=false) => {
     cancelAutoLaunch();
     if (!updateInfo?.assetUrl || !updateInfo.assetName || !window.harmonyAPI?.downloadUpdate) {
       window.harmonyAPI?.openExternal(updateInfo?.htmlUrl || RELEASES_URL);
       return;
     }
     if (downloading.current) return;
-    if (!updateInfo.approvedByEditor && (await window.harmonyAPI.getAppInfo?.())?.editorOpen) {
+    if (!automatic && !updateInfo.approvedByEditor && (await window.harmonyAPI.getAppInfo?.())?.editorOpen) {
       await window.harmonyAPI.launchEditor?.({reviewUpdate:true});
       return;
     }
     if (downloading.current) return;
+    checkId.current++;
     downloading.current = true;
     setDismissed(updateInfo.latestVersion);
     attemptedVersion.current = updateInfo.latestVersion;
@@ -352,12 +360,13 @@ export const LauncherApp: React.FC = () => {
     }
   };
 
+  const automaticDownload = Boolean(autoUpdate && updateInfo?.assetUrl && updateInfo.assetName && window.harmonyAPI?.downloadUpdate);
   useEffect(() => {
-    if (!updateInfo?.approvedByEditor || phase !== 'available' || installMode === 'dev' || launching ||
+    if ((!automaticDownload && !updateInfo?.approvedByEditor) || phase !== 'available' || installMode === 'dev' || launching ||
         !updateInfo?.assetUrl || !updateInfo.assetName || !window.harmonyAPI?.downloadUpdate ||
         attemptedVersion.current === updateInfo.latestVersion) return;
-    void handleDownloadUpdate();
-  }, [phase, installMode, launching, updateInfo]);
+    void handleDownloadUpdate(automaticDownload);
+  }, [phase, installMode, launching, updateInfo, automaticDownload]);
 
   const handleCancelDownload = async () => {
     await window.harmonyAPI?.cancelDownload?.();
@@ -428,8 +437,8 @@ export const LauncherApp: React.FC = () => {
   }[phase];
 
   return <>
-    {phase==='available' && !updateInfo?.approvedByEditor && !launching && dismissed!==version && installMode!=='dev' &&
-      <UpdateOffer version={version} accept={handleDownloadUpdate} later={()=>setDismissed(version)}/>}
+    {phase==='available' && !automaticDownload && !updateInfo?.approvedByEditor && !launching && dismissed!==version && installMode!=='dev' &&
+      <UpdateOffer version={version} accept={()=>handleDownloadUpdate()} later={()=>setDismissed(version)}/>}
     <WelcomeScreen host={{
     interact: cancelAutoLaunch,
     openFile: path => handleLaunchEditor(path),
@@ -457,7 +466,7 @@ export const LauncherApp: React.FC = () => {
                   onClick={() => runUpdateCheck(false)}><RefreshCw size={15} /></button>
               </div>
               {errorMsg && <p role="alert">{errorMsg}</p>}
-              {phase === 'available' && <button className="launcher-update-action" onClick={handleDownloadUpdate}>
+              {phase === 'available' && <button className="launcher-update-action" onClick={()=>handleDownloadUpdate()}>
                 <Download size={14} />Atualizar{updateInfo?.assetSize ? ` · ${formatBytes(updateInfo.assetSize)}` : ''}
               </button>}
 
@@ -465,12 +474,13 @@ export const LauncherApp: React.FC = () => {
             </section>
 {autoLaunchCountdown !== null && <div className="launcher-transfer">Abrindo em {autoLaunchCountdown}s…
             <button onClick={cancelAutoLaunch}>Cancelar</button></div>}
-      <label className="launcher-pref"><input type="checkbox" checked={alwaysAnimate} onChange={async e => {
+      <label className="launcher-pref"><input type="checkbox" data-auto-update checked={autoUpdate} onChange={async e => {
         const enabled = e.target.checked;
-        const prefs = await window.harmonyAPI?.setLauncherPrefs?.({alwaysAnimate: enabled});
-        setAlwaysAnimate(Boolean(prefs?.alwaysAnimate));
-      }}/>Sempre animar a interface (ao reiniciar)</label>
-      <label className="launcher-pref"><input type="checkbox" checked={autoLaunchPref} onChange={e=>handleToggleAutoLaunch(e.target.checked)}/>Abrir direto quando atualizado</label>
+        const prefs = await window.harmonyAPI?.setLauncherPrefs?.({autoUpdate: enabled});
+        if(enabled)attemptedVersion.current=null;
+        setAutoUpdate(Boolean(prefs?.autoUpdate));
+      }}/>Atualizar automaticamente</label>
+      <label className="launcher-pref"><input type="checkbox" checked={autoLaunchPref} onChange={e=>handleToggleAutoLaunch(e.target.checked)}/>Abrir editor ao iniciar</label>
     </footer>
   }}/><NewProjectModal onCreate={settings => handleLaunchEditor(null, settings)} />
     {notice && <UpdateNotice message={notice} onClose={() => setNotice('')} />}
