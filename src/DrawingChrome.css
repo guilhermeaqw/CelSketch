@@ -75,45 +75,6 @@
   background: var(--studio-selected);
   color: var(--text-main);
 }
-.stabilizer-control {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  flex: none;
-  padding-inline: 8px;
-  border-inline-start: 1px solid var(--studio-line);
-  color: var(--text-muted);
-  font-size: 11px;
-  white-space: nowrap;
-}
-.stabilizer-control output {
-  min-width: 4ch;
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-  color: var(--text-main);
-}
-.center-pane .stabilizer-control input[type=range] {
-  width: 104px;
-  margin: 0;
-  height: 24px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  accent-color: var(--accent-blue);
-  cursor: pointer;
-}
-.stabilizer-control input:focus-visible {
-  outline: 2px solid var(--accent-blue);
-  outline-offset: -2px;
-}
-@container (max-width: 560px) {
-  .stabilizer-control span { display: none; }
-  .center-pane .stabilizer-control input[type=range] { width: clamp(50px, 18cqw, 90px); }
-}
-@media (max-width: 480px) {
-  .focus-brush-controls .stabilizer-control span { display: none; }
-  .center-pane .focus-brush-controls .stabilizer-control input[type=range] { width: 64px; }
-}
 .center-pane .focus-brush-controls {
   background: var(--bg-toolbar);
   color: var(--text-muted);

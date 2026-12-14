@@ -7,7 +7,6 @@ import type { RecoveryEntry } from './types/harmony';
 import type { LibraryAction } from '../electron/libraryAction';
 import { useStudio } from './store/illustration';
 import { IllustrationShelf } from './components/IllustrationShelf';
-import { StabilizerControl } from './components/StabilizerControl';
 import { FocusBrushControls } from './components/FocusBrushControls';
 import React, { Suspense, lazy, useEffect, useState } from 'react';
 import './DrawingChrome.css';
@@ -826,7 +825,7 @@ export const App: React.FC = () => {
                 <Plus size={13} />
               </button>
             </div>
-            {!focused && <><QuickBrush /><StabilizerControl /></>}
+            {!focused && <QuickBrush />}
             <button className="icon-btn focus-enter" onClick={() => setFocused(true)} title="Modo de desenho focado (F8)">
               <Maximize2 size={14} />
             </button>

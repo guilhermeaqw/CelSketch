@@ -21,14 +21,22 @@
 }
 .quick-sample canvas { display:block; width:220px; height:84px; margin-bottom:5px; border-radius:6px;
   background:repeating-conic-gradient(#cacbd1 0 25%,#f6f6fa 0 50%) 0 0/16px 16px; }
-@container (max-width:740px) {
-  .scene-header .stabilizer-control span { display:none }
-  .center-pane .scene-header .stabilizer-control input[type=range]{width:clamp(42px,12cqw,90px)}
-}
 @container (max-width:460px) {
   .quick-scrub {width:45px}
   .quick-scrub span {display:none}
   .center-pane .quick-brush .quick-scrub input {padding-right:2px}
-  .scene-header .stabilizer-control output {display:none}
 }
 .center-pane .focus-brush-controls {max-width:calc(100% - 24px); flex-wrap:wrap; justify-content:flex-end}
+
+.quick-scrub em {display:none;font:11px 'Segoe UI',sans-serif}
+@container (min-width:660px) {
+  .quick-scrub {width:auto;gap:5px}
+  .quick-scrub em {display:block}
+  .quick-scrub svg {display:none}
+  .center-pane .quick-brush .quick-scrub input {padding:0 19px 0 0;text-align:right}
+  .quick-scrub span {margin-left:26px;min-width:10px}
+}
+.quick-sample header {display:flex;justify-content:space-between;padding:2px 4px 8px;font-size:12px;font-variant-numeric:tabular-nums}
+.quick-sample header span {color:var(--text-muted)}
+.quick-sample header b {color:var(--text-main)}
+.quick-sample canvas[data-stabilizer=true]{background:#f0f0f7}
