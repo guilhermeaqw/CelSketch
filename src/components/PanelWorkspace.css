@@ -8,9 +8,12 @@
 .rail-float>.panel-unit,.panel-unit.expanded{position:fixed;box-shadow:0 10px 34px #0006,0 0 0 1px var(--studio-line)}
 .panel-unit.expanded{inset:65px 6px 24px;z-index:51}
 .panel-body{flex:1;overflow:auto;border-radius:0 0 9px 9px}
-.panel-handle{display:flex;align-items:center;gap:3px;flex:none;padding:3px 5px;cursor:grab;touch-action:none;background:linear-gradient(#ffffff08,transparent);border-bottom:1px solid var(--studio-line);overflow:auto;scrollbar-width:none}
-.panel-handle button{display:flex;justify-content:center;align-items:center;flex:none;font-weight:500;font-family:inherit;font-size:12px;background:none;border:none;color:inherit;opacity:.68;padding:4px 8px;border-radius:6px;cursor:grab;touch-action:none;transition:background .16s,opacity .16s}
-.panel-handle button:is(:hover,[aria-pressed=true]){opacity:1;background:color-mix(in srgb,currentColor 8%,transparent)}
+.panel-handle{display:flex;align-items:center;gap:3px;flex:none;padding:3px 5px;cursor:grab;touch-action:none;background:transparent;border-bottom:1px solid var(--studio-line);overflow:auto;scrollbar-width:none}
+.panel-handle button{display:flex;justify-content:center;align-items:center;flex:none;font-weight:400;letter-spacing:.01em;font-family:inherit;font-size:12px;background:none;border:none;color:inherit;opacity:.68;padding:4px 8px;border-radius:6px;cursor:grab;touch-action:none;transition:background .16s,opacity .16s}
+.panel-handle button[aria-pressed=true]{opacity:.78}
+.panel-unit[data-single=false] .panel-handle button[aria-pressed=true]{opacity:.88;background:color-mix(in srgb,currentColor 5%,transparent)}
+.panel-unit:not(.compact) .panel-handle button[aria-pressed]:is(:hover,:focus-visible){opacity:1;background:color-mix(in srgb,currentColor 6%,transparent)}
+.panel-handle button:focus-visible{outline:1px solid currentColor;outline-offset:-2px}
 .panel-handle button.panel-hide{margin-left:auto;cursor:pointer;opacity:0;padding:4px}
 .panel-handle:is(:hover,:focus-within) button.panel-hide{opacity:.8}
 .compact .panel-handle{justify-content:center;padding:0}
