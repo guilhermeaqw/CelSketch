@@ -1,3 +1,4 @@
+import { useLayerDrag } from './useLayerDrag';
 import { LayerThumbnail } from './LayerThumbnail';
 import './TimelinePanel.css';
 import { TimelineRuler, RULER_HEIGHT } from './timeline/TimelineRuler';
@@ -87,7 +88,7 @@ function TimelinePopover({ label, children }: { label: string; children: React.R
 export const TimelinePanel: React.FC<{ hidden?: boolean }> = ({ hidden = false }) => {
   const [rowWindow, setRowWindow] = useState({ first: 0, end: 14 });
   const [showTimecode, setShowTimecode] = useState(false);
-  const [dragLayerIdx, setDragLayerIdx] = useState<number | null>(null);
+  const beginMove = useLayerDrag();
   const [editingLayerId, setEditingLayerId] = useState<string | null>(null);
   const [editingName, setEditingName] = useState('');
   const [frameMenu, setFrameMenu] = useState<{ x: number; y: number; layerId: string; frame: number } | null>(null);
@@ -190,7 +191,6 @@ export const TimelinePanel: React.FC<{ hidden?: boolean }> = ({ hidden = false }
     toggleSelectLayer,
     toggleLayerAlphaLock,
     toggleLayerClippingMask,
-    reorderLayer,
     renameLayer,
     setLayerBlendMode,
     toggleLayerVisibility,
@@ -198,7 +198,6 @@ export const TimelinePanel: React.FC<{ hidden?: boolean }> = ({ hidden = false }
     toggleLayerSolo,
     toggleLayerHold,
     toggleFolderCollapse,
-    setLayerParent,
     setSelectedLayersOpacity,
     pushUndoSnapshot,
     setCelDuration,
@@ -710,7 +709,7 @@ export const TimelinePanel: React.FC<{ hidden?: boolean }> = ({ hidden = false }
       </div>
       {/* Unified Timeline Body: Single Synchronized Scroll Container (Sticky Left Layer Column + Sticky Top Ruler) */}
       <div
-        ref={scrollContainerRef}
+        ref={scrollContainerRef} data-layer-list
         style={{
           flex: 1,
           minHeight: 0,
@@ -970,32 +969,8 @@ export const TimelinePanel: React.FC<{ hidden?: boolean }> = ({ hidden = false }
                   data-layer-row={layer.id}
                   data-layer-name={layer.name}
                   data-clipping={layer.clippingMask ? 'true' : 'false'}
-                  draggable
-                  onDragStart={() => setDragLayerIdx(origIndex)}
-                  onDragOver={(e) => e.preventDefault()}
-                  onDrop={() => {
-                    if (dragLayerIdx !== null && dragLayerIdx !== origIndex) {
-                      const dragged = layers[dragLayerIdx];
-                      if (layer.type === 'folder' && dragged.type !== 'folder') {
-                        if ((dragged.parentId ?? null) !== layer.id) {
-                          setLayerParent(dragged.id, layer.id);
-                        }
-                        const targetPos =
-                          dragLayerIdx < origIndex
-                            ? Math.min(layers.length - 1, origIndex)
-                            : Math.min(layers.length - 1, origIndex + 1);
-                        reorderLayer(dragLayerIdx, targetPos);
-                      } else {
-                        const targetParent = layer.parentId ?? null;
-                        if (dragged.type !== 'folder' && (dragged.parentId ?? null) !== targetParent) {
-                          setLayerParent(dragged.id, targetParent);
-                        }
-                        reorderLayer(dragLayerIdx, origIndex);
-                      }
-                    }
-                    setDragLayerIdx(null);
-                  }}
-                  onDragEnd={() => setDragLayerIdx(null)}
+                  data-move-layer={layer.id} data-child={!!layer.parentId}
+                  onPointerDown={beginMove}
                   onClick={(e) => {
                     setLayerMenu(null);
                     setFrameMenu(null);

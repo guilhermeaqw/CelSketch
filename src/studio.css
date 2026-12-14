@@ -147,12 +147,6 @@ input[type=range],input[type=checkbox] { accent-color:var(--accent-blue); }
 .illustration-shelf > .illustration-brushes { border-top:1px solid var(--studio-line); }
 
 .layer-entry[data-drop-edge] { position:relative; }
-.layer-entry[data-drop-edge]::after {
-  content:''; position:absolute; inset-inline:4px; z-index:1; pointer-events:none;
-  height:2px; background:#82bbff; border-radius:2px;
-}
-.layer-entry[data-drop-edge=before]::after { top:0; }
-.layer-entry[data-drop-edge=after]::after { bottom:0; }
 .layer-lock[aria-pressed=true] { color:#f5c471; }
 .layer-options button:disabled { cursor:default; }
 .recent-swatch { position:relative; }

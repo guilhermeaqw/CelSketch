@@ -806,39 +806,6 @@ export const createLayerSlice = (set: HarmonySet, _get: HarmonyGet) => ({
       }
       return { activeLayerId: id, selectedLayerIds: [...s.selectedLayerIds, id] };
     }),
-  reorderLayer: (fromIndex, toIndex) =>
-    set((s) => {
-      if (fromIndex === toIndex || fromIndex < 0 || toIndex < 0 || fromIndex >= s.layers.length || toIndex >= s.layers.length) {
-        return s;
-      }
-      const moving = s.layers[fromIndex];
-      const next = [...s.layers];
-      // If moving a folder, move its children right along with it!
-      if (moving.type === 'folder') {
-        const children = next.filter((l) => l.parentId === moving.id);
-        const childIds = new Set(children.map((c) => c.id));
-        const targetLayer = s.layers[toIndex];
-        if (childIds.has(targetLayer.id)) return s;
-        const withoutGroup = next.filter((l) => l.id !== moving.id && !childIds.has(l.id));
-        const targetInWithout = withoutGroup.findIndex((l) => l.id === targetLayer.id);
-        const insertPos = targetInWithout === -1 ? withoutGroup.length : (fromIndex < toIndex ? targetInWithout + 1 : targetInWithout);
-        withoutGroup.splice(insertPos, 0, moving, ...children);
-        return {
-          undoStack: [...s.undoStack.slice(-39), makeSnapshot(s)],
-          redoStack: [],
-          layers: withoutGroup,
-          isDirty: true
-        };
-      }
-      const [moved] = next.splice(fromIndex, 1);
-      next.splice(toIndex, 0, moved);
-      return {
-        undoStack: [...s.undoStack.slice(-39), makeSnapshot(s)],
-        redoStack: [],
-        layers: next,
-        isDirty: true
-      };
-    }),
   setLayerBlendMode: (id, blendMode) =>
     set((s) => ({
       undoStack: [...s.undoStack.slice(-39), makeSnapshot(s)],

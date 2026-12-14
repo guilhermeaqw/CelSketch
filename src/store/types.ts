@@ -352,7 +352,7 @@ export interface HarmonyState {
   deleteSelectedLayers: () => void;
   setActiveLayer: (id: string) => void;
   toggleSelectLayer: (id: string, multi: boolean, range?: boolean) => void;
-  reorderLayer: (fromIndex: number, toIndex: number) => void;
+
   setLayerBlendMode: (id: string, blendMode: GlobalCompositeOperation) => void;
   toggleLayerVisibility: (id: string) => void;
   toggleLayerLock: (id: string) => void;
