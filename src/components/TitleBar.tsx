@@ -44,6 +44,9 @@ export const TitleBar: React.FC<{ onOpenWheel: () => void }> = ({ onOpenWheel })
   const layoutRef = useRef<HTMLDivElement>(null);
 
   const hidden = useLayoutStore(s=>s[workspace].hidden);
+  const postVisible = useLayoutStore(s=>!s[workspace].hidden.includes('post') &&
+    s[workspace].groups.some(g=>g.active==='post'));
+  const showPost = (visible:boolean)=>useLayoutStore.getState().reveal(workspace,'post',!visible);
   const menuRef = useRef<HTMLDivElement>(null);
   const guidesBtnRef = useRef<HTMLButtonElement>(null);
   const strokeBtnRef = useRef<HTMLButtonElement>(null);
@@ -69,7 +72,6 @@ export const TitleBar: React.FC<{ onOpenWheel: () => void }> = ({ onOpenWheel })
     showCameraFrame,
     cameraViewMode,
     hasCameraLayer,
-    postProcessModalOpen,
     postProcessActive,
     lightTable,
     onionSkin,
@@ -97,7 +99,6 @@ export const TitleBar: React.FC<{ onOpenWheel: () => void }> = ({ onOpenWheel })
       showCameraFrame: s.showCameraFrame,
       cameraViewMode: s.cameraViewMode,
       hasCameraLayer: s.layers.some((l) => l.type === 'camera' && l.visible),
-      postProcessModalOpen: s.postProcessModalOpen,
       postProcessActive: hasActivePostProcess(s.postProcess),
       lightTable: s.lightTable,
       onionSkin: s.onionSkin,
@@ -138,7 +139,6 @@ export const TitleBar: React.FC<{ onOpenWheel: () => void }> = ({ onOpenWheel })
     setHsvModalOpen,
     setLevelsModalOpen,
     setBlurModalOpen,
-    setPostProcessModalOpen,
     setSettingsModalOpen,
     setExportModalOpen,
     setShowWelcome,
@@ -554,8 +554,8 @@ export const TitleBar: React.FC<{ onOpenWheel: () => void }> = ({ onOpenWheel })
               <span>Desfoque…</span><span className="filter-shortcut">Ctrl+Shift+B</span>
             </button>
             <div className="dropdown-sep" />
-            <button role="menuitem" className="dropdown-item" onClick={() => { setPostProcessModalOpen(true); setOpenMenu(null); }}>
-              <span>Pós-produção…</span>
+            <button role="menuitem" className="dropdown-item" onClick={() => { showPost(true); setOpenMenu(null); }}>
+              <span>Pós-produção</span>
               <span style={{ color: postProcessActive ? '#60a5fa' : '#888', fontWeight: postProcessActive ? 600 : 400 }}>
                 {postProcessActive ? 'Ativa' : ''}
               </span>
@@ -706,8 +706,8 @@ export const TitleBar: React.FC<{ onOpenWheel: () => void }> = ({ onOpenWheel })
 
         {postProcessActive && (
           <button
-            className={`icon-btn ${postProcessModalOpen ? 'active' : ''}`}
-            onClick={() => setPostProcessModalOpen(!postProcessModalOpen)}
+            className={`icon-btn ${postVisible ? 'active' : ''}`}
+            onClick={() => showPost(!postVisible)}
             data-effect="true"
             title="Pós-Produção ativa — clique para ajustar"
           >

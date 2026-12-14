@@ -159,7 +159,6 @@ export function hasAnyBlockingModal(s: Pick<
   | 'hsvModalOpen'
   | 'levelsModalOpen'
   | 'blurModalOpen'
-  | 'postProcessModalOpen'
   | 'exportModalOpen'
   | 'settingsModalOpen'
   | 'newProjectModalOpen'
@@ -168,7 +167,6 @@ export function hasAnyBlockingModal(s: Pick<
     s.hsvModalOpen ||
       s.levelsModalOpen ||
       s.blurModalOpen ||
-      s.postProcessModalOpen ||
       s.exportModalOpen ||
       s.settingsModalOpen ||
       s.newProjectModalOpen
@@ -194,7 +192,6 @@ export function resetTransientEditorState(targetLayers: DrawingLayer[], prevBuck
     levelsPreview: null,
     blurModalOpen: false,
     blurPreview: null,
-    postProcessModalOpen: false,
     exportModalOpen: false,
     settingsModalOpen: false,
     newProjectModalOpen: false,

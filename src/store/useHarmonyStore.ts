@@ -150,7 +150,6 @@ export const useHarmonyStore = create<HarmonyState>((set, get) => ({
   levelsPreview: null,
   blurModalOpen: false,
   blurPreview: null,
-  postProcessModalOpen: false,
   postProcess: { ...DEFAULT_POST_PROCESS },
   settingsModalOpen: false,
   newProjectModalOpen: false,
@@ -778,7 +777,6 @@ export const useHarmonyStore = create<HarmonyState>((set, get) => ({
         isDirty: true
       };
     }),
-  setPostProcessModalOpen: (postProcessModalOpen) => set({ postProcessModalOpen }),
   setBlurModalOpen: (blurModalOpen) => set({ blurModalOpen, blurPreview: null }),
   setBlurPreview: (blurPreview) => set({ blurPreview }),
   applyLayerBlur: (cfg, allFrames) =>

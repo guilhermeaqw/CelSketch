@@ -73,7 +73,6 @@ const LazyModalHost: React.FC<{ closeConfirmOpen: boolean; onCloseConfirm: () =>
     hsvModalOpen,
     levelsModalOpen,
     blurModalOpen,
-    postProcessModalOpen,
     settingsModalOpen,
     newProjectModalOpen,
     exportModalOpen,
@@ -83,7 +82,6 @@ const LazyModalHost: React.FC<{ closeConfirmOpen: boolean; onCloseConfirm: () =>
       hsvModalOpen: s.hsvModalOpen,
       levelsModalOpen: s.levelsModalOpen,
       blurModalOpen: s.blurModalOpen,
-      postProcessModalOpen: s.postProcessModalOpen,
       settingsModalOpen: s.settingsModalOpen,
       newProjectModalOpen: s.newProjectModalOpen,
       exportModalOpen: s.exportModalOpen,
@@ -96,7 +94,6 @@ const LazyModalHost: React.FC<{ closeConfirmOpen: boolean; onCloseConfirm: () =>
       {hsvModalOpen && <HsvModal />}
       {levelsModalOpen && <LevelsModal />}
       {blurModalOpen && <BlurModal />}
-      {postProcessModalOpen && <PostProcessModal />}
       {settingsModalOpen && <SettingsModal />}
       {newProjectModalOpen && <NewProjectModal />}
       {exportModalOpen && <ExportModal />}
@@ -777,6 +774,7 @@ export const App: React.FC = () => {
       {wheelOrigin && <Suspense fallback={null}><ToolWheel origin={wheelOrigin} onClose={()=>setWheelOrigin(null)} /></Suspense>}
 
       <PanelWorkspace workspace={workspace} focused={focused} contents={{
+        post:<Suspense fallback={null}><PostProcessModal /></Suspense>,
         tools:<ToolsBar />, color:<ColorPanel />, properties:<PropertiesPanel />,
         layers:<IllustrationShelf />, timeline:<TimelinePanel hidden={focused} />
       }} notes={notesPanelOpen && (

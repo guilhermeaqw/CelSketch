@@ -188,7 +188,6 @@ export interface HarmonyState {
   levelsPreview: (LevelsAdjustment & { allFrames: boolean }) | null;
   blurModalOpen: boolean;
   blurPreview: (BlurSettings & { allFrames: boolean }) | null;
-  postProcessModalOpen: boolean;
   postProcess: PostProcessSettings;
   settingsModalOpen: boolean;
   newProjectModalOpen: boolean;
@@ -293,7 +292,6 @@ export interface HarmonyState {
   setCustomShortcut: (actionId: ShortcutActionId, combo: string) => void;
   resetCustomShortcuts: () => void;
   applyLayerBlur: (cfg: BlurSettings, allFrames: boolean) => void;
-  setPostProcessModalOpen: (open: boolean) => void;
   setPostProcess: (patch: Partial<PostProcessSettings>) => void;
   resetPostProcess: () => void;
   setExportModalOpen: (open: boolean) => void;

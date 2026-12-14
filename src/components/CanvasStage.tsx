@@ -1,3 +1,4 @@
+import { usePostComparison } from './canvas/postComparison';
 import { resolveGraphics } from '../utils/graphicsProfiles';
 import { createPointerMapper, samplePointer, appendSamples } from './canvas/pointerInput';
 import { useTimelapseCapture } from './canvas/useTimelapseCapture';
@@ -101,6 +102,7 @@ export const CanvasStage: React.FC = () => {
   const containerRef = useRef<HTMLDivElement>(null);
   const containerRectRef = useRef<DOMRect | null>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const comparingPost = usePostComparison(s => s.owner !== null);
   const [canvasRecoveryKey, setCanvasRecoveryKey] = useState(0);
   const brushRingRef = useRef<HTMLDivElement>(null);
   const lastCursorLocalRef = useRef<{ x: number; y: number } | null>(null);
@@ -1745,10 +1747,11 @@ export const CanvasStage: React.FC = () => {
     const activeCamState = activeCamLayer ? getInterpolatedCamera(activeCamLayer, currentFrame) : null;
     const isThroughCamera = Boolean(cameraViewMode && activeCamLayer && activeCamState);
     // Defer expensive CPU getImageData post-processing while actively dragging a brush stroke so painting stays 60-144fps!
-    const useLivePostProcess = hasActivePostProcess(postProcess) && !draftStroke;
+    const useLivePostProcess = !comparingPost && hasActivePostProcess(postProcess) && !draftStroke;
 
     // O(1) Playback RAM Preview Cache check: invalidates automatically on any edit/setting change!
     const canUsePlaybackCache =
+      !comparingPost &&
       isPlaying &&
       !draftStroke &&
       !transformActive &&
@@ -2409,6 +2412,7 @@ export const CanvasStage: React.FC = () => {
     levelsPreview,
     blurPreview,
     postProcess,
+    comparingPost,
     isEcoMode,
     graphics,
     selectionPolys

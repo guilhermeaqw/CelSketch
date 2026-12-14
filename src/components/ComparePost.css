@@ -1,0 +1,29 @@
+button.compare-post {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 285px;
+  min-height: 32px;
+  padding: 6px 9px;
+  border-radius: 7px;
+  border: 1px solid #555e70;
+  background: #232731;
+  color: #f3f6fc;
+  font: 500 12px/1.35 system-ui, sans-serif;
+  cursor: pointer;
+  user-select: none;
+  touch-action: none;
+}
+
+button.compare-post svg { flex-shrink: 0; }
+button.compare-post:hover { border-color: #80aaff; }
+button.compare-post:focus-visible { outline: 2px solid #80aaff; outline-offset: 2px; }
+button.compare-post[aria-pressed="true"] { background: #214881; color: #fff; border-color: #87b5ff; }
+[data-theme="light"] button.compare-post { background: #fff; color: #202b40; border-color: #adb9cc; }
+[data-theme="light"] button.compare-post:hover { border-color: #245db0; }
+[data-theme="light"] button.compare-post[aria-pressed="true"] { background: #dceaff; color: #153e7d; border-color: #245db0; }
+
+button.compare-post:disabled { cursor: default; opacity: .6; }

@@ -1,0 +1,46 @@
+.cs-post-presets {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 5px;
+  min-width: 0;
+  color: var(--text-main);
+  font-size: 12px;
+}
+
+.cs-post-preset-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.cs-post-presets :is(input, select, button) {
+  box-sizing: border-box;
+  height: 28px;
+  padding: 0 7px;
+  border: 1px solid var(--studio-line);
+  border-radius: 6px;
+  background: var(--bg-input);
+  color: var(--text-main);
+  font: inherit;
+}
+
+.cs-post-presets :is(input, select) {
+  flex: 1 1 0;
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+
+.cs-post-presets input::placeholder { color: var(--text-muted); }
+.cs-post-presets button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  background: var(--bg-panel-header);
+  cursor: pointer;
+}
+
+.cs-post-presets button:disabled { color: var(--text-muted); opacity: .65; cursor: default; }
+.cs-post-presets button:enabled:hover { background: var(--studio-selected); }
+.cs-post-presets :focus-visible { outline: 2px solid var(--accent-blue); outline-offset: -2px; }
+.cs-post-presets [role=alert] { overflow-wrap: anywhere; color: var(--text-main); }

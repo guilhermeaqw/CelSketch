@@ -216,7 +216,7 @@ app.whenReady().then(async () => {
         if (!document.querySelector('.illustration-shelf') || document.querySelector('.top-toolbar, .timeline-pane')) throw Error('Layout inicial de ilustração');
         const menuLayout = document.querySelector('[data-action=layout]');
         menuLayout.click(); await sleep(100);
-        for (const id of ['tools','color','properties','layers','timeline']) {
+        for (const id of ['tools','color','properties','layers','timeline','post']) {
           if (!document.querySelector('[data-panel-toggle='+id+']')) throw Error('Painel ausente '+id);
         }
         document.querySelector('[data-panel-toggle=layers]').click(); await sleep(100);
@@ -251,11 +251,33 @@ app.whenReady().then(async () => {
         const ppItem = Array.from(document.querySelectorAll('.dropdown-item')).find(b => /Pós-Produção/i.test(b.textContent || ''));
         ppItem && ppItem.click();
         await sleep(300);
-        const postProcessOpened = document.body.innerText.includes('Acabamento visual ao vivo e no vídeo');
-        const presetBtn = Array.from(document.querySelectorAll('button')).find(b => /Anime Bloom/i.test(b.textContent || ''));
-        presetBtn && presetBtn.click();
+        const postRoot = document.querySelector('[data-group=post]');
+        const postProcessOpened = !!postRoot?.querySelector('input[type=range]');
+        postRoot.querySelector('.cs-post-factory button').click();
+        await sleep(120);
+        const comparePost = postRoot.querySelector('.compare-post');
+        if(comparePost.disabled) throw Error('Comparação indisponível');
+        for(const event of ['keydown','keyup']){
+          comparePost.dispatchEvent(new KeyboardEvent(event,{key:'Enter',bubbles:true}));
+          await sleep(90);
+          if(comparePost.getAttribute('aria-pressed')!==String(event==='keydown')) throw Error('Comparar original');
+        }
+        const presetName = postRoot.querySelector('[aria-label="Nome do preset"]');
+        const savePreset = presetName.parentElement.querySelector('button');
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(presetName,'Teste de acabamento');
+        presetName.dispatchEvent(new Event('input',{bubbles:true}));
+        await sleep(100);
+        savePreset.click();
+        await sleep(100);
+        const closePost = () => document.querySelector('[data-group=post] .panel-hide').click();
+        closePost();
+        await sleep(100);
+        if (document.querySelector('[data-group=post]')) throw Error('Ocultar Pós-produção');
+        await workspaceMenu('Pós-produção');
+        menuLayout.click();
         await sleep(200);
-        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        if (document.querySelector('[aria-label="Meus presets"]')?.value !== 'Teste de acabamento') throw Error('Preset de pós-produção não persistiu');
+        closePost();
         await sleep(100);
 
         // Test Lazy BlurModal (Ctrl+Shift+B -> GPU Motion/Radial Blur)
