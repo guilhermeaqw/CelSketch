@@ -40,6 +40,7 @@ export type BrushPresetId =
   | 'sai_brush'
   | 'sai_water'
   | 'sai_marker'
+  | 'node_sumi'
   | 'sai_inkpen'
   | 'sai_binary'
   | 'sai_opacity_pen'

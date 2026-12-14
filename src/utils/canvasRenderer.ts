@@ -707,7 +707,7 @@ export function renderStroke(
       return Math.max(0.35, width / 2);
     };
 
-    if (stroke.pressureMapping && ['sai_pen','sai_inkpen'].includes(preset)) {
+    if (stroke.pressureMapping && ['sai_pen','sai_inkpen','node_sumi'].includes(preset)) {
       ribbonInk(ctx,curvePts,stroke.size,tipColor,stroke.pressureMapping);
       renderVariableWidthRibbon(ctx,curvePts,calcRadius);
       return;

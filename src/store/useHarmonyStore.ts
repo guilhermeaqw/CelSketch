@@ -225,6 +225,7 @@ export const useHarmonyStore = create<HarmonyState>((set, get) => ({
       sai_brush: { size: 30, minSize: 15, opacity: 0.85 },
       sai_water: { size: 36, minSize: 20, opacity: 0.48 },
       sai_marker: { size: 28, minSize: 65, opacity: 0.58 },
+      node_sumi: { size: 38, minSize: 2, opacity: 1 },
       sai_inkpen: { size: 22, minSize: 3, opacity: 1 },
       sai_binary: { size: 6, minSize: 100, opacity: 1 },
       sai_opacity_pen: { size: 18, minSize: 8, opacity: 0.82 },

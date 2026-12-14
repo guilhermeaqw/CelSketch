@@ -188,6 +188,19 @@ app.whenReady().then(async()=>{
     console.log('Dock OK');
     w.destroy();app.exit(0);return;
   }
+  if(process.argv.includes('--sumi-check')){
+    for(const selector of ['.active-brush-sample','button[title="Sumi · Nós"]','.brush-pressure summary','.curve-open']){
+      await js("document.querySelector("+JSON.stringify(selector)+").click()");
+      await pause(400);
+    }
+    if(!await js("document.querySelectorAll('.node-board section').length===24"))throw Error('Sumi graph');
+    require('fs').writeFileSync('../sumi.png',(await wc.capturePage()).toPNG());
+    await js("document.querySelector('.brush-nodes>header button:last-child').click()");
+    await pause(150);
+    await draw(1);await pause(400);
+    if(!await ink())throw Error('Sumi drawing');
+    console.log('Sumi OK');w.destroy();app.exit(0);return;
+  }
   if(process.argv.includes('--curve-check')){
     await js("Array.from(document.querySelectorAll('.panel-tab')).find(b=>/Ferramenta/i.test(b.textContent))?.click()");
     await pause(250);

@@ -3,6 +3,7 @@ export const DEFAULT_BRUSHES: { id: BrushPresetId; label: string; previewSize: n
   { id: 'csp_line', label: 'Line (Seu Brush)', previewSize: 13, minRatio: 0.05, opacity: 1 },
   { id: 'csp_sketch', label: 'Sketch (Seu Brush)', previewSize: 15, minRatio: 0.15, opacity: 0.85 },
   { id: 'sai_pen', label: 'G-Pen Lineart', previewSize: 10, minRatio: 0.04, opacity: 1 },
+  { id: 'node_sumi', label: 'Sumi · Nós', previewSize: 24, minRatio: 0.02, opacity: 1 },
   { id: 'sai_inkpen', label: 'Nanquim Dinâmico', previewSize: 14, minRatio: 0.02, opacity: 1 },
   { id: 'sai_pencil', label: 'Lápis 2B', previewSize: 11, minRatio: 0.18, opacity: 0.88 },
   { id: 'sai_water', label: 'Aquarela', previewSize: 18, minRatio: 0.2, opacity: 0.72 },

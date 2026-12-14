@@ -1,3 +1,4 @@
+import { sumiGraph } from '../utils/sumiGraph';
 import { useMemo } from 'react';
 import { create } from 'zustand';
 import { preference, remember } from './illustration';
@@ -35,7 +36,7 @@ export function usePressureCurve(preset:string,erase=false,alpha=false){
 }
 
 type Pair=[number,number];
-export type BrushNode={kind:'mix'|'curve';inputs:Pair;percent:number;curve:ResponseCurve};
+export type BrushNode={name?:string;kind:'mix'|'curve';inputs:Pair;percent:number;curve:ResponseCurve};
 export type Graph={outputs:Pair;nodes:BrushNode[]};
 const graphKey='brushGraph.v1';
 const legacyOutputs=preference<Record<string,Pair>>('brushOutputs.v1',{});
@@ -64,6 +65,7 @@ function valid(g:Graph){
 const savedGraphs=preference<Record<string,Graph>>(graphKey,{});
 const graphs=create<Record<string,Graph>>(()=>Object.fromEntries(Object.entries(savedGraphs??{}).filter(([,g])=>valid(g))));
 function migrate(id:string):Graph{
+  if(id.endsWith(':node_sumi'))return sumiGraph();
   const m=legacyMix?.[id];
   const old:Graph={outputs:legacyOutputs?.[id]??[1,2],nodes:[
     {kind:'mix',inputs:[m?.a??1,m?.b??2],percent:m?.percent??50,curve:linear}

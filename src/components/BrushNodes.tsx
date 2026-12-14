@@ -1,3 +1,4 @@
+import { sumiPositions } from '../utils/sumiGraph';
 import { AddBrushNode } from './AddBrushNode';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -39,7 +40,7 @@ export default function BrushNodes({preset,erase,close}:{preset:BrushPresetId;er
   const {graph,save,id}=useGraph(preset,erase);
   const {outputs,nodes}=graph;
   const layoutKey='graphPositions.'+id;
-  const layout=(count:number)=>Array.from({length:count+4},(_,i)=>initial[i]??{
+  const layout=(count:number)=>preset==='node_sumi'&&count===20?sumiPositions:Array.from({length:count+4},(_,i)=>initial[i]??{
     x:20+((i-5)%3)*272,y:540+Math.floor((i-5)/3)*200
   });
   const [pos,setPos]=useState(()=>{
@@ -92,11 +93,12 @@ export default function BrushNodes({preset,erase,close}:{preset:BrushPresetId;er
   useLayoutEffect(()=>{
     const node=dialog.current!;
     node.showModal();
+    if(preset==='node_sumi'||nodes.length>1)frame();
     return ()=>node.close();
   },[]);
   const [source,pick]=useState<number|null>(null);
   const names=['Pressão','Tamanho','Opacidade',...nodes.map((n,k)=>
-    (n.kind==='curve'?'Curva':'Mistura')+(k?' '+(k+1):''))];
+    n.name??(n.kind==='curve'?'Curva':'Mistura')+(k?' '+(k+1):''))];
   const index=(n:number)=>n>=3?n+1:n;
   const links=[[0,1],[linked?1:0,2],[index(outputs[0]),3],[index(outputs[1]),3]];
   nodes.forEach((node,k)=>{
