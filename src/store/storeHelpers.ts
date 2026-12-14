@@ -143,6 +143,7 @@ export function cloneStrokesWithNewIds(strokes: Stroke[], prefix = 'st-copy'): S
 
 export function makeSnapshot(s: HarmonyState): HistorySnapshot {
   return {
+    study: s.study,
     layers: cloneLayers(s.layers),
     activeLayerId: s.activeLayerId,
     canvasWidth: s.canvasWidth,

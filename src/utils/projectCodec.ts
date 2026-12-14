@@ -167,7 +167,7 @@ export async function unpackProjectPayload(payload: {
         if (cached) return cached;
         const assetPath = ref.slice(ASSET_PREFIX.length);
         const entry = zip.file(assetPath);
-        if (!entry) return '';
+        if (!entry) throw new Error(`Pacote .celsketch inválido (recurso ausente: ${assetPath}).`);
         const bin = await entry.async('uint8array');
         const ext = assetPath.split('.').pop() || 'png';
         const dataUrl = `data:${extToMime(ext)};base64,${bytesToBase64(bin)}`;

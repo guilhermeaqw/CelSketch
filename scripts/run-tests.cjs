@@ -4,6 +4,16 @@ const fs = require('fs');
 const os = require('os');
 
 const rootDir = path.resolve(__dirname, '..');
+const isolated = spawnSync(process.execPath, [
+  '--test',
+  'scripts/recovery.test.cjs',
+  'scripts/persistence.test.cjs',
+  'scripts/editorCommands.test.cjs',
+  'scripts/windowIpc.test.cjs'
+], { cwd: rootDir, stdio: 'inherit' });
+if (isolated.error) throw isolated.error;
+if (isolated.status !== 0) process.exit(isolated.status ?? 1);
+
 const electronExe =
   process.platform === 'win32'
     ? path.join(rootDir, 'node_modules', 'electron', 'dist', 'electron.exe')

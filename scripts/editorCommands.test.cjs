@@ -1,0 +1,47 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { commandsForScene } = require('../src/commands/editorCommands.ts');
+const { wheelActions, wheelCatalog, normalizeWheels } = require('../src/utils/toolWheels.ts');
+
+test('wheel dispatches each saved ID exactly once without loading the store', () => {
+  const methods = {
+    undo: 'undo', redo: 'redo', layer: 'addLayer', play: 'togglePlay',
+    onion: 'toggleOnionSkin', duplicate: 'duplicateFrameToNext', prev: 'prevFrame',
+    next: 'nextFrame', swap: 'swapColors', values: 'toggleGrayscaleMode'
+  };
+  const tools = 'brush pencil eraser paint eyedropper lasso hand zoom enclosefill magicwand liquify gradient line rectangle ellipse polygon star arrow text polylasso'.split(' ');
+  const calls = [];
+  const target = { activeSceneId: 'a', setTool: id => calls.push(id) };
+  for (const method of Object.values(methods)) target[method] = () => calls.push(method);
+  const execute = commandsForScene('a', () => target);
+  assert.deepEqual(wheelActions.map(a => a.id), [...tools, ...Object.keys(methods)]);
+  for (const item of wheelActions) {
+    assert.equal('run' in item, false);
+    assert.equal(execute(item), true);
+  }
+  assert.deepEqual(calls, [...tools, ...Object.values(methods)]);
+});
+
+test('commands use fresh state and reject a different active scene', () => {
+  let calls = 0;
+  let state = { activeSceneId: 'a', undo: () => assert.fail('stale state') };
+  const execute = commandsForScene('a', () => state);
+  state = { activeSceneId: 'a', undo: () => calls++ };
+  assert.equal(execute(wheelCatalog.get('undo')), true);
+  state.activeSceneId = 'b';
+  assert.equal(execute(wheelCatalog.get('undo')), false);
+  assert.equal(execute(wheelCatalog.get('brush')), false);
+  assert.equal(calls, 1);
+});
+
+test('wheels.v1 preserves custom order and repairs invalid selections', () => {
+  const settings = normalizeWheels({
+    wheels: [{ id: 'mine', name: 'Meu', items: ['undo', 'missing', 'brush', 'undo'] }],
+    active: { illustration: 'mine', animation: 'missing' }
+  });
+  assert.deepEqual(settings.active, { illustration: 'mine', animation: 'animation' });
+  assert.deepEqual(settings.wheels[0].items, ['undo', 'brush']);
+  for (const w of settings.wheels) assert.ok(w.items.every(id => wheelCatalog.has(id)));
+  settings.wheels[1].items.length = 0;
+  assert.equal(normalizeWheels({}).wheels[0].items.length, 8);
+});

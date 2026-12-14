@@ -1,3 +1,5 @@
+import './ToolsBar.css';
+import { useMenuBounds } from './useMenuBounds';
 import { ToolRail } from './ToolRail';
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -63,7 +65,7 @@ const SELECTION_TOOLS: ToolItem[] = [
     id: 'polylassofill',
     label: 'Laço Poligonal Fill',
     shortcut: 'Alt+G',
-    icon: <Pentagon size={15} style={{ fill: 'rgba(58,134,255,0.45)' }} />
+    icon: <Pentagon size={15} style={{ fill: 'currentColor', fillOpacity: 0.4 }} />
   },
   { id: 'rectselect', label: 'Seleção Retangular', shortcut: 'M', icon: <SquareDashed size={16} /> },
   { id: 'ellipseselect', label: 'Seleção Elipse', shortcut: 'Shift+M', icon: <CircleDashed size={16} /> }
@@ -84,8 +86,9 @@ const SHAPE_TOOLS: ToolItem[] = [
   { id: 'arrow', label: 'Seta (Direção / Storyboard)', shortcut: 'Formas', icon: <ArrowUpRight size={16} /> }
 ];
 
+const MAGIC_WAND: ToolItem = { id: 'magicwand', label: 'Varinha Mágica', shortcut: 'W', icon: <Wand2 size={16} /> };
+
 const DRAW_TOOLS: ToolItem[] = [
-  { id: 'magicwand', label: 'Varinha Mágica', shortcut: 'W', icon: <Wand2 size={16} /> },
   { id: 'brush', label: 'Pincel (Brush)', shortcut: 'B', icon: <Paintbrush size={16} /> },
   { id: 'pencil', label: 'Lápis (Pencil)', shortcut: 'P', icon: <Pencil size={16} /> },
   { id: 'eraser', label: 'Borracha (Eraser)', shortcut: 'E', icon: <Eraser size={16} /> },
@@ -130,9 +133,18 @@ const ToolGroupButton: React.FC<ToolGroupButtonProps> = ({
   onSelect,
   getToolShortcut
 }) => {
+  const flyoutRef = useMenuBounds(flyoutPos?.left, flyoutPos?.top);
   const triggerRef = useRef<HTMLDivElement>(null);
   const isGroupActive = tools.some((t) => t.id === activeTool);
   const currentObj = tools.find((t) => t.id === (isGroupActive ? activeTool : lastTool)) || tools[0];
+
+  const focusOnOpen = useRef(false);
+  React.useLayoutEffect(() => {
+    if (isOpen && focusOnOpen.current) {
+      focusOnOpen.current = false;
+      flyoutRef.current?.querySelector<HTMLButtonElement>('button[data-current]')?.focus();
+    }
+  }, [isOpen, flyoutRef]);
 
   const triggerOpen = () => {
     const rect = triggerRef.current?.getBoundingClientRect();
@@ -143,12 +155,23 @@ const ToolGroupButton: React.FC<ToolGroupButtonProps> = ({
     <div
       ref={triggerRef}
       data-tool-group={groupId}
-      style={{ position: 'relative' }}
       onMouseEnter={triggerOpen}
       onMouseLeave={onScheduleClose}
     >
       <button
         aria-pressed={isGroupActive}
+        aria-expanded={isOpen}
+        aria-controls={isOpen ? 'tools-' + groupId : undefined}
+        onKeyDown={(event) => {
+          if (event.key !== 'ArrowRight' && event.key !== 'ArrowDown') return;
+          event.preventDefault();
+          event.stopPropagation();
+          if (isOpen) flyoutRef.current?.querySelector<HTMLButtonElement>('button[data-current]')?.focus();
+          else {
+            focusOnOpen.current = true;
+            triggerOpen();
+          }
+        }}
         className={`tool-btn ${isGroupActive ? 'active' : ''}`}
         onClick={() => {
           if (isGroupActive && !isOpen) {
@@ -164,82 +187,51 @@ const ToolGroupButton: React.FC<ToolGroupButtonProps> = ({
         title={`${currentObj.label} (${getToolShortcut(currentObj.id, currentObj.shortcut)} • Grupo ${groupTitle} — passe o mouse ou clique direito)`}
       >
         {currentObj.icon}
-        <span
-          style={{
-            position: 'absolute',
-            right: 2,
-            bottom: 2,
-            width: 0,
-            height: 0,
-            borderLeft: '4px solid transparent',
-            borderBottom: '4px solid #aaa'
-          }}
-        />
       </button>
 
       {isOpen &&
         flyoutPos &&
         createPortal(
           <div
+            ref={flyoutRef}
             data-tools-flyout={groupId}
             onMouseEnter={onCancelClose}
             onMouseLeave={onScheduleClose}
-            style={{
-              position: 'fixed',
-              left: flyoutPos.left,
-              top: flyoutPos.top,
-              background: '#2b2b2b',
-              border: '1px solid #4a4a4a',
-              borderRadius: 5,
-              padding: 4,
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 3,
-              boxShadow: '0 8px 24px rgba(0,0,0,0.68)',
-              zIndex: 9999,
-              minWidth: 220
+            id={'tools-' + groupId}
+            className="tools-flyout"
+            role="group"
+            aria-label={groupTitle}
+            style={{ left: flyoutPos.left, top: flyoutPos.top }}
+            onKeyDown={(event) => {
+              if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'Tab', 'Escape'].includes(event.key)) return;
+              event.stopPropagation();
+              if (event.key !== 'Tab') event.preventDefault();
+              if (event.key === 'ArrowLeft' || event.key === 'Tab' || event.key === 'Escape') {
+                triggerRef.current?.querySelector('button')?.focus();
+                onClose();
+                return;
+              }
+              const items = Array.from(event.currentTarget.querySelectorAll('button'));
+              const index = items.indexOf(event.target as HTMLButtonElement);
+              const step = event.key === 'ArrowDown' ? 1 : -1;
+              items[(index + step + items.length) % items.length].focus();
             }}
           >
-            <div
-              style={{
-                fontSize: 9.5,
-                fontWeight: 700,
-                textTransform: 'uppercase',
-                letterSpacing: '0.06em',
-                color: '#8e96a3',
-                padding: '2px 8px 3px',
-                borderBottom: '1px solid #3a3a3a',
-                marginBottom: 2
-              }}
-            >
-              {groupTitle}
-            </div>
+            <div className="tools-flyout-title">{groupTitle}</div>
             {tools.map((st) => (
               <button
                 key={st.id}
-                onClick={() => {
+                data-current={currentObj.id === st.id ? '' : undefined}
+                aria-pressed={activeTool === st.id}
+                onClick={(event) => {
                   onSelect(st.id);
+                  if (event.detail === 0) triggerRef.current?.querySelector('button')?.focus();
                   onClose();
-                }}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 8,
-                  padding: '5px 8px',
-                  borderRadius: 3,
-                  border: 'none',
-                  cursor: 'pointer',
-                  background: activeTool === st.id ? '#2f5fa8' : 'transparent',
-                  color: '#eee',
-                  fontSize: 11.5,
-                  textAlign: 'left'
                 }}
               >
                 {st.icon}
-                <span style={{ flex: 1 }}>{st.label}</span>
-                <span style={{ fontSize: 10, color: '#9ca3af', fontFamily: 'monospace' }}>
-                  {getToolShortcut(st.id, st.shortcut)}
-                </span>
+                <span>{st.label}</span>
+                <kbd>{getToolShortcut(st.id, st.shortcut)}</kbd>
               </button>
             ))}
           </div>,
@@ -273,18 +265,17 @@ export const ToolsBar: React.FC = () => {
 
   const handleOpenFlyout = (groupId: string, rect: DOMRect) => {
     cancelClose();
-    const menuWidth = 225;
-    const estHeight = groupId === 'fill' ? 110 : 250;
+    const menuWidth = 304;
     const left =
       rect.right + 4 + menuWidth > window.innerWidth ? Math.max(8, rect.left - menuWidth - 4) : rect.right + 4;
-    const top = Math.min(rect.top, window.innerHeight - estHeight);
+    const top = rect.top;
     setOpenFlyout({ groupId, left, top: Math.max(8, top) });
   };
 
   const scheduleCloseFlyout = () => {
     cancelClose();
     closeTimerRef.current = window.setTimeout(() => {
-      setOpenFlyout(null);
+      if (!document.activeElement?.matches('[data-tools-flyout] button:focus-visible')) setOpenFlyout(null);
       closeTimerRef.current = null;
     }, 150);
   };
@@ -301,7 +292,7 @@ export const ToolsBar: React.FC = () => {
       setOpenFlyout(null);
     };
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpenFlyout(null);
+      if (e.key === 'Escape' && !(e.target instanceof Element && e.target.closest('[data-tools-flyout]'))) setOpenFlyout(null);
     };
     window.addEventListener('pointerdown', onPointerDown, true);
     window.addEventListener('keydown', onKeyDown, true);
@@ -311,84 +302,80 @@ export const ToolsBar: React.FC = () => {
     };
   }, [openFlyout]);
 
+  const renderTool = (t: ToolItem) => (
+    <button
+      key={t.id}
+      aria-pressed={activeTool === t.id}
+      className={activeTool === t.id ? 'tool-btn active' : 'tool-btn'}
+      onClick={() => setTool(t.id)}
+      title={t.label + ' (' + getToolShortcut(t.id, t.shortcut) + ')'}
+    >
+      {t.icon}
+    </button>
+  );
+
   return (
     <ToolRail activeTool={activeTool}>
-      {/* 1. Seleção (Agrupado) */}
-      <ToolGroupButton
-        groupId="selection"
-        groupTitle="Seleção"
-        tools={SELECTION_TOOLS}
-        activeTool={activeTool}
-        lastTool={lastSelectionTool}
-        isOpen={openFlyout?.groupId === 'selection'}
-        flyoutPos={openFlyout?.groupId === 'selection' ? openFlyout : null}
-        onOpen={handleOpenFlyout}
-        onScheduleClose={scheduleCloseFlyout}
-        onCancelClose={cancelClose}
-        onClose={() => setOpenFlyout(null)}
-        onSelect={setTool}
-        getToolShortcut={getToolShortcut}
-      />
+      <div className="tools-section" role="group" aria-label="Seleção">
+        <ToolGroupButton
+          groupId="selection"
+          groupTitle="Seleção"
+          tools={SELECTION_TOOLS}
+          activeTool={activeTool}
+          lastTool={lastSelectionTool}
+          isOpen={openFlyout?.groupId === 'selection'}
+          flyoutPos={openFlyout?.groupId === 'selection' ? openFlyout : null}
+          onOpen={handleOpenFlyout}
+          onScheduleClose={scheduleCloseFlyout}
+          onCancelClose={cancelClose}
+          onClose={() => setOpenFlyout(null)}
+          onSelect={setTool}
+          getToolShortcut={getToolShortcut}
+        />
 
-      {/* 2. Desenho & Edição Rápida */}
-      {DRAW_TOOLS.map((t) => (
-        <button
-          key={t.id}
-          aria-pressed={activeTool === t.id}
-          className={`tool-btn ${activeTool === t.id ? 'active' : ''}`}
-          onClick={() => setTool(t.id)}
-          title={`${t.label} (${getToolShortcut(t.id, t.shortcut)})`}
-        >
-          {t.icon}
-        </button>
-      ))}
+        {renderTool(MAGIC_WAND)}
+      </div>
+      <div className="tools-section" role="group" aria-label="Desenho">
+        {DRAW_TOOLS.map(renderTool)}
+      </div>
+      <div className="tools-section" role="group" aria-label="Cor, formas e texto">
+        <ToolGroupButton
+          groupId="fill"
+          groupTitle="Preenchimento"
+          tools={FILL_TOOLS}
+          activeTool={activeTool}
+          lastTool={lastFillTool}
+          isOpen={openFlyout?.groupId === 'fill'}
+          flyoutPos={openFlyout?.groupId === 'fill' ? openFlyout : null}
+          onOpen={handleOpenFlyout}
+          onScheduleClose={scheduleCloseFlyout}
+          onCancelClose={cancelClose}
+          onClose={() => setOpenFlyout(null)}
+          onSelect={setTool}
+          getToolShortcut={getToolShortcut}
+        />
 
-      {/* 3. Preenchimento (Balde + Degradê agrupados) */}
-      <ToolGroupButton
-        groupId="fill"
-        groupTitle="Preenchimento"
-        tools={FILL_TOOLS}
-        activeTool={activeTool}
-        lastTool={lastFillTool}
-        isOpen={openFlyout?.groupId === 'fill'}
-        flyoutPos={openFlyout?.groupId === 'fill' ? openFlyout : null}
-        onOpen={handleOpenFlyout}
-        onScheduleClose={scheduleCloseFlyout}
-        onCancelClose={cancelClose}
-        onClose={() => setOpenFlyout(null)}
-        onSelect={setTool}
-        getToolShortcut={getToolShortcut}
-      />
+        <ToolGroupButton
+          groupId="shapes"
+          groupTitle="Formas"
+          tools={SHAPE_TOOLS}
+          activeTool={activeTool}
+          lastTool={lastShapeTool}
+          isOpen={openFlyout?.groupId === 'shapes'}
+          flyoutPos={openFlyout?.groupId === 'shapes' ? openFlyout : null}
+          onOpen={handleOpenFlyout}
+          onScheduleClose={scheduleCloseFlyout}
+          onCancelClose={cancelClose}
+          onClose={() => setOpenFlyout(null)}
+          onSelect={setTool}
+          getToolShortcut={getToolShortcut}
+        />
 
-      {/* 4. Formas Geométricas (Linha, Retângulo, Elipse, Polígono, Estrela, Seta agrupados) */}
-      <ToolGroupButton
-        groupId="shapes"
-        groupTitle="Formas"
-        tools={SHAPE_TOOLS}
-        activeTool={activeTool}
-        lastTool={lastShapeTool}
-        isOpen={openFlyout?.groupId === 'shapes'}
-        flyoutPos={openFlyout?.groupId === 'shapes' ? openFlyout : null}
-        onOpen={handleOpenFlyout}
-        onScheduleClose={scheduleCloseFlyout}
-        onCancelClose={cancelClose}
-        onClose={() => setOpenFlyout(null)}
-        onSelect={setTool}
-        getToolShortcut={getToolShortcut}
-      />
-
-      {/* 5. Utilidades */}
-      {UTILITY_TOOLS.map((t) => (
-        <button
-          key={t.id}
-          aria-pressed={activeTool === t.id}
-          className={`tool-btn ${activeTool === t.id ? 'active' : ''}`}
-          onClick={() => setTool(t.id)}
-          title={`${t.label} (${getToolShortcut(t.id, t.shortcut)})`}
-        >
-          {t.icon}
-        </button>
-      ))}
+        {UTILITY_TOOLS.slice(0, 2).map(renderTool)}
+      </div>
+      <div className="tools-section" role="group" aria-label="Navegação">
+        {UTILITY_TOOLS.slice(2).map(renderTool)}
+      </div>
     </ToolRail>
   );
 };

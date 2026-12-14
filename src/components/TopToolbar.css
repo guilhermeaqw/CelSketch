@@ -1,0 +1,87 @@
+.top-toolbar.action-strip {
+  gap: 6px;
+  scrollbar-width: thin;
+  color: var(--text-main);
+}
+
+.action-strip .action-cluster,
+.action-fold > div {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.action-strip .action-cluster {
+  background: var(--bg-input);
+  border: 1px solid var(--studio-line);
+  border-radius: 10px;
+  padding: 2px;
+}
+
+.action-strip button:is(.icon-btn, .action-disclosure) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+  min-width: 28px;
+  padding: 0 7px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-main);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.action-strip button:disabled { opacity: .4; cursor: default; }
+.action-strip button:enabled:hover { background: var(--studio-selected); }
+.action-strip button:is(.active, [data-effect=true], .icon-btn[aria-expanded=true]) {
+  color: var(--text-main);
+  background: color-mix(in srgb, var(--accent-blue) 18%, var(--bg-toolbar));
+  border-color: color-mix(in srgb, var(--accent-blue) 50%, transparent);
+  box-shadow: inset 0 -2px var(--accent-blue);
+}
+
+.action-strip button.icon-btn[data-recording=true] {
+  background: #b91c1c;
+  color: white;
+  border-color: #ef4444;
+}
+
+.action-count {
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 15px;
+  padding-inline: 5px;
+  border-radius: 10px;
+  background: color-mix(in srgb, currentColor 14%, transparent);
+}
+
+.action-fold {
+  display: grid;
+  grid-template-columns: 1fr;
+}
+
+.action-fold > div { overflow: hidden; }
+.action-fold button { flex: none; }
+.action-fold[aria-hidden=true] {
+  grid-template-columns: 0fr;
+  visibility: hidden;
+  opacity: 0;
+}
+
+.action-disclosure[aria-expanded=false] svg { rotate: -90deg; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .action-strip button {
+    transition: background-color 140ms, border-color 140ms, box-shadow 160ms;
+  }
+  .action-fold {
+    transition: grid-template-columns 190ms ease-out, opacity 140ms, visibility 190ms;
+  }
+  .action-disclosure svg { transition: rotate 180ms ease-out; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .action-strip button, .action-strip button svg { transition: none !important; }
+}

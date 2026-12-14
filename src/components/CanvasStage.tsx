@@ -1,3 +1,6 @@
+import { createPointerMapper, samplePointer, appendSamples } from './canvas/pointerInput';
+import { useTimelapseCapture } from './canvas/useTimelapseCapture';
+import { isWarmup } from '../store/isWarmup';
 import { layerCacheCapacity, playbackCacheLayout } from '../utils/bitmapBudget';
 import { indexFrames, lowerBound } from '../utils/frameIndex';
 import {
@@ -7,6 +10,13 @@ import {
   type LiquifySession
 } from '../utils/liquifyUtils';
 import { StageFloatingPanels } from './canvas/StageFloatingPanels';
+import {
+  interpolatePressure,
+  resolvePressure,
+  steadyStrokePressure,
+  taperedEndPressure,
+  type PressureInput
+} from './canvas/penPressure';
 import { drawStageGuidesAndOverlays } from './canvas/stageOverlays';
 import {
   cloneQuad,
@@ -43,6 +53,7 @@ import {
   performFloodFill,
   performMagicWandPolygon,
   renderFrameToCanvas,
+  withLayerMasks,
   detectIsWeakHardware,
   setGlobalEcoMode
 } from '../utils/canvasRenderer';
@@ -59,7 +70,6 @@ import {
 } from '../utils/selectionUtils';
 import {
   applyCameraTransformToCtx,
-  cameraViewToArtwork,
   getActiveCameraLayer,
   getCameraFrameCorners,
   getInterpolatedCamera,
@@ -448,7 +458,7 @@ export const CanvasStage: React.FC = () => {
       cameraGuides: s.cameraGuides,
       totalFrames: s.totalFrames,
       lightTable: s.lightTable,
-      onionSkin: s.onionSkin,
+      onionSkin: s.onionSkin && !isWarmup(s),
       onionPrev: s.onionPrev,
       onionNext: s.onionNext,
       activeSceneId: s.activeSceneId,
@@ -661,50 +671,11 @@ export const CanvasStage: React.FC = () => {
     }
   }, [autoFillSilhouetteTrigger, showFillToast]);
 
-  const sceneStepCounterRef = useRef<Record<string, number>>({});
-  const sceneStepInitPromiseRef = useRef<Record<string, Promise<number>>>({});
   const hsvPreviewCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const hsvPreviewKeyRef = useRef<string>('');
   const hsvPreviewStrokesRef = useRef<Stroke[] | null>(null);
 
-  // Capture a lightweight timelapse snapshot whenever a stroke is committed while recording
-  const captureTimelapseStep = useCallback(() => {
-    if (!timelapseRecording) return;
-    window.setTimeout(async () => {
-      const s = useHarmonyStore.getState();
-      const src = document.createElement('canvas');
-      renderFrameToCanvas(src, s.layers, s.currentFrame, s.canvasWidth, s.canvasHeight, '#ffffff');
-      const snap = document.createElement('canvas');
-      const scale = Math.min(1, 960 / s.canvasWidth);
-      snap.width = Math.round(s.canvasWidth * scale);
-      snap.height = Math.round(s.canvasHeight * scale);
-      const sctx = snap.getContext('2d');
-      if (sctx) {
-        sctx.drawImage(src, 0, 0, snap.width, snap.height);
-        const dataUrl = snap.toDataURL('image/jpeg', 0.82);
-        pushTimelapseFrame(dataUrl);
-        if (s.timelapseRootDir && window.harmonyAPI?.writeFrameToDir) {
-          const safeScene = (s.projectName || 'Cena').replace(/[<>:"/\\|?*]+/g, '_').trim() || 'Cena';
-          const key = `${s.timelapseRootDir}::${safeScene}`;
-          if (sceneStepCounterRef.current[key] === undefined) {
-            if (!sceneStepInitPromiseRef.current[key]) {
-              sceneStepInitPromiseRef.current[key] = window.harmonyAPI.getNextStepNumber
-                ? window.harmonyAPI.getNextStepNumber(s.timelapseRootDir, safeScene).catch(() => 1)
-                : Promise.resolve(1);
-            }
-            const startNum = await sceneStepInitPromiseRef.current[key];
-            if (sceneStepCounterRef.current[key] === undefined) {
-              sceneStepCounterRef.current[key] = Math.max(0, startNum - 1);
-            }
-          }
-          const nextNum = (sceneStepCounterRef.current[key] || 0) + 1;
-          sceneStepCounterRef.current[key] = nextNum;
-          const fileName = `${safeScene}/step_${String(nextNum).padStart(4, '0')}.jpg`;
-          window.harmonyAPI.writeFrameToDir(s.timelapseRootDir, fileName, dataUrl).catch(() => {});
-        }
-      }
-    }, 20);
-  }, [timelapseRecording, pushTimelapseFrame]);
+  const captureTimelapseStep = useTimelapseCapture(timelapseRecording, pushTimelapseFrame);
 
   // Repaint immediately whenever a flood-fill or imported image finishes decoding
   useEffect(() => {
@@ -1480,44 +1451,13 @@ export const CanvasStage: React.FC = () => {
     };
   }, []);
 
-  const screenToCanvas = useCallback(
-    (clientX: number, clientY: number): Point => {
-      const container = containerRef.current;
-      if (!container) return { x: 0, y: 0 };
-      const rect = containerRectRef.current || container.getBoundingClientRect();
-      const safeZoom = Number.isFinite(zoom) && zoom > 0.01 ? zoom : 0.55;
-      const safePanX = Number.isFinite(panX) ? panX : 0;
-      const safePanY = Number.isFinite(panY) ? panY : 0;
-      const safeRot = Number.isFinite(rotation) ? rotation : 0;
-      const centerX = rect.left + rect.width / 2 + safePanX;
-      const centerY = rect.top + rect.height / 2 + safePanY;
-      const dx = clientX - centerX;
-      const dy = clientY - centerY;
-      // Inverse rotation
-      const rad = (-safeRot * Math.PI) / 180;
-      const cos = Math.cos(rad);
-      const sin = Math.sin(rad);
-      const rx = dx * cos - dy * sin;
-      const ry = dx * sin + dy * cos;
-
-      let x = (rx / safeZoom) * (flipX ? -1 : 1) + canvasWidth / 2;
-      let y = ry / safeZoom + canvasHeight / 2;
-
-      // When viewing through the 2D Camera, invert the camera lens transform so drawing/selecting lands exactly under the pen!
-      if (cameraViewMode) {
-        const camLayer = getActiveCameraLayer(layers);
-        if (camLayer) {
-          const camState = getInterpolatedCamera(camLayer, currentFrame);
-          const mapped = cameraViewToArtwork(x, y, camState, canvasWidth, canvasHeight);
-          x = mapped.x;
-          y = mapped.y;
-        }
-      }
-
-      return { x, y };
-    },
-    [panX, panY, rotation, zoom, flipX, canvasWidth, canvasHeight, cameraViewMode, layers, currentFrame]
-  );
+  const mapPointer = React.useMemo(() => createPointerMapper({
+    panX, panY, rotation, zoom, flipX, canvasWidth, canvasHeight, cameraViewMode, layers, currentFrame
+  }), [panX, panY, rotation, zoom, flipX, canvasWidth, canvasHeight, cameraViewMode, layers, currentFrame]);
+  const screenToCanvas = useCallback((clientX:number, clientY:number):Point => {
+    const el = containerRef.current;
+    return el ? mapPointer(clientX, clientY, containerRectRef.current || el.getBoundingClientRect()) : {x:0,y:0};
+  }, [mapPointer]);
 
   const editingStudy = studyScene !== null && studyScene === activeSceneId;
   useEffect(() => { editStudy(null); }, [activeSceneId]);
@@ -1888,10 +1828,11 @@ export const CanvasStage: React.FC = () => {
         stageCtx.restore();
       }
       const ordered = [...layers].reverse().filter((l) => l.type !== 'camera');
-      const renderLayerInto = (
+      const drawRawLayer = (
         targetCtx: CanvasRenderingContext2D,
         layer: (typeof ordered)[number],
-        compositeOp: GlobalCompositeOperation
+        compositeOp: GlobalCompositeOperation,
+        asMask: boolean
       ) => {
         const isCurrent = layer.id === activeLayerId;
         const strokes = getEffectiveFrameStrokes(layer, currentFrame);
@@ -2046,7 +1987,7 @@ export const CanvasStage: React.FC = () => {
 
         const kf = getInterpolatedLayerTransform(layer, currentFrame);
         const effOpacity = getLayerEffectiveOpacity(layer, layers, currentFrame);
-        const lightTableDim = lightTable && !isCurrent ? 0.3 : 1;
+        const lightTableDim = !asMask && lightTable && !isCurrent ? 0.3 : 1;
 
         const filters: string[] = [];
         if (layer.effects) {
@@ -2140,6 +2081,7 @@ export const CanvasStage: React.FC = () => {
         }
       };
 
+      const renderLayerInto = withLayerMasks(ordered, canvasWidth, canvasHeight, drawRawLayer);
       let idx = 0;
       while (idx < ordered.length) {
         const layer = ordered[idx];
@@ -2468,17 +2410,9 @@ export const CanvasStage: React.FC = () => {
   ]);
 
   const getPointFromEvent = useCallback(
-    (ev: { clientX: number; clientY: number; pressure?: number; pointerType?: string }): Point => {
+    (ev: { clientX: number; clientY: number } & PressureInput): Point => {
       const base = screenToCanvas(ev.clientX, ev.clientY);
-      const isPen = ev.pointerType === 'pen';
-      let pressure = 1;
-      if (usePressure && isPen) {
-        // Universal tablet pressure — avoid spiking zero-pressure touch-down/lift-off to 0.5!
-        pressure = ev.pressure !== undefined && ev.pressure > 0 ? Math.max(0.02, Math.min(1, ev.pressure)) : 0.05;
-      } else if (usePressure && ev.pressure !== undefined && ev.pressure > 0 && ev.pressure !== 0.5 && ev.pressure !== 1) {
-        // Fallback for tablet drivers that report pointerType='mouse' or 'touch' with real pressure
-        pressure = Math.max(0.02, Math.min(1, ev.pressure));
-      }
+      const pressure = resolvePressure(ev, usePressure);
       return { x: base.x, y: base.y, pressure };
     },
     [screenToCanvas, usePressure]
@@ -2580,7 +2514,10 @@ export const CanvasStage: React.FC = () => {
     [layers, currentFrame, canvasWidth, canvasHeight, setActiveLayer]
   );
 
+  const activePointer = useRef<number | null>(null);
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (activePointer.current !== null || (e.button !== 0 && e.button !== 1)) return;
+    activePointer.current = e.pointerId;
     // Allow middle-click pan, ignore right-click (button 2) and extra buttons so context menus/barrel buttons never draw!
     if (e.button === 1) {
       try {
@@ -3105,6 +3042,7 @@ export const CanvasStage: React.FC = () => {
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (activePointer.current !== null && activePointer.current !== e.pointerId) return;
     if (activeTool === 'paint' && bucketProbe === null) {
       clearBucketHover();
       if (e.buttons === 0 && !e.altKey && !spaceHeld && !rHeld && !isPlaying) {
@@ -3474,12 +3412,7 @@ export const CanvasStage: React.FC = () => {
 
     // Use coalesced events for high-polling-rate drawing tablets (200Hz+) — ZERO React setState per pointermove!
     const nativeEv = e.nativeEvent as PointerEvent;
-    const coalesced = typeof nativeEv.getCoalescedEvents === 'function'
-      ? nativeEv.getCoalescedEvents()
-      : [];
-    const eventsToProcess = coalesced.length > 0 ? coalesced : [nativeEv];
-
-    const newPoints = eventsToProcess.map((ev) => getPointFromEvent(ev));
+    const newPoints = samplePointer(nativeEv, getPointFromEvent);
     const lastPt = newPoints[newPoints.length - 1];
     const now = performance.now();
     // Update Pen HUD directly via DOM ref — ZERO React re-renders while painting!
@@ -3531,7 +3464,7 @@ export const CanvasStage: React.FC = () => {
         const axis = shiftLineAxisRef.current || (adx >= ady ? 'h' : 'v');
         const endX = axis === 'h' ? lastPt.x : origin.x;
         const endY = axis === 'v' ? lastPt.y : origin.y;
-        const steadyPressure = usePressure ? Math.max(0.55, lastPt.pressure ?? 1) : 1;
+        const steadyPressure = steadyStrokePressure(lastPt.pressure, usePressure);
         const segs = 24;
         const straightPts: Point[] = [];
         for (let i = 0; i <= segs; i++) {
@@ -3543,46 +3476,20 @@ export const CanvasStage: React.FC = () => {
           });
         }
         draftStrokeRef.current = { ...prev, smoothing: 0, points: straightPts };
-      } else if (brushSmoothing <= 0) {
-        if (shiftLineAxisRef.current) {
-          shiftLineAxisRef.current = null;
-          prev.smoothing = brushSmoothing;
-        }
-        let prevLast = prev.points[prev.points.length - 1];
-        for (const np of newPoints) {
-          if (!prevLast || Math.hypot(np.x - prevLast.x, np.y - prevLast.y) >= 0.6) {
-            prev.points.push(np);
-            prevLast = np;
-          }
-        }
       } else {
         if (shiftLineAxisRef.current) {
           shiftLineAxisRef.current = null;
           prev.smoothing = brushSmoothing;
         }
-        // Smooth continuous Clip Studio / SAI Stabilizer (tracks EMA tip unconditionally so high smoothing never freezes!)
-        const sNorm = brushSmoothing / 100;
-        const alpha = Math.max(0.06, Math.pow(1 - sNorm, 1.65));
-        let tip = stabilizerTipRef.current || prev.points[prev.points.length - 1];
-        let lastEmitted = prev.points[prev.points.length - 1];
-
-        for (const target of newPoints) {
-          const nx = tip.x + (target.x - tip.x) * alpha;
-          const ny = tip.y + (target.y - tip.y) * alpha;
-          const np = (tip.pressure ?? 1) + ((target.pressure ?? 1) - (tip.pressure ?? 1)) * 0.35;
-          tip = { x: nx, y: ny, pressure: np };
-          if (!lastEmitted || Math.hypot(nx - lastEmitted.x, ny - lastEmitted.y) >= 0.75) {
-            prev.points.push(tip);
-            lastEmitted = tip;
-          }
-        }
-        stabilizerTipRef.current = tip;
+        stabilizerTipRef.current = appendSamples(prev.points, newPoints, brushSmoothing, stabilizerTipRef.current);
       }
     }
     scheduleLivePaint();
   };
 
-  const handlePointerUp = () => {
+  const handlePointerUp = (event: React.PointerEvent<HTMLCanvasElement>) => {
+    if (activePointer.current !== event.pointerId) return;
+    activePointer.current = null;
     if (cameraDragRef.current) {
       cameraDragRef.current = null;
       return;
@@ -3789,13 +3696,13 @@ export const CanvasStage: React.FC = () => {
           // Pull up to 65% of remaining stabilizer string with smoothly tapering pressure
           const steps = Math.max(2, Math.min(6, Math.ceil((lagDist * 0.65) / 5)));
           const p0 = lastEmitted.pressure ?? 1;
-          const pEnd = usePressure ? Math.min(p0, Math.max(0.03, (endTarget.pressure ?? p0) * 0.5)) : 1;
+          const pEnd = taperedEndPressure(p0, endTarget.pressure, usePressure);
           for (let s = 1; s <= steps; s++) {
             const frac = (s / steps) * 0.65;
             finalPoints.push({
               x: lastEmitted.x + (endTarget.x - lastEmitted.x) * frac,
               y: lastEmitted.y + (endTarget.y - lastEmitted.y) * frac,
-              pressure: p0 + (pEnd - p0) * (s / steps)
+              pressure: interpolatePressure(p0, pEnd, s / steps)
             });
           }
         }
@@ -3829,7 +3736,13 @@ export const CanvasStage: React.FC = () => {
   };
 
   // On palm rejection / pointercancel, ABORT in-progress stroke instead of committing partial garbage!
-  const handlePointerCancel = () => {
+  const handlePointerCancel = (event: React.PointerEvent<HTMLCanvasElement>) => {
+    if (activePointer.current !== event.pointerId) return;
+    abortPointer();
+  };
+
+  const abortPointer = useCallback(() => {
+    activePointer.current = null;
     cameraDragRef.current = null;
     setDraggingVpIndex(null);
     setIsRotating(false);
@@ -3855,7 +3768,15 @@ export const CanvasStage: React.FC = () => {
     liveStrokeRenderedCountRef.current = 0;
     setIsDrawing(false);
     scheduleLivePaint();
-  };
+  }, [scheduleLivePaint]);
+
+  useEffect(() => {
+    const onBlur = () => {
+      if (activePointer.current !== null) abortPointer();
+    };
+    window.addEventListener('blur', onBlur);
+    return () => window.removeEventListener('blur', onBlur);
+  }, [abortPointer]);
 
   const handleDoubleClick = () => {
     if (transformActive) {
@@ -4194,6 +4115,7 @@ export const CanvasStage: React.FC = () => {
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerCancel}
+        onLostPointerCapture={handlePointerCancel}
         onPointerLeave={() => {
           clearBucketHover();
           cursorInsideCanvasRef.current = false;
@@ -4221,7 +4143,7 @@ export const CanvasStage: React.FC = () => {
         initial={study ?? newStudy(canvasWidth,canvasHeight)} transform={studyTransform}
         scale={zoom * activeCamZoomForCursor} point={screenToCanvas}
         onCancel={() => editStudy(null)} onDone={next => {
-          useHarmonyStore.setState({ study: next, isDirty: true });
+          useHarmonyStore.getState().commitStudy(activeSceneId, next);
           editStudy(null);
         }} /></React.Suspense>}
 

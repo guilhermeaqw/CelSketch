@@ -20,8 +20,7 @@ export {
   type SmartFillOutcome
 } from './smartFill';
 import { LINE_SUT_TIP_URL, SKETCH_SUT_TIP_URL, SKETCH_SUT_PAPER_URL } from './customBrushAssets';
-import { applyHslToCanvas, HsvAdjustment } from './hsvUtils';
-import { applyLevelsToCanvas, LevelsAdjustment } from './levelsUtils';
+import { getFilteredImage } from './filteredImageCache';
 import { applyPostProcessToCanvas, hasActivePostProcess } from './postProcessUtils';
 import { traceSelectionPath } from './selectionUtils';
 import { applyCameraTransformToCtx, getActiveCameraLayer, getInterpolatedCamera } from './cameraUtils';
@@ -74,59 +73,6 @@ export function setGlobalEcoMode(eco: boolean) {
 }
 
 const tintedSutCache = new Map<string, HTMLCanvasElement>();
-const filteredImageCache = new Map<string, HTMLCanvasElement>();
-const FILTERED_IMAGE_CACHE_MAX = 64;
-
-function fastHashString(s: string): string {
-  let h = 2166136261 >>> 0;
-  const step = Math.max(1, Math.floor(s.length / 256));
-  for (let i = 0; i < s.length; i += step) {
-    h ^= s.charCodeAt(i);
-    h = Math.imul(h, 16777619) >>> 0;
-  }
-  return `${s.length}:${h.toString(36)}`;
-}
-
-function getFilteredImage(
-  imageDataUrl: string,
-  img: HTMLImageElement,
-  hsvSteps: HsvAdjustment[],
-  levelsSteps: LevelsAdjustment[]
-): HTMLCanvasElement {
-  const hsvKey = hsvSteps.map((st) => `${st.h},${st.s},${st.v},${st.colorize ? 1 : 0}`).join('|');
-  const lvlKey = levelsSteps
-    .map((st) => `${st.blackPoint},${st.gamma},${st.whitePoint},${st.brightness},${st.contrast}`)
-    .join('|');
-  const key = `${fastHashString(imageDataUrl)}:${hsvKey}#${lvlKey}`;
-  const hit = filteredImageCache.get(key);
-  if (hit) {
-    filteredImageCache.delete(key);
-    filteredImageCache.set(key, hit);
-    return hit;
-  }
-  const out = document.createElement('canvas');
-  let curSrc: HTMLImageElement | HTMLCanvasElement = img;
-  if (hsvSteps.length > 0) {
-    applyHslToCanvas(curSrc, out, hsvSteps);
-    curSrc = out;
-  }
-  if (levelsSteps.length > 0) {
-    applyLevelsToCanvas(curSrc, out, levelsSteps);
-  }
-  if (filteredImageCache.size >= FILTERED_IMAGE_CACHE_MAX) {
-    const oldest = filteredImageCache.keys().next().value;
-    if (oldest) {
-      const oldCanvas = filteredImageCache.get(oldest);
-      if (oldCanvas) {
-        oldCanvas.width = 0;
-        oldCanvas.height = 0;
-      }
-      filteredImageCache.delete(oldest);
-    }
-  }
-  filteredImageCache.set(key, out);
-  return out;
-}
 
 function hexToRgbaZero(hex: string): string {
   const clean = hex.replace('#', '');
@@ -1379,7 +1325,7 @@ export function renderStroke(
               : [];
         const lvlSteps = stroke.levelsFilters || [];
         if (hsvSteps.length > 0 || lvlSteps.length > 0) {
-          drawSource = getFilteredImage(stroke.imageDataUrl, img, hsvSteps, lvlSteps);
+          drawSource = getFilteredImage(img, hsvSteps, lvlSteps);
         }
       }
       if (stroke.imageQuad) {
@@ -1536,28 +1482,54 @@ export function renderStroke(
 }
 
 // Module-level reusable scratch canvases for renderFrameToCanvas (eliminates 300-600 VRAM canvas leaks per export!)
-let rfLayerCanvas: HTMLCanvasElement | null = null;
-let rfGroupCanvas: HTMLCanvasElement | null = null;
-let rfBlendCanvas: HTMLCanvasElement | null = null;
+type ScratchSlot = 'layer' | 'group' | 'blend' | 'content' | 'mask';
+const scratchCanvases: Partial<Record<ScratchSlot, HTMLCanvasElement>> = {};
 
 function ensureRfScratch(
-  slot: 'layer' | 'group' | 'blend',
+  slot: ScratchSlot,
   w: number,
   h: number
 ): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } | null {
-  let c = slot === 'layer' ? rfLayerCanvas : slot === 'group' ? rfGroupCanvas : rfBlendCanvas;
-  if (!c) {
-    c = document.createElement('canvas');
-    if (slot === 'layer') rfLayerCanvas = c;
-    else if (slot === 'group') rfGroupCanvas = c;
-    else rfBlendCanvas = c;
-  }
+  const c = scratchCanvases[slot] ??= document.createElement('canvas');
   if (c.width !== w || c.height !== h) {
     c.width = w;
     c.height = h;
   }
   const ctx = c.getContext('2d');
   return ctx ? { canvas: c, ctx } : null;
+}
+
+// Sample the source directly, independent of visibility, stack order and other masks.
+export function withLayerMasks<T extends DrawingLayer>(
+  layers: T[],
+  width: number,
+  height: number,
+  draw: (ctx: CanvasRenderingContext2D, layer: T, op: GlobalCompositeOperation, asMask: boolean) => boolean | void
+) {
+  return (ctx: CanvasRenderingContext2D, layer: T, op: GlobalCompositeOperation) => {
+    const id = layer.maskLayerId;
+    const source = layer.type === 'drawing' && id && id !== layer.id
+      ? layers.find(l => l.id === id && l.type === 'drawing')
+      : undefined;
+    if (!source) return draw(ctx, layer, op, false);
+
+    const content = ensureRfScratch('content', width, height);
+    const mask = ensureRfScratch('mask', width, height);
+    if (!content || !mask) return false;
+    content.ctx.clearRect(0, 0, width, height);
+    if (draw(content.ctx, layer, 'source-over', false) === false) return false;
+    mask.ctx.clearRect(0, 0, width, height);
+    draw(mask.ctx, source, 'source-over', true);
+    content.ctx.save();
+    content.ctx.globalCompositeOperation = 'destination-in';
+    content.ctx.drawImage(mask.canvas, 0, 0);
+    content.ctx.restore();
+    ctx.save();
+    ctx.globalCompositeOperation = op;
+    ctx.drawImage(content.canvas, 0, 0);
+    ctx.restore();
+    return true;
+  };
 }
 
 export function renderFrameToCanvas(
@@ -1598,7 +1570,7 @@ export function renderFrameToCanvas(
   if (!layerScratch) return;
   const { canvas: layerCanvas, ctx: lctx } = layerScratch;
 
-  const drawTransformedLayer = (
+  const drawRawLayer = (
     targetCtx: CanvasRenderingContext2D,
     layer: DrawingLayer,
     compositeOp: GlobalCompositeOperation
@@ -1632,6 +1604,7 @@ export function renderFrameToCanvas(
     return true;
   };
 
+  const drawTransformedLayer = withLayerMasks(layers, width, height, drawRawLayer);
   for (let i = 0; i < drawingStack.length; i++) {
     const layer = drawingStack[i];
     // Orphan clippingMask at very bottom has no base -> skip

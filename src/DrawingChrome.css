@@ -1,0 +1,118 @@
+.center-pane > .scene-strip {
+  position: relative;
+  padding: 0 4px;
+  background: var(--bg-toolbar);
+  scrollbar-width: thin;
+}
+.scene-strip::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  height: 24px;
+  width: var(--scene-width, 0px);
+  transform: translateX(var(--scene-x, 0px));
+  background: var(--studio-selected);
+  box-shadow: inset 0 -2px var(--accent-blue);
+  border-radius: 5px;
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .scene-strip::before { transition: transform 160ms ease-out, width 160ms ease-out; }
+}
+.app-shell .center-pane .scene-strip .panel-tab {
+  position: relative;
+  background: transparent;
+  height: 24px;
+  padding: 0 2px 0 0;
+  gap: 0;
+  color: var(--text-muted);
+}
+.app-shell .center-pane .scene-strip .panel-tab:is(.active,:hover) { color: var(--text-main); }
+.scene-strip button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  padding: 0;
+}
+.scene-strip .scene-name {
+  width: auto;
+  max-width: 18ch;
+  gap: 4px;
+  padding: 0 6px 0 10px;
+  color: inherit;
+  font: inherit;
+}
+.scene-name span, .drawing-context > span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.scene-strip button:not(.scene-name):hover,
+.scene-strip .panel-tab:not(.active):hover {
+  background: var(--studio-selected);
+  color: var(--text-main);
+}
+.scene-strip .focus-enter {
+  position: sticky;
+  right: 0;
+  background: var(--bg-toolbar);
+  box-shadow: -4px 0 var(--bg-toolbar);
+}
+.center-pane .focus-brush-controls {
+  background: var(--bg-toolbar);
+  color: var(--text-muted);
+  border-color: var(--studio-line);
+  border-radius: 8px;
+  font-size: 11px;
+  padding: 5px;
+  gap: 9px;
+}
+.center-pane .focus-brush-controls input {
+  background: var(--bg-input);
+  color: var(--text-main);
+  border-color: var(--studio-line);
+  border-radius: 4px;
+  height: 24px;
+}
+.center-pane .focus-brush-controls button {
+  color: var(--text-main);
+  width: 26px;
+  height: 26px;
+}
+.app-shell > .drawing-status {
+  background: var(--bg-toolbar);
+  border-color: var(--studio-line);
+  color: var(--text-muted);
+  gap: 14px;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.drawing-status > span {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.drawing-status strong {
+  font-weight: 600;
+  color: var(--text-main);
+  text-transform: capitalize;
+}
+.drawing-status .drawing-timing {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+.drawing-context [data-status-clipping] {
+  border-left: 2px solid var(--accent-blue);
+  padding-left: 6px;
+  color: var(--text-main);
+}
+.drawing-context [data-missing-base=true] { border-color: orange; }

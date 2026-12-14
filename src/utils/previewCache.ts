@@ -126,7 +126,7 @@ function frameVisualSignature(layers: DrawingLayer[], frame: number): string {
   let sig = '';
   for (let i = 0; i < layers.length; i++) {
     const l = layers[i];
-    if (!isLayerEffectivelyVisible(l, layers)) continue;
+    if (!isLayerEffectivelyVisible(l, layers) && !layers.some(target => target.maskLayerId === l.id)) continue;
     if (l.type === 'camera') {
       // Camera motion changes every frame if there are >= 2 keyframes or active effects
       const kfCount = l.cameraKeyframes ? Object.keys(l.cameraKeyframes).length : 0;

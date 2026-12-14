@@ -1,3 +1,7 @@
+import { pathToFileURL } from 'node:url';
+import { registerWindowIpc } from './windowIpc';
+import { writeFileAtomic } from './atomicFileWriter';
+import { RecoveryStore } from './recovery';
 import type { LibraryAction } from './libraryAction';
 import { app, BrowserWindow, ipcMain, dialog, Menu, screen, shell } from 'electron';
 import * as path from 'path';
@@ -23,7 +27,6 @@ app.commandLine.appendSwitch('disable-renderer-backgrounding');
 let launcherWindow: BrowserWindow | null = null;
 let mainWindow: BrowserWindow | null = null;
 let refWindow: BrowserWindow | null = null;
-let sharedRefBoardJson: string | null = null;
 let hasUnsavedChanges = false;
 let forceClosing = false;
 
@@ -93,63 +96,11 @@ function sanitizeFilename(name: string, fallback = 'Untitled'): string {
   return cleaned || fallback;
 }
 
-const writeQueues = new Map<string, Promise<void>>();
+const recovery = new RecoveryStore(app.getPath('userData'));
 
-async function writeFileAtomic(targetPath: string, data: string | Buffer): Promise<void> {
-  const normKey = path.resolve(targetPath).toLowerCase();
-  const prev = writeQueues.get(normKey) || Promise.resolve();
-  const run = prev
-    .catch(() => {})
-    .then(async () => {
-      const dir = path.dirname(targetPath);
-      await fsp.mkdir(dir, { recursive: true });
-      const rand = Math.random().toString(36).slice(2, 8);
-      const tmpPath = `${targetPath}.tmp-${process.pid}-${Date.now()}-${rand}`;
-      try {
-        await fsp.writeFile(tmpPath, data);
-        let renamed = false;
-        for (let attempt = 0; attempt < 5; attempt++) {
-          try {
-            await fsp.rename(tmpPath, targetPath);
-            renamed = true;
-            break;
-          } catch (err: any) {
-            if (err?.code === 'EPERM' || err?.code === 'EBUSY' || err?.code === 'EACCES') {
-              await new Promise((r) => setTimeout(r, 80 * (attempt + 1)));
-              continue;
-            }
-            throw err;
-          }
-        }
-        if (!renamed) {
-          await fsp.copyFile(tmpPath, targetPath);
-          try {
-            await fsp.unlink(tmpPath);
-          } catch {
-            // ignore
-          }
-        }
-      } catch (err) {
-        try {
-          await fsp.unlink(tmpPath);
-        } catch {
-          // ignore cleanup error
-        }
-        throw err;
-      }
-    });
-  writeQueues.set(normKey, run);
-  try {
-    await run;
-  } finally {
-    if (writeQueues.get(normKey) === run) {
-      writeQueues.delete(normKey);
-    }
-  }
-}
-
-function getRecoveryPath(): string {
-  return path.join(app.getPath('userData'), 'autosave_recovery.celsketch');
+function isEditor(event: Electron.IpcMainInvokeEvent) {
+  return mainWindow && !mainWindow.isDestroyed() && event.sender === mainWindow.webContents &&
+    event.senderFrame === event.sender.mainFrame;
 }
 
 // Single-instance lock so double-clicking a .celsketch file reuses the open window
@@ -355,6 +306,7 @@ function createEditorWindow(initialFile?: string | null) {
 
   mainWindow.on('closed', () => {
     mainWindow = null;
+    void recovery.run(() => recovery.endSession());
     editorReady = false;
     pendingLibraryAction = null;
     forceClosing = false;
@@ -443,43 +395,19 @@ app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();
 });
 
-// Window controls & dirty state (targets whichever window sent the IPC: Launcher or Editor)
-ipcMain.handle('window:minimize', (event) => {
-  const win = BrowserWindow.fromWebContents(event.sender) || mainWindow || launcherWindow;
-  win?.minimize();
-});
-ipcMain.handle('window:maximize', (event) => {
-  const win = BrowserWindow.fromWebContents(event.sender) || mainWindow;
-  if (!win || !win.isMaximizable()) return false;
-  if (win.isMaximized()) {
-    win.unmaximize();
-  } else {
-    win.maximize();
-  }
-  return win.isMaximized();
-});
-ipcMain.handle('window:close', (event) => {
-  const win = BrowserWindow.fromWebContents(event.sender) || mainWindow || launcherWindow;
-  win?.close();
-});
-ipcMain.handle('window:isMaximized', (event) => {
-  const win = BrowserWindow.fromWebContents(event.sender) || mainWindow;
-  return win?.isMaximized() ?? false;
-});
-ipcMain.handle('window:setDirty', (_event, dirty: boolean) => {
-  hasUnsavedChanges = Boolean(dirty);
-});
-ipcMain.handle('window:confirmClose', (_event, discardRecovery: boolean) => {
-  if (!mainWindow || mainWindow.isDestroyed()) return;
-  forceClosing = true;
-  if (discardRecovery) {
-    try {
-      if (fs.existsSync(getRecoveryPath())) fs.unlinkSync(getRecoveryPath());
-    } catch {
-      // ignore
-    }
-  }
-  mainWindow.close();
+registerWindowIpc(ipcMain, {
+  window: role => role === 'editor' ? mainWindow : role === 'launcher' ? launcherWindow : refWindow,
+  entryUrl: app.isPackaged
+    ? pathToFileURL(path.join(__dirname, '../dist/index.html')).href
+    : 'http://localhost:5173/',
+  recovery,
+  setDirty: dirty => { hasUnsavedChanges = dirty; },
+  closing: () => forceClosing,
+  closeEditor: win => {
+    forceClosing = true;
+    win.close();
+  },
+  openReference: createReferenceWindow
 });
 
 // App metadata, Launcher navigation & Auto-Updater IPCs
@@ -628,7 +556,6 @@ ipcMain.handle(
         filePath = result.filePath;
       }
       await writeFileAtomic(filePath, toWritableBuffer(content));
-      fsp.unlink(getRecoveryPath()).catch(() => {});
       return { canceled: false, filePath };
     } catch (err: any) {
       return { canceled: true, error: err?.message || 'Erro ao salvar projeto' };
@@ -651,7 +578,6 @@ ipcMain.handle(
       });
       if (result.canceled || !result.filePath) return { canceled: true };
       await writeFileAtomic(result.filePath, toWritableBuffer(content));
-      fsp.unlink(getRecoveryPath()).catch(() => {});
       return { canceled: false, filePath: result.filePath };
     } catch (err: any) {
       return { canceled: true, error: err?.message || 'Erro ao salvar projeto' };
@@ -659,49 +585,36 @@ ipcMain.handle(
   }
 );
 
-// Auto-Save: when the project already has a real path on disk, performs an atomic Ctrl+S directly to it!
-// For brand-new unsaved scenes (no path yet), safely writes to crash-recovery backup in userData.
-ipcMain.handle(
-  'file:autoSave',
-  async (_event, { content, currentPath }: { content: string | Uint8Array; currentPath?: string | null }) => {
-    try {
-      const buf = toWritableBuffer(content);
-      if (currentPath && typeof currentPath === 'string' && currentPath.trim().length > 0) {
-        await writeFileAtomic(currentPath, buf);
-        fsp.unlink(getRecoveryPath()).catch(() => {});
-        return { ok: true, filePath: currentPath, savedToProject: true };
-      }
-      const targetPath = getRecoveryPath();
-      await writeFileAtomic(targetPath, buf);
-      return { ok: true, filePath: targetPath, savedToProject: false };
-    } catch (err: any) {
-      return { ok: false, error: err?.message || 'Auto-save failed' };
-    }
-  }
-);
-
-// Check / read / clear crash-recovery backup (supports both ZIP v2 and legacy UTF-8 JSON)
-ipcMain.handle('file:checkRecovery', async () => {
+// Manual saves leave cleanup to the caller with the exact snapshot ID.
+ipcMain.handle('file:autoSave', async (event, { content, currentPath, sceneId, name }: {
+  content: string | Uint8Array; currentPath?: string | null; sceneId?: string; name?: string;
+}) => {
   try {
-    const recoveryPath = getRecoveryPath();
-    const stat = await fsp.stat(recoveryPath);
-    const buf = await fsp.readFile(recoveryPath);
-    if (isZipBuffer(buf)) {
-      return { exists: true, mtimeMs: stat.mtimeMs, bytes: new Uint8Array(buf), filePath: recoveryPath };
-    }
-    return { exists: true, mtimeMs: stat.mtimeMs, content: buf.toString('utf-8'), filePath: recoveryPath };
-  } catch {
-    return { exists: false };
+    return await recovery.run(async () => {
+      if (!isEditor(event) || forceClosing) return { ok: false, error: 'Editor unavailable' };
+      const data = toWritableBuffer(content);
+      if (currentPath?.trim()) {
+        await writeFileAtomic(currentPath, data);
+        return { ok: true, savedToProject: true, filePath: currentPath };
+      }
+      return recovery.save(data, currentPath, sceneId, name);
+    });
+  } catch (err: any) {
+    return { ok: false, error: err?.message || 'Auto-save failed' };
   }
 });
 
-ipcMain.handle('file:clearRecovery', async () => {
+ipcMain.handle('file:listRecoveries', event =>
+  isEditor(event) ? recovery.run(() => recovery.list()) : []);
+ipcMain.handle('file:checkRecovery', (event, id?: string) =>
+  isEditor(event) ? recovery.run(() => recovery.read(id)) : { exists: false });
+ipcMain.handle('file:clearRecovery', async (event, id?: string) => {
+  if (!isEditor(event)) return { ok: false };
   try {
-    await fsp.unlink(getRecoveryPath());
-  } catch {
-    // ignore if absent
+    return await recovery.run(() => recovery.clear(id));
+  } catch (err: any) {
+    return { ok: false, error: err?.message };
   }
-  return { ok: true };
 });
 
 // Open Project (.celsketch)
@@ -901,59 +814,6 @@ ipcMain.handle('shell:openPath', async (_event, targetPath: string) => {
 ipcMain.handle('shell:openExternal', async (_event, url: string) => {
   if (!url || !/^https?:\/\//i.test(url)) return;
   await shell.openExternal(url);
-});
-
-// PureRef-style Standalone Multi-Monitor Reference Window IPCs
-ipcMain.handle('ref:openPopout', () => {
-  createReferenceWindow();
-  return { ok: true };
-});
-
-ipcMain.handle('ref:closePopout', () => {
-  if (refWindow && !refWindow.isDestroyed()) {
-    refWindow.close();
-  }
-  return { ok: true };
-});
-
-ipcMain.handle('ref:setAlwaysOnTop', (_event, flag: boolean) => {
-  if (refWindow && !refWindow.isDestroyed()) {
-    refWindow.setAlwaysOnTop(Boolean(flag));
-  }
-  return { ok: true };
-});
-
-ipcMain.handle('ref:setWindowOpacity', (_event, alpha: number) => {
-  if (refWindow && !refWindow.isDestroyed()) {
-    const clamped = Math.max(0.2, Math.min(1, Number(alpha) || 1));
-    refWindow.setOpacity(clamped);
-  }
-  return { ok: true };
-});
-
-ipcMain.handle('ref:pickColor', (_event, hex: string) => {
-  if (typeof hex === 'string' && mainWindow && !mainWindow.isDestroyed()) {
-    mainWindow.webContents.send('ref:colorPicked', hex);
-  }
-  return { ok: true };
-});
-
-ipcMain.handle('ref:setBoardState', (event, json: string) => {
-  if (typeof json === 'string') {
-    sharedRefBoardJson = json;
-    // Relay cleanly to the OTHER window (Editor <-> Popped-out Reference Window) without echoing back!
-    if (mainWindow && !mainWindow.isDestroyed() && event.sender !== mainWindow.webContents) {
-      mainWindow.webContents.send('ref:boardUpdated', json);
-    }
-    if (refWindow && !refWindow.isDestroyed() && event.sender !== refWindow.webContents) {
-      refWindow.webContents.send('ref:boardUpdated', json);
-    }
-  }
-  return { ok: true };
-});
-
-ipcMain.handle('ref:getBoardState', () => {
-  return sharedRefBoardJson;
 });
 
 // List installed system font families on the user's PC (cached!)

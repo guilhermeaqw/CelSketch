@@ -1,4 +1,8 @@
-import { indexFrames, lowerBound } from '../utils/frameIndex';
+import { LayerThumbnail } from './LayerThumbnail';
+import './TimelinePanel.css';
+import { TimelineRuler, RULER_HEIGHT } from './timeline/TimelineRuler';
+import { visibleCelBlocks, mapExposureCells } from './timeline/exposures';
+import { useTimelineSelection } from './timeline/useTimelineSelection';
 import React, { useEffect, useState, useRef, useCallback } from 'react';
 import {
   Play,
@@ -28,14 +32,13 @@ import {
 } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { useHarmonyStore } from '../store/useHarmonyStore';
-import { hasAnyBlockingModal, resolveEffectiveStrokes } from '../store/storeHelpers';
+import { resolveEffectiveStrokes } from '../store/storeHelpers';
 import { preloadFrameImages } from '../utils/canvasRenderer';
 import { CAMERA_EFFECT_PRESETS } from '../utils/cameraUtils';
 import { PoseTag } from '../types/harmony';
 import { CelHoverPreview, SafeNumInput, TAG_COLORS, formatTimecode } from './timeline/TimelineHelpers';
 
 const LAYER_COLUMN_WIDTH = 232;
-const RULER_HEIGHT = 40;
 
 function TimelinePopover({ label, children }: { label: string; children: React.ReactNode }) {
   const id = React.useId();
@@ -91,9 +94,6 @@ export const TimelinePanel: React.FC<{ hidden?: boolean }> = ({ hidden = false }
   const [layerMenu, setLayerMenu] = useState<{ x: number; y: number; layerId: string } | null>(null);
   const frameMenuRef = useRef<HTMLDivElement>(null);
   const layerMenuRef = useRef<HTMLDivElement>(null);
-  const [selRange, setSelRange] = useState<{ layerId: string; start: number; end: number } | null>(null);
-  const [hoveredCell, setHoveredCell] = useState<{ layerId: string; frame: number } | null>(null);
-  const [timelineFocus, setTimelineFocus] = useState<'layers' | 'frames' | null>(null);
   const timelineRootRef = useRef<HTMLDivElement>(null);
 
   // Interactive ruler scrubbing, onion handle dragging, play range handles, and cel exposure resizing/moving
@@ -109,6 +109,8 @@ export const TimelinePanel: React.FC<{ hidden?: boolean }> = ({ hidden = false }
     isCamKey?: boolean;
   } | null>(null);
   const [hoverPreview, setHoverPreview] = useState<{ x: number; y: number; layerId: string; frame: number } | null>(null);
+  const { selRange, setSelRange, hoveredCell, setHoveredCell, timelineFocus, setTimelineFocus } =
+    useTimelineSelection(hidden, setHoverPreview);
 
   const rulerRef = useRef<HTMLDivElement>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
@@ -499,48 +501,6 @@ export const TimelinePanel: React.FC<{ hidden?: boolean }> = ({ hidden = false }
     };
   }, []);
 
-  // Delete key: deletes hovered frame, OR selected layer(s) when layer list is focused, OR selected frame(s)
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (hidden || e.defaultPrevented) return;
-      if (hasAnyBlockingModal(useHarmonyStore.getState())) return;
-      if (
-        e.target instanceof HTMLInputElement ||
-        e.target instanceof HTMLTextAreaElement ||
-        e.target instanceof HTMLSelectElement
-      ) {
-        return;
-      }
-      if (e.key !== 'Delete') return;
-      // Never hijack Delete when the user has an active pixel selection on the Canvas!
-      const storeState = useHarmonyStore.getState();
-      if (storeState.activeSelectionPoly && storeState.activeSelectionPoly.length >= 3 && timelineFocus === null) {
-        return;
-      }
-
-      if (selRange && timelineFocus === 'frames' && selRange.start !== selRange.end) {
-        e.preventDefault();
-        deleteFrameRange(selRange.layerId, selRange.start, selRange.end);
-        setSelRange(null);
-        setHoverPreview(null);
-      } else if (hoveredCell) {
-        const hovLayer = storeState.layers.find((l) => l.id === hoveredCell.layerId);
-        if (!hovLayer || hovLayer.type === 'folder' || hovLayer.locked) return;
-        e.preventDefault();
-        deleteFrameRange(hoveredCell.layerId, hoveredCell.frame, hoveredCell.frame);
-        setHoverPreview(null);
-      } else if (timelineFocus === 'layers') {
-        e.preventDefault();
-        deleteSelectedLayers();
-      } else if (selRange && timelineFocus === 'frames') {
-        e.preventDefault();
-        deleteFrameRange(selRange.layerId, selRange.start, selRange.end);
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [hidden, hoveredCell, timelineFocus, selRange, deleteFrameRange, deleteSelectedLayers]);
-
   // Sync horizontal virtualized frame window on scroll, resize, zoom, or totalFrames change
   const syncVisibleFrames = useCallback(() => {
     const el = scrollContainerRef.current;
@@ -611,7 +571,7 @@ export const TimelinePanel: React.FC<{ hidden?: boolean }> = ({ hidden = false }
 
   return (
     <div ref={timelineRootRef} className="timeline-pane">
-      <div className="timeline-controls">
+      <div className="timeline-controls" role="group" aria-label="Linha do tempo">
         <div className="timeline-control-group">
           <button className="icon-btn" onClick={insertFrameAfterCurrent} title="Inserir Frame (+ Frame)">
             <Plus size={12} />
@@ -645,12 +605,13 @@ export const TimelinePanel: React.FC<{ hidden?: boolean }> = ({ hidden = false }
             </button>
           </TimelinePopover>
         </div>
-        <div className="timeline-control-group">
+        <div className="timeline-control-group timeline-transport" role="group" aria-label="Reprodução">
           <button className="icon-btn" onClick={prevFrame} title="Frame Anterior (←)">
             <SkipBack size={13} />
           </button>
           <button
-            className={`icon-btn ${isPlaying ? 'active' : ''}`}
+            className={`icon-btn timeline-play ${isPlaying ? 'active' : ''}`}
+            aria-label={isPlaying ? "Pausar" : "Reproduzir"}
             onClick={togglePlay}
             title="Play / Pause (Shift+Space)"
           >
@@ -661,21 +622,19 @@ export const TimelinePanel: React.FC<{ hidden?: boolean }> = ({ hidden = false }
           </button>
           <button
             className={`icon-btn ${loopPlayback ? 'active' : ''}`}
+            aria-pressed={loopPlayback}
             onClick={toggleLoop}
             title="Loop"
           >
             <Repeat size={12} />
           </button>
-          <div style={{ width: 1, height: 14, background: '#3a3a3a', margin: '0 2px' }} />
+          <div style={{ width: 1, height: 14, background: 'var(--studio-line)', margin: '0 2px' }} />
           <button
             className={`icon-btn ${onionSkin ? 'active' : ''}`}
+            aria-pressed={onionSkin}
             onClick={toggleOnionSkin}
             title={`Onion Skin: ${onionSkin ? 'ATIVO' : 'DESATIVADO'} (${onionPrev} ant / ${onionNext} post)`}
-            style={
-              onionSkin
-                ? { background: '#26466d', borderColor: '#3a86ff', color: '#e0f2fe', gap: 4 }
-                : { gap: 4 }
-            }
+            style={{ gap: 4 }}
           >
             <Layers size={12} />
             <span style={{ fontSize: 10.5 }}>Onion</span>
@@ -692,7 +651,7 @@ export const TimelinePanel: React.FC<{ hidden?: boolean }> = ({ hidden = false }
         <div className="timeline-control-group">
           <TimelinePopover label={`${fps} fps`}>
               <label style={{ display: 'flex', alignItems: 'center', gap: 3 }} title="Frame de Início do Playback">
-                <span style={{ fontSize: 10.5, color: '#9ca3af' }}>Início</span>
+                <span style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>Início</span>
                 <SafeNumInput
                   value={playStart}
                   min={1}
@@ -702,7 +661,7 @@ export const TimelinePanel: React.FC<{ hidden?: boolean }> = ({ hidden = false }
                 />
               </label>
               <label style={{ display: 'flex', alignItems: 'center', gap: 3 }} title="Frame de Fim do Playback">
-                <span style={{ fontSize: 10.5, color: '#9ca3af' }}>Fim</span>
+                <span style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>Fim</span>
                 <SafeNumInput
                   value={playEnd}
                   min={playStart}
@@ -711,9 +670,9 @@ export const TimelinePanel: React.FC<{ hidden?: boolean }> = ({ hidden = false }
                   onCommit={(v) => setPlayRange(playStart, v)}
                 />
               </label>
-              <div style={{ width: 1, height: 14, background: '#3a3a3a' }} />
+              <div style={{ width: 1, height: 14, background: 'var(--studio-line)' }} />
               <label style={{ display: 'flex', alignItems: 'center', gap: 3 }} title="Total de Frames da Cena">
-                <span style={{ fontSize: 10.5, color: '#9ca3af' }}>Frames</span>
+                <span style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>Frames</span>
                 <SafeNumInput
                   value={totalFrames}
                   min={1}
@@ -723,7 +682,7 @@ export const TimelinePanel: React.FC<{ hidden?: boolean }> = ({ hidden = false }
                 />
               </label>
               <label style={{ display: 'flex', alignItems: 'center', gap: 3 }} title="Quadros por Segundo (FPS)">
-                <span style={{ fontSize: 10.5, color: '#9ca3af' }}>FPS</span>
+                <span style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>FPS</span>
                 <SafeNumInput
                   value={fps}
                   min={1}
@@ -771,7 +730,7 @@ export const TimelinePanel: React.FC<{ hidden?: boolean }> = ({ hidden = false }
               top: 0,
               zIndex: 20,
               background: 'var(--bg-panel-header)',
-              borderBottom: '1px solid #181818'
+              borderBottom: '1px solid var(--studio-line)'
             }}
           >
             {/* Sticky Top-Left Corner: Layers Count */}
@@ -784,13 +743,13 @@ export const TimelinePanel: React.FC<{ hidden?: boolean }> = ({ hidden = false }
                 left: 0,
                 zIndex: 25,
                 background: 'var(--bg-panel-header)',
-                borderRight: '1px solid #181818',
+                borderRight: '1px solid var(--studio-line)',
                 padding: '0 8px',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'space-between',
                 fontSize: 10.5,
-                color: '#888'
+                color: 'var(--text-muted)'
               }}
             >
               <TimelinePopover label={`Camadas (${layers.length})`}>
@@ -833,8 +792,8 @@ export const TimelinePanel: React.FC<{ hidden?: boolean }> = ({ hidden = false }
                       display: 'flex',
                       alignItems: 'center',
                       gap: 5,
-                      background: '#222',
-                      border: '1px solid #363636',
+                      background: 'var(--bg-input)',
+                      border: '1px solid var(--studio-line)',
                       borderRadius: 5,
                       padding: '2px 6px'
                     }}
@@ -861,7 +820,7 @@ export const TimelinePanel: React.FC<{ hidden?: boolean }> = ({ hidden = false }
                       <option value="difference">Difference</option>
                     </select>
 
-                    <label style={{ display: 'flex', alignItems: 'center', gap: 3, color: '#bbb' }}>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: 3, color: 'var(--text-muted)' }}>
                       Opac{selectedLayerIds.length > 1 ? `(${selectedLayerIds.length})` : ''}
                       <input
                         type="range"
@@ -869,7 +828,7 @@ export const TimelinePanel: React.FC<{ hidden?: boolean }> = ({ hidden = false }
                         max={100}
                         value={Math.round(activeLayer.opacity * 100)}
                         onChange={(e) => setSelectedLayersOpacity(Number(e.target.value) / 100)}
-                        style={{ width: 48, accentColor: '#3a86ff' }}
+                        style={{ width: 48, accentColor: 'var(--accent-blue)' }}
                       />
                     </label>
 
@@ -891,7 +850,7 @@ export const TimelinePanel: React.FC<{ hidden?: boolean }> = ({ hidden = false }
                                 gap: 3,
                                 background: 'rgba(244, 63, 94, 0.28)',
                                 borderColor: '#f43f5e',
-                                color: '#ffe4e6',
+                                color: 'var(--text-main)',
                                 fontWeight: 700,
                                 fontSize: 10,
                                 boxShadow: '0 0 8px rgba(244, 63, 94, 0.35)'
@@ -901,7 +860,7 @@ export const TimelinePanel: React.FC<{ hidden?: boolean }> = ({ hidden = false }
                                 padding: '0 6px',
                                 gap: 3,
                                 fontSize: 10,
-                                color: '#9ca3af'
+                                color: 'var(--text-muted)'
                               }
                         }
                       >
@@ -922,168 +881,28 @@ export const TimelinePanel: React.FC<{ hidden?: boolean }> = ({ hidden = false }
               </TimelinePopover>
             </div>
 
-            {/* Interactive Frame Ruler with Scrubbing, Markers & Draggable Onion Skin Brackets */}
-            <div
-              ref={rulerRef}
-              onPointerDown={(e) => {
-                if (e.button !== 0) return;
-                e.preventDefault();
-                setHoverPreview(null);
-                const f = frameFromClientX(e.clientX);
-                setCurrentFrame(f);
-                triggerAudioScrub(f);
-                setIsScrubbing(true);
-              }}
-              style={{
-                display: 'flex',
-                height: RULER_HEIGHT,
-                width: gridWidth,
-                position: 'relative',
-                cursor: 'ew-resize',
-                touchAction: 'none',
-                userSelect: 'none'
-              }}
-            >
-              {/* Draggable Play Range In / Out Handles on Top of the Ruler */}
-              <div
-                onPointerDown={(e) => {
-                  e.stopPropagation();
-                  e.preventDefault();
-                  setHoverPreview(null);
-                  setDraggingPlayRange('start');
-                }}
-                title={`Início do Playback: Frame ${playStart} (arraste na régua!)`}
-                style={{
-                  position: 'absolute',
-                  left: Math.max(0, (playStart - 1) * timelineCellWidth),
-                  top: 0,
-                  width: 10,
-                  height: 11,
-                  background: '#3a86ff',
-                  borderRadius: '0 0 3px 0',
-                  cursor: 'ew-resize',
-                  zIndex: 16,
-                  touchAction: 'none',
-                  userSelect: 'none',
-                  boxShadow: '0 1px 3px rgba(0,0,0,0.5)'
-                }}
-              />
-              <div
-                onPointerDown={(e) => {
-                  e.stopPropagation();
-                  e.preventDefault();
-                  setHoverPreview(null);
-                  setDraggingPlayRange('end');
-                }}
-                title={`Fim do Playback: Frame ${playEnd} (arraste na régua!)`}
-                style={{
-                  position: 'absolute',
-                  left: Math.max(0, playEnd * timelineCellWidth - 10),
-                  top: 0,
-                  width: 10,
-                  height: 11,
-                  background: '#3a86ff',
-                  borderRadius: '0 0 0 3px',
-                  cursor: 'ew-resize',
-                  zIndex: 16,
-                  touchAction: 'none',
-                  userSelect: 'none',
-                  boxShadow: '0 1px 3px rgba(0,0,0,0.5)'
-                }}
-              />
-
-              {/* Draggable Onion Skin Brackets on the Ruler (Pen-friendly PointerEvents + Grab Handles) */}
-              {onionSkin && currentFrame > 1 && (
-                <div
-                  className="timeline-onion-range prev"
-                  data-empty={onionPrev === 0}
-                  onPointerDown={(e) => {
-                    e.stopPropagation();
-                    e.preventDefault();
-                    setHoverPreview(null);
-                    setDraggingOnion('prev');
-                  }}
-                  title={`Onion Skin Anterior: ${onionPrev} frames (arraste na régua!)`}
-                  style={{
-                    position: 'absolute',
-                    left: Math.max(0, (currentFrame - 1 - onionPrev) * timelineCellWidth - (onionPrev === 0 ? 8 : 0)),
-                    width: Math.max(10, Math.min(currentFrame - 1, onionPrev) * timelineCellWidth),
-                    bottom: 0,
-                    height: 11,
-                    cursor: 'ew-resize',
-                    zIndex: 14,
-                    touchAction: 'none',
-                    userSelect: 'none'
-                  }}
-                />
-              )}
-              {onionSkin && currentFrame < totalFrames && (
-                <div
-                  className="timeline-onion-range next"
-                  data-empty={onionNext === 0}
-                  onPointerDown={(e) => {
-                    e.stopPropagation();
-                    e.preventDefault();
-                    setHoverPreview(null);
-                    setDraggingOnion('next');
-                  }}
-                  title={`Onion Skin Posterior: ${onionNext} frames (arraste na régua!)`}
-                  style={{
-                    position: 'absolute',
-                    left: currentFrame * timelineCellWidth,
-                    width: Math.max(10, Math.min(totalFrames - currentFrame, onionNext) * timelineCellWidth),
-                    bottom: 0,
-                    height: 11,
-                    cursor: 'ew-resize',
-                    zIndex: 14,
-                    touchAction: 'none',
-                    userSelect: 'none'
-                  }}
-                />
-              )}
-
-              {leftSpacerPx > 0 && <div style={{ width: leftSpacerPx, height: RULER_HEIGHT, flexShrink: 0 }} />}
-              {visibleFrames.map((f) => {
-                const isCurr = f === currentFrame;
-                const inPlayRange = f >= playStart && f <= playEnd;
-                const marker = timelineMarkers[f];
-                return (
-                  <div
-                    key={f}
-                    title={marker ? `Frame ${f}: ${marker}` : `Frame ${f}`}
-                    style={{
-                      width: timelineCellWidth,
-                      height: RULER_HEIGHT,
-                      flexShrink: 0,
-                      position: 'relative',
-                      borderTop: inPlayRange ? '2px solid #4776ad' : '2px solid transparent'
-                    }}
-                    className="timeline-ruler-cell"
-                    data-major={f === 1 || f % 5 === 0}
-                    data-current={isCurr}
-                  >
-                    <span className="timeline-ruler-number">{f % 5 === 0 || f === 1 || isCurr ? f : ''}</span>
-                    {marker && (
-                      <span
-                        style={{
-                          position: 'absolute',
-                          top: -1,
-                          lineHeight: '10px',
-                          left: 2,
-                          fontSize: 8.5,
-                          color: '#facc15',
-                          whiteSpace: 'nowrap',
-                          pointerEvents: 'none',
-                          zIndex: 15
-                        }}
-                      >
-                        ⚑ {marker}
-                      </span>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
+            <TimelineRuler
+              rulerRef={rulerRef}
+              gridWidth={gridWidth}
+              timelineCellWidth={timelineCellWidth}
+              leftSpacerPx={leftSpacerPx}
+              visibleFrames={visibleFrames}
+              currentFrame={currentFrame}
+              totalFrames={totalFrames}
+              playStart={playStart}
+              playEnd={playEnd}
+              onionSkin={onionSkin}
+              onionPrev={onionPrev}
+              onionNext={onionNext}
+              timelineMarkers={timelineMarkers}
+              frameFromClientX={frameFromClientX}
+              setCurrentFrame={setCurrentFrame}
+              triggerAudioScrub={triggerAudioScrub}
+              setHoverPreview={setHoverPreview}
+              setIsScrubbing={setIsScrubbing}
+              setDraggingPlayRange={setDraggingPlayRange}
+              setDraggingOnion={setDraggingOnion}
+            />
           </div>
 
           {/* Continuous Vertical Red Playhead Line across all layers (slides cleanly under sticky left column!) */}
@@ -1127,14 +946,7 @@ export const TimelinePanel: React.FC<{ hidden?: boolean }> = ({ hidden = false }
               }
             }
 
-            // Compute Cel Exposure blocks for this layer (sorted & clamped to both nextStart AND totalFrames!)
-            const { starts } = indexFrames(layer.frames);
-            const firstCel = Math.max(0, lowerBound(starts, visStart) - 1);
-            const celBlocks = starts.slice(firstCel, lowerBound(starts, visEnd + 1)).map((start, offset) => {
-              const next = starts[firstCel + offset + 1] ?? totalFrames + 1;
-              const dur = Math.max(1, Math.min(layer.celDurations?.[start] || 1, next - start, totalFrames - start + 1));
-              return { start, dur, hasStrokes: layer.frames[start].length > 0 };
-            });
+            const celBlocks = visibleCelBlocks(layer, visStart, visEnd, totalFrames);
             return (
               <div
                 key={`row-${layer.id}`}
@@ -1142,12 +954,12 @@ export const TimelinePanel: React.FC<{ hidden?: boolean }> = ({ hidden = false }
                   display: 'flex',
                   height: 26,
                   width: LAYER_COLUMN_WIDTH + gridWidth,
-                  borderBottom: '1px solid #1a1a1a',
+                  borderBottom: '1px solid var(--studio-line)',
                   background:
                     layer.type === 'camera'
                       ? 'rgba(14, 116, 144, 0.14)'
                       : layer.type === 'folder'
-                      ? '#252525'
+                      ? 'var(--bg-panel-header)'
                       : 'transparent'
                 }}
               >
@@ -1220,23 +1032,14 @@ export const TimelinePanel: React.FC<{ hidden?: boolean }> = ({ hidden = false }
                     alignItems: 'center',
                     padding: `0 6px 0 ${(isChild ? 20 : 6) + (isClipped ? 4 : 0)}px`,
                     gap: 4,
-                    background: isClipped
-                      ? isActive
-                        ? 'linear-gradient(90deg, rgba(244, 63, 94, 0.34) 0%, #2d4b75 44%)'
-                        : isSelected
-                        ? 'linear-gradient(90deg, rgba(244, 63, 94, 0.25) 0%, #263b59 44%)'
-                        : 'linear-gradient(90deg, rgba(244, 63, 94, 0.17) 0%, #262626 52%)'
-                      : isActive
-                      ? '#2d4b75'
-                      : isSelected
-                      ? '#263b59'
-                      : '#262626',
+                    backgroundColor: isActive ? 'var(--tl-active)' : isSelected ? 'var(--tl-selected)' : 'var(--bg-panel-header)',
+                    backgroundImage: isClipped ? 'linear-gradient(90deg, #f43f5e42, transparent 52%)' : undefined,
                     boxShadow: isClipped
                       ? clipBaseLayer
                         ? 'inset 4px 0 0 #f43f5e'
                         : 'inset 4px 0 0 #f59e0b'
                       : undefined,
-                    borderRight: '1px solid #181818',
+                    borderRight: '1px solid var(--studio-line)',
                     cursor: 'grab'
                   }}
                 >
@@ -1246,7 +1049,7 @@ export const TimelinePanel: React.FC<{ hidden?: boolean }> = ({ hidden = false }
                         e.stopPropagation();
                         toggleFolderCollapse(layer.id);
                       }}
-                      style={{ background: 'none', border: 'none', color: '#ccc', cursor: 'pointer', padding: 0 }}
+                      style={{ background: 'none', border: 'none', color: 'var(--text-main)', cursor: 'pointer', padding: 0 }}
                     >
                       {layer.collapsed ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
                     </button>
@@ -1257,7 +1060,7 @@ export const TimelinePanel: React.FC<{ hidden?: boolean }> = ({ hidden = false }
                       e.stopPropagation();
                       toggleLayerVisibility(layer.id);
                     }}
-                    style={{ background: 'none', border: 'none', color: layer.visible ? '#ddd' : '#555', cursor: 'pointer' }}
+                    style={{ background: 'none', border: 'none', color: layer.visible ? 'var(--text-main)' : 'var(--text-muted)', cursor: 'pointer' }}
                     aria-label={layer.visible ? `Ocultar ${layer.name}` : `Mostrar ${layer.name}`}
                     title="Visibilidade"
                   >
@@ -1272,7 +1075,7 @@ export const TimelinePanel: React.FC<{ hidden?: boolean }> = ({ hidden = false }
                           e.stopPropagation();
                           toggleLayerLock(layer.id);
                         }}
-                        style={{ background: 'none', border: 'none', color: layer.locked ? '#f59e0b' : '#666', cursor: 'pointer' }}
+                        style={{ background: 'none', border: 'none', color: layer.locked ? '#f59e0b' : 'var(--text-muted)', cursor: 'pointer' }}
                         title="Bloquear Câmera"
                       >
                         {layer.locked ? <Lock size={11} /> : <Unlock size={11} />}
@@ -1306,6 +1109,7 @@ export const TimelinePanel: React.FC<{ hidden?: boolean }> = ({ hidden = false }
                     }}
                   />
 
+                  {layer.type === 'drawing' && <LayerThumbnail layer={layer} />}
                   {editingLayerId === layer.id ? (
                     <input
                       autoFocus
@@ -1338,7 +1142,7 @@ export const TimelinePanel: React.FC<{ hidden?: boolean }> = ({ hidden = false }
                         title={isClipBase ? 'Camada base de Clipping Mask • Duplo-clique para renomear' : 'Duplo-clique para renomear'}
                         style={{
                           fontSize: 11,
-                          color: isActive ? '#fff' : isClipped ? '#ffe4e6' : '#ccc',
+                          color: 'var(--text-main)',
                           fontWeight: isActive ? 700 : isClipped ? 600 : 400,
                           textDecoration: isClipBase ? 'underline' : undefined,
                           textDecorationStyle: isClipBase ? 'dashed' : undefined,
@@ -1372,7 +1176,7 @@ export const TimelinePanel: React.FC<{ hidden?: boolean }> = ({ hidden = false }
                             borderRadius: 3,
                             background: clipBaseLayer ? 'rgba(244, 63, 94, 0.30)' : 'rgba(245, 158, 11, 0.28)',
                             border: `1px solid ${clipBaseLayer ? '#f43f5e' : '#f59e0b'}`,
-                            color: clipBaseLayer ? '#ffe4e6' : '#fde68a',
+                            color: 'var(--text-main)',
                             flexShrink: 0,
                             cursor: 'pointer',
                             lineHeight: '11px'
@@ -1393,9 +1197,9 @@ export const TimelinePanel: React.FC<{ hidden?: boolean }> = ({ hidden = false }
                         }}
                         style={{
                           background: layer.solo ? '#eab308' : 'transparent',
-                          border: `1px solid ${layer.solo ? '#facc15' : '#444'}`,
+                          border: `1px solid ${layer.solo ? '#facc15' : 'var(--studio-line)'}`,
                           borderRadius: 2,
-                          color: layer.solo ? '#111' : '#777',
+                          color: layer.solo ? '#111' : 'var(--text-muted)',
                           fontSize: 9,
                           fontWeight: 800,
                           width: 15,
@@ -1415,7 +1219,7 @@ export const TimelinePanel: React.FC<{ hidden?: boolean }> = ({ hidden = false }
                           e.stopPropagation();
                           toggleLayerLock(layer.id);
                         }}
-                        style={{ background: 'none', border: 'none', color: layer.locked ? '#f59e0b' : '#666', cursor: 'pointer' }}
+                        style={{ background: 'none', border: 'none', color: layer.locked ? '#f59e0b' : 'var(--text-muted)', cursor: 'pointer' }}
                         title="Bloquear Layer"
                       >
                         {layer.locked ? <Lock size={11} /> : <Unlock size={11} />}
@@ -1428,7 +1232,7 @@ export const TimelinePanel: React.FC<{ hidden?: boolean }> = ({ hidden = false }
                         }}
                         style={{
                           background: layer.alphaLock ? 'rgba(56, 189, 248, 0.22)' : 'transparent',
-                          border: `1px solid ${layer.alphaLock ? '#38bdf8' : '#444'}`,
+                          border: `1px solid ${layer.alphaLock ? '#38bdf8' : 'var(--studio-line)'}`,
                           borderRadius: 2,
                           width: 15,
                           height: 15,
@@ -1442,8 +1246,8 @@ export const TimelinePanel: React.FC<{ hidden?: boolean }> = ({ hidden = false }
                         title={layer.alphaLock ? 'Bloquear Pixels Transparentes: ATIVO' : 'Bloquear Pixels Transparentes (Alpha Lock)'}
                       >
                         <svg width="9" height="9" viewBox="0 0 8 8">
-                          <rect x="0" y="0" width="4" height="4" fill={layer.alphaLock ? '#38bdf8' : '#777'} />
-                          <rect x="4" y="4" width="4" height="4" fill={layer.alphaLock ? '#38bdf8' : '#777'} />
+                          <rect x="0" y="0" width="4" height="4" fill={layer.alphaLock ? '#38bdf8' : 'var(--text-muted)'} />
+                          <rect x="4" y="4" width="4" height="4" fill={layer.alphaLock ? '#38bdf8' : 'var(--text-muted)'} />
                           <rect x="4" y="0" width="4" height="4" fill={layer.alphaLock ? '#0f172a' : '#333'} />
                           <rect x="0" y="4" width="4" height="4" fill={layer.alphaLock ? '#0f172a' : '#333'} />
                         </svg>
@@ -1456,7 +1260,7 @@ export const TimelinePanel: React.FC<{ hidden?: boolean }> = ({ hidden = false }
                         }}
                         style={{
                           background: isClipped ? '#f43f5e' : 'transparent',
-                          border: `1px solid ${isClipped ? '#fda4af' : '#444'}`,
+                          border: `1px solid ${isClipped ? '#fda4af' : 'var(--studio-line)'}`,
                           borderRadius: 2,
                           width: 15,
                           height: 15,
@@ -1465,7 +1269,7 @@ export const TimelinePanel: React.FC<{ hidden?: boolean }> = ({ hidden = false }
                           display: 'flex',
                           alignItems: 'center',
                           justifyContent: 'center',
-                          color: isClipped ? '#fff' : '#777',
+                          color: isClipped ? '#fff' : 'var(--text-muted)',
                           boxShadow: isClipped ? '0 0 6px rgba(244, 63, 94, 0.65)' : undefined,
                           flexShrink: 0
                         }}
@@ -1496,7 +1300,7 @@ export const TimelinePanel: React.FC<{ hidden?: boolean }> = ({ hidden = false }
                         style={{
                           background: 'none',
                           border: 'none',
-                          color: layer.holdFrames ? '#10b981' : '#555',
+                          color: layer.holdFrames ? 'var(--signal)' : 'var(--text-muted)',
                           cursor: 'pointer'
                         }}
                         title={layer.holdFrames ? 'Hold Exposure ON' : 'Hold Exposure OFF'}
@@ -1521,26 +1325,7 @@ export const TimelinePanel: React.FC<{ hidden?: boolean }> = ({ hidden = false }
                 >
                   {/* Background Grid Cells — Horizontally Virtualized + O(visible) exposure scan! */}
                   {leftSpacerPx > 0 && <div style={{ width: leftSpacerPx, height: 26, flexShrink: 0 }} />}
-                  {(() => {
-                    let holdUntil = 0;
-                    let heldByFlag = false;
-                    const previous = celBlocks[0];
-                    if (previous?.hasStrokes && previous.start < visStart) {
-                      holdUntil = previous.start + previous.dur - 1;
-                      heldByFlag = Boolean(layer.holdFrames);
-                    }
-                    return visibleFrames.map((f) => {
-                      const hasDirectDrawing = (layer.frames[f]?.length || 0) > 0;
-                      const isExplicitBlank = !hasDirectDrawing && layer.frames[f] !== undefined;
-                      if (hasDirectDrawing) {
-                        const dur = layer.celDurations?.[f] || 1;
-                        holdUntil = dur > 1 ? f + dur - 1 : 0;
-                        heldByFlag = Boolean(layer.holdFrames);
-                      } else if (isExplicitBlank) {
-                        holdUntil = 0;
-                        heldByFlag = false;
-                      }
-                      const hasHeldDrawing = !hasDirectDrawing && !isExplicitBlank && (f <= holdUntil || heldByFlag);
+                  {mapExposureCells(layer, visibleFrames, celBlocks, (f, hasHeldDrawing) => {
                       const isCurr = f === currentFrame;
                       const isInSel =
                         selRange &&
@@ -1596,14 +1381,15 @@ export const TimelinePanel: React.FC<{ hidden?: boolean }> = ({ hidden = false }
                         style={{
                           width: timelineCellWidth,
                           height: 26,
-                          borderRight: '1px solid #2c2c2c',
+                          borderRight: '1px solid var(--studio-line)',
                           position: 'relative',
                           background: isCurr
                             ? 'rgba(229, 57, 53, 0.22)'
                             : hasHeldDrawing
                             ? 'rgba(16, 185, 129, 0.16)'
                             : 'transparent',
-                          outline: isInSel ? '1.5px solid #f59e0b' : 'none',
+                          boxShadow: isInSel ? 'inset 0 0 0 3px var(--tl-selection-fill)' : undefined,
+                          outline: isInSel ? '1.5px solid var(--tl-selection)' : 'none',
                           outlineOffset: -1,
                           display: 'flex',
                           alignItems: 'center',
@@ -1658,8 +1444,7 @@ export const TimelinePanel: React.FC<{ hidden?: boolean }> = ({ hidden = false }
                         )}
                       </div>
                     );
-                    });
-                  })()}
+                  })}
 
                   {/* Continuous Cyan Span Bar between Camera Keyframes */}
                   {layer.type === 'camera' &&
@@ -1732,8 +1517,8 @@ export const TimelinePanel: React.FC<{ hidden?: boolean }> = ({ hidden = false }
                       const blockColor = tag
                         ? TAG_COLORS[tag]
                         : cel.hasStrokes
-                        ? '#3b5984'
-                        : '#2f3742';
+                        ? 'var(--tl-cel)'
+                        : 'var(--tl-empty)';
 
                       return (
                         <div
@@ -1796,7 +1581,7 @@ export const TimelinePanel: React.FC<{ hidden?: boolean }> = ({ hidden = false }
                             width: cel.dur * timelineCellWidth - 2,
                             height: 18,
                             background: blockColor,
-                            border: '1px solid rgba(255,255,255,0.22)',
+                            border: '1px solid var(--tl-cel-edge)',
                             borderRadius: 3,
                             display: 'flex',
                             alignItems: 'center',
@@ -1813,8 +1598,8 @@ export const TimelinePanel: React.FC<{ hidden?: boolean }> = ({ hidden = false }
                               width: 6,
                               height: 6,
                               borderRadius: '50%',
-                              background: cel.hasStrokes ? '#e0f2fe' : 'transparent',
-                              border: cel.hasStrokes ? 'none' : '1.5px solid #93c5fd',
+                              background: cel.hasStrokes ? (tag ? '#fff' : 'var(--tl-ink)') : 'transparent',
+                              border: cel.hasStrokes ? 'none' : '1.5px solid var(--tl-ink)',
                               flexShrink: 0
                             }}
                           />
@@ -1859,9 +1644,9 @@ export const TimelinePanel: React.FC<{ hidden?: boolean }> = ({ hidden = false }
                 display: 'flex',
                 height: 34,
                 width: LAYER_COLUMN_WIDTH + gridWidth,
-                background: '#1c242b',
-                borderTop: '1px solid #2e4052',
-                borderBottom: '1px solid #181818'
+                background: 'var(--bg-panel-header)',
+                borderTop: '1px solid var(--studio-line)',
+                borderBottom: '1px solid var(--studio-line)'
               }}
             >
               <audio ref={audioRef} src={audioTrack.objectUrl} />
@@ -1873,14 +1658,14 @@ export const TimelinePanel: React.FC<{ hidden?: boolean }> = ({ hidden = false }
                   position: 'sticky',
                   left: 0,
                   zIndex: 15,
-                  background: '#1c242b',
-                  borderRight: '1px solid #181818',
+                  background: 'var(--bg-panel-header)',
+                  borderRight: '1px solid var(--studio-line)',
                   display: 'flex',
                   alignItems: 'center',
                   padding: '0 8px',
                   gap: 6,
                   fontSize: 11,
-                  color: '#93c5fd'
+                  color: 'var(--tl-ink)'
                 }}
               >
                 <Volume2 size={13} />
@@ -1957,17 +1742,17 @@ export const TimelinePanel: React.FC<{ hidden?: boolean }> = ({ hidden = false }
           }}
         >
           <button className="dropdown-item" onClick={() => { copyCurrentFrame(); setFrameMenu(null); }}>
-            <span>Copiar Frame</span><span style={{ color: '#888' }}>Ctrl+C</span>
+            <span>Copiar Frame</span><span style={{ color: 'var(--text-muted)' }}>Ctrl+C</span>
           </button>
           <button className="dropdown-item" onClick={() => { pasteToCurrentFrame(); setFrameMenu(null); }}>
-            <span>Colar Frame</span><span style={{ color: '#888' }}>Ctrl+V</span>
+            <span>Colar Frame</span><span style={{ color: 'var(--text-muted)' }}>Ctrl+V</span>
           </button>
           <div className="dropdown-sep" />
           <button className="dropdown-item" onClick={() => { insertFrameAfterCurrent(); setFrameMenu(null); }}>
             <span>Inserir Frame (+ Frame)</span>
           </button>
           <button className="dropdown-item" onClick={() => { duplicateFrameToNext(); setFrameMenu(null); }}>
-            <span>Duplicar para Próximo</span><span style={{ color: '#888' }}>F6</span>
+            <span>Duplicar para Próximo</span><span style={{ color: 'var(--text-muted)' }}>F6</span>
           </button>
 
           {canSplit && (
@@ -2016,7 +1801,7 @@ export const TimelinePanel: React.FC<{ hidden?: boolean }> = ({ hidden = false }
           )}
 
           <div className="dropdown-sep" />
-          <div style={{ padding: '2px 12px', fontSize: 10, color: '#888' }}>ETIQUETA DE POSE</div>
+          <div style={{ padding: '2px 12px', fontSize: 10, color: 'var(--text-muted)' }}>ETIQUETA DE POSE</div>
           <div style={{ display: 'flex', gap: 4, padding: '4px 10px' }}>
             <button
               className="icon-btn"
@@ -2034,7 +1819,7 @@ export const TimelinePanel: React.FC<{ hidden?: boolean }> = ({ hidden = false }
             </button>
             <button
               className="icon-btn"
-              style={{ flex: 1, background: '#10b981', color: '#111', fontSize: 10 }}
+              style={{ flex: 1, background: 'var(--accent-gradient)', color: 'var(--bg-app)', fontSize: 10 }}
               onClick={() => { setFrameTag(frameMenu.layerId, frameMenu.frame, 'inbetween'); setFrameMenu(null); }}
             >
               Inb
@@ -2052,13 +1837,13 @@ export const TimelinePanel: React.FC<{ hidden?: boolean }> = ({ hidden = false }
           {availableCels.length > 0 && (
             <>
               <div className="dropdown-sep" />
-              <div style={{ padding: '2px 12px', fontSize: 10, color: '#888' }}>REUTILIZAR CEL (SUBSTITUTION)</div>
+              <div style={{ padding: '2px 12px', fontSize: 10, color: 'var(--text-muted)' }}>REUTILIZAR CEL (SUBSTITUTION)</div>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, padding: '4px 10px', maxHeight: 88, overflowY: 'auto' }}>
                 {availableCels.map((srcF) => (
                   <button
                     key={srcF}
                     className="icon-btn"
-                    style={{ fontSize: 10, height: 20, background: '#3a3a3a' }}
+                    style={{ fontSize: 10, height: 20, background: 'var(--studio-line)' }}
                     onClick={() => {
                       substituteCel(frameMenu.layerId, frameMenu.frame, srcF);
                       setFrameMenu(null);
@@ -2076,7 +1861,7 @@ export const TimelinePanel: React.FC<{ hidden?: boolean }> = ({ hidden = false }
             <span>Limpar Frame</span>
           </button>
           <button className="dropdown-item" onClick={() => { reduceExposureShiftF5(); setFrameMenu(null); }}>
-            <span>Remover Frame</span><span style={{ color: '#888' }}>Shift+F5</span>
+            <span>Remover Frame</span><span style={{ color: 'var(--text-muted)' }}>Shift+F5</span>
           </button>
         </div>
       )}
@@ -2115,10 +1900,10 @@ export const TimelinePanel: React.FC<{ hidden?: boolean }> = ({ hidden = false }
                   mergeSelectedLayers();
                   setLayerMenu(null);
                 }}
-                style={{ fontWeight: 600, color: '#93c5fd' }}
+                style={{ fontWeight: 600, color: 'var(--tl-ink)' }}
               >
                 <span>Mesclar Camadas Selecionadas ({selectedDrawingLayers.length})</span>
-                <span style={{ color: '#888' }}>Ctrl+E</span>
+                <span style={{ color: 'var(--text-muted)' }}>Ctrl+E</span>
               </button>
             )}
             {!canMergeSelected && canMergeDown && (
@@ -2130,7 +1915,7 @@ export const TimelinePanel: React.FC<{ hidden?: boolean }> = ({ hidden = false }
                 }}
               >
                 <span>Mesclar com Camada Abaixo</span>
-                <span style={{ color: '#888' }}>Ctrl+E</span>
+                <span style={{ color: 'var(--text-muted)' }}>Ctrl+E</span>
               </button>
             )}
             {targetLayer.type === 'drawing' && (
@@ -2143,7 +1928,7 @@ export const TimelinePanel: React.FC<{ hidden?: boolean }> = ({ hidden = false }
                   }}
                 >
                   <span>{targetLayer.clippingMask ? '✓ ' : ''}Clipping Mask (Recorte)</span>
-                  <span style={{ color: '#888' }}>Ctrl+Alt+G</span>
+                  <span style={{ color: 'var(--text-muted)' }}>Ctrl+Alt+G</span>
                 </button>
                 <button
                   className="dropdown-item"
@@ -2166,7 +1951,7 @@ export const TimelinePanel: React.FC<{ hidden?: boolean }> = ({ hidden = false }
               }}
             >
               <span>Nova Camada Acima</span>
-              <span style={{ color: '#888' }}>Ctrl+R</span>
+              <span style={{ color: 'var(--text-muted)' }}>Ctrl+R</span>
             </button>
             <button
               className="dropdown-item"
@@ -2187,7 +1972,7 @@ export const TimelinePanel: React.FC<{ hidden?: boolean }> = ({ hidden = false }
               }}
             >
               <span>Excluir Camada{selectedLayerIds.length > 1 ? `s (${selectedLayerIds.length})` : ''}</span>
-              <span style={{ color: '#888' }}>Del</span>
+              <span style={{ color: 'var(--text-muted)' }}>Del</span>
             </button>
           </div>
         );

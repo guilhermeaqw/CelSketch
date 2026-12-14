@@ -1,0 +1,32 @@
+.settings-filter-graphics {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  color: var(--text-main);
+}
+
+.settings-filter-graphics > div { flex: 1 1 220px; }
+.settings-filter-graphics label { font-size: 12.5px; font-weight: 600; }
+.settings-filter-graphics p {
+  margin: 3px 0 0;
+  color: var(--text-muted);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.settings-filter-graphics select {
+  min-width: 132px;
+  padding: 6px 9px;
+  border: 1px solid var(--studio-line);
+  border-radius: 7px;
+  background: var(--bg-input);
+  color: var(--text-main);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.settings-filter-graphics select:focus-visible {
+  outline: 2px solid var(--signal);
+  outline-offset: 2px;
+}

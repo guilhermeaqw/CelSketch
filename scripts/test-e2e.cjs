@@ -16,6 +16,7 @@ let requestedScene;
 ipcMain.handle('launcher:launchEditor', (_event, opts) => { requestedScene = opts.action; return {ok:true}; });
 ipcMain.handle('launcher:takeAction', () => requestedScene ?? null);
 ipcMain.handle('file:getLaunchFile', () => null);
+ipcMain.handle('file:listRecoveries', () => []);
 ipcMain.handle('file:checkRecovery', () => ({ exists: false }));
 let offerUpdate = false;
 let editorRunning = false;
@@ -191,6 +192,10 @@ app.whenReady().then(async () => {
         const workspaceMenu = async (text) => {
           document.querySelector('[data-action=view]').click();
           await sleep(80);
+          const category = text.includes('referência') ? 'Referências e notas' : 'Espaço de trabalho';
+          const branch = Array.from(document.querySelectorAll('.dropdown-item')).find(el => el.textContent.includes(category));
+          branch.click();
+          await sleep(80);
           const item = Array.from(document.querySelectorAll('.dropdown-item')).find(el => el.textContent.includes(text));
           if (!item) throw Error('Comando ausente: ' + text);
           item.click();
@@ -201,6 +206,14 @@ app.whenReady().then(async () => {
         const row = document.querySelector('.layer-entry[data-active=false] button:last-child');
         row.click(); await sleep(220);
         if(row.getAttribute('aria-pressed') !== 'true' || !document.querySelector('.layer-highlight')) throw Error('Seleção de camada');
+        originalLayer.dispatchEvent(new MouseEvent('click', {ctrlKey:true, bubbles:true}));
+        await sleep(80);
+        if (document.querySelectorAll('.layer-entry[data-selected=true]').length !== 2) throw Error('Seleção múltipla');
+        const layerOptions = document.querySelector('[aria-controls=layer-options]');
+        layerOptions.click();
+        await sleep(100);
+        if (!document.querySelector('.layer-pop:popover-open')) throw Error('Menu de camadas');
+        layerOptions.click();
         originalLayer.click();
         await workspaceMenu('Barra de ações');
         if(!document.querySelector('.top-toolbar')) throw Error('Mostrar barra de ações');

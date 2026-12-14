@@ -12,7 +12,7 @@ import {
   splitCelDurationsAt
 } from '../storeHelpers';
 
-export const createCelAndStrokeSlice = (set: HarmonySet, _get: HarmonyGet): Partial<HarmonyState> => ({
+export const createCelAndStrokeSlice = (set: HarmonySet, _get: HarmonyGet) => ({
   setCelDuration: (layerId, startFrame, duration) =>
     set((s) => {
       const target = s.layers.find((l) => l.id === layerId);
@@ -962,4 +962,4 @@ export const createCelAndStrokeSlice = (set: HarmonySet, _get: HarmonyGet): Part
       };
     }),
 
-});
+} satisfies Partial<HarmonyState>);

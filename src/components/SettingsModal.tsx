@@ -2,6 +2,8 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Keyboard, RotateCcw, Search, Sliders, X, AlertTriangle } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { useHarmonyStore } from '../store/useHarmonyStore';
+import { getGraphicsPreference, setGraphicsPreference, type GraphicsPreference } from '../utils/graphicsPreference';
+import './SettingsModal.css';
 import {
   SHORTCUT_DEFINITIONS,
   formatShortcutLabel,
@@ -394,6 +396,25 @@ export const SettingsModal: React.FC = () => {
             </div>
 
             <div style={{ height: 1, background: '#2a2e38' }} />
+
+            <div className="settings-filter-graphics">
+              <div>
+                <label htmlFor="filter-graphics">Aceleração de filtros</label>
+                <p id="filter-graphics-help">
+                  Só afeta os filtros. Se a GPU estiver indisponível ou o filtro for incompatível, a CPU assume o processamento.
+                </p>
+              </div>
+              <select
+                id="filter-graphics"
+                aria-describedby="filter-graphics-help"
+                defaultValue={getGraphicsPreference()}
+                onChange={event => setGraphicsPreference(event.currentTarget.value as GraphicsPreference)}
+              >
+                <option value="auto">Automático</option>
+                <option value="cpu">CPU</option>
+                <option value="hybrid">CPU + GPU</option>
+              </select>
+            </div>
 
             {/* Auto-Save */}
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>

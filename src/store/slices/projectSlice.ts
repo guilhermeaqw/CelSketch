@@ -1,3 +1,4 @@
+import { projectData } from '../projectData';
 import { DEFAULT_POST_PROCESS } from '../../utils/postProcessUtils';
 import { normalizeSceneNotes } from '../../utils/notesUtils';
 import type { HarmonyGet, HarmonySet, HarmonyState, SceneTab } from '../types';
@@ -10,7 +11,18 @@ import {
   syncActiveTabInList
 } from '../storeHelpers';
 
-export const createProjectSlice = (set: HarmonySet, get: HarmonyGet): Partial<HarmonyState> => ({
+export const createProjectSlice = (set: HarmonySet, get: HarmonyGet) => ({
+  commitStudy: (sceneId, study) =>
+    set((s) => {
+      if (s.activeSceneId !== sceneId || s.study === study) return s;
+      return {
+        study,
+        undoStack: [...s.undoStack.slice(-39), makeSnapshot(s)],
+        redoStack: [],
+        isDirty: true
+      };
+    }),
+
   undo: () =>
     set((s) => {
       if (s.undoStack.length === 0) return s;
@@ -28,6 +40,7 @@ export const createProjectSlice = (set: HarmonySet, get: HarmonyGet): Partial<Ha
       return {
         undoStack: s.undoStack.slice(0, -1),
         redoStack: [...s.redoStack, makeSnapshot(s)],
+        study: prev.study,
         layers: prev.layers,
         activeLayerId: validActive,
         selectedLayerIds: validSelected.length > 0 ? validSelected : validActive ? [validActive] : [],
@@ -62,6 +75,7 @@ export const createProjectSlice = (set: HarmonySet, get: HarmonyGet): Partial<Ha
       return {
         redoStack: s.redoStack.slice(0, -1),
         undoStack: [...s.undoStack, makeSnapshot(s)],
+        study: next.study,
         layers: next.layers,
         activeLayerId: validActive,
         selectedLayerIds: validSelected.length > 0 ? validSelected : validActive ? [validActive] : [],
@@ -140,27 +154,7 @@ export const createProjectSlice = (set: HarmonySet, get: HarmonyGet): Partial<Ha
   setAutoSaveIntervalSec: (sec) => set({ autoSaveIntervalSec: Math.max(5, Math.min(3600, Math.round(sec))) }),
   setLastAutoSaveTime: (lastAutoSaveTime) => set({ lastAutoSaveTime }),
 
-  exportProjectData: () => {
-    const s = get();
-    return {
-      version: '27.2.0',
-      name: s.projectName,
-      width: s.canvasWidth,
-      height: s.canvasHeight,
-      fps: s.fps,
-      totalFrames: s.totalFrames,
-      playStart: s.playStart,
-      playEnd: s.playEnd,
-      timelineMarkers: s.timelineMarkers,
-      audioTrackPath: s.audioTrack?.filePath || null,
-      postProcess: s.postProcess,
-      referenceBoard: s.referenceBoard,
-      study: s.study,
-      sceneNotes: s.sceneNotes,
-      swatches: s.swatches,
-      layers: s.layers
-    };
-  },
+  exportProjectData: () => projectData(get()),
 
   loadProjectData: (data, filePath) => {
     let result = { sceneId: '', wasAlreadyOpen: false };
@@ -289,4 +283,4 @@ export const createProjectSlice = (set: HarmonySet, get: HarmonyGet): Partial<Ha
     const s = get();
     s.createNewScene(`Cena_${s.openScenes.length + 1}`, 1920, 1080, 24);
   }
-});
+} satisfies Partial<HarmonyState>);

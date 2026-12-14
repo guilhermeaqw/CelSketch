@@ -1,12 +1,18 @@
+import { useActivityClock } from './store/useActivityClock';
+import { isWarmup } from './store/isWarmup';
+import { registerRecovery, discardSceneRecovery } from './utils/projectSave';
+import type { RecoveryEntry } from './types/harmony';
 import type { LibraryAction } from '../electron/libraryAction';
 import { useStudio } from './store/illustration';
 import { IllustrationShelf } from './components/IllustrationShelf';
 import { FocusBrushControls } from './components/FocusBrushControls';
 import React, { Suspense, lazy, useEffect, useState } from 'react';
+import './DrawingChrome.css';
 import { Maximize2, Plus, X } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
-import { TitleBar, saveProjectThumbnail } from './components/TitleBar';
+import { TitleBar } from './components/TitleBar';
 import { ToolsBar } from './components/ToolsBar';
+import { WarmupGuide } from './components/WarmupGuide';
 import { CanvasStage } from './components/CanvasStage';
 import { RightPanel } from './components/RightPanel';
 import { TimelinePanel } from './components/TimelinePanel';
@@ -15,7 +21,9 @@ import { useHarmonyStore } from './store/useHarmonyStore';
 import { hasAnyBlockingModal } from './store/storeHelpers';
 import { matchesShortcutCombo } from './utils/shortcuts';
 import { isTextEditingTarget, decodeAudioBufferTrack } from './utils/appUtils';
-import { packProjectToZip, unpackProjectPayload } from './utils/projectCodec';
+import { unpackProjectPayload } from './utils/projectCodec';
+
+import { matchesSave, saveProject, type SaveSnapshot } from './utils/projectSave';
 
 export { isTextEditingTarget, decodeAudioBufferTrack };
 
@@ -101,7 +109,8 @@ const StatusBarFrame: React.FC = () => {
   );
   return (
     <>
-      CelSketch (Windows x64) &nbsp;|&nbsp; {fps} FPS &nbsp;|&nbsp; Frame {currentFrame}
+      <span>{fps} fps</span>
+      <strong>Quadro {currentFrame}</strong>
     </>
   );
 };
@@ -110,31 +119,22 @@ const ToolWheel = React.lazy(() => import('./components/ToolWheel').then(m => ({
 
 export const App: React.FC = () => {
   const [startingFromLibrary, setStartingFromLibrary] = useState(() => new URLSearchParams(location.search).has('libraryAction'));
+  useActivityClock();
+  const warmup = useHarmonyStore(isWarmup);
   const workspace = useStudio(s => s.workspace);
   const pointer = React.useRef<{ x: number; y: number } | null>(null);
   const [wheelOrigin,setWheelOrigin] = useState<{ x: number; y: number } | null>(null);
   const openWheel = () => setWheelOrigin(pointer.current ?? { x: window.innerWidth/2, y: window.innerHeight/2 });
+  const sceneStrip = React.useRef<HTMLDivElement>(null);
   const [focused, setFocused] = useState(false);
-  const [recoveryOffer, setRecoveryOffer] = useState<{ content?: string; bytes?: Uint8Array; mtimeMs: number } | null>(null);
+  const [recoveries, setRecoveries] = useState<RecoveryEntry[]>([]);
+  const [recovering, setRecovering] = useState(false);
+  const recoveryOffer = recoveries[0];
   const [closeConfirmOpen, setCloseConfirmOpen] = useState(false);
   const closeConfirmOpenRef = React.useRef(false);
   closeConfirmOpenRef.current = closeConfirmOpen;
   const savingRef = React.useRef(false);
-  const lastAutoSavedRef = React.useRef<{
-    sceneId: string;
-    layers: unknown;
-    swatches: unknown;
-    postProcess: unknown;
-    referenceBoard: unknown;
-    study: unknown;
-    sceneNotes: unknown;
-    fps: number;
-    totalFrames: number;
-    playStart: number;
-    playEnd: number;
-    timelineMarkers: unknown;
-    audioTrack: unknown;
-  } | null>(null);
+  const lastAutoSavedRef = React.useRef<SaveSnapshot | null>(null);
 
   useEffect(() => {
     const unsub = window.harmonyAPI?.onRequestClose?.(() => {
@@ -206,6 +206,23 @@ export const App: React.FC = () => {
     }))
   );
 
+  React.useLayoutEffect(() => {
+    const strip = sceneStrip.current;
+    const active = strip?.querySelector<HTMLElement>('.panel-tab.active');
+    if (!strip || !active || focused) return;
+
+    const position = () => {
+      strip.style.setProperty('--scene-x', active.offsetLeft + 'px');
+      strip.style.setProperty('--scene-width', active.offsetWidth + 'px');
+      active.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    };
+    position();
+    const observer = new ResizeObserver(position);
+    observer.observe(strip);
+    strip.querySelectorAll('.panel-tab').forEach(tab => observer.observe(tab));
+    return () => observer.disconnect();
+  }, [activeSceneId, focused, openScenes.length, showWelcome]);
+
   // Sync active scene's Reference Board to any popped-out multi-monitor Reference Window when switching scenes or loading files
   useEffect(() => {
     if (showWelcome) return;
@@ -276,11 +293,9 @@ export const App: React.FC = () => {
       if (fp) openProjectPathDirectly(fp);
     });
 
-    api.checkRecovery?.().then((rec) => {
-      if (active && rec?.exists && (rec.content || rec.bytes)) {
-        setRecoveryOffer({ content: rec.content, bytes: rec.bytes, mtimeMs: rec.mtimeMs || Date.now() });
-      }
-    });
+    api.listRecoveries?.().then(entries => {
+      if (active) setRecoveries(entries);
+    }).catch(console.error);
 
     return () => {
       active = false;
@@ -299,25 +314,7 @@ export const App: React.FC = () => {
       const state = useHarmonyStore.getState();
       if (state.showWelcome || !state.isDirty || state.isPlaying) return;
       if ((window as any).__celsketchDrawing) return;
-      const last = lastAutoSavedRef.current;
-      if (
-        last &&
-        last.sceneId === state.activeSceneId &&
-        last.layers === state.layers &&
-        last.swatches === state.swatches &&
-        last.postProcess === state.postProcess &&
-        last.referenceBoard === state.referenceBoard &&
-        last.study === state.study &&
-        last.sceneNotes === state.sceneNotes &&
-        last.fps === state.fps &&
-        last.totalFrames === state.totalFrames &&
-        last.playStart === state.playStart &&
-        last.playEnd === state.playEnd &&
-        last.timelineMarkers === state.timelineMarkers &&
-        last.audioTrack === state.audioTrack
-      ) {
-        return;
-      }
+      if (lastAutoSavedRef.current && matchesSave(lastAutoSavedRef.current, state)) return;
 
       const execute = async () => {
         if (busy) return;
@@ -325,51 +322,10 @@ export const App: React.FC = () => {
         if (fresh.showWelcome || !fresh.isDirty || fresh.isPlaying || (window as any).__celsketchDrawing) return;
         busy = true;
         try {
-          const targetSceneId = fresh.activeSceneId;
-          const targetName = fresh.projectName;
-          const targetPath = fresh.projectPath;
-          const snap = {
-            sceneId: targetSceneId,
-            layers: fresh.layers,
-            swatches: fresh.swatches,
-            postProcess: fresh.postProcess,
-            referenceBoard: fresh.referenceBoard,
-            study: fresh.study,
-            sceneNotes: fresh.sceneNotes,
-            fps: fresh.fps,
-            totalFrames: fresh.totalFrames,
-            playStart: fresh.playStart,
-            playEnd: fresh.playEnd,
-            timelineMarkers: fresh.timelineMarkers,
-            audioTrack: fresh.audioTrack
-          };
-          const packed = await packProjectToZip(fresh.exportProjectData());
-          const res = await window.harmonyAPI!.autoSave(packed, targetPath);
-          if (res?.ok) {
-            lastAutoSavedRef.current = snap;
-            // If Auto-Save saved directly to the real project file, clear dirty ONLY on targetSceneId if nothing changed mid-save!
-            if (res.savedToProject && targetPath) {
-              const latest = useHarmonyStore.getState();
-              const unchanged =
-                latest.activeSceneId === targetSceneId &&
-                latest.projectPath === targetPath &&
-                latest.layers === snap.layers &&
-                latest.swatches === snap.swatches &&
-                latest.postProcess === snap.postProcess &&
-                latest.referenceBoard === snap.referenceBoard &&
-                latest.study === snap.study &&
-                latest.sceneNotes === snap.sceneNotes &&
-                latest.fps === snap.fps &&
-                latest.totalFrames === snap.totalFrames &&
-                latest.playStart === snap.playStart &&
-                latest.playEnd === snap.playEnd &&
-                latest.timelineMarkers === snap.timelineMarkers &&
-                latest.audioTrack === snap.audioTrack;
-              latest.markSceneSaved(targetSceneId, targetName, targetPath, unchanged);
-              if (latest.activeSceneId === targetSceneId) {
-                saveProjectThumbnail(targetPath);
-              }
-            }
+          const res = await saveProject('auto');
+          if (res.status === 'error') console.error('Auto-save error:', res.error);
+          if (res.status === 'auto') {
+            lastAutoSavedRef.current = res.snapshot;
             const now = new Date();
             const hh = String(now.getHours()).padStart(2, '0');
             const mm = String(now.getMinutes()).padStart(2, '0');
@@ -517,55 +473,8 @@ export const App: React.FC = () => {
           if (!window.harmonyAPI) return;
           savingRef.current = true;
           try {
-            const targetSceneId = s.activeSceneId;
-            const snapLayers = s.layers;
-            const snapSwatches = s.swatches;
-            const snapPost = s.postProcess;
-            const snapRef = s.referenceBoard;
-            const snapStudy = s.study;
-            const snapNotes = s.sceneNotes;
-            const snapFps = s.fps;
-            const snapTotal = s.totalFrames;
-            const snapStart = s.playStart;
-            const snapEnd = s.playEnd;
-            const snapMarkers = s.timelineMarkers;
-            const snapAudio = s.audioTrack;
-            const data = await packProjectToZip(s.exportProjectData());
-            const res = e.shiftKey
-              ? await window.harmonyAPI.saveProjectAs(data, s.projectName)
-              : await window.harmonyAPI.saveProject(data, s.projectPath, s.projectName);
-            if (res.error) {
-              window.alert(`Erro ao salvar projeto: ${res.error}`);
-            } else if (!res.canceled && res.filePath) {
-              const name = res.filePath.split(/[\\/]/).pop()?.replace(/\.(celsketch|nexo|hrm)$/i, '') || s.projectName;
-              const latest = useHarmonyStore.getState();
-              const unchanged =
-                latest.activeSceneId === targetSceneId &&
-                latest.layers === snapLayers &&
-                latest.swatches === snapSwatches &&
-                latest.postProcess === snapPost &&
-                latest.referenceBoard === snapRef &&
-                latest.study === snapStudy &&
-                latest.sceneNotes === snapNotes &&
-                latest.fps === snapFps &&
-                latest.totalFrames === snapTotal &&
-                latest.playStart === snapStart &&
-                latest.playEnd === snapEnd &&
-                latest.timelineMarkers === snapMarkers &&
-                latest.audioTrack === snapAudio;
-              latest.markSceneSaved(targetSceneId, name, res.filePath, unchanged);
-              if (latest.activeSceneId === targetSceneId) {
-                saveProjectThumbnail(res.filePath);
-              }
-              try {
-                const raw = localStorage.getItem('celsketch_recent_projects');
-                const list: string[] = raw ? JSON.parse(raw) : [];
-                const updated = [res.filePath, ...list.filter((p) => p !== res.filePath)].slice(0, 12);
-                localStorage.setItem('celsketch_recent_projects', JSON.stringify(updated));
-              } catch {
-                // ignore storage errors
-              }
-            }
+            const result = await saveProject(e.shiftKey ? 'saveAs' : 'save');
+            if (result.status === 'error') window.alert('Erro ao salvar projeto: ' + result.error);
           } catch (err) {
             console.error('Save failed:', err);
           } finally {
@@ -577,18 +486,17 @@ export const App: React.FC = () => {
         if (handledCtrl) return;
       }
 
-      if (e.key === 'ArrowRight') {
-        if (e.target instanceof HTMLInputElement && e.target.type === 'range') return;
-        e.preventDefault();
-        if (e.altKey) s.jumpToNextDrawing();
-        else s.nextFrame();
-        return;
-      }
-      if (e.key === 'ArrowLeft') {
-        if (e.target instanceof HTMLInputElement && e.target.type === 'range') return;
-        e.preventDefault();
-        if (e.altKey) s.jumpToPrevDrawing();
-        else s.prevFrame();
+      if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+        if (e.defaultPrevented || e.target instanceof HTMLInputElement) return;
+        const forward = e.key === 'ArrowRight';
+        if (warmup) {
+          e.preventDefault();
+          s.setCurrentFrame(s.currentFrame + (forward ? 1 : -1));
+        } else if (workspace === 'animation' && !focused) {
+          e.preventDefault();
+          if (e.altKey) forward ? s.jumpToNextDrawing() : s.jumpToPrevDrawing();
+          else forward ? s.nextFrame() : s.prevFrame();
+        }
         return;
       }
 
@@ -719,7 +627,7 @@ export const App: React.FC = () => {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
+  }, [workspace, focused, warmup]);
 
   const activeLayerIdx = layers.findIndex((l) => l.id === activeLayerId);
   const activeLayer = activeLayerIdx >= 0 ? layers[activeLayerIdx] : undefined;
@@ -787,14 +695,21 @@ export const App: React.FC = () => {
         Backup de Auto-Save encontrado!
       </div>
       <div style={{ fontSize: 11, color: '#94a3b8' }}>
-        Encontramos uma cena salva automaticamente em {new Date(recoveryOffer.mtimeMs).toLocaleString('pt-BR')}. Deseja restaurar?
+        {recoveryOffer.legacy ? "Cena recuperada" : recoveryOffer.name} · {new Date(recoveryOffer.mtimeMs).toLocaleString('pt-BR')}. Deseja restaurar?
       </div>
       <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
         <button
           className="icon-btn"
-          onClick={() => {
-            window.harmonyAPI?.clearRecovery?.();
-            setRecoveryOffer(null);
+          disabled={recovering}
+          onClick={async () => {
+            setRecovering(true);
+            try {
+              const result = await window.harmonyAPI?.clearRecovery(recoveryOffer.recoveryId);
+              if (result?.ok) setRecoveries(entries => entries.slice(1));
+              else alert('Não foi possível descartar o backup.');
+            } finally {
+              setRecovering(false);
+            }
           }}
           style={{ padding: '4px 10px', fontSize: 11 }}
         >
@@ -802,10 +717,16 @@ export const App: React.FC = () => {
         </button>
         <button
           className="icon-btn active"
+          disabled={recovering}
           onClick={async () => {
+            setRecovering(true);
             try {
-              const parsed = await unpackProjectPayload(recoveryOffer);
+              const payload = await window.harmonyAPI?.checkRecovery(recoveryOffer.recoveryId);
+              if (!payload?.exists) throw new Error('Backup indisponível');
+              const parsed = await unpackProjectPayload(payload);
               const loaded = useHarmonyStore.getState().loadProjectData(parsed, null);
+              registerRecovery(loaded.sceneId, recoveryOffer.recoveryId);
+              setRecoveries(entries => entries.slice(1));
               useHarmonyStore.setState({ isDirty: true });
               if (parsed.audioTrackPath && window.harmonyAPI?.readAudioByPath) {
                 const audioRes = await window.harmonyAPI.readAudioByPath(parsed.audioTrackPath);
@@ -816,11 +737,12 @@ export const App: React.FC = () => {
                   }
                 }
               }
-              window.harmonyAPI?.clearRecovery?.();
-              setRecoveryOffer(null);
+
             } catch (err) {
               console.error('Failed to parse recovery:', err);
-              alert('Não foi possível restaurar o backup de recuperação (arquivo corrompido).');
+              alert('Não foi possível concluir a recuperação.');
+            } finally {
+              setRecovering(false);
             }
           }}
           style={{ padding: '4px 12px', fontSize: 11, fontWeight: 600 }}
@@ -866,7 +788,7 @@ export const App: React.FC = () => {
         </DockablePanel>
 
         <div className="center-pane" onPointerMove={e => { if (!e.buttons) pointer.current = { x:e.clientX,y:e.clientY }; }}>
-          <div className="panel-tabs" style={{ overflowX: 'auto' }}>
+          <div className="panel-tabs scene-strip" ref={sceneStrip} role="group" aria-label="Cenas abertas">
             {openScenes.map((scene) => {
               const isActive = scene.id === activeSceneId;
               const tabDirty = isActive ? isDirty : scene.isDirty;
@@ -875,12 +797,18 @@ export const App: React.FC = () => {
                   key={scene.id}
                   onClick={() => switchSceneTab(scene.id)}
                   className={`panel-tab ${isActive ? 'active' : ''}`}
-                  style={{ gap: 8, paddingRight: 6 }}
                 >
-                  <span>
-                    {scene.name}.celsketch{tabDirty ? ' *' : ''}
-                  </span>
                   <button
+                    className="scene-name"
+                    aria-pressed={isActive}
+                    title={scene.name + '.celsketch'}
+                  >
+                    <span>{scene.name}</span>
+                    {tabDirty && <b aria-label="Alterações não salvas">*</b>}
+                  </button>
+                  <button
+                    className="scene-close"
+                    aria-label={'Fechar cena ' + scene.name}
                     onClick={(e) => {
                       e.stopPropagation();
                       if (tabDirty) {
@@ -890,17 +818,9 @@ export const App: React.FC = () => {
                         if (!ok) return;
                       }
                       closeSceneTab(scene.id);
+                      void discardSceneRecovery(scene.id).catch(console.warn);
                     }}
                     title="Fechar cena"
-                    style={{
-                      background: 'none',
-                      border: 'none',
-                      color: isActive ? '#ddd' : '#888',
-                      cursor: 'pointer',
-                      display: 'flex',
-                      alignItems: 'center',
-                      padding: 1
-                    }}
                   >
                     <X size={11} />
                   </button>
@@ -910,17 +830,7 @@ export const App: React.FC = () => {
             <button
               onClick={() => useHarmonyStore.getState().setNewProjectModalOpen(true)}
               title="Nova cena em nova aba (Ctrl+N)"
-              style={{
-                background: 'transparent',
-                border: 'none',
-                color: '#aaa',
-                cursor: 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                padding: '0 8px',
-                height: 23,
-                flexShrink: 0
-              }}
+              className="scene-add"
             >
               <Plus size={13} />
             </button>
@@ -930,6 +840,7 @@ export const App: React.FC = () => {
           </div>
 
           {focused && <FocusBrushControls onExit={() => setFocused(false)} />}
+          {warmup && <WarmupGuide />}
           <CanvasStage />
         </div>
 
@@ -1016,34 +927,21 @@ export const App: React.FC = () => {
       )}
       {recoveryBanner}
 
-      <div className="status-bar">
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-          <span>
-            Tool: <strong>{activeTool.toUpperCase()}</strong> &nbsp;|&nbsp; Layer:{' '}
-            <strong>{activeLayer?.name || 'None'}</strong>
-          </span>
+      <div className="status-bar drawing-status">
+        <span className="drawing-context">
+          <strong>{activeTool}</strong>
+          <span title={activeLayer?.name}>{activeLayer?.name || 'Sem camada'}</span>
           {activeLayer?.type === 'drawing' && activeLayer.clippingMask && (
             <span
               data-status-clipping="true"
-              style={{
-                fontSize: 10,
-                fontWeight: 800,
-                padding: '0 6px',
-                borderRadius: 99,
-                background: activeClipBaseName ? 'rgba(244, 63, 94, 0.28)' : 'rgba(245, 158, 11, 0.28)',
-                border: `1px solid ${activeClipBaseName ? '#f43f5e' : '#f59e0b'}`,
-                color: activeClipBaseName ? '#ffe4e6' : '#fde68a',
-                lineHeight: '15px'
-              }}
+              data-missing-base={!activeClipBaseName}
             >
-              {activeClipBaseName ? `⤵ CLIP → ${activeClipBaseName}` : '⚠ CLIP (sem base)'}
+              {activeClipBaseName ? `Clip → ${activeClipBaseName}` : '⚠ CLIP (sem base)'}
             </span>
           )}
         </span>
-        <span>
-          {lastAutoSaveTime && (
-            <span style={{ color: '#4ade80', marginRight: 10 }}>AutoSaved {lastAutoSaveTime}</span>
-          )}
+        <span className="drawing-timing">
+          {lastAutoSaveTime && <span>Autossalvo às {lastAutoSaveTime}</span>}
           <StatusBarFrame />
         </span>
       </div>

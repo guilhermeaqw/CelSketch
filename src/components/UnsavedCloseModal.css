@@ -1,0 +1,39 @@
+.quit-dialog {
+  width:min(440px,94vw); max-height:92vh; padding:0; margin:auto;
+  border:1px solid var(--surface-rim); border-radius:18px;
+  background:radial-gradient(ellipse at 0 0,var(--selection-wash),transparent 55%),var(--face);
+  color:var(--text-main); box-shadow:var(--bevel),0 18px 64px #0005;
+}
+.quit-dialog::backdrop { background:#0c0c135e; backdrop-filter:blur(3px); }
+.quit-content { padding:22px; display:grid; gap:20px; grid-template-columns:minmax(0,1fr); }
+.quit-content header,.quit-content li,.quit-content footer,.quit-actions,.quit-content button {
+  display:flex; align-items:center; gap:8px;
+}
+.quit-content header { align-items:flex-start; gap:14px; }
+.quit-symbol {
+  display:grid; place-items:center; color:var(--signal); background:var(--lit-face);
+  width:42px; height:42px; border-radius:12px; box-shadow:var(--control-shadow); flex:none;
+}
+.quit-content h2 { font-size:17px; font-weight:600; margin:0 0 5px; letter-spacing:-.02em; }
+.quit-content p { font-size:13px; color:var(--text-muted); margin:0; line-height:1.5; overflow-wrap:anywhere; }
+.quit-content strong { color:var(--text-main); font-weight:600; }
+.quit-content ul { max-height:32vh; overflow:auto; padding:4px 12px; margin:0;
+  background:var(--bg-input); box-shadow:var(--well); border-radius:10px; }
+.quit-content li { font-size:12px; padding:9px 0; color:var(--text-muted); }
+.quit-content li + li { border-top:1px solid var(--studio-line); }
+.quit-content li div { min-width:0; overflow-wrap:anywhere; }
+.quit-content small { display:block; font-size:11px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.quit-content footer { flex-direction:row-reverse; justify-content:space-between; flex-wrap:wrap; }
+.quit-content button {
+  background:var(--raised); color:inherit; box-shadow:var(--control-shadow); cursor:pointer;
+  font-size:12px; padding:0 13px; height:34px; border:0; border-radius:8px; font-weight:500;
+}
+.quit-content .quit-save { background:var(--accent-gradient); color:light-dark(white,#131322); font-weight:600; }
+.quit-content .quit-discard { background:transparent; box-shadow:none; padding:0 5px; color:var(--text-muted); }
+.quit-content .quit-discard:hover,.quit-content .quit-error { color:light-dark(#ae2837,#ff969c); }
+.quit-content button:enabled:hover { filter:brightness(1.08); }
+.quit-content button:enabled:active { box-shadow:var(--well); }
+.quit-content button:disabled { cursor:wait; opacity:.65; }
+@media (prefers-reduced-motion:no-preference) {
+  .quit-dialog[open] { animation:studio-enter 150ms ease-out; }
+}

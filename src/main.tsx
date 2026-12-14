@@ -2,6 +2,9 @@ import React, { Suspense, lazy } from 'react';
 import ReactDOM from 'react-dom/client';
 import './index.css';
 import './studio.css';
+import './themes.css';
+import './graphite.css';
+import './theme';
 
 // Lazy-split the 3 Electron window entrypoints so Launcher & Reference Window boot near-instantly!
 const App = lazy(() => import('./App'));
@@ -19,7 +22,7 @@ const BootFallback: React.FC = () => (
     style={{
       width: '100vw',
       height: '100vh',
-      background: mode === 'launcher' ? '#13151a' : '#181a20'
+      background: 'var(--bg-app)'
     }}
   />
 );

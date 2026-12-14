@@ -23,10 +23,11 @@ contextBridge.exposeInMainWorld('harmonyAPI', {
     ipcRenderer.invoke('file:saveProject', { content, currentPath, defaultName }),
   saveProjectAs: (content: string | Uint8Array, defaultName?: string) =>
     ipcRenderer.invoke('file:saveProjectAs', { content, defaultName }),
-  autoSave: (content: string | Uint8Array, currentPath?: string | null) =>
-    ipcRenderer.invoke('file:autoSave', { content, currentPath }),
-  checkRecovery: () => ipcRenderer.invoke('file:checkRecovery'),
-  clearRecovery: () => ipcRenderer.invoke('file:clearRecovery'),
+  autoSave: (content: string | Uint8Array, currentPath?: string | null, sceneId?: string, name?: string) =>
+    ipcRenderer.invoke('file:autoSave', { content, currentPath, sceneId, name }),
+  listRecoveries: () => ipcRenderer.invoke('file:listRecoveries'),
+  checkRecovery: (id?: string) => ipcRenderer.invoke('file:checkRecovery', id),
+  clearRecovery: (id?: string) => ipcRenderer.invoke('file:clearRecovery', id),
   openProject: () => ipcRenderer.invoke('file:openProject'),
   openProjectByPath: (filePath: string) => ipcRenderer.invoke('file:openProjectByPath', { filePath }),
   importExternal: () => ipcRenderer.invoke('file:importExternal'),

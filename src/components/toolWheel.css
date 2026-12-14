@@ -23,3 +23,34 @@
 .wheel-items { max-height:44vh; overflow:auto; padding:4px 0; margin:7px 0; border-block:1px solid #3b424d; }
 .wheel-items button { border-color:transparent; background:transparent; }
 
+
+.wheel-dialog { color:var(--text-main); }
+.wheel-popup g[role=button] { color:var(--text-main); }
+.wheel-popup g[role=button] > path { fill:var(--bg-panel); stroke:var(--studio-line); }
+.wheel-popup g[role=button]:is(:hover,:focus-visible) > path {
+  fill:color-mix(in srgb,var(--accent-blue) 28%,var(--bg-panel));
+  stroke:var(--accent-blue);
+}
+.wheel-hub { background:var(--bg-toolbar); border-color:var(--studio-line); }
+.wheel-editor :is(button,input,select) { background:var(--bg-input); border-color:var(--studio-line); }
+.wheel-editor button:hover { background:var(--studio-selected); }
+.wheel-items button { background:transparent; border-color:transparent; }
+.wheel-popup > svg { overflow:visible; }
+@media (prefers-reduced-motion:no-preference) {
+  .wheel-popup > svg { animation:wheel-arrive 155ms cubic-bezier(.22,.8,.35,1.24); }
+  @keyframes wheel-arrive { from { scale:.93; opacity:.35; } to { scale:1; opacity:1; } }
+  .wheel-popup g[role=button] > path { transition:fill 110ms,stroke 110ms; }
+  .wheel-popup g[role=button] > svg { transform-box:fill-box; transform-origin:center; transition:scale 180ms cubic-bezier(.16,1.6,.4,1); }
+  .wheel-popup g[role=button]:is(:hover,:focus-visible) > svg { scale:1.13; }
+  .wheel-popup g[role=button]:active > svg { scale:.9; transition-duration:55ms; }
+  .wheel-hub:has(button:hover) { border-color:var(--accent-blue); }
+}
+
+.wheel-popup .wheel-hub {
+  color:#212123; border:5px solid #c3c3c6;
+  background:radial-gradient(circle at 40% 30%,white,#d4d4d8);
+  box-shadow:0 8px 18px #0006,inset 0 0 0 1px #5556,inset 0 0 0 4px #eee;
+}
+.wheel-popup .wheel-hub button { color:inherit; }
+.wheel-popup g[role=button]:is(:hover,:focus-visible) { color:var(--signal); }
+.wheel-popup g[role=button]:is(:hover,:focus-visible) > path { stroke:var(--signal); fill:var(--studio-selected); }

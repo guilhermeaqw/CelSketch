@@ -1,3 +1,4 @@
+import { getGraphicsPreference } from './graphicsPreference';
 import type { HsvAdjustment } from './hsvUtils';
 import type { BlurSettings } from './blurUtils';
 
@@ -212,6 +213,13 @@ void main() {
 }
 `;
 
+// The renderer name is optional and may be masked by the browser.
+function isSoftwareRenderer(gl: WebGL2RenderingContext): boolean {
+  const info = gl.getExtension('WEBGL_debug_renderer_info');
+  const name = gl.getParameter(info?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER);
+  return /swiftshader|llvmpipe|softpipe|swrast|software|basic render driver|\bwarp\b/i.test(String(name));
+}
+
 class WebGLFilterEngine {
   private canvas: HTMLCanvasElement;
   private gl: WebGL2RenderingContext | null = null;
@@ -225,6 +233,10 @@ class WebGLFilterEngine {
   private progRadial: WebGLProgram | null = null;
   private ready = false;
 
+  private maxSize = 0;
+  private needsInit = true;
+  private strictContext = false;
+
   constructor() {
     this.canvas = document.createElement('canvas');
     this.canvas.addEventListener('webglcontextlost', (e) => {
@@ -234,9 +246,8 @@ class WebGLFilterEngine {
     });
     this.canvas.addEventListener('webglcontextrestored', () => {
       this.contextLost = false;
-      this.init();
+      this.needsInit = true;
     });
-    this.init();
   }
 
   private compile(gl: WebGL2RenderingContext, type: number, src: string): WebGLShader | null {
@@ -283,9 +294,14 @@ class WebGLFilterEngine {
     return tex;
   }
 
-  private init() {
+  private init(strict: boolean) {
+    this.ready = false;
+    this.gl = null;
+    this.needsInit = false;
+    this.strictContext = strict;
     try {
       const gl = this.canvas.getContext('webgl2', {
+        failIfMajorPerformanceCaveat: strict,
         alpha: true,
         antialias: false,
         depth: false,
@@ -295,6 +311,8 @@ class WebGLFilterEngine {
       });
       if (!gl) return;
       this.gl = gl;
+      if (isSoftwareRenderer(gl)) return;
+      this.maxSize = gl.getParameter(gl.MAX_TEXTURE_SIZE);
       this.vao = gl.createVertexArray();
       this.srcTex = this.makeTex(gl, true);
       this.lutTex = this.makeTex(gl, false);
@@ -311,7 +329,13 @@ class WebGLFilterEngine {
   }
 
   public isAvailable(): boolean {
-    return this.ready && !this.contextLost && Boolean(this.gl);
+    const mode = getGraphicsPreference();
+    if (mode === 'cpu' || this.contextLost) return false;
+    // Try the browser's strict check first, even when hybrid was selected.
+    if (this.needsInit) this.init(true);
+    if (mode === 'hybrid' && this.strictContext && !this.gl) this.init(false);
+    if (mode === 'auto' && !this.strictContext) return false;
+    return this.ready && !!this.gl && !this.gl.isContextLost();
   }
 
   private uploadSource(src: HTMLCanvasElement | HTMLImageElement, w: number, h: number) {
@@ -333,6 +357,10 @@ class WebGLFilterEngine {
   }
 
   private blitToDst(dst: HTMLCanvasElement, w: number, h: number): boolean {
+    // Keep the destination intact for the existing CPU path on failed draws.
+    const gl = this.gl!;
+    if (gl.isContextLost() || gl.drawingBufferWidth !== w || gl.drawingBufferHeight !== h ||
+        gl.getError() !== gl.NO_ERROR) return false;
     if (dst.width !== w || dst.height !== h) {
       dst.width = w;
       dst.height = h;
@@ -340,11 +368,14 @@ class WebGLFilterEngine {
     const ctx = dst.getContext('2d');
     if (!ctx) return false;
     ctx.save();
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.globalAlpha = 1;
-    ctx.globalCompositeOperation = 'copy';
-    ctx.drawImage(this.canvas, 0, 0);
-    ctx.restore();
+    try {
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.globalAlpha = 1;
+      ctx.globalCompositeOperation = 'copy';
+      ctx.drawImage(this.canvas, 0, 0);
+    } finally {
+      ctx.restore();
+    }
     return true;
   }
 
@@ -352,7 +383,7 @@ class WebGLFilterEngine {
     if (!this.isAvailable() || steps.length === 0 || steps.length > 8) return false;
     const w = src instanceof HTMLImageElement ? src.naturalWidth : src.width;
     const h = src instanceof HTMLImageElement ? src.naturalHeight : src.height;
-    if (w <= 0 || h <= 0) return false;
+    if (w <= 0 || h <= 0 || w > this.maxSize || h > this.maxSize) return false;
     const gl = this.gl!;
     this.uploadSource(src, w, h);
     gl.useProgram(this.progHsl!);
@@ -374,7 +405,7 @@ class WebGLFilterEngine {
     if (!this.isAvailable()) return false;
     const w = src instanceof HTMLImageElement ? src.naturalWidth : src.width;
     const h = src instanceof HTMLImageElement ? src.naturalHeight : src.height;
-    if (w <= 0 || h <= 0) return false;
+    if (w <= 0 || h <= 0 || w > this.maxSize || h > this.maxSize) return false;
     const gl = this.gl!;
     this.uploadSource(src, w, h);
     gl.activeTexture(gl.TEXTURE1);
@@ -394,7 +425,7 @@ class WebGLFilterEngine {
     if (!this.isAvailable() || cfg.mode === 'gaussian') return false;
     const w = src.width;
     const h = src.height;
-    if (w <= 0 || h <= 0) return false;
+    if (w <= 0 || h <= 0 || w > this.maxSize || h > this.maxSize) return false;
     const gl = this.gl!;
     this.uploadSource(src, w, h);
 
@@ -430,21 +461,26 @@ class WebGLFilterEngine {
   }
 }
 
-let sharedEngine: WebGLFilterEngine | null | undefined;
-function getEngine(): WebGLFilterEngine | null {
-  if (typeof document === 'undefined') return null;
-  if (sharedEngine === undefined) sharedEngine = new WebGLFilterEngine();
-  return sharedEngine;
+let sharedEngine: WebGLFilterEngine | undefined;
+
+function tryFilter(apply: (engine: WebGLFilterEngine) => boolean): boolean {
+  if (getGraphicsPreference() === 'cpu' || typeof document === 'undefined') return false;
+  try {
+    return apply(sharedEngine ??= new WebGLFilterEngine());
+  } catch {
+    // Uploads and canvas copies can also throw instead of setting a GL error.
+    return false;
+  }
 }
 
 export function applyHslWebGL(src: HTMLCanvasElement | HTMLImageElement, dst: HTMLCanvasElement, steps: HsvAdjustment[]): boolean {
-  return Boolean(getEngine()?.applyHsl(src, dst, steps));
+  return tryFilter(engine => engine.applyHsl(src, dst, steps));
 }
 
 export function applyLevelsWebGL(src: HTMLCanvasElement | HTMLImageElement, dst: HTMLCanvasElement, lut: Uint8Array): boolean {
-  return Boolean(getEngine()?.applyLevels(src, dst, lut));
+  return tryFilter(engine => engine.applyLevels(src, dst, lut));
 }
 
 export function applyBlurWebGL(src: HTMLCanvasElement, dst: HTMLCanvasElement, cfg: BlurSettings): boolean {
-  return Boolean(getEngine()?.applyBlur(src, dst, cfg));
+  return tryFilter(engine => engine.applyBlur(src, dst, cfg));
 }

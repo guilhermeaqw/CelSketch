@@ -236,7 +236,7 @@ export function buildWarmupLayers(): DrawingLayer[] {
   drawHeader(
     ctx1,
     'Folha de Aquecimento — Completa (Frame 1/5)',
-    'Use → para ir às folhas individuais em tela cheia: Linhas Retas (F2) • Pontos (F3) • Elipses (F4) • Curvas em S (F5)'
+    'Use as setas ← e → para voltar ou avançar entre os exercícios de linhas, pontos, elipses e curvas.'
   );
   const gap = 24;
   const colW = (W - 56 * 2 - gap) / 2;

@@ -30,7 +30,7 @@ function insertAboveActiveLayer(
   return next;
 }
 
-export const createLayerSlice = (set: HarmonySet, _get: HarmonyGet): Partial<HarmonyState> => ({
+export const createLayerSlice = (set: HarmonySet, _get: HarmonyGet) => ({
   addLayer: (name) =>
     set((s) => {
       const idx = s.layers.length + 1;
@@ -872,4 +872,4 @@ export const createLayerSlice = (set: HarmonySet, _get: HarmonyGet): Partial<Har
       layers: s.layers.map((l) => (l.id === id && l.id !== parentId ? { ...l, parentId } : l)),
       isDirty: true
     })),
-});
+} satisfies Partial<HarmonyState>);

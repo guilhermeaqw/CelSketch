@@ -990,9 +990,9 @@ export const useHarmonyStore = create<HarmonyState>((set, get) => ({
       };
     }),
 
-  ...(createLayerSlice(set, get) as any),
-  ...(createCelAndStrokeSlice(set, get) as any),
-  ...(createProjectSlice(set, get) as any)
+  ...createLayerSlice(set, get),
+  ...createCelAndStrokeSlice(set, get),
+  ...createProjectSlice(set, get)
 }));
 
 let prefsSaveTimer: number | null = null;

@@ -25,6 +25,7 @@ import type {
 } from '../types/harmony';
 
 export interface HistorySnapshot {
+  study?: SavedStudy;
   layers: DrawingLayer[];
   activeLayerId?: string;
   canvasWidth?: number;
@@ -404,6 +405,7 @@ export interface HarmonyState {
   insertFrameAfterCurrent: () => void;
 
   // Undo/Redo
+  commitStudy: (sceneId: string, study?: SavedStudy) => void;
   undo: () => void;
   redo: () => void;
 

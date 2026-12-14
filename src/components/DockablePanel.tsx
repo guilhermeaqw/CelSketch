@@ -207,7 +207,7 @@ export const DockablePanel: React.FC<DockablePanelProps> = ({
             width: 6,
             cursor: 'ew-resize',
             touchAction: 'none',
-            background: '#181818',
+            background: 'var(--bg-app)',
             flexShrink: 0
           }}
         />
@@ -220,7 +220,7 @@ export const DockablePanel: React.FC<DockablePanelProps> = ({
             height: 6,
             cursor: 'ns-resize',
             touchAction: 'none',
-            background: '#181818',
+            background: 'var(--bg-app)',
             flexShrink: 0
           }}
         />
@@ -234,7 +234,7 @@ export const DockablePanel: React.FC<DockablePanelProps> = ({
           style={{
             height: isFloating ? 24 : 20,
             background: isFloating ? '#202020' : '#222222',
-            borderBottom: isFloating ? '1px solid #151515' : '1px solid #181818',
+            borderBottom: '1px solid var(--studio-line)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
@@ -293,7 +293,7 @@ export const DockablePanel: React.FC<DockablePanelProps> = ({
           style={{
             width: 5,
             cursor: 'ew-resize',
-            background: '#181818',
+            background: 'var(--bg-app)',
             flexShrink: 0,
             touchAction: 'none'
           }}

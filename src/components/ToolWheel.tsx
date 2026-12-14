@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { ChevronUp, ChevronDown, Plus, Settings2, X, Trash2, ChevronLeft, ChevronRight } from 'lucide-react';
-import { remember, useStudio } from '../store/illustration';
-import { readWheels, wheelActions, wheelCatalog, type Wheel, type WheelSettings } from '../utils/toolWheels';
+import { preference, remember, useStudio } from '../store/illustration';
+import { currentSceneCommands } from '../commands/harmonyCommands';
+import { normalizeWheels, wheelActions, wheelCatalog, type Wheel, type WheelSettings } from '../utils/toolWheels';
 import './toolWheel.css';
 
 export interface WheelOrigin { x: number; y: number }
@@ -19,7 +20,10 @@ function sector(index:number, count:number) {
 export function ToolWheel({ origin, onClose }: { origin:WheelOrigin; onClose:()=>void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const workspace = useStudio(s=>s.workspace);
-  const [settings,setSettings] = useState(readWheels);
+  const [execute] = useState(currentSceneCommands);
+  const [settings,setSettings] = useState(() =>
+    normalizeWheels(preference<Partial<WheelSettings>>('wheels.v1', {}))
+  );
   const wheel = settings.wheels.find(w=>w.id===settings.active[workspace])!;
   const [editing,setEditing] = useState(false);
   const [page,setPage] = useState(0);
@@ -88,7 +92,7 @@ export function ToolWheel({ origin, onClose }: { origin:WheelOrigin; onClose:()=
         {items.map((id,i)=>{
           const a=wheelCatalog.get(id)!;
           const [x,y]=point(99,i*360/items.length);
-          const run=()=>{onClose();a.run();};
+          const run=()=>{onClose();execute(a);};
           return <g key={id} tabIndex={0} role="button" aria-label={a.label} onPointerLeave={()=>setHover(undefined)} onPointerEnter={()=>setHover(a.label)} onFocus={()=>setHover(a.label)}
             onClick={run} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();run();}}}>
             <title>{a.label}</title><path d={sector(i,items.length)}/><a.icon x={x-12} y={y-12} width={24} height={24} pointerEvents="none"/></g>;

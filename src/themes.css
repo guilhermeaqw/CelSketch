@@ -1,0 +1,113 @@
+/* studio.css supplies the default dark palette. Only theme interface surfaces. */
+html[data-theme="light"] {
+  color-scheme: light;
+  --bg-app: #e4e8ef;
+  --bg-panel: #f8fafc;
+  --bg-panel-header: #edf1f6;
+  --bg-toolbar: #f5f7fa;
+  --bg-input: #fff;
+  --border-dark: #bdc6d3;
+  --border-light: #d4dbe5;
+  --studio-line: var(--border-light);
+  --border: var(--studio-line);
+  --text-main: #202936;
+  --text-muted: #505e71;
+  --accent-blue: #145eb8;
+  --studio-selected: #d6e7ff;
+  --hover: #e1e8f2;
+  --on-accent: #fff;
+  --library-accent: #973e0b;
+  --shadow: 0 8px 24px #16284120;
+
+  & ::-webkit-scrollbar-thumb { background: var(--border-dark); }
+  & ::-webkit-scrollbar-thumb:hover { background: var(--text-muted); }
+
+  .title-bar, .status-bar, .timeline-controls, .panel-tabs {
+    background: var(--bg-panel-header);
+    border-color: var(--studio-line);
+  }
+
+  /* These labels have inline colors in the title bar and dock headers. */
+  .title-bar > div:first-child > span, .scene-title,
+  .dropdown-item > span + span, .dock-heading > div:first-child {
+    color: var(--text-muted) !important;
+  }
+
+  .dropdown-menu, .timeline-popover, .project-form, .study-controls, .wheel-editor {
+    background: var(--bg-panel);
+    color: var(--text-main);
+    border-color: var(--studio-line);
+    box-shadow: var(--shadow);
+  }
+
+  .dropdown-sep { background: var(--studio-line); }
+  .dropdown-item, .tool-btn, .icon-btn, .win-ctrl-btn,
+  .brush-pressure summary, .studio-brand { color: var(--text-main); }
+
+  .prop-label, .bucket-probe-hint, .project-form p, .library-search svg,
+  .studio-utilities, .launcher-workspace small, .studio-empty p,
+  .launcher-news button, .launcher-transfer button { color: var(--text-muted); }
+
+  .harmony-input, .timeline-num-input, .focus-brush-controls input[type=number],
+  .study-controls button, .study-controls select, .project-form input,
+  .project-form select, .project-form footer button:not([type=submit]),
+  .project-library .library-search input[type=search], .project-library .library-return {
+    background: var(--bg-input);
+    border-color: var(--border-dark);
+    color: var(--text-main);
+  }
+
+  .panel-tab { background: transparent; color: var(--text-muted); }
+  .studio-nav, .launcher-workspace nav.studio-nav {
+    background: var(--bg-app);
+    box-shadow: none;
+  }
+  .studio-nav-marker { background: var(--bg-input); box-shadow: none; }
+  .studio-nav .panel-tab, .launcher-workspace nav.studio-nav button { color: var(--text-muted); }
+  .studio-nav button[aria-pressed=true], .studio-nav button[aria-pressed=true] svg,
+  .launcher-workspace nav.studio-nav button[aria-pressed=true],
+  .stroke-controls output { color: var(--accent-blue); }
+
+  .menu-btn:hover, .menu-btn:has(+ .dropdown-menu), .dropdown-item:hover,
+  .win-ctrl-btn:not(.close):hover, .tool-btn:hover, .icon-btn:hover,
+  .layer-entry:hover:not([data-active=true]), .studio-utilities button:hover,
+  .studio-actions button:not(.launcher-primary):hover, .studio-gallery header button:hover {
+    background: var(--hover);
+    color: var(--text-main);
+  }
+
+  .tool-btn.active, .icon-btn.active, .center-pane .panel-tab.active,
+  .study-controls [aria-pressed=true], .illustration-shelf .layer-highlight {
+    background: var(--studio-selected);
+    border-color: var(--accent-blue);
+    color: var(--accent-blue);
+  }
+  .illustration-shelf .layer-entry[data-active=true] :is(svg, .layer-name) {
+    color: var(--accent-blue);
+  }
+
+  .studio-home, .project-library .studio-layout {
+    background: var(--bg-app);
+    color: var(--text-main);
+  }
+  .studio-sidebar, .studio-gallery, .launcher-workspace, .launcher-news,
+  .launcher-update, .launcher-cards button, .project-library .studio-empty {
+    background: var(--bg-panel);
+    color: var(--text-main);
+    border-color: var(--studio-line);
+  }
+  .project-library .studio-empty p { color: var(--text-muted); }
+  .project-library .studio-utilities, .library-status .launcher-update {
+    border-color: var(--studio-line);
+  }
+  .studio-actions button:not(.launcher-primary), .studio-utilities button,
+  .studio-gallery header button { color: var(--text-main); }
+  .project-library .studio-sidebar .studio-nav button[aria-pressed=true] {
+    color: var(--library-accent);
+  }
+  .studio-actions .launcher-primary, .project-form footer button[type=submit],
+  .launcher-update-action { color: var(--on-accent); background: var(--accent-blue); }
+
+  /* Captions sit on the original dark gradient over project artwork. */
+  .project-library .studio-caption { color: var(--on-accent); }
+}

@@ -1,3 +1,6 @@
+import './TopToolbar.css';
+import { toggleTheme } from '../theme';
+import { TitleMenu } from './TitleMenu';
 import { PenTool as WorkspacePen } from 'lucide-react';
 import React, { useState, useRef, useEffect } from 'react';
 import {
@@ -19,90 +22,17 @@ import { useShallow } from 'zustand/react/shallow';
 import { useHarmonyStore } from '../store/useHarmonyStore';
 import { hasActivePostProcess } from '../utils/postProcessUtils';
 import { parseExternalArtwork } from '../utils/importer';
-import { preloadFrameImages, renderFrameToCanvas } from '../utils/canvasRenderer';
 import { pickSupportedVideoCodec } from '../utils/exporter';
 import { decodeAudioBufferTrack } from '../utils/appUtils';
-import { packProjectToZip, unpackProjectPayload } from '../utils/projectCodec';
+import { unpackProjectPayload } from '../utils/projectCodec';
 import { countPendingTasks } from '../utils/notesUtils';
-import { buildProjectPreviewFrames, projectPoster, saveCachedPreview } from '../utils/previewCache';
-
-const RECENT_KEY = 'celsketch_recent_projects';
-const THUMBS_KEY = 'celsketch_recent_thumbs';
-
-export async function saveProjectThumbnail(filePath: string) {
-  try {
-    const s = useHarmonyStore.getState();
-    // Pick the first drawn frame (fallback to frame 1) so thumbnails aren't blank when art starts later!
-    let previewFrame = 1;
-    let earliest = Infinity;
-    for (const l of s.layers) {
-      if (l.type === 'folder') continue;
-      for (const [k, st] of Object.entries(l.frames || {})) {
-        if (st && st.length > 0) earliest = Math.min(earliest, Number(k));
-      }
-    }
-    if (Number.isFinite(earliest)) previewFrame = earliest;
-    await preloadFrameImages(s.layers, previewFrame, previewFrame);
-    const src = document.createElement('canvas');
-    renderFrameToCanvas(src, s.layers, previewFrame, s.canvasWidth, s.canvasHeight, '#ffffff');
-    const dataUrl = projectPoster(src);
-    const map = JSON.parse(localStorage.getItem(THUMBS_KEY) || '{}');
-    map[filePath] = dataUrl;
-    // Prune orphaned thumbnails not in the active recent projects list (prevents 5MB localStorage exhaustion!)
-    const activeRecents = new Set(loadRecentPaths());
-    activeRecents.add(filePath);
-    for (const k of Object.keys(map)) {
-      if (!activeRecents.has(k)) delete map[k];
-    }
-    try { localStorage.setItem(THUMBS_KEY, JSON.stringify(map)); } catch { /* IndexedDB stores the full preview below. */ }
-    // Also pre-generate & cache animated hover preview frames in IndexedDB on idle so Welcome Screen hover is 0ms instant!
-    const snap = {
-      layers: s.layers,
-      width: s.canvasWidth,
-      height: s.canvasHeight,
-      fps: s.fps,
-      playStart: s.playStart,
-      playEnd: s.playEnd
-    };
-    window.setTimeout(() => {
-      buildProjectPreviewFrames(snap)
-        .then((preview) => {
-          if (preview && preview.frames.length > 0) {
-            saveCachedPreview(filePath, preview).catch(() => {});
-          }
-        })
-        .catch(() => {});
-    }, 120);
-  } catch {
-    // ignore storage quota errors
-  }
-}
-
-function loadRecentPaths(): string[] {
-  try {
-    const raw = localStorage.getItem(RECENT_KEY);
-    return raw ? JSON.parse(raw) : [];
-  } catch {
-    return [];
-  }
-}
-
-function saveRecentPath(filePath: string): string[] {
-  const existing = loadRecentPaths().filter((p) => p !== filePath);
-  const updated = [filePath, ...existing].slice(0, 12);
-  try {
-    localStorage.setItem(RECENT_KEY, JSON.stringify(updated));
-  } catch {
-    // ignore storage errors
-  }
-  return updated;
-}
-
+import { loadRecentPaths, saveProject, saveRecentPath } from '../utils/projectSave';
 import { useStudio, preference, remember } from '../store/illustration';
 
 import { formatShortcutLabel } from '../utils/shortcuts';
 
 export const TitleBar: React.FC<{ onOpenWheel: () => void }> = ({ onOpenWheel }) => {
+  const [supportExpanded, setSupportExpanded] = useState(true);
   const wheelKey = useHarmonyStore(s => s.customShortcuts.tool_wheel);
   const hasStudy = useHarmonyStore(s => Boolean(s.study));
   const [illustrationToolbar,setIllustrationToolbar] = useState(() => preference('illustrationToolbar', false));
@@ -240,7 +170,6 @@ export const TitleBar: React.FC<{ onOpenWheel: () => void }> = ({ onOpenWheel })
     resetView,
     clearCurrentFrame,
     duplicateFrameToNext,
-    exportProjectData,
     loadProjectData,
     addLayer,
     importArtworkLayersBatch,
@@ -373,84 +302,16 @@ export const TitleBar: React.FC<{ onOpenWheel: () => void }> = ({ onOpenWheel })
     }
   };
 
-  const handleSave = async () => {
+  const handleSave = async (mode: 'save' | 'saveAs') => {
     setOpenMenu(null);
     if (!window.harmonyAPI || savingRef.current) return;
     savingRef.current = true;
     try {
-      const snap = useHarmonyStore.getState();
-      const targetSceneId = snap.activeSceneId;
-      const data = await packProjectToZip(exportProjectData());
-      const res = await window.harmonyAPI.saveProject(data, snap.projectPath, snap.projectName);
-      if (res.error) {
-        window.alert(`Erro ao salvar projeto: ${res.error}`);
-        return;
-      }
-      if (!res.canceled && res.filePath) {
-        const name = res.filePath.split(/[\\/]/).pop()?.replace(/\.(celsketch|nexo|hrm)$/i, '') || snap.projectName;
-        const latest = useHarmonyStore.getState();
-        const unchanged =
-          latest.activeSceneId === targetSceneId &&
-          latest.layers === snap.layers &&
-          latest.swatches === snap.swatches &&
-          latest.postProcess === snap.postProcess &&
-          latest.referenceBoard === snap.referenceBoard &&
-          latest.study === snap.study &&
-          latest.sceneNotes === snap.sceneNotes &&
-          latest.fps === snap.fps &&
-          latest.totalFrames === snap.totalFrames &&
-          latest.playStart === snap.playStart &&
-          latest.playEnd === snap.playEnd &&
-          latest.timelineMarkers === snap.timelineMarkers &&
-          latest.audioTrack === snap.audioTrack;
-        latest.markSceneSaved(targetSceneId, name, res.filePath, unchanged);
-        setRecentProjects(saveRecentPath(res.filePath));
-        if (latest.activeSceneId === targetSceneId) saveProjectThumbnail(res.filePath);
-      }
+      const result = await saveProject(mode);
+      if (result.status === 'error') window.alert('Erro ao salvar projeto: ' + result.error);
+      if (result.status === 'saved' && result.recentPaths) setRecentProjects(result.recentPaths);
     } catch (err) {
-      console.error('Save failed:', err);
-      window.alert('Falha ao salvar o projeto.');
-    } finally {
-      savingRef.current = false;
-    }
-  };
-
-  const handleSaveAs = async () => {
-    setOpenMenu(null);
-    if (!window.harmonyAPI || savingRef.current) return;
-    savingRef.current = true;
-    try {
-      const snap = useHarmonyStore.getState();
-      const targetSceneId = snap.activeSceneId;
-      const data = await packProjectToZip(exportProjectData());
-      const res = await window.harmonyAPI.saveProjectAs(data, snap.projectName);
-      if (res.error) {
-        window.alert(`Erro ao salvar projeto: ${res.error}`);
-        return;
-      }
-      if (!res.canceled && res.filePath) {
-        const name = res.filePath.split(/[\\/]/).pop()?.replace(/\.(celsketch|nexo|hrm)$/i, '') || snap.projectName;
-        const latest = useHarmonyStore.getState();
-        const unchanged =
-          latest.activeSceneId === targetSceneId &&
-          latest.layers === snap.layers &&
-          latest.swatches === snap.swatches &&
-          latest.postProcess === snap.postProcess &&
-          latest.referenceBoard === snap.referenceBoard &&
-          latest.study === snap.study &&
-          latest.sceneNotes === snap.sceneNotes &&
-          latest.fps === snap.fps &&
-          latest.totalFrames === snap.totalFrames &&
-          latest.playStart === snap.playStart &&
-          latest.playEnd === snap.playEnd &&
-          latest.timelineMarkers === snap.timelineMarkers &&
-          latest.audioTrack === snap.audioTrack;
-        latest.markSceneSaved(targetSceneId, name, res.filePath, unchanged);
-        setRecentProjects(saveRecentPath(res.filePath));
-        if (latest.activeSceneId === targetSceneId) saveProjectThumbnail(res.filePath);
-      }
-    } catch (err) {
-      console.error('Save As failed:', err);
+      console.error(mode === 'saveAs' ? 'Save As failed:' : 'Save failed:', err);
       window.alert('Falha ao salvar o projeto.');
     } finally {
       savingRef.current = false;
@@ -560,262 +421,215 @@ export const TitleBar: React.FC<{ onOpenWheel: () => void }> = ({ onOpenWheel })
           </span>
 
           {/* File Menu */}
-          <div style={{ position: 'relative' }}>
-            <button className="menu-btn" onClick={() => setOpenMenu(openMenu === 'file' ? null : 'file')}>
-              Arquivo
+          <TitleMenu name="file" label="Arquivo" openMenu={openMenu} setOpenMenu={setOpenMenu}>
+            <button role="menuitem" className="dropdown-item" onClick={handleNewScene}>
+              <span>Novo projeto</span><span style={{ color: '#888' }}>Ctrl+N</span>
             </button>
-            {openMenu === 'file' && (
-              <div className="dropdown-menu">
-                <button className="dropdown-item" onClick={() => { if (window.harmonyAPI?.openLauncher) window.harmonyAPI.openLauncher(); else setShowWelcome(true); setOpenMenu(null); }}>
-                  <span>Projetos recentes</span>
+            <button role="menuitem" className="dropdown-item" onClick={handleOpen}>
+              <span>Abrir projeto…</span><span style={{ color: '#888' }}>Ctrl+O</span>
+            </button>
+            <TitleMenu label="Projetos recentes">
+              <button role="menuitem" className="dropdown-item" onClick={() => { if (window.harmonyAPI?.openLauncher) window.harmonyAPI.openLauncher(); else setShowWelcome(true); setOpenMenu(null); }}>
+                <span>Ver todos os projetos…</span>
+              </button>
+              {recentProjects.length > 0 && <div className="dropdown-sep" />}
+              {recentProjects.map(fp => (
+                <button role="menuitem" key={fp} className="dropdown-item" title={fp} aria-label={fp}
+                  onClick={() => handleOpenRecent(fp)}>
+                  <span>{fp.split(/[\\/]/).pop() || fp}</span>
                 </button>
-                <div className="dropdown-sep" />
-                <button className="dropdown-item" onClick={handleNewScene}>
-                  <span>Novo projeto</span><span style={{ color: '#888' }}>Ctrl+N</span>
-                </button>
-                <button className="dropdown-item" onClick={handleOpen}>
-                  <span>Abrir projeto…</span><span style={{ color: '#888' }}>Ctrl+O</span>
-                </button>
-                <button className="dropdown-item" onClick={handleImportArtwork}>
-                  <span>Importar desenho…</span>
-                </button>
-                <button className="dropdown-item" onClick={handleImportAudio}>
-                  <span>Importar áudio…</span>
-                </button>
-                {recentProjects.length > 0 && (
-                  <>
-                    <div className="dropdown-sep" />
-                    <div style={{ padding: '3px 14px', fontSize: 10, color: '#888', textTransform: 'uppercase' }}>
-                      Projetos recentes
-                    </div>
-                    {recentProjects.map((fp) => {
-                      const label = fp.split(/[\\/]/).pop() || fp;
-                      return (
-                        <button
-                          key={fp}
-                          className="dropdown-item"
-                          onClick={() => handleOpenRecent(fp)}
-                          title={fp}
-                        >
-                          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 170 }}>
-                            {label}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </>
-                )}
-                <div className="dropdown-sep" />
-                <button className="dropdown-item" onClick={handleSave}>
-                  <span>Salvar</span><span style={{ color: '#888' }}>Ctrl+S</span>
-                </button>
-                <button className="dropdown-item" onClick={handleSaveAs}>
-                  <span>Salvar como…</span><span style={{ color: '#888' }}>Ctrl+Shift+S</span>
-                </button>
-                <div className="dropdown-sep" />
-                <button
-                  className="dropdown-item"
-                  onClick={() => {
-                    setOpenMenu(null);
-                    setExportModalOpen(true);
-                  }}
-                >
-                  <span>Exportar…</span>
-                </button>
-              </div>
-            )}
-          </div>
+              ))}
+            </TitleMenu>
+            <TitleMenu label="Importar">
+              <button role="menuitem" className="dropdown-item" onClick={handleImportArtwork}>
+                <span>Importar desenho…</span>
+              </button>
+              <button role="menuitem" className="dropdown-item" onClick={handleImportAudio}>
+                <span>Importar áudio…</span>
+              </button>
+            </TitleMenu>
+            <div className="dropdown-sep" />
+            <button role="menuitem" className="dropdown-item" onClick={() => handleSave('save')}>
+              <span>Salvar</span><span style={{ color: '#888' }}>Ctrl+S</span>
+            </button>
+            <button role="menuitem" className="dropdown-item" onClick={() => handleSave('saveAs')}>
+              <span>Salvar como…</span><span style={{ color: '#888' }}>Ctrl+Shift+S</span>
+            </button>
+            <div className="dropdown-sep" />
+            <button role="menuitem"
+              className="dropdown-item"
+              onClick={() => {
+                setOpenMenu(null);
+                setExportModalOpen(true);
+              }}
+            >
+              <span>Exportar…</span>
+            </button>
+          </TitleMenu>
 
           {/* Edit Menu */}
-          <div style={{ position: 'relative' }}>
-            <button className="menu-btn" onClick={() => setOpenMenu(openMenu === 'edit' ? null : 'edit')}>
-              Editar
+          <TitleMenu name="edit" label="Editar" openMenu={openMenu} setOpenMenu={setOpenMenu}>
+            <button role="menuitem"
+              className="dropdown-item"
+              disabled={!canUndo}
+              style={{ opacity: canUndo ? 1 : 0.45 }}
+              onClick={() => { undo(); setOpenMenu(null); }}
+            >
+              <span>Desfazer</span><span style={{ color: '#888' }}>Ctrl+Z</span>
             </button>
-            {openMenu === 'edit' && (
-              <div className="dropdown-menu">
-                <button
-                  className="dropdown-item"
-                  disabled={!canUndo}
-                  style={{ opacity: canUndo ? 1 : 0.45 }}
-                  onClick={() => { undo(); setOpenMenu(null); }}
-                >
-                  <span>Desfazer</span><span style={{ color: '#888' }}>Ctrl+Z</span>
-                </button>
-                <button
-                  className="dropdown-item"
-                  disabled={!canRedo}
-                  style={{ opacity: canRedo ? 1 : 0.45 }}
-                  onClick={() => { redo(); setOpenMenu(null); }}
-                >
-                  <span>Refazer</span><span style={{ color: '#888' }}>Ctrl+Shift+Z</span>
-                </button>
-                <div className="dropdown-sep" />
-                <button className="dropdown-item" onClick={() => { clearCurrentFrame(); setOpenMenu(null); }}>
-                  <span>Limpar quadro atual</span>
-                </button>
-                <button className="dropdown-item" onClick={() => { duplicateFrameToNext(); setOpenMenu(null); }}>
-                  <span>Duplicar quadro</span><span style={{ color: '#888' }}>F6</span>
-                </button>
-              </div>
-            )}
-          </div>
+            <button role="menuitem"
+              className="dropdown-item"
+              disabled={!canRedo}
+              style={{ opacity: canRedo ? 1 : 0.45 }}
+              onClick={() => { redo(); setOpenMenu(null); }}
+            >
+              <span>Refazer</span><span style={{ color: '#888' }}>Ctrl+Shift+Z</span>
+            </button>
+            <div className="dropdown-sep" />
+            <button role="menuitem" className="dropdown-item" onClick={() => { clearCurrentFrame(); setOpenMenu(null); }}>
+              <span>Limpar quadro atual</span>
+            </button>
+            <button role="menuitem" className="dropdown-item" onClick={() => { duplicateFrameToNext(); setOpenMenu(null); }}>
+              <span>Duplicar quadro</span><span style={{ color: '#888' }}>F6</span>
+            </button>
+          </TitleMenu>
 
           {/* View Menu */}
-          <div style={{ position: 'relative' }}>
-            <button data-action="view" className="menu-btn" onClick={() => setOpenMenu(openMenu === 'view' ? null : 'view')}>
-              Exibir
+          <TitleMenu name="view" label="Exibir" openMenu={openMenu} setOpenMenu={setOpenMenu} width={230}>
+            <button role="menuitem" className="dropdown-item" onClick={() => { setOpenMenu(null); onOpenWheel(); }}><span>Menu radial</span><span>{formatShortcutLabel(wheelKey)}</span></button>
+            <TitleMenu label="Espaço de trabalho">
+              {(['animation','illustration'] as const).map(space => <button role="menuitem" key={space} className="dropdown-item" onClick={() => { useStudio.getState().switchWorkspace(space); setOpenMenu(null); }}>
+                <span>{space === 'animation' ? 'Animação' : 'Ilustração'}</span><span>{workspace === space && '✓'}</span>
+              </button>)}
+              {workspace === 'illustration' && <button className="dropdown-item" role="menuitemcheckbox" aria-checked={illustrationToolbar} onClick={()=>{
+                remember('illustrationToolbar', !illustrationToolbar);
+                setIllustrationToolbar(!illustrationToolbar); setOpenMenu(null);
+              }}><span>Barra de ações</span><span>{illustrationToolbar && '✓'}</span></button>}
+            </TitleMenu>
+            <TitleMenu label="Guias e animação">
+              <button role="menuitem" className="dropdown-item" onClick={() => { toggleOnionSkin(); setOpenMenu(null); }}>
+                <span>Onion Skin</span><span>{onionSkin ? '✓' : ''}</span>
+              </button>
+              <button role="menuitem" className="dropdown-item" onClick={() => { toggleLightTable(); setOpenMenu(null); }}>
+                <span>Light Table</span><span>{lightTable ? '✓' : ''}</span>
+              </button>
+              <button role="menuitem" className="dropdown-item" onClick={() => { toggleGrid(); setOpenMenu(null); }}>
+                <span>Grade 12-Field</span><span>{showGrid ? '✓' : ''}</span>
+              </button>
+              <button role="menuitem" className="dropdown-item" onClick={() => { toggleSymmetry(); setOpenMenu(null); }}>
+                <span>Simetria Vertical</span><span>{symmetryMode === 'vertical' ? '✓' : ''}</span>
+              </button>
+              <button role="menuitem"
+                className="dropdown-item"
+                onClick={() => {
+                  setPerspectiveMode(((perspectiveMode + 1) % 5) as 0 | 1 | 2 | 3 | 4);
+                  setOpenMenu(null);
+                }}
+              >
+                <span>Régua de Perspectiva</span>
+                <span style={{ color: perspectiveMode > 0 ? '#60a5fa' : '#888' }}>
+                  {perspectiveMode === 0 ? 'Off' : perspectiveMode === 4 ? 'Fisheye' : `${perspectiveMode}P`}
+                </span>
+              </button>
+              <div className="dropdown-sep" />
+              <button role="menuitem" className="dropdown-item" onClick={() => { toggleCameraFrame(); setOpenMenu(null); }}>
+                <span>Moldura de Câmera</span><span>{showCameraFrame ? '✓' : ''}</span>
+              </button>
+            </TitleMenu>
+            <TitleMenu label="Referências e notas">
+              <button role="menuitem" className="dropdown-item" data-action="reference" onClick={() => { window.dispatchEvent(new Event('celsketch:edit-study')); setOpenMenu(null); }}>{hasStudy ? 'Editar referência 3D…' : 'Adicionar referência 3D…'}</button>
+              <button role="menuitem" className="dropdown-item" onClick={() => { toggleReferenceWindow(); setOpenMenu(null); }}>
+                <span>Janela de Referência (Cena)</span><span>{referenceWindowOpen ? '✓' : ''}</span>
+              </button>
+              <button role="menuitem" className="dropdown-item" onClick={() => { toggleNotesPanel(); setOpenMenu(null); }}>
+                <span>Checklist &amp; Anotações (Alt+N)</span><span>{notesPanelOpen ? '✓' : ''}</span>
+              </button>
+            </TitleMenu>
+            <button role="menuitem" className="dropdown-item" onClick={() => { toggleGrayscaleMode(); setOpenMenu(null); }}>
+              <span>Conferir valores (Ctrl+Y)</span><span>{grayscaleMode ? '✓' : ''}</span>
             </button>
-            {openMenu === 'view' && (
-              <div className="dropdown-menu" style={{ minWidth: 230 }}>
-                <button className="dropdown-item" onClick={() => { setOpenMenu(null); onOpenWheel(); }}><span>Menu radial</span><span>{formatShortcutLabel(wheelKey)}</span></button>
-                <div className="prop-label">Espaço de trabalho</div>
-                {(['animation','illustration'] as const).map(space => <button key={space} className="dropdown-item" onClick={() => { useStudio.getState().switchWorkspace(space); setOpenMenu(null); }}>
-                  <span>{space === 'animation' ? 'Animação' : 'Ilustração'}</span><span>{workspace === space && '✓'}</span>
-                </button>)}
-                {workspace === 'illustration' && <button className="dropdown-item" role="menuitemcheckbox" aria-checked={illustrationToolbar} onClick={()=>{
-                  remember('illustrationToolbar', !illustrationToolbar);
-                  setIllustrationToolbar(!illustrationToolbar); setOpenMenu(null);
-                }}><span>Barra de ações</span><span>{illustrationToolbar && '✓'}</span></button>}
-                <button className="dropdown-item" data-action="reference" onClick={() => { window.dispatchEvent(new Event('celsketch:edit-study')); setOpenMenu(null); }}>{hasStudy ? 'Editar referência 3D…' : 'Adicionar referência 3D…'}</button>
-                <button className="dropdown-item" onClick={() => { toggleOnionSkin(); setOpenMenu(null); }}>
-                  <span>Onion Skin</span><span>{onionSkin ? '✓' : ''}</span>
-                </button>
-                <button className="dropdown-item" onClick={() => { toggleLightTable(); setOpenMenu(null); }}>
-                  <span>Light Table</span><span>{lightTable ? '✓' : ''}</span>
-                </button>
-                <button className="dropdown-item" onClick={() => { toggleGrid(); setOpenMenu(null); }}>
-                  <span>Grade 12-Field</span><span>{showGrid ? '✓' : ''}</span>
-                </button>
-                <button className="dropdown-item" onClick={() => { toggleSymmetry(); setOpenMenu(null); }}>
-                  <span>Simetria Vertical</span><span>{symmetryMode === 'vertical' ? '✓' : ''}</span>
-                </button>
-                <button
-                  className="dropdown-item"
-                  onClick={() => {
-                    setPerspectiveMode(((perspectiveMode + 1) % 5) as 0 | 1 | 2 | 3 | 4);
-                    setOpenMenu(null);
-                  }}
-                >
-                  <span>Régua de Perspectiva</span>
-                  <span style={{ color: perspectiveMode > 0 ? '#60a5fa' : '#888' }}>
-                    {perspectiveMode === 0 ? 'Off' : perspectiveMode === 4 ? 'Fisheye' : `${perspectiveMode}P`}
-                  </span>
-                </button>
-                <div className="dropdown-sep" />
-                <button className="dropdown-item" onClick={() => { toggleCameraFrame(); setOpenMenu(null); }}>
-                  <span>Moldura de Câmera</span><span>{showCameraFrame ? '✓' : ''}</span>
-                </button>
-                <button className="dropdown-item" onClick={() => { toggleReferenceWindow(); setOpenMenu(null); }}>
-                  <span>Janela de Referência (Cena)</span><span>{referenceWindowOpen ? '✓' : ''}</span>
-                </button>
-                <button className="dropdown-item" onClick={() => { toggleNotesPanel(); setOpenMenu(null); }}>
-                  <span>Checklist &amp; Anotações (Alt+N)</span><span>{notesPanelOpen ? '✓' : ''}</span>
-                </button>
-                <button className="dropdown-item" onClick={() => { toggleGrayscaleMode(); setOpenMenu(null); }}>
-                  <span>Conferir valores (Ctrl+Y)</span><span>{grayscaleMode ? '✓' : ''}</span>
-                </button>
-                <div className="dropdown-sep" />
-                <button className="dropdown-item" onClick={() => { resetView(); setOpenMenu(null); }}>
-                  <span>Restaurar visualização</span><span style={{ color: '#888' }}>5</span>
-                </button>
-                <button className="dropdown-item" onClick={() => { resetRotation(); setOpenMenu(null); }}>
-                  <span>Zerar Rotação</span><span style={{ color: '#888' }}>0°</span>
-                </button>
-              </div>
-            )}
-          </div>
+            <div className="dropdown-sep" />
+            <button role="menuitem" className="dropdown-item" onClick={() => { resetView(); setOpenMenu(null); }}>
+              <span>Restaurar visualização</span><span style={{ color: '#888' }}>5</span>
+            </button>
+            <button role="menuitem" className="dropdown-item" onClick={() => { resetRotation(); setOpenMenu(null); }}>
+              <span>Zerar Rotação</span><span style={{ color: '#888' }}>0°</span>
+            </button>
+            <button role="menuitemcheckbox" data-action="theme" aria-checked={document.documentElement.dataset.theme === 'light'}
+              className="dropdown-item" onClick={() => { toggleTheme(); setOpenMenu(null); }}>
+              <span>Tema claro</span><span>{document.documentElement.dataset.theme === 'light' && '✓'}</span>
+            </button>
+          </TitleMenu>
 
           {/* Insert / Scene Menu */}
-          <div style={{ position: 'relative' }}>
-            <button className="menu-btn" onClick={() => setOpenMenu(openMenu === 'insert' ? null : 'insert')}>
-              Inserir
+          <TitleMenu name="insert" label="Inserir" openMenu={openMenu} setOpenMenu={setOpenMenu} width={215}>
+            <button role="menuitem" className="dropdown-item" onClick={() => { addLayer(); setOpenMenu(null); }}>
+              <span>Nova Camada de Desenho</span><span style={{ color: '#888' }}>Ctrl+R</span>
             </button>
-            {openMenu === 'insert' && (
-              <div className="dropdown-menu" style={{ minWidth: 215 }}>
-                <button className="dropdown-item" onClick={() => { addLayer(); setOpenMenu(null); }}>
-                  <span>Nova Camada de Desenho</span><span style={{ color: '#888' }}>Ctrl+R</span>
-                </button>
-                <button className="dropdown-item" onClick={() => { addCameraLayer(); setOpenMenu(null); }}>
-                  <span>Câmera 2D Animável</span><span style={{ color: '#888' }}>{hasCameraLayer ? 'Selecionar' : '+'}</span>
-                </button>
-                <div className="dropdown-sep" />
-                <button className="dropdown-item" onClick={() => { togglePlay(); setOpenMenu(null); }}>
-                  <span>Reproduzir / parar</span><span style={{ color: '#888' }}>Shift+Space</span>
-                </button>
-              </div>
-            )}
-          </div>
+            <button role="menuitem" className="dropdown-item" onClick={() => { addCameraLayer(); setOpenMenu(null); }}>
+              <span>Câmera 2D Animável</span><span style={{ color: '#888' }}>{hasCameraLayer ? 'Selecionar' : '+'}</span>
+            </button>
+            <div className="dropdown-sep" />
+            <button role="menuitem" className="dropdown-item" onClick={() => { togglePlay(); setOpenMenu(null); }}>
+              <span>Reproduzir / parar</span><span style={{ color: '#888' }}>Shift+Space</span>
+            </button>
+          </TitleMenu>
 
           {/* Filtros & Efeitos Menu */}
-          <div style={{ position: 'relative' }}>
-            <button className="menu-btn" onClick={() => setOpenMenu(openMenu === 'filters' ? null : 'filters')}>
-              Filtros
+          <TitleMenu name="filters" label="Filtros" openMenu={openMenu} setOpenMenu={setOpenMenu} width={260}>
+            <button role="menuitem" className="dropdown-item" onClick={() => { setHsvModalOpen(true); setOpenMenu(null); }}>
+              <span>Matiz / Saturação / Luminosidade...</span><span style={{ color: '#888' }}>Ctrl+U</span>
             </button>
-            {openMenu === 'filters' && (
-              <div className="dropdown-menu" style={{ minWidth: 260 }}>
-                <button className="dropdown-item" onClick={() => { setHsvModalOpen(true); setOpenMenu(null); }}>
-                  <span>Matiz / Saturação / Luminosidade...</span><span style={{ color: '#888' }}>Ctrl+U</span>
-                </button>
-                <button className="dropdown-item" onClick={() => { setLevelsModalOpen(true); setOpenMenu(null); }}>
-                  <span>Níveis / Brilho & Contraste...</span><span style={{ color: '#888' }}>Ctrl+L</span>
-                </button>
-                <button className="dropdown-item" onClick={() => { setBlurModalOpen(true); setOpenMenu(null); }}>
-                  <span>Desfoque (Movimento / Gaussiano / Radial)...</span><span style={{ color: '#888' }}>Ctrl+Shift+B</span>
-                </button>
-                <div className="dropdown-sep" />
-                <button className="dropdown-item" onClick={() => { setPostProcessModalOpen(true); setOpenMenu(null); }}>
-                  <span>Pós-Produção (Look de Anime)...</span>
-                  <span style={{ color: postProcessActive ? '#60a5fa' : '#888', fontWeight: postProcessActive ? 600 : 400 }}>
-                    {postProcessActive ? 'ON' : 'FX'}
-                  </span>
-                </button>
-              </div>
-            )}
-          </div>
+            <button role="menuitem" className="dropdown-item" onClick={() => { setLevelsModalOpen(true); setOpenMenu(null); }}>
+              <span>Níveis / Brilho & Contraste...</span><span style={{ color: '#888' }}>Ctrl+L</span>
+            </button>
+            <button role="menuitem" className="dropdown-item" onClick={() => { setBlurModalOpen(true); setOpenMenu(null); }}>
+              <span>Desfoque (Movimento / Gaussiano / Radial)...</span><span style={{ color: '#888' }}>Ctrl+Shift+B</span>
+            </button>
+            <div className="dropdown-sep" />
+            <button role="menuitem" className="dropdown-item" onClick={() => { setPostProcessModalOpen(true); setOpenMenu(null); }}>
+              <span>Pós-Produção (Look de Anime)...</span>
+              <span style={{ color: postProcessActive ? '#60a5fa' : '#888', fontWeight: postProcessActive ? 600 : 400 }}>
+                {postProcessActive ? 'ON' : 'FX'}
+              </span>
+            </button>
+          </TitleMenu>
 
           {/* Opções / Preferences Menu */}
-          <div style={{ position: 'relative' }}>
-            <button className="menu-btn" onClick={() => setOpenMenu(openMenu === 'options' ? null : 'options')}>
-              Opções
+          <TitleMenu name="options" label="Opções" openMenu={openMenu} setOpenMenu={setOpenMenu} width={250}>
+            <button role="menuitem" className="dropdown-item" onClick={() => { setSettingsModalOpen(true); setOpenMenu(null); }}>
+              <span>Configurações e Atalhos...</span><span style={{ color: '#60a5fa' }}>⚙</span>
             </button>
-            {openMenu === 'options' && (
-              <div className="dropdown-menu" style={{ minWidth: 250 }}>
-                <button className="dropdown-item" onClick={() => { setSettingsModalOpen(true); setOpenMenu(null); }}>
-                  <span>Configurações e Atalhos...</span><span style={{ color: '#60a5fa' }}>⚙</span>
-                </button>
-                <div className="dropdown-sep" />
-                <button className="dropdown-item" onClick={() => { setShowBrushSizeHud(!showBrushSizeHud); setOpenMenu(null); }}>
-                  <span>Feedback Visual do Pincel</span><span>{showBrushSizeHud ? '✓' : ''}</span>
-                </button>
-                <button className="dropdown-item" onClick={() => { setAutoSaveEnabled(!autoSaveEnabled); setOpenMenu(null); }}>
-                  <span>Auto-Save ({autoSaveIntervalSec}s)</span><span>{autoSaveEnabled ? '✓' : ''}</span>
-                </button>
-                <div className="dropdown-sep" />
-                <div style={{ padding: '3px 14px', fontSize: 10, color: '#888', textTransform: 'uppercase' }}>
-                  Modo de Desempenho
-                </div>
-                <button className="dropdown-item" onClick={() => { setPerformanceMode('auto'); setOpenMenu(null); }}>
-                  <span>Auto (Recomendado)</span><span>{performanceMode === 'auto' ? '●' : ''}</span>
-                </button>
-                <button className="dropdown-item" onClick={() => { setPerformanceMode('eco'); setOpenMenu(null); }}>
-                  <span>Eco (PC Fraco / Leve)</span><span>{performanceMode === 'eco' ? '●' : ''}</span>
-                </button>
-                <button className="dropdown-item" onClick={() => { setPerformanceMode('ultra'); setOpenMenu(null); }}>
-                  <span>Ultra (Máxima Definição)</span><span>{performanceMode === 'ultra' ? '●' : ''}</span>
-                </button>
-                <div className="dropdown-sep" />
-                <button
-                  className="dropdown-item"
-                  onClick={() => {
-                    setOpenMenu(null);
-                    window.harmonyAPI?.openLauncher?.();
-                  }}
-                >
-                  <span>CelSketch Launcher / Atualizações</span>
-                </button>
-              </div>
-            )}
-          </div>
+            <div className="dropdown-sep" />
+            <button role="menuitem" className="dropdown-item" onClick={() => { setShowBrushSizeHud(!showBrushSizeHud); setOpenMenu(null); }}>
+              <span>Feedback Visual do Pincel</span><span>{showBrushSizeHud ? '✓' : ''}</span>
+            </button>
+            <button role="menuitem" className="dropdown-item" onClick={() => { setAutoSaveEnabled(!autoSaveEnabled); setOpenMenu(null); }}>
+              <span>Auto-Save ({autoSaveIntervalSec}s)</span><span>{autoSaveEnabled ? '✓' : ''}</span>
+            </button>
+            <div className="dropdown-sep" />
+            <TitleMenu label="Desempenho">
+              <button role="menuitem" className="dropdown-item" onClick={() => { setPerformanceMode('auto'); setOpenMenu(null); }}>
+                <span>Auto (Recomendado)</span><span>{performanceMode === 'auto' ? '●' : ''}</span>
+              </button>
+              <button role="menuitem" className="dropdown-item" onClick={() => { setPerformanceMode('eco'); setOpenMenu(null); }}>
+                <span>Eco (PC Fraco / Leve)</span><span>{performanceMode === 'eco' ? '●' : ''}</span>
+              </button>
+              <button role="menuitem" className="dropdown-item" onClick={() => { setPerformanceMode('ultra'); setOpenMenu(null); }}>
+                <span>Ultra (Máxima Definição)</span><span>{performanceMode === 'ultra' ? '●' : ''}</span>
+              </button>
+            </TitleMenu>
+            <div className="dropdown-sep" />
+            <button role="menuitem"
+              className="dropdown-item"
+              onClick={() => {
+                setOpenMenu(null);
+                window.harmonyAPI?.openLauncher?.();
+              }}
+            >
+              <span>CelSketch Launcher / Atualizações</span>
+            </button>
+          </TitleMenu>
         </div>
 
         {/* Center Scene Title */}
@@ -870,26 +684,25 @@ export const TitleBar: React.FC<{ onOpenWheel: () => void }> = ({ onOpenWheel })
       </div>
 
       {/* Top Quick Toolbar (clean, uncluttered) */}
-      {(workspace === 'animation' || illustrationToolbar) && <div className="top-toolbar">
+      {(workspace === 'animation' || illustrationToolbar) && <div className="top-toolbar action-strip" role="group" aria-label="Ações da área de trabalho">
         <button className="icon-btn" onClick={() => setExportModalOpen(true)} title="Exportar Animação / Imagem">
           <Download size={14} />
           <span>Exportar</span>
         </button>
 
-        <div className="tb-sep" />
-
-        <button className="icon-btn" onClick={undo} disabled={!canUndo} title="Desfazer (Ctrl+Z)">
-          <Undo2 size={14} />
-        </button>
-        <button className="icon-btn" onClick={redo} disabled={!canRedo} title="Refazer (Ctrl+Shift+Z)">
-          <Redo2 size={14} />
-        </button>
-
-        <div className="tb-sep" />
+        <div className="action-cluster" role="group" aria-label="Histórico">
+  <button className="icon-btn" onClick={undo} disabled={!canUndo} title="Desfazer (Ctrl+Z)">
+            <Undo2 size={14} />
+          </button>
+          <button className="icon-btn" onClick={redo} disabled={!canRedo} title="Refazer (Ctrl+Shift+Z)">
+            <Redo2 size={14} />
+          </button>
+        </div>
 
         {/* Compact Guides Dropdown (Grid, Perspective, Symmetry) */}
         <button
           ref={guidesBtnRef}
+          aria-expanded={openPopover?.kind === 'guides'}
           className={`icon-btn ${showGrid || perspectiveMode > 0 || symmetryMode === 'vertical' || openPopover?.kind === 'guides' ? 'active' : ''}`}
           onClick={() => toggleToolbarPopover('guides', guidesBtnRef.current, 215)}
           title="Guias de Desenho (Grade 12-Field, Perspectiva, Simetria)"
@@ -906,13 +719,7 @@ export const TitleBar: React.FC<{ onOpenWheel: () => void }> = ({ onOpenWheel })
             if (hasCameraLayer) toggleCameraViewMode();
             else addCameraLayer();
           }}
-          style={
-            hasCameraLayer && cameraViewMode
-              ? { background: '#0284c7', borderColor: '#38bdf8', color: '#fff', gap: 4 }
-              : hasCameraLayer
-              ? { borderColor: '#0369a1', color: '#7dd3fc', gap: 4 }
-              : { gap: 4 }
-          }
+          aria-pressed={hasCameraLayer ? cameraViewMode : undefined}
           title={
             hasCameraLayer
               ? cameraViewMode
@@ -925,51 +732,54 @@ export const TitleBar: React.FC<{ onOpenWheel: () => void }> = ({ onOpenWheel })
           <span>{hasCameraLayer ? (cameraViewMode ? 'Câmera ON' : 'Câmera') : 'Câmera'}</span>
         </button>}
 
-        <button
-          className={`icon-btn ${referenceWindowOpen ? 'active' : ''}`}
-          onClick={toggleReferenceWindow}
-          data-ref-btn="true"
-          title="Prancheta de Referência desta cena (salva dentro do arquivo .celsketch — Imagens, GIFs, MP4, Notas e Multi-Monitor)"
-        >
-          <span>Ref</span>
-        </button>
+        <div className="action-cluster" role="group" aria-label="Apoio à cena">
+          <button
+            className="action-disclosure"
+            aria-expanded={supportExpanded}
+            aria-controls="scene-support"
+            aria-label="Referências e notas"
+            title={supportExpanded ? 'Recolher referências e notas' : 'Mostrar referências e notas'}
+            onClick={() => setSupportExpanded(value => !value)}
+          >
+            <ChevronDown size={14} />
+          </button>
+          <div id="scene-support" className="action-fold" aria-hidden={!supportExpanded}>
+            <div>
+              <button
+                className={`icon-btn ${referenceWindowOpen ? 'active' : ''}`}
+                onClick={toggleReferenceWindow}
+                aria-pressed={referenceWindowOpen}
+                data-ref-btn="true"
+                title="Prancheta de Referência desta cena (salva dentro do arquivo .celsketch — Imagens, GIFs, MP4, Notas e Multi-Monitor)"
+              >
+                <span>Ref</span>
+              </button>
 
-        <button
-          className={`icon-btn ${notesPanelOpen ? 'active' : ''}`}
-          onClick={toggleNotesPanel}
-          data-notes-btn="true"
-          style={{ gap: 4 }}
-          title="Checklist & Anotações da Cena e Gerais (Alt+N)"
-        >
-          <CheckSquare size={12} />
-          <span>Notas</span>
-          {pendingSceneTasks > 0 && (
-            <span
-              style={{
-                fontSize: 9.5,
-                fontWeight: 700,
-                padding: '0 4px',
-                borderRadius: 99,
-                background: notesPanelOpen ? 'rgba(255,255,255,0.22)' : 'rgba(58,134,255,0.28)',
-                color: notesPanelOpen ? '#fff' : '#93c5fd',
-                lineHeight: '14px'
-              }}
-            >
-              {pendingSceneTasks}
-            </span>
-          )}
-        </button>
+              <button
+                className={`icon-btn ${notesPanelOpen ? 'active' : ''}`}
+                onClick={toggleNotesPanel}
+                aria-pressed={notesPanelOpen}
+                data-notes-btn="true"
+                style={{ gap: 4 }}
+                title="Checklist & Anotações da Cena e Gerais (Alt+N)"
+              >
+                <CheckSquare size={12} />
+                <span>Notas</span>
+                {pendingSceneTasks > 0 && (
+                  <span className="action-count">
+                    {pendingSceneTasks}
+                  </span>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
 
         {postProcessActive && (
           <button
             className={`icon-btn ${postProcessModalOpen ? 'active' : ''}`}
             onClick={() => setPostProcessModalOpen(!postProcessModalOpen)}
-            style={{
-              background: 'rgba(58, 134, 255, 0.16)',
-              borderColor: 'rgba(96, 165, 250, 0.5)',
-              color: '#bfdbfe',
-              gap: 4
-            }}
+            data-effect="true"
             title="Pós-Produção ativa — clique para ajustar"
           >
             <Sparkles size={12} />
@@ -998,26 +808,15 @@ export const TitleBar: React.FC<{ onOpenWheel: () => void }> = ({ onOpenWheel })
         {/* Unified Single REC Dropdown Button */}
         <button
           ref={recBtnRef}
+          aria-expanded={openPopover?.kind === 'rec'}
           className={`icon-btn ${timelapseRecording || openPopover?.kind === 'rec' ? 'active' : ''}`}
           onClick={() => toggleToolbarPopover('rec', recBtnRef.current, 250)}
-          style={
-            timelapseRecording
-              ? { background: '#b91c1c', borderColor: '#ef4444', color: '#fff', gap: 4 }
-              : { gap: 4 }
-          }
+          data-recording={timelapseRecording}
           title="Gravação de Processo / Timelapse (Auto-Rec)"
         >
           <span>{timelapseRecording ? '● REC' : '○ REC'}</span>
           {timelapseCount > 0 && (
-            <span
-              style={{
-                fontSize: 9.5,
-                padding: '0 4px',
-                borderRadius: 99,
-                background: timelapseRecording ? 'rgba(0,0,0,0.3)' : 'rgba(255,255,255,0.12)',
-                color: '#fff'
-              }}
-            >
+            <span className="action-count">
               {timelapseCount}
             </span>
           )}

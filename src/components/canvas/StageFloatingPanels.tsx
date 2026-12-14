@@ -1,3 +1,4 @@
+import { useMenuBounds } from '../useMenuBounds';
 import React, { useEffect, useState } from 'react';
 import type { DrawingLayer, Point } from '../../types/harmony';
 import { getActiveCameraLayer, getInterpolatedCamera } from '../../utils/cameraUtils';
@@ -77,6 +78,7 @@ export const StageFloatingPanels: React.FC<StageFloatingPanelsProps> = ({
 
   const [cropWStr, setCropWStr] = useState(String(Math.round(cropRect.right - cropRect.left)));
   const [cropHStr, setCropHStr] = useState(String(Math.round(cropRect.bottom - cropRect.top)));
+  const menuRef = useMenuBounds(transformMenuPos?.x, transformMenuPos?.y);
   useEffect(() => {
     setCropWStr(String(Math.round(cropRect.right - cropRect.left)));
     setCropHStr(String(Math.round(cropRect.bottom - cropRect.top)));
@@ -192,7 +194,7 @@ export const StageFloatingPanels: React.FC<StageFloatingPanelsProps> = ({
 
       {/* Right-click Context Menu inside Free Transform */}
       {transformActive && transformMenuPos && (
-        <div className="dropdown-menu" style={{ left: transformMenuPos.x, top: transformMenuPos.y, zIndex: 90 }}>
+        <div ref={menuRef} className="dropdown-menu" style={{ left: transformMenuPos.x, top: transformMenuPos.y, zIndex: 90 }}>
           <button
             className="dropdown-item"
             onClick={() => {

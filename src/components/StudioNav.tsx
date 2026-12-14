@@ -1,3 +1,4 @@
+import { SidebarHighlight } from './SidebarHighlight';
 import { useState, type CSSProperties } from 'react';
 import type { LucideIcon } from 'lucide-react';
 
@@ -18,11 +19,11 @@ export function StudioNav<T extends string>({ label,choices,value,onChange,launc
     if (!e.currentTarget.contains(e.relatedTarget)) setFocus(null);
   }} className="studio-nav" aria-label={label}
     style={{'--nav-preview':Math.max(0,preview),'--nav-count':choices.length,'--nav-index':Math.max(0,index)} as CSSProperties}>
-    <i aria-hidden="true" className="studio-nav-preview"/>
+    {launcher ? <SidebarHighlight/> : <i aria-hidden="true" className="studio-nav-preview"/>}
     <i aria-hidden="true" className="studio-nav-marker"/>
     {choices.map(({id,label:caption,icon:Icon},i)=>
       <button type="button" key={id} className="panel-tab" aria-pressed={value===id}
-        onPointerEnter={e=>{if(e.pointerType!=='touch')setHover(i);}} onFocus={()=>setFocus(i)}
+        onPointerEnter={e=>{if(!launcher && e.pointerType!=='touch')setHover(i);}} onFocus={()=>{if(!launcher)setFocus(i)}}
         onKeyDown={e=>{
           const offsets: Record<string,number> = launcher
             ? {ArrowDown:1,ArrowUp:-1,ArrowRight:1,ArrowLeft:-1}

@@ -1,0 +1,199 @@
+.illustration-shelf .layer-highlight {
+  border-inline-start: 0;
+  background: color-mix(in srgb, var(--accent-blue) 14%, var(--studio-selected));
+}
+
+.illustration-shelf .layer-highlight::before {
+  content: '';
+  position: absolute;
+  inset: 5px auto 5px 0;
+  width: 3px;
+  border-radius: 3px;
+  background: var(--accent-blue);
+}
+
+.illustration-shelf .layer-entry {
+  border-radius: 6px;
+}
+
+.illustration-shelf .layer-entry[data-active=true] > svg,
+.illustration-shelf .layer-entry[data-active=true] .layer-name {
+  color: var(--text-main);
+}
+
+.illustration-shelf .layer-entry button:focus-visible {
+  outline: 2px solid var(--accent-blue);
+  outline-offset: -2px;
+  border-radius: 4px;
+}
+
+.illustration-shelf .layer-entry .icon-btn:hover {
+  background-color: color-mix(in srgb, var(--text-main) 10%, transparent);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .illustration-shelf .layer-highlight {
+    transition: transform 165ms cubic-bezier(.22, .8, .25, 1);
+  }
+
+  .illustration-shelf .layer-entry,
+  .illustration-shelf .layer-entry > svg,
+  .illustration-shelf .layer-entry button {
+    transition: background-color 120ms, color 120ms, opacity 120ms;
+  }
+
+  .illustration-shelf .layer-entry .icon-btn svg {
+    transition: transform 90ms ease-out;
+  }
+
+  .illustration-shelf .layer-entry .icon-btn:active svg {
+    transform: scale(.9);
+  }
+}
+
+/* ColorPanelTab has inline spacing on the wheel, swap controls and history. */
+.right-pane[data-inspector="colour"] > div:last-child {
+  min-height: 0;
+  color: var(--text-main);
+
+  > div {
+    flex: none;
+  }
+
+  > div:first-child {
+    padding: 4px 0 !important;
+    gap: 6px !important;
+  }
+
+  > div:has(> .icon-btn) {
+    margin: 2px 8px 6px;
+    padding: 3px 8px !important;
+    justify-content: space-between !important;
+    background: var(--bg-panel-header);
+    border-radius: 6px;
+  }
+
+  > .prop-group {
+    padding: 5px 9px 8px;
+    border-color: var(--studio-line) !important;
+  }
+
+  > .prop-group > div:first-child {
+    margin-bottom: 3px !important;
+    font-weight: 600;
+  }
+
+  span {
+    color: var(--text-muted) !important;
+  }
+
+  .recent-swatch {
+    border-color: var(--studio-line) !important;
+    border-radius: 5px !important;
+  }
+
+  .recent-swatch[aria-pressed=true] {
+    border-color: var(--bg-panel) !important;
+    box-shadow: 0 0 0 2px var(--accent-blue) !important;
+  }
+}
+
+.illustration-shelf {
+  color: var(--text-main);
+  border-color: var(--studio-line);
+}
+
+.illustration-shelf .layer-create {
+  display: flex;
+  background: var(--bg-panel-header);
+  border-radius: 6px;
+}
+
+.illustration-shelf .layer-actions button {
+  width: 26px;
+  height: 24px;
+  color: var(--text-main);
+}
+
+.illustration-shelf .layer-properties {
+  padding-block: 3px 5px;
+  accent-color: var(--accent-blue);
+  font-variant-numeric: tabular-nums;
+}
+
+.illustration-shelf .layer-options {
+  accent-color: var(--accent-blue);
+  font-size: 11px;
+}
+
+.layer-commands,
+.layer-options > select {
+  grid-column: 1 / -1;
+}
+
+.layer-commands {
+  display: flex;
+  gap: 5px;
+}
+
+.layer-commands button {
+  flex: 1;
+  justify-content: center;
+  min-height: 25px;
+}
+
+.layer-commands button:enabled:hover,
+.illustration-shelf .layer-entry:hover:not([data-active=true]) {
+  background: var(--studio-selected);
+}
+
+.illustration-shelf .illustration-layers {
+  border-top: 1px solid var(--studio-line);
+  padding-block: 3px;
+}
+
+.illustration-shelf .layer-name {
+  font-size: 12px;
+}
+
+.layer-entry:is([data-active=true], [data-folder=true]) .layer-name {
+  font-weight: 600;
+}
+
+.illustration-shelf .layer-lock[aria-pressed=true] {
+  color: var(--accent-blue);
+}
+
+:is(.right-pane, .illustration-shelf) > .illustration-brushes {
+  flex-wrap: nowrap;
+  padding: 5px 2px;
+}
+
+.illustration-brushes > .icon-btn {
+  flex: 1;
+  min-width: 0;
+  justify-content: flex-start;
+}
+
+.illustration-brushes > button svg {
+  flex: none;
+}
+
+.illustration-brushes > button span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.illustration-brushes > select.harmony-input {
+  min-width: 0;
+  max-width: 46%;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .illustration-shelf *,
+  .right-pane[data-inspector="colour"] * {
+    animation: none;
+    transition: none;
+  }
+}

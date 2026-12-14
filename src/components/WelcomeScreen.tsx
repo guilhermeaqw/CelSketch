@@ -1,3 +1,4 @@
+import { SidebarHighlight } from './SidebarHighlight';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   FilePlus,
@@ -77,6 +78,7 @@ interface LibraryHost {
   controls:React.ReactNode;
   status:React.ReactNode;
   news:React.ReactNode;
+  activity?:React.ReactNode;
   showNews:boolean;
 }
 export const WelcomeScreen: React.FC<{host?:LibraryHost}> = ({host}) => {
@@ -407,6 +409,7 @@ export const WelcomeScreen: React.FC<{host?:LibraryHost}> = ({host}) => {
         <aside data-welcome-sidebar="true" className="studio-sidebar">
           <div className="studio-brand"><img src="./icon.png" alt="" />CelSketch</div>
           <div className="studio-actions">
+            <SidebarHighlight/>
             <button data-welcome-new="true" data-launcher-open-btn={host ? "true" : undefined} disabled={host?.busy} onClick={launchNew}>
               <FilePlus size={16} />Novo projeto<kbd>Ctrl+N</kbd>
             </button>
@@ -419,6 +422,7 @@ export const WelcomeScreen: React.FC<{host?:LibraryHost}> = ({host}) => {
           </div>
           {host?.controls}
           <div className="studio-utilities">
+            <SidebarHighlight/>
             <button onClick={() => setShowShortcutsModal(true)}><Keyboard size={15} />Atalhos do teclado</button>
             {!host && <button onClick={() => window.harmonyAPI?.openLauncher?.()}><Download size={15} />Launcher e atualizações</button>}
             <button onClick={() => window.harmonyAPI?.openExternal
@@ -429,7 +433,7 @@ export const WelcomeScreen: React.FC<{host?:LibraryHost}> = ({host}) => {
           </div>
         </aside>
         <main className="studio-gallery">
-          {host?.showNews ? host.news : <>
+          {host?.activity ? host.activity : host?.showNews ? host.news : <>
           <header><h1>Biblioteca</h1>
             <label className="library-search">
               <Search size={15} aria-hidden="true" />

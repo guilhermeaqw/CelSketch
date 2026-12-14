@@ -2,6 +2,10 @@ import { useMemo, useRef, useState } from 'react';
 import type { Limb, Study, SavedStudy, Vec } from '../../types/study';
 import { dragVector, studyMesh } from '../../utils/studyMesh';
 
+import { useHarmonyStore } from '../../store/useHarmonyStore';
+import { detectIsWeakHardware } from '../../utils/canvasRenderer';
+import { studyPreviewSize } from '../../utils/bitmapBudget';
+
 type Region = Limb | 'head' | 'torso' | 'move' | 'turn' | 'light';
 interface Props {
   initial: Study;
@@ -89,30 +93,49 @@ export default function StudyEditor({
       }
     }
   }
-  function lock() {
+  const [previewFailed, setPreviewFailed] = useState(false);
+
+  function encodePreview(size: number) {
     const canvas = document.createElement('canvas');
-    canvas.width = canvas.height = Math.min(
-      1536,
-      Math.max(384, Math.ceil(s.size)),
-    );
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-    const k = canvas.width / 2;
-    ctx.setTransform(k, 0, 0, k, k, k);
-    for (const poly of mesh.polygons) {
-      ctx.beginPath();
-      poly.points.split(' ').forEach((pair, i) => {
-        const [x, y] = pair.split(',').map(Number);
-        if (i) ctx.lineTo(x, y);
-        else ctx.moveTo(x, y);
-      });
-      ctx.closePath();
-      ctx.fillStyle = ctx.strokeStyle = poly.color;
-      ctx.lineWidth = 0.0015;
-      ctx.fill();
-      ctx.stroke();
+    try {
+      canvas.width = canvas.height = size;
+      const ctx = canvas.getContext('2d');
+      if (!ctx || ctx.isContextLost?.()) return;
+      const k = canvas.width / 2;
+      ctx.setTransform(k, 0, 0, k, k, k);
+      for (const poly of mesh.polygons) {
+        ctx.beginPath();
+        poly.points.split(' ').forEach((pair, i) => {
+          const [x, y] = pair.split(',').map(Number);
+          if (i) ctx.lineTo(x, y);
+          else ctx.moveTo(x, y);
+        });
+        ctx.closePath();
+        ctx.fillStyle = ctx.strokeStyle = poly.color;
+        ctx.lineWidth = 0.0015;
+        ctx.fill();
+        ctx.stroke();
+      }
+      const png = canvas.toDataURL('image/png');
+      if (!ctx.isContextLost?.() && png.startsWith('data:image/png;base64,')) return png;
+    } catch {
+      // Allocation or PNG encoding can fail under memory pressure.
+      return;
+    } finally {
+      canvas.width = canvas.height = 0;
     }
-    onDone({ ...s, preview: canvas.toDataURL('image/png') });
+  }
+
+  function lock() {
+    const mode = useHarmonyStore.getState().performanceMode;
+    const eco = mode === 'eco' || (mode === 'auto' && detectIsWeakHardware());
+    const size = studyPreviewSize(s.size, eco);
+    const preview = encodePreview(size) ?? encodePreview(Math.floor(size / 2));
+    if (!preview) {
+      setPreviewFailed(true);
+      return;
+    }
+    onDone({ ...s, preview });
   }
   const tool = region === 'move' || region === 'light' ? region : 'turn';
   return (
@@ -254,6 +277,9 @@ export default function StudyEditor({
             onChange={(e) => set({ ...s, opacity: +e.target.value })}
           />
         </label>
+        {previewFailed && (
+          <span role="alert">Não foi possível gerar a prévia. Tente novamente ou cancele para voltar ao desenho.</span>
+        )}
         <div>
           <button data-lock-reference onClick={lock}>
             Fixar

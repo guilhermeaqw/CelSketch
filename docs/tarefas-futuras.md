@@ -1,0 +1,4 @@
+- [ ] Ampliar a importação de PSD, KRA, CLIP e outros formatos com camadas, MP4 e GIF como quadros editáveis e áudio sincronizado na timeline.
+- [ ] Preservar camadas e grupos editáveis, máscaras de recorte, opacidade, modos de mesclagem (como Sobrepor) e efeitos com seus ajustes originais na importação.
+- [ ] Adicionar modelos 3D com pintura hand-painted em camadas e controle de opacidade por camada ou grupo.
+- [ ] Criar um editor de pincéis por nós (nodes), com controles completos e uso simples.

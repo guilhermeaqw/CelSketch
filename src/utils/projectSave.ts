@@ -1,0 +1,186 @@
+import { projectData } from '../store/projectData';
+import { useHarmonyStore } from '../store/useHarmonyStore';
+import { preloadFrameImages, renderFrameToCanvas } from './canvasRenderer';
+import { packProjectToZip } from './projectCodec';
+import { buildProjectPreviewFrames, projectPoster, saveCachedPreview } from './previewCache';
+
+const RECENT_KEY = 'celsketch_recent_projects';
+const THUMBS_KEY = 'celsketch_recent_thumbs';
+
+async function saveProjectThumbnail(filePath: string) {
+  try {
+    const s = useHarmonyStore.getState();
+    // Pick the first drawn frame (fallback to frame 1) so thumbnails aren't blank when art starts later!
+    let previewFrame = 1;
+    let earliest = Infinity;
+    for (const l of s.layers) {
+      if (l.type === 'folder') continue;
+      for (const [k, st] of Object.entries(l.frames || {})) {
+        if (st && st.length > 0) earliest = Math.min(earliest, Number(k));
+      }
+    }
+    if (Number.isFinite(earliest)) previewFrame = earliest;
+    await preloadFrameImages(s.layers, previewFrame, previewFrame);
+    const src = document.createElement('canvas');
+    renderFrameToCanvas(src, s.layers, previewFrame, s.canvasWidth, s.canvasHeight, '#ffffff');
+    const dataUrl = projectPoster(src);
+    const map = JSON.parse(localStorage.getItem(THUMBS_KEY) || '{}');
+    map[filePath] = dataUrl;
+    // Prune orphaned thumbnails not in the active recent projects list (prevents 5MB localStorage exhaustion!)
+    const activeRecents = new Set(loadRecentPaths());
+    activeRecents.add(filePath);
+    for (const k of Object.keys(map)) {
+      if (!activeRecents.has(k)) delete map[k];
+    }
+    try { localStorage.setItem(THUMBS_KEY, JSON.stringify(map)); } catch { /* IndexedDB stores the full preview below. */ }
+    // Also pre-generate & cache animated hover preview frames in IndexedDB on idle so Welcome Screen hover is 0ms instant!
+    const snap = {
+      layers: s.layers,
+      width: s.canvasWidth,
+      height: s.canvasHeight,
+      fps: s.fps,
+      playStart: s.playStart,
+      playEnd: s.playEnd
+    };
+    window.setTimeout(() => {
+      buildProjectPreviewFrames(snap)
+        .then((preview) => {
+          if (preview && preview.frames.length > 0) {
+            saveCachedPreview(filePath, preview).catch(() => {});
+          }
+        })
+        .catch(() => {});
+    }, 120);
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+export function loadRecentPaths(): string[] {
+  try {
+    const raw = localStorage.getItem(RECENT_KEY);
+    const paths: unknown = raw ? JSON.parse(raw) : [];
+    return Array.isArray(paths) ? paths.filter((p): p is string => typeof p === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveRecentPath(filePath: string): string[] {
+  const existing = loadRecentPaths().filter((p) => p !== filePath);
+  const updated = [filePath, ...existing].slice(0, 12);
+  try {
+    localStorage.setItem(RECENT_KEY, JSON.stringify(updated));
+  } catch {
+    // ignore storage errors
+  }
+  return updated;
+}
+
+type State = ReturnType<typeof useHarmonyStore.getState>;
+
+function capture(state: State) {
+  return {
+    activeSceneId: state.activeSceneId,
+    projectPath: state.projectPath,
+    data: projectData(state)
+  };
+}
+
+export type SaveSnapshot = ReturnType<typeof capture>;
+
+export function matchesSave(snapshot: SaveSnapshot, state: State): boolean {
+  if (snapshot.activeSceneId !== state.activeSceneId || snapshot.projectPath !== state.projectPath) return false;
+  const current = projectData(state);
+  return (Object.keys(current) as (keyof typeof current)[]).every(key => snapshot.data[key] === current[key]);
+}
+
+type SaveResult =
+  | { status: 'saved'; recentPaths?: string[] }
+  | { status: 'auto'; snapshot: SaveSnapshot; savedToProject: boolean }
+  | { status: 'canceled' }
+  | { status: 'error'; error: string };
+
+type SaveMode = 'save' | 'saveAs' | 'auto' | 'close';
+const recoveryIds = new Map<string, string>();
+const pending = new Map<string, Promise<SaveResult>>();
+
+export function registerRecovery(scene: string, id: string) {
+  recoveryIds.set(scene, id);
+}
+
+export async function discardSceneRecovery(scene: string) {
+  const id = recoveryIds.get(scene);
+  if (id && (await window.harmonyAPI?.clearRecovery(id))?.ok && recoveryIds.get(scene) === id) {
+    recoveryIds.delete(scene);
+  }
+}
+
+export async function saveProject(mode: SaveMode): Promise<SaveResult> {
+  const scene = useHarmonyStore.getState().activeSceneId;
+  while (pending.has(scene)) {
+    if (mode === 'auto') return { status: 'canceled' };
+    await pending.get(scene)?.catch(() => {});
+    if (useHarmonyStore.getState().activeSceneId !== scene) return { status: 'canceled' };
+  }
+  const task = writeScene(mode);
+  pending.set(scene, task);
+  try {
+    return await task;
+  } finally {
+    pending.delete(scene);
+  }
+}
+
+async function writeScene(mode: SaveMode): Promise<SaveResult> {
+  const api = window.harmonyAPI;
+  if (!api) return { status: 'canceled' };
+  const state = useHarmonyStore.getState();
+  const snapshot = capture(state);
+  const { activeSceneId, projectPath } = snapshot;
+  const projectName = snapshot.data.name;
+  const data = await packProjectToZip(snapshot.data);
+
+  let path: string;
+  let name = projectName;
+  if (mode === 'auto') {
+    const result = await api.autoSave(data, projectPath, activeSceneId, projectName);
+    if (!result?.ok || result.error) {
+      return { status: 'error', error: result?.error || 'Falha no auto-save.' };
+    }
+    if (result.recoveryId) {
+      const latest = useHarmonyStore.getState();
+      if (!latest.openScenes.some(scene => scene.id === activeSceneId)) {
+        await api.clearRecovery(result.recoveryId);
+      } else {
+        await discardSceneRecovery(activeSceneId);
+        registerRecovery(activeSceneId, result.recoveryId);
+      }
+    }
+    if (!result.savedToProject || !projectPath) {
+      return { status: 'auto', snapshot, savedToProject: !!result.savedToProject };
+    }
+    path = projectPath;
+  } else {
+    const result = mode === 'saveAs'
+      ? await api.saveProjectAs(data, projectName)
+      : await api.saveProject(data, projectPath, projectName);
+    if (result.error) return { status: 'error', error: result.error };
+    if (result.canceled || !result.filePath) return { status: 'canceled' };
+    path = result.filePath;
+    name = path.split(/[\\/]/).pop()?.replace(/\.(celsketch|nexo|hrm)$/i, '') || projectName;
+  }
+
+  const latest = useHarmonyStore.getState();
+  const unchanged = matchesSave(snapshot, latest);
+  latest.markSceneSaved(activeSceneId, name, path, unchanged);
+  if (unchanged) await discardSceneRecovery(activeSceneId).catch(console.warn);
+  const recentPaths = mode === 'save' || mode === 'saveAs' ? saveRecentPath(path) : undefined;
+  if (useHarmonyStore.getState().activeSceneId === activeSceneId) {
+    const thumbnail = saveProjectThumbnail(path);
+    if (mode === 'close') await thumbnail;
+  }
+  return mode === 'auto'
+    ? { status: 'auto', snapshot, savedToProject: true }
+    : { status: 'saved', recentPaths };
+}

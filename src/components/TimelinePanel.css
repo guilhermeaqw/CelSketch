@@ -1,0 +1,101 @@
+.timeline-pane {
+  --tl-active: color-mix(in srgb, var(--accent-blue) 29%, var(--bg-panel));
+  --tl-selected: color-mix(in srgb, var(--accent-blue) 15%, var(--bg-panel));
+  --tl-ink: color-mix(in srgb, var(--accent-blue) 32%, var(--text-main));
+  --tl-cel: color-mix(in srgb, var(--accent-blue) 35%, var(--bg-panel-header));
+  --tl-empty: color-mix(in srgb, var(--text-muted) 14%, var(--bg-panel-header));
+  --tl-cel-edge: color-mix(in srgb, var(--text-main) 26%, transparent);
+  --tl-selection: light-dark(#994900, #ffbb54);
+  --tl-selection-fill: color-mix(in srgb, var(--tl-selection) 25%, transparent);
+  color: var(--text-main);
+}
+
+.timeline-pane .timeline-controls {
+  background: var(--bg-panel-header);
+  border-color: var(--studio-line);
+  font-variant-numeric: tabular-nums;
+}
+
+.timeline-pane .timeline-transport {
+  background: var(--bg-input);
+  border-radius: 7px;
+  box-shadow: 0 0 0 2px var(--bg-input), 0 0 0 3px var(--studio-line);
+}
+
+.timeline-pane .timeline-controls .icon-btn {
+  border-radius: 5px;
+  color: var(--text-main);
+  font-weight: 500;
+}
+
+.timeline-pane .timeline-controls .icon-btn:where(:hover),
+.timeline-pane .timeline-counter:hover {
+  background: var(--studio-selected);
+  border-color: var(--tl-cel-edge);
+}
+
+.timeline-pane .timeline-transport button[aria-pressed=true] {
+  background: var(--tl-active);
+  color: var(--tl-ink);
+  border-color: var(--accent-blue);
+}
+
+.timeline-pane .timeline-transport .timeline-play {
+  background: var(--accent-blue);
+  border-color: transparent;
+  color: light-dark(white, #08121f);
+}
+
+.timeline-pane .timeline-transport .timeline-play.active {
+  background: var(--tl-ink);
+  color: var(--bg-input);
+}
+
+.timeline-pane .timeline-play svg { fill: currentColor; }
+.timeline-pane .timeline-play:hover { filter: brightness(1.12); }
+
+.timeline-pane .timeline-counter {
+  color: var(--tl-ink);
+  background: var(--bg-panel);
+  border-color: var(--studio-line);
+  font-weight: 600;
+}
+
+.timeline-pane .timeline-controls button:focus-visible {
+  outline: 2px solid var(--text-main);
+  outline-offset: -2px;
+}
+
+.timeline-pane .timeline-popover {
+  background: var(--bg-panel);
+  border-color: var(--studio-line);
+  color: var(--text-main);
+  border-radius: 8px;
+}
+
+.timeline-pane .timeline-layer-label[data-current=true]::before {
+  background: var(--accent-blue);
+}
+
+.timeline-pane .timeline-ruler-number {
+  color: var(--text-main);
+  font-variant-numeric: tabular-nums;
+}
+.timeline-pane .timeline-ruler-cell[data-current=true] .timeline-ruler-number { color: white; }
+.timeline-pane .timeline-onion-range.prev { color: light-dark(#a53342, #ed8383); }
+.timeline-pane .timeline-onion-range.next { color: light-dark(#126941, #71cb98); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .timeline-pane .timeline-controls button,
+  .timeline-pane .timeline-layer-label {
+    transition: background-color 130ms ease, border-color 130ms ease, color 130ms ease;
+  }
+  .timeline-pane .timeline-transport button svg { transition: transform 100ms ease; }
+  .timeline-pane .timeline-transport button:active svg { transform: scale(.9); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .timeline-pane .timeline-layer-label,
+  .timeline-pane button,
+  .timeline-pane button svg { transition: none; }
+}

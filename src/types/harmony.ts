@@ -158,6 +158,7 @@ export interface DrawingLayer {
   holdFrames?: boolean;
   alphaLock?: boolean;
   clippingMask?: boolean;
+  maskLayerId?: string;
   collapsed?: boolean;
   opacity: number;
   blendMode?: GlobalCompositeOperation;
@@ -283,6 +284,14 @@ export interface UpdateDownloadProgress {
   stage: 'downloading' | 'verifying';
 }
 
+export interface RecoveryEntry {
+  recoveryId: string;
+  name: string;
+  legacy: boolean;
+  filePath: string;
+  mtimeMs: number;
+}
+
 declare global {
   interface Window {
     harmonyAPI?: {
@@ -306,16 +315,17 @@ declare global {
       ) => Promise<{ canceled: boolean; filePath?: string; error?: string }>;
       autoSave: (
         content: string | Uint8Array,
-        currentPath?: string | null
-      ) => Promise<{ ok: boolean; filePath?: string; savedToProject?: boolean; error?: string }>;
-      checkRecovery: () => Promise<{
+        currentPath?: string | null,
+        sceneId?: string,
+        name?: string
+      ) => Promise<{ ok: boolean; recoveryId?: string; filePath?: string; savedToProject?: boolean; error?: string }>;
+      listRecoveries: () => Promise<RecoveryEntry[]>;
+      checkRecovery: (id?: string) => Promise<Partial<RecoveryEntry> & {
         exists: boolean;
-        mtimeMs?: number;
         content?: string;
         bytes?: Uint8Array;
-        filePath?: string;
       }>;
-      clearRecovery: () => Promise<{ ok: boolean }>;
+      clearRecovery: (id?: string) => Promise<{ ok: boolean; error?: string }>;
       openProject: () => Promise<{
         canceled: boolean;
         filePath?: string;

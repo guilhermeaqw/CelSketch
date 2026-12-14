@@ -1,9 +1,10 @@
+import { ActivityPanel } from './ActivityPanel';
 import type { LibraryAction } from '../../electron/libraryAction';
 import { NewProjectModal } from './NewProjectModal';
 import { useHarmonyStore } from '../store/useHarmonyStore';
 import { WelcomeScreen } from './WelcomeScreen';
 import { StudioNav } from './StudioNav';
-import { House, Newspaper } from 'lucide-react';
+import { House, Newspaper, ChartColumn } from 'lucide-react';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Download, ExternalLink, FileImage, Film, FolderOpen, Minus, Play, RefreshCw, X } from 'lucide-react';
 import type { InstallMode, UpdateCheckResult, UpdateDownloadProgress } from '../types/harmony';
@@ -118,11 +119,11 @@ const ReleaseNotesBody: React.FC<{ notes: string }> = ({ notes }) => {
 };
 
 export const LauncherApp: React.FC = () => {
-  const [appVersion, setAppVersion] = useState('1.23.5');
+  const [appVersion, setAppVersion] = useState('1.26.1');
   const [installMode, setInstallMode] = useState<InstallMode>('installed');
   const [editorOpen, setEditorOpen] = useState(false);
 
-  const [activeTab, setActiveTab] = useState<'general' | 'news'>('general');
+  const [activeTab, setActiveTab] = useState<'general' | 'news' | 'activity'>('general');
   const [phase, setPhase] = useState<UpdaterPhase>('checking');
   const [updateInfo, setUpdateInfo] = useState<UpdateCheckResult | null>(null);
   const [progress, setProgress] = useState<UpdateDownloadProgress | null>(null);
@@ -371,6 +372,7 @@ export const LauncherApp: React.FC = () => {
     pickFile: handlePickProject,
     create: action => action === 'new' ? useHarmonyStore.getState().setNewProjectModalOpen(true) : handleLaunchEditor(null,action),
     busy: launching || isBusyUpdating,
+    activity: activeTab === 'activity' ? <ActivityPanel/> : null,
     showNews: activeTab === 'news',
     news: (<section className="launcher-news" data-launcher-news="true">
             <h2>{updateInfo?.releaseName || `CelSketch v${version}`}</h2>
@@ -380,7 +382,7 @@ export const LauncherApp: React.FC = () => {
           </section>),
     controls: <>
       <StudioNav launcher label="Seções do launcher" value={activeTab} onChange={tab=>{cancelAutoLaunch();setActiveTab(tab);}} choices={[
-        {id:'general',label:'Biblioteca',icon:House},{id:'news',label:'Novidades',icon:Newspaper}
+        {id:'activity',label:'Atividade',icon:ChartColumn},{id:'general',label:'Biblioteca',icon:House},{id:'news',label:'Novidades',icon:Newspaper}
       ]}/>
       {editorOpen && <button className="library-return" disabled={launching || isBusyUpdating} onClick={()=>handleLaunchEditor(null)}>Voltar ao editor</button>}
     </>,

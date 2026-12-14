@@ -1,3 +1,4 @@
+import './RightPanel.layers.css';
 import { StudioNav } from './StudioNav';
 import { Palette, SlidersHorizontal, Brush } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
@@ -168,7 +169,7 @@ export const RightPanel: React.FC = () => {
   const lightInk = 0.299 * (rgb >> 16) + 0.587 * ((rgb >> 8) & 255) + 0.114 * (rgb & 255) > 140;
 
   return (
-    <div className="right-pane">
+    <div className="right-pane" data-inspector={rightTab}>
       <StudioNav label="Inspetor" value={rightTab} onChange={setRightTab} choices={[
         { id:'colour',label:'Cor',icon:Palette }, { id:'properties',label:'Ferramenta',icon:SlidersHorizontal },
         { id:'brushes',label:'Pincéis',icon:Brush }
