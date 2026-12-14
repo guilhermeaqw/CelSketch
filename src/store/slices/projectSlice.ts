@@ -11,6 +11,43 @@ import {
   syncActiveTabInList
 } from '../storeHelpers';
 
+function stepHistory(s: HarmonyState, undo: boolean): Partial<HarmonyState> {
+  const stack = undo ? s.undoStack : s.redoStack;
+  if (!stack.length) return s;
+  const prev = stack[stack.length - 1];
+  const layerIds = new Set(prev.layers.map((l) => l.id));
+  const fallbackActive = prev.layers.find((l) => l.type !== 'folder')?.id || prev.layers[0]?.id || '';
+  const validActive =
+    (prev.activeLayerId && layerIds.has(prev.activeLayerId) ? prev.activeLayerId : null) ||
+    (layerIds.has(s.activeLayerId) ? s.activeLayerId : fallbackActive);
+  const validSelected = s.selectedLayerIds.every(id => layerIds.has(id))
+    ? s.selectedLayerIds
+    : s.selectedLayerIds.filter(id => layerIds.has(id));
+  const nextW = prev.canvasWidth ?? s.canvasWidth;
+  const nextH = prev.canvasHeight ?? s.canvasHeight;
+  const dimsChanged = nextW !== s.canvasWidth || nextH !== s.canvasHeight;
+  const nextTotal = prev.totalFrames ?? s.totalFrames;
+  return {
+    undoStack: undo ? s.undoStack.slice(0, -1) : [...s.undoStack, makeSnapshot(s)],
+    redoStack: undo ? [...s.redoStack, makeSnapshot(s)] : s.redoStack.slice(0, -1),
+    study: prev.study,
+    layers: prev.layers,
+    activeLayerId: validActive,
+    selectedLayerIds: validSelected.length > 0 ? validSelected : validActive ? [validActive] : [],
+    canvasWidth: nextW,
+    canvasHeight: nextH,
+    totalFrames: nextTotal,
+    playStart: Math.min(nextTotal, prev.playStart ?? s.playStart),
+    playEnd: Math.min(nextTotal, prev.playEnd ?? s.playEnd),
+    currentFrame: Math.min(nextTotal, s.currentFrame),
+    bucketReference: sanitizeBucketReference(prev.layers, s.bucketReference),
+    ...(dimsChanged
+      ? { activeSelectionPoly: null, activeSelectionPolys: null, activeSelectionInverted: false }
+      : {}),
+    isDirty: true
+  };
+}
+
 export const createProjectSlice = (set: HarmonySet, get: HarmonyGet) => ({
   commitStudy: (sceneId, study) =>
     set((s) => {
@@ -23,75 +60,8 @@ export const createProjectSlice = (set: HarmonySet, get: HarmonyGet) => ({
       };
     }),
 
-  undo: () =>
-    set((s) => {
-      if (s.undoStack.length === 0) return s;
-      const prev = s.undoStack[s.undoStack.length - 1];
-      const layerIds = new Set(prev.layers.map((l) => l.id));
-      const fallbackActive = prev.layers.find((l) => l.type !== 'folder')?.id || prev.layers[0]?.id || '';
-      const validActive =
-        (prev.activeLayerId && layerIds.has(prev.activeLayerId) ? prev.activeLayerId : null) ||
-        (layerIds.has(s.activeLayerId) ? s.activeLayerId : fallbackActive);
-      const validSelected = s.selectedLayerIds.filter((id) => layerIds.has(id));
-      const nextW = prev.canvasWidth ?? s.canvasWidth;
-      const nextH = prev.canvasHeight ?? s.canvasHeight;
-      const dimsChanged = nextW !== s.canvasWidth || nextH !== s.canvasHeight;
-      const nextTotal = prev.totalFrames ?? s.totalFrames;
-      return {
-        undoStack: s.undoStack.slice(0, -1),
-        redoStack: [...s.redoStack, makeSnapshot(s)],
-        study: prev.study,
-        layers: prev.layers,
-        activeLayerId: validActive,
-        selectedLayerIds: validSelected.length > 0 ? validSelected : validActive ? [validActive] : [],
-        canvasWidth: nextW,
-        canvasHeight: nextH,
-        totalFrames: nextTotal,
-        playStart: Math.min(nextTotal, prev.playStart ?? s.playStart),
-        playEnd: Math.min(nextTotal, prev.playEnd ?? s.playEnd),
-        currentFrame: Math.min(nextTotal, s.currentFrame),
-        bucketReference: sanitizeBucketReference(prev.layers, s.bucketReference),
-        ...(dimsChanged
-          ? { activeSelectionPoly: null, activeSelectionPolys: null, activeSelectionInverted: false }
-          : {}),
-        isDirty: true
-      };
-    }),
-
-  redo: () =>
-    set((s) => {
-      if (s.redoStack.length === 0) return s;
-      const next = s.redoStack[s.redoStack.length - 1];
-      const layerIds = new Set(next.layers.map((l) => l.id));
-      const fallbackActive = next.layers.find((l) => l.type !== 'folder')?.id || next.layers[0]?.id || '';
-      const validActive =
-        (next.activeLayerId && layerIds.has(next.activeLayerId) ? next.activeLayerId : null) ||
-        (layerIds.has(s.activeLayerId) ? s.activeLayerId : fallbackActive);
-      const validSelected = s.selectedLayerIds.filter((id) => layerIds.has(id));
-      const nextW = next.canvasWidth ?? s.canvasWidth;
-      const nextH = next.canvasHeight ?? s.canvasHeight;
-      const dimsChanged = nextW !== s.canvasWidth || nextH !== s.canvasHeight;
-      const nextTotal = next.totalFrames ?? s.totalFrames;
-      return {
-        redoStack: s.redoStack.slice(0, -1),
-        undoStack: [...s.undoStack, makeSnapshot(s)],
-        study: next.study,
-        layers: next.layers,
-        activeLayerId: validActive,
-        selectedLayerIds: validSelected.length > 0 ? validSelected : validActive ? [validActive] : [],
-        canvasWidth: nextW,
-        canvasHeight: nextH,
-        totalFrames: nextTotal,
-        playStart: Math.min(nextTotal, next.playStart ?? s.playStart),
-        playEnd: Math.min(nextTotal, next.playEnd ?? s.playEnd),
-        currentFrame: Math.min(nextTotal, s.currentFrame),
-        bucketReference: sanitizeBucketReference(next.layers, s.bucketReference),
-        ...(dimsChanged
-          ? { activeSelectionPoly: null, activeSelectionPolys: null, activeSelectionInverted: false }
-          : {}),
-        isDirty: true
-      };
-    }),
+  undo: () => set(s => stepHistory(s, true)),
+  redo: () => set(s => stepHistory(s, false)),
 
   setProjectMeta: (projectName, projectPath) =>
     set((s) => ({

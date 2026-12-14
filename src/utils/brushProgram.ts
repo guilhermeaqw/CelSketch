@@ -19,6 +19,7 @@ export function compileProgram(graph:Graph,id:number,inputs:ResponseCurve[]):Pro
     if(slot!==undefined)return slot;
     const node=graph.nodes[i-3];
     if(i<3||node.kind==='curve')code.push({kind:'curve',curve:i<3?inputs[i]:node.curve});
+    else if(node.kind==='stamp')code.push({kind:'curve',curve:inputs[0]});
     else if(node.kind==='time'){
       procedural=true;
       code.push({kind:'time',wave:node.wave??'sine',frequency:node.frequency??2,amount:node.percent/100});

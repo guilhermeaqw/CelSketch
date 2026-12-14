@@ -1,0 +1,100 @@
+import type { Stroke } from '../types/harmony';
+
+interface Bitmap {
+  strokesRef: Stroke[];
+  width: number;
+  height: number;
+  imgTick: number;
+  canvas: HTMLCanvasElement;
+  checkpoint?: boolean;
+}
+
+export type LayerBitmapCache = Map<string, Bitmap>;
+
+function matchesPrefix(prefix: Stroke[], strokes: Stroke[]) {
+  if (prefix.length > strokes.length) return false;
+  for (let i = 0; i < prefix.length; i++) {
+    if (prefix[i] !== strokes[i]) return false;
+  }
+  return true;
+}
+
+// Keep a short replay tail for the active cel. Checkpoints share the ordinary
+// LRU budget and are evicted before any visible layer or onion-skin bitmap.
+export function cachedLayer(
+  cache: LayerBitmapCache, key: string, strokes: Stroke[], width: number, height: number,
+  imgTick: number, capacity: number, allowCheckpoint: boolean,
+  paint: (ctx: CanvasRenderingContext2D, stroke: Stroke) => void
+): HTMLCanvasElement {
+  const current = cache.get(key);
+  const valid = (entry: Bitmap | undefined): entry is Bitmap =>
+    !!entry && entry.width === width && entry.height === height && entry.imgTick === imgTick;
+  if (current) cache.delete(key);
+  if (valid(current) && current.strokesRef === strokes) {
+    cache.set(key, current);
+    return current.canvas;
+  }
+
+  function takeSpare(onlyCheckpoint: boolean) {
+    for (const [id, entry] of cache) {
+      if (entry.checkpoint) {
+        cache.delete(id);
+        return entry.canvas;
+      }
+    }
+    if (onlyCheckpoint) return;
+    const oldest = cache.keys().next().value;
+    if (oldest === undefined) return;
+    const canvas = cache.get(oldest)!.canvas;
+    cache.delete(oldest);
+    return canvas;
+  }
+
+  function prepare(canvas = document.createElement('canvas')) {
+    if (canvas.width !== width) canvas.width = width;
+    if (canvas.height !== height) canvas.height = height;
+    return canvas;
+  }
+
+  let surface = current?.canvas;
+  while (cache.size >= capacity) {
+    const spare = takeSpare(false)!;
+    if (!surface) surface = spare;
+    else spare.width = spare.height = 0;
+  }
+  const canvas = prepare(surface);
+  const ctx = canvas.getContext('2d')!;
+  const checkpointKey = key + ':history';
+  const checkpoint = cache.get(checkpointKey);
+  const append = valid(current) && matchesPrefix(current.strokesRef, strokes);
+  let start = append ? current!.strokesRef.length : 0;
+  if (!append) {
+    ctx.clearRect(0, 0, width, height);
+    if (valid(checkpoint) && matchesPrefix(checkpoint.strokesRef, strokes)) {
+      ctx.drawImage(checkpoint.canvas, 0, 0);
+      start = checkpoint.strokesRef.length;
+    }
+  }
+
+  // Avoid copying a full canvas on every pen-up. A cold render seeds a
+  // checkpoint eight strokes back; long append runs refresh it periodically.
+  const saveAt = start === 0 ? strokes.length - 8 : Math.max(start, strokes.length - 8);
+  const refresh = allowCheckpoint && capacity > 1 && saveAt >= 8 &&
+    (!start || !valid(checkpoint) || strokes.length - checkpoint.strokesRef.length > 16);
+  for (let i = start; i < strokes.length; i++) {
+    if (refresh && i === saveAt) {
+      const spare = checkpoint?.canvas ?? (cache.size + 1 >= capacity ? takeSpare(true) : undefined);
+      if (spare || cache.size + 1 < capacity) {
+        const copy = prepare(spare);
+        const target = copy.getContext('2d')!;
+        target.clearRect(0, 0, width, height);
+        target.drawImage(canvas, 0, 0);
+        cache.set(checkpointKey, { canvas: copy, strokesRef: strokes.slice(0, i),
+          width, height, imgTick, checkpoint: true });
+      }
+    }
+    paint(ctx, strokes[i]);
+  }
+  cache.set(key, { canvas, strokesRef: strokes, width, height, imgTick });
+  return canvas;
+}

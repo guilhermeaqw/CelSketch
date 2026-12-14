@@ -5,7 +5,6 @@
 ### Próximo passo · Pincéis
 - [ ] Ramificar e recombinar pressão, carimbo, opacidade e cálculos com múltiplas entradas e saídas.
 - [ ] Distorcer a posição e a forma do carimbo ao longo do tempo.
-- [ ] Criar carimbos animados com desenhos em sequência, GIF ou MP4.
 - [ ] Capturar uma área por atalho para carimbar e misturar cores com o Mixer Brush.
 
 ### Acesso e cores
@@ -59,6 +58,11 @@
 ---
 
 ## Concluídas
+
+### 1.26.31
+
+- [x] Criar carimbos animados com sequência de imagens, GIF ou MP4 nos nós do pincel.
+- [x] Acelerar desfazer e refazer traços e melhorar a mistura dos pincéis de borrar.
 
 ### 1.26.30
 - [x] Pincéis secos por nós para mangá, esboço e hachura, com distorção de ponta no Mina e no Trama.

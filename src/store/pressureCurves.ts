@@ -1,3 +1,4 @@
+import {useStampMedia} from '../utils/stampLibrary';
 import {dryGraph,dryPreset} from '../utils/dryBrushes';
 import { isSmudge } from '../utils/brushCatalog';
 import { compileProgram, operations, type Operation } from '../utils/brushProgram';
@@ -39,8 +40,8 @@ export function usePressureCurve(preset:string,erase=false,alpha=false){
 }
 
 type Pair=[number,number];
-export type BrushNode={name?:string;kind:'mix'|'curve'|'noise'|'random'|'math'|'time';wave?:'sine'|'triangle'|'ramp'|'pulse';frequency?:number;op?:Operation;scale?:number;seed?:number;inputs:Pair;percent:number;curve:ResponseCurve};
-export type Graph={shape?:number;outputs:Pair;nodes:BrushNode[]};
+export type BrushNode={name?:string;kind:'mix'|'curve'|'noise'|'random'|'math'|'time'|'stamp';media?:string;spacing?:number;speed?:number;wave?:'sine'|'triangle'|'ramp'|'pulse';frequency?:number;op?:Operation;scale?:number;seed?:number;inputs:Pair;percent:number;curve:ResponseCurve};
+export type Graph={stamp?:number;shape?:number;outputs:Pair;nodes:BrushNode[]};
 const graphKey='brushGraph.v1';
 const legacyOutputs=preference<Record<string,Pair>>('brushOutputs.v1',{});
 const legacyMix=preference<Record<string,{a:number;b:number;percent:number}>>('brushMix.v1',{});
@@ -61,7 +62,9 @@ export function depends(nodes:BrushNode[],source:number,target:number){
 function valid(g:Graph){
   const pair=(p:Pair)=>Array.isArray(p)&&p.length===2&&p.every(i=>Number.isInteger(i)&&i>=0&&i<3+g.nodes.length);
   return g&&Array.isArray(g.nodes)&&pair(g.outputs)&&(g.shape===undefined||pair([g.shape,0]))&&g.nodes.every(n=>n&&
-    ['mix','curve','math','noise','random','time'].includes(n.kind)&&
+    ['mix','curve','math','noise','random','time','stamp'].includes(n.kind)&&
+    (n.speed===undefined||Number.isFinite(n.speed)&&n.speed>=.1&&n.speed<=4)&&
+    (n.spacing===undefined||Number.isFinite(n.spacing)&&n.spacing>=10&&n.spacing<=200)&&
     (n.wave===undefined||['sine','triangle','ramp','pulse'].includes(n.wave))&&
     (n.frequency===undefined||Number.isFinite(n.frequency)&&n.frequency>=.1&&n.frequency<=12)&&
     (n.op===undefined||Object.prototype.hasOwnProperty.call(operations,n.op))&&
@@ -99,7 +102,7 @@ export function removeNode(graph:Graph,id:number):Graph{
     const shift=(x:number,fallback:number)=>x===id?fallback:x>id?x-1:x;
     return [shift(p[0],1),shift(p[1],2)];
   };
-  return {shape:graph.shape===undefined?undefined:remap([graph.shape,0])[0],outputs:remap(graph.outputs),nodes:graph.nodes.filter((_,i)=>i+3!==id)
+  return {stamp:graph.stamp===undefined||graph.stamp===id?undefined:remap([graph.stamp,0])[0],shape:graph.shape===undefined?undefined:remap([graph.shape,0])[0],outputs:remap(graph.outputs),nodes:graph.nodes.filter((_,i)=>i+3!==id)
     .map(n=>({...n,inputs:remap(n.inputs)}))};
 }
 
@@ -122,6 +125,9 @@ export function useOutputCurve(preset:string,erase=false,alpha=false){
   const opacity=usePressureCurve(preset,erase,true);
   const curve=useMemo(()=>resolveCurve(graph,source,size.curve,opacity.curve),
     [size.curve,opacity.curve,graph,source]);
+  const active=graph.nodes[(graph.stamp??0)-3];
+  const stampNode=active?.kind==='stamp'?active:undefined;
+  const media=useStampMedia(stampNode?.media);
   const programs=useMemo(()=>{
     const inputs=[linear,size.curve,opacity.curve];
     const sizeCode=compileProgram(graph,graph.outputs[0],inputs);
@@ -129,7 +135,8 @@ export function useOutputCurve(preset:string,erase=false,alpha=false){
     const shapeCode=graph.shape===undefined||erase?undefined:compileProgram(graph,graph.shape,inputs)??[{kind:'curve' as const,curve:resolveCurve(graph,graph.shape,size.curve,opacity.curve)}];
     const sizeOnly=isSmudge(preset)&&
       graph.outputs[1]===2&&!opacity.enabled&&(size.enabled||graph.outputs[0]!==1);
-    return sizeCode||inkCode||shapeCode||sizeOnly?{shapeCode,sizeCode,inkCode,originalInk:sizeOnly}:undefined;
-  },[graph,size.curve,opacity.curve,size.enabled,opacity.enabled,preset,erase]);
+    const stamp=media&&stampNode?{...media,speed:stampNode.speed??1,spacing:stampNode.spacing??85}:undefined;
+    return sizeCode||inkCode||shapeCode||sizeOnly||stamp?{stamp,shapeCode,sizeCode,inkCode,originalInk:sizeOnly}:undefined;
+  },[graph,size.curve,opacity.curve,size.enabled,opacity.enabled,preset,erase,media,stampNode]);
   return {curve,programs,enabled:!!programs||source!==2||opacity.enabled};
 }

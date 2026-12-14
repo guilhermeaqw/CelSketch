@@ -1,3 +1,4 @@
+import {frameAt} from './stampLibrary';
 import {evaluate} from './brushProgram';
 import { isSmudge } from './brushCatalog';
 import { sizePressure, inkPressure, ribbonInk } from './pressureInk';
@@ -356,6 +357,7 @@ function stepDabsIncremental(
  * Returns true if this stroke uses O(1) stateful incremental dab stamping (100% pixel-identical live & committed!).
  */
 export function canRenderLiveIncremental(stroke: Stroke): boolean {
+  if(stroke.pressureMapping?.stamp)return false;
   if (stroke.tool !== 'brush' && stroke.tool !== 'pencil') return false;
   const p = stroke.preset || 'sai_pen';
   return (
@@ -653,7 +655,7 @@ export function renderStroke(
   ctx.save();
   try {
   // Clip stroke strictly inside active selection polygon(s) if drawn while a selection was active!
-  const smudge = isSmudge(stroke.preset) && (stroke.tool === 'brush' || stroke.tool === 'pencil');
+  const smudge = !stroke.pressureMapping?.stamp && isSmudge(stroke.preset) && (stroke.tool === 'brush' || stroke.tool === 'pencil');
   if (!smudge && stroke.clipPolys && stroke.clipPolys.length > 0) {
     const cw = ctx.canvas?.width || 10000;
     const ch = ctx.canvas?.height || 10000;
@@ -686,6 +688,23 @@ export function renderStroke(
     const ecoMult = globalEcoMode ? 1.55 : 1;
     const tipColor = stroke.tool === 'eraser' ? '#000000' : activeColor;
     const baseOp = stroke.opacity * opacityMultiplier;
+
+    const stamp=stroke.pressureMapping?.stamp;
+    if(stamp?.frames.length){
+      const dabs=resampleByDistance(pts,Math.max(1,stroke.size*stamp.spacing/100));
+      for(const pt of dabs){
+        const url=stamp.frames[frameAt(stamp,pt.elapsedMs??0)];
+        const img=getCachedImage(url);
+        if(!img.complete||!img.naturalWidth)continue;
+        const p=pt.pressure??1;
+        const diameter=Math.max(1,stroke.size*(minRatio+(1-minRatio)*sizePressure(stroke,p,pt)));
+        const scale=diameter/Math.max(img.naturalWidth,img.naturalHeight);
+        const w=img.naturalWidth*scale,h=img.naturalHeight*scale;
+        ctx.globalAlpha=baseOp*inkPressure(stroke,p,1,pt);
+        ctx.drawImage(img,pt.x-w/2,pt.y-h/2,w,h);
+      }
+      return;
+    }
 
     // Unified deterministic path for all 8 incremental dab brushes (100% pixel-identical live & committed!)
     if (
@@ -833,114 +852,8 @@ export function renderStroke(
         ctx.globalAlpha = Math.min(1, stroke.opacity * opacityMultiplier * 0.11 * inkPressure(stroke,pt.pressure??1,(0.35 + 0.65 * p),pt));
         ctx.drawImage(tip, pt.x - r, pt.y - r, r * 2, r * 2);
       }
-    } else if (preset === 'blur_soft' && stroke.tool !== 'eraser') {
-      // Real Pixel Blur Brush: softly blurs existing pixels on the layer along the stroke path!
-      const srcCanvas = ctx.canvas;
-      if (srcCanvas && srcCanvas.width > 0 && srcCanvas.height > 0 && curvePts.length > 0) {
-        const spacing = Math.max(3, stroke.size * 0.28) * ecoMult;
-        const dabs = resampleByDistance(curvePts, spacing);
-        const maxR = Math.max(4, stroke.size * 0.85);
-        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-        for (const pt of dabs) {
-          if (pt.x < minX) minX = pt.x;
-          if (pt.y < minY) minY = pt.y;
-          if (pt.x > maxX) maxX = pt.x;
-          if (pt.y > maxY) maxY = pt.y;
-        }
-        const pad = Math.ceil(maxR + 14);
-        const bx = Math.max(0, Math.floor(minX - pad));
-        const by = Math.max(0, Math.floor(minY - pad));
-        const ex = Math.min(srcCanvas.width, Math.ceil(maxX + pad));
-        const ey = Math.min(srcCanvas.height, Math.ceil(maxY + pad));
-        const bw = ex - bx;
-        const bh = ey - by;
-        if (bw > 2 && bh > 2) {
-          const blurPx = Math.max(1.5, Math.min(14, stroke.size * 0.18 * stroke.opacity));
-          const blurBuf = getReusableCanvas('A', bw, bh);
-          const maskBuf = getReusableCanvas('B', bw, bh);
-          if (blurBuf && maskBuf) {
-            const { canvas: blurCanvas, ctx: bctx } = blurBuf;
-            const { canvas: maskCanvas, ctx: mctx } = maskBuf;
-            bctx.filter = `blur(${blurPx.toFixed(1)}px)`;
-            bctx.drawImage(srcCanvas, bx, by, bw, bh, 0, 0, bw, bh);
-            bctx.filter = 'none';
-            const softTip = getProceduralTip('soft', '#000000');
-            for (let i = 0; i < dabs.length; i++) {
-              const pt = dabs[i];
-              const p = minRatio >= 0.99 ? 1 : Math.max(0.15, Math.min(1, pt.pressure ?? 1));
-              const r = Math.max(3, calcRadius(p, i, dabs.length,pt) * 1.15);
-              mctx.globalAlpha = Math.min(1, stroke.opacity * opacityMultiplier * inkPressure(stroke,pt.pressure??1,(0.35 + 0.65 * p),pt));
-              mctx.drawImage(softTip, pt.x - bx - r, pt.y - by - r, r * 2, r * 2);
-            }
-            bctx.globalCompositeOperation = 'destination-in';
-            bctx.drawImage(maskCanvas, 0, 0);
-            ctx.save();
-            ctx.globalAlpha = 1;
-            ctx.globalCompositeOperation = 'source-atop';
-            ctx.drawImage(blurCanvas, bx, by);
-            ctx.restore();
-          }
-        }
-      }
-    } else if (isSmudge(preset) && stroke.tool !== 'eraser') {
-      // Real Pixel Smudge Brush: picks up existing pixels and drags/blends them along the stroke!
-      const srcCanvas = ctx.canvas;
-      if (srcCanvas && srcCanvas.width > 0 && srcCanvas.height > 0 && curvePts.length > 0) {
-        const spacing = Math.max(2, stroke.size * 0.18) * ecoMult;
-        const dabs = resampleByDistance(curvePts, spacing);
-        const brushDiam = Math.max(6, Math.min(160, Math.round(stroke.size * 1.25)));
-        const half = brushDiam / 2;
-        const tip = getProceduralTip('soft', '#000000');
-        const local = smudgeRegion(ctx, dabs, brushDiam, tip);
-        const pctx = local?.pickup ?? getReusableCanvas('A', brushDiam, brushDiam)?.ctx;
-        if (pctx && dabs.length > 0) {
-          const pickup = pctx.canvas;
-          const softTip = local?.mask ?? tip;
-          const dest = local?.region ?? ctx;
-          const dx = half + (local?.x ?? 0), dy = half + (local?.y ?? 0);
-          // Clip the individual dabs, not the copied region, so a selection
-          // edge is blended exactly once and pickup still samples both sides.
-          if (stroke.clipPolys?.length) {
-            if (local) dest.save();
-            traceSelectionPath(dest, stroke.clipPolys, Boolean(stroke.clipInverted),
-              srcCanvas.width, srcCanvas.height, local?.x, local?.y);
-            dest.clip('evenodd');
-          }
-          // Initialize pickup from first dab
-          pctx.clearRect(0, 0, brushDiam, brushDiam);
-          pctx.drawImage(dest.canvas, dabs[0].x - dx, dabs[0].y - dy, brushDiam, brushDiam, 0, 0, brushDiam, brushDiam);
-          pctx.globalCompositeOperation = 'destination-in';
-          pctx.drawImage(softTip, 0, 0, brushDiam, brushDiam);
-          pctx.globalCompositeOperation = 'source-over';
-
-          const strength = Math.max(0.15, Math.min(0.88, stroke.opacity * opacityMultiplier * 0.78));
-          for (let i = 1; i < dabs.length; i++) {
-            const pt = dabs[i];
-            const p = minRatio >= 0.99 ? 1 : Math.max(0.15, Math.min(1, pt.pressure ?? 1));
-            const dabAlpha = Math.min(0.92, strength * inkPressure(stroke,pt.pressure??1,(0.4 + 0.6 * p),pt));
-            dest.save();
-            dest.globalAlpha = dabAlpha;
-            const diameter=stroke.pressureMapping
-              ? Math.max(1,brushDiam*(minRatio+(1-minRatio)*sizePressure(stroke,pt.pressure??1,pt)))
-              : brushDiam;
-            const left=pt.x-dx+(brushDiam-diameter)/2;
-            const top=pt.y-dy+(brushDiam-diameter)/2;
-            dest.drawImage(pickup,left,top,diameter,diameter);
-            dest.restore();
-
-            // Refresh pickup buffer from the newly blended canvas area
-            pctx.globalCompositeOperation = 'source-over';
-            pctx.globalAlpha = 0.35;
-            pctx.drawImage(dest.canvas,left,top,diameter,diameter,0,0,brushDiam,brushDiam);
-            pctx.globalAlpha = 1;
-            pctx.globalCompositeOperation = 'destination-in';
-            pctx.drawImage(softTip, 0, 0, brushDiam, brushDiam);
-            pctx.globalCompositeOperation = 'source-over';
-          }
-          if (local && stroke.clipPolys?.length) dest.restore();
-          local?.commit();
-        }
-      }
+    } else if ((preset === 'blur_soft' || isSmudge(preset)) && stroke.tool !== 'eraser') {
+      smudgeRegion(ctx, curvePts, stroke, baseOp, ecoMult);
     } else if (preset === 'blur_soft' || isSmudge(preset)) {
       // Eraser fallback if user selected soft blur/smudge preset as eraser
       const tip = getProceduralTip('soft', tipColor);

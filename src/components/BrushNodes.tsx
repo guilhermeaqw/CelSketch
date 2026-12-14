@@ -1,3 +1,4 @@
+import { StampControls } from './StampControls';
 import { dryGraph,dryPreset } from '../utils/dryBrushes';
 import { operations, type Operation } from '../utils/brushProgram';
 import { sumiPositions } from '../utils/sumiGraph';
@@ -102,10 +103,13 @@ export default function BrushNodes({preset,erase,close}:{preset:BrushPresetId;er
   },[]);
   const [source,pick]=useState<number|null>(null);
   const names=['Pressão','Tamanho','Opacidade',...nodes.map((n,k)=>
-    n.name??({curve:'Curva',mix:'Mistura',math:'Matemática',noise:'Ruído',random:'Aleatório',time:'Tempo'}[n.kind])+(k?' '+(k+1):''))];
+    n.name??({curve:'Curva',mix:'Mistura',math:'Matemática',noise:'Ruído',random:'Aleatório',time:'Tempo',stamp:'Carimbo'}[n.kind])+(k?' '+(k+1):''))];
   const index=(n:number)=>n>=3?n+1:n;
   const links=[[0,1],[linked?1:0,2],[index(outputs[0]),3],[index(outputs[1]),3]];
   if(graph.shape!==undefined&&!erase)links.push([index(graph.shape),3,118]);
+  const stampPort=nodes.some(n=>n.kind==='stamp');
+  const stampY=graph.shape!==undefined&&!erase?148:118;
+  if(graph.stamp!==undefined&&nodes[graph.stamp-3]?.kind==='stamp')links.push([index(graph.stamp),3,stampY]);
   nodes.forEach((node,k)=>{
     if(node.kind==='mix'||node.kind==='math')links.push([index(node.inputs[0]),k+4,58],[index(node.inputs[1]),k+4,88]);
   });
@@ -113,7 +117,7 @@ export default function BrushNodes({preset,erase,close}:{preset:BrushPresetId;er
     const node:BrushNode=kind==='time'
       ? {kind,inputs:[0,0],curve:[.7,.92],wave:'sine',frequency:2,percent:50}
       : {kind,inputs:[source??1,2],curve:[.7,.92],percent:50,scale:kind==='random'?6:24,seed:nodes.length+1};
-    save({...graph,nodes:[...nodes,node]});
+    save({...graph,stamp:kind==='stamp'?nodes.length+3:graph.stamp,nodes:[...nodes,node]});
     if(!menu)return;
     const box=scroll.current!;
     const x=Math.max(12,Math.min(menu.x,box.clientWidth-242*view.z));
@@ -123,7 +127,15 @@ export default function BrushNodes({preset,erase,close}:{preset:BrushPresetId;er
     showMenu(null);
     box.focus();
   }
+  const current=useRef(graph);
+  current.current=graph;
   function change(k:number,patch:Partial<BrushNode>){
+    if(patch.media){
+      const latest=current.current;
+      const idx=latest.nodes.indexOf(nodes[k]);
+      if(idx>=0)save({...latest,stamp:idx+3,nodes:latest.nodes.map((n,i)=>i===idx?{...n,...patch}:n)});
+      return;
+    }
     save({...graph,nodes:nodes.map((node,j)=>j===k?{...node,...patch}:node)});
   }
   function drop(k:number){
@@ -136,7 +148,7 @@ export default function BrushNodes({preset,erase,close}:{preset:BrushPresetId;er
   function port(k:number,channel:0|1){
     const output=k<0;
     const pair=k===-2?[graph.shape??0,0] as [number,number]:output?outputs:nodes[k].inputs;
-    const allowed=(n:number)=>output||!depends(nodes,n,k+3);
+    const allowed=(n:number)=>nodes[n-3]?.kind!=='stamp'&&(output||!depends(nodes,n,k+3));
     const label=k===-2?'Distorção':output?names[channel+1]:channel?'B':'A';
     function connect(n:number){
       if(!allowed(n))return;
@@ -260,7 +272,7 @@ export default function BrushNodes({preset,erase,close}:{preset:BrushPresetId;er
             {!linked&&<button className="node-link" onClick={toggleLink}><Link2 size={14}/>Usar curva de tamanho</button>}
           </>}
           {i>=4&&<button className="remove-node" title={'Excluir '+title} onClick={()=>drop(i-4)}><Trash2 size={13}/></button>}
-          {i>=4&&(nodes[i-4].kind==='mix'?<>
+          {i>=4&&(nodes[i-4].kind==='stamp'?<StampControls node={nodes[i-4]} update={patch=>change(i-4,patch)}/>:nodes[i-4].kind==='mix'?<>
             {port(i-4,0)}{port(i-4,1)}
             <label className="route">A {100-nodes[i-4].percent}%
               <input type="range" aria-label="Peso de B" style={{width:95}} value={nodes[i-4].percent}
@@ -322,6 +334,14 @@ export default function BrushNodes({preset,erase,close}:{preset:BrushPresetId;er
           {i===3&&<>
             {port(-1,0)}{port(-1,1)}
             {graph.shape!==undefined&&!erase&&port(-2,0)}
+            {stampPort&&<div className="route">
+              <button className="jack" style={{top:stampY-10}} data-channel="stamp" disabled={source===null||nodes[source-3]?.kind!=='stamp'}
+                title="Conectar carimbo" onClick={()=>{save({...graph,stamp:source??undefined});pick(null)}}/>
+              Ponta<select aria-label="Ponta animada" value={graph.stamp??''} onChange={e=>{save({...graph,stamp:Number(e.target.value)||undefined});pick(null)}}>
+                <option value="">Original</option>
+                {nodes.map((n,i)=>n.kind==='stamp'&&<option key={i} value={i+3}>{names[i+3]}</option>)}
+              </select>
+            </div>}
             <BrushStrokeThumbnail preset={preset} tool={erase?'eraser':tool==='pencil'?'pencil':'brush'}
               size={Math.min(28,size)} opacity={opacity} minRatio={min/100} color="#202128"/>
             <small>{size} px · {Math.round(opacity*100)}%{size>28?' · reduzido':''}</small>

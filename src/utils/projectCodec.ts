@@ -99,6 +99,11 @@ export async function packProjectToZip(data: HarmonyProjectData): Promise<Uint8A
     for (const [fKey, strokes] of Object.entries(layer.frames || {})) {
       const f = Number(fKey);
       slimFrames[f] = (strokes || []).map((st) => {
+        const stamp=st.pressureMapping?.stamp;
+        if(stamp&&st.pressureMapping){
+          const frames=stamp.frames.map(url=>packDataUrl(url,'img')??url);
+          return {...st,pressureMapping:{...st.pressureMapping,stamp:{...stamp,frames}}};
+        }
         if (st.tool === 'image' && st.imageDataUrl && st.imageDataUrl.startsWith('data:')) {
           const ref = packDataUrl(st.imageDataUrl, 'img');
           if (ref) return { ...st, imageDataUrl: ref };
@@ -178,6 +183,13 @@ export async function unpackProjectPayload(payload: {
       for (const layer of parsed.layers || []) {
         for (const strokes of Object.values(layer.frames || {})) {
           for (const st of strokes || []) {
+            const stamp=st.pressureMapping?.stamp;
+            if(stamp){
+              for(let i=0;i<stamp.frames.length;i++){
+                const ref=stamp.frames[i];
+                if(ref.startsWith(ASSET_PREFIX))stamp.frames[i]=await resolveAsset(ref);
+              }
+            }
             if (st.tool === 'image' && typeof st.imageDataUrl === 'string' && st.imageDataUrl.startsWith(ASSET_PREFIX)) {
               st.imageDataUrl = await resolveAsset(st.imageDataUrl);
             }

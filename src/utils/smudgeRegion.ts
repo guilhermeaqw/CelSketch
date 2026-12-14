@@ -1,52 +1,246 @@
-import type { Point } from '../types/harmony';
+import type { Point, Stroke } from '../types/harmony';
+import { traceSelectionPath } from './selectionUtils';
+import { inkPressure, sizePressure } from './pressureInk';
+import { getProceduralTip, resampleByDistance } from './brushGeometry';
 
-// Avoid a GPU copy of the entire layer on each pickup. Read the affected
-// rectangle once and keep the feedback loop on two CPU-backed surfaces.
-let surface: CanvasRenderingContext2D | null = null;
-let pickup: CanvasRenderingContext2D | null = null;
-let mask: CanvasRenderingContext2D | null = null;
-function buffer(previous:CanvasRenderingContext2D|null,w:number,h:number){
-  const ctx=previous ?? document.createElement('canvas').getContext('2d',{willReadFrequently:true});
-  if(!ctx)return null;
-  if(ctx.canvas.width!==w)ctx.canvas.width=w;
-  if(ctx.canvas.height!==h)ctx.canvas.height=h;
-  ctx.setTransform(1,0,0,1,0,0);
-  ctx.globalAlpha=1;
-  ctx.globalCompositeOperation='source-over';
-  ctx.clearRect(0,0,w,h);
-  return ctx;
+type Dab = { x:number; y:number; radius:number; strength:number };
+const buffers: CanvasRenderingContext2D[] = [];
+function buffer(slot:number, w:number, h:number) {
+  const c = buffers[slot] ??= document.createElement('canvas').getContext('2d', {willReadFrequently:true})!;
+  // Bucket dimensions so a growing live stroke doesn't resize the canvas every frame.
+  const width = Math.ceil(w/64)*64, height = Math.ceil(h/64)*64;
+  if (c.canvas.width < width || c.canvas.height < height || c.canvas.width*c.canvas.height > width*height*6) {
+    if (c.canvas.width !== width) c.canvas.width = width;
+    if (c.canvas.height !== height) c.canvas.height = height;
+  }
+  c.clearRect(0,0,width,height);
+  return c;
 }
 
-export function smudgeRegion(ctx:CanvasRenderingContext2D,points:Point[],diameter:number,tip:HTMLCanvasElement){
-  if(!points.length || !ctx.getTransform().isIdentity)return null;
-  let left=Infinity,top=Infinity,right=-Infinity,bottom=-Infinity;
-  for(const p of points){
-    left=Math.min(left,p.x); top=Math.min(top,p.y);
-    right=Math.max(right,p.x); bottom=Math.max(bottom,p.y);
+function bounds(ctx:CanvasRenderingContext2D, dabs:Dab[], start:number, end:number, pad:number) {
+  let left=Infinity, top=Infinity, right=-Infinity, bottom=-Infinity;
+  for (let i=start; i<end; i++) {
+    const {x,y,radius:r}=dabs[i];
+    left=Math.min(left,x-r); top=Math.min(top,y-r);
+    right=Math.max(right,x+r); bottom=Math.max(bottom,y+r);
   }
-  const pad=diameter/2+2;
   const x=Math.max(0,Math.floor(left-pad)), y=Math.max(0,Math.floor(top-pad));
   const w=Math.min(ctx.canvas.width,Math.ceil(right+pad))-x;
   const h=Math.min(ctx.canvas.height,Math.ceil(bottom+pad))-y;
-  if(!(w>0 && h>0 && w*h<=4096*2160))return null;
-  surface=buffer(surface,w,h);
-  pickup=buffer(pickup,diameter,diameter);
-  if(!mask || mask.canvas.width!==diameter){
-    mask=buffer(mask,diameter,diameter);
-    mask?.drawImage(tip,0,0,diameter,diameter);
+  return {x,y,w,h};
+}
+
+function clipSource(c:CanvasRenderingContext2D, ctx:CanvasRenderingContext2D, stroke:Stroke, x:number, y:number) {
+  if (!stroke.clipPolys?.length) return;
+  const m=ctx.getTransform();
+  c.setTransform(m.a,m.b,m.c,m.d,m.e-x,m.f-y);
+  traceSelectionPath(c,stroke.clipPolys,!!stroke.clipInverted,ctx.canvas.width,ctx.canvas.height);
+  c.clip('evenodd');
+  c.resetTransform();
+}
+
+function soften(ctx:CanvasRenderingContext2D, stroke:Stroke, dabs:Dab[], radius:number) {
+  const sigma=Math.max(.65,Math.min(24,radius*.32));
+  const {x,y,w,h}=bounds(ctx,dabs,0,dabs.length,Math.ceil(3*sigma)+2);
+  if (w<=0 || h<=0) return;
+  // Filter one snapshot, never the partially blurred result. Reduce the work
+  // resolution for wide kernels, keeping at least two samples per sigma.
+  const scale=Math.max(1,Math.floor(sigma/2),Math.ceil(Math.sqrt(w*h/4000000)));
+  const sw=Math.ceil(w/scale), sh=Math.ceil(h/scale);
+  const src=buffer(0,sw,sh), blurred=buffer(1,sw,sh);
+  if (stroke.clipPolys?.length) {
+    // Clip before reducing the source. A downsampled boundary pixel would
+    // already contain pigment from the unselected side.
+    const clipped=scale===1 ? src : buffer(2,w,h);
+    clipped.save();
+    clipSource(clipped,ctx,stroke,x,y);
+    clipped.drawImage(ctx.canvas,x,y,w,h,0,0,w,h);
+    clipped.restore();
+    if (clipped!==src) src.drawImage(clipped.canvas,0,0,w,h,0,0,sw,sh);
+  } else {
+    src.drawImage(ctx.canvas,x,y,w,h,0,0,sw,sh);
   }
-  if(!surface || !pickup || !mask)return null;
-  const region=surface;
-  region.drawImage(ctx.canvas,x,y,w,h,0,0,w,h);
-  region.globalCompositeOperation=ctx.globalCompositeOperation;
-  return {x,y,region,pickup,mask:mask.canvas,commit(){
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(x,y,w,h);
-    ctx.clip();
-    ctx.globalCompositeOperation='copy';
-    ctx.globalAlpha=1;
-    ctx.drawImage(region.canvas,x,y);
-    ctx.restore();
-  }};
+  blurred.save();
+  blurred.filter='blur('+(sigma/scale)+'px)';
+  blurred.drawImage(src.canvas,0,0,sw,sh,0,0,sw,sh);
+  blurred.restore();
+  src.clearRect(0,0,sw,sh);
+  const tip=getProceduralTip('soft','#000000');
+  src.save();
+  src.scale(sw/w,sh/h);
+  for (const dab of dabs) {
+    const r=dab.radius;
+    src.globalAlpha=dab.strength;
+    src.drawImage(tip,dab.x-x-r,dab.y-y-r,r*2,r*2);
+  }
+  src.restore();
+  blurred.save();
+  blurred.globalCompositeOperation='destination-in';
+  blurred.drawImage(src.canvas,0,0,sw,sh,0,0,sw,sh);
+  blurred.restore();
+  // The renderer already clipped the destination. Preserve its alpha exactly.
+  ctx.save();
+  ctx.resetTransform();
+  ctx.globalAlpha=1;
+  ctx.globalCompositeOperation='source-atop';
+  ctx.drawImage(blurred.canvas,0,0,sw,sh,x,y,w,h);
+  ctx.restore();
+}
+
+let reservoir = new Uint8ClampedArray(0);
+let visits = new Int32Array(0);
+function drag(ctx:CanvasRenderingContext2D, stroke:Stroke, dabs:Dab[], radius:number) {
+  if (dabs.length<2) return;
+  const half=Math.ceil(radius), length=(2*half+1)**2*4;
+  if (reservoir.length<length) {
+    reservoir=new Uint8ClampedArray(length);
+    visits=new Int32Array(length/4);
+  } else visits.fill(0,0,length/4);
+  // Carry one independent paint sample per bristle. The feather belongs to
+  // deposition only; repeatedly masking the reservoir quickly loses pigment.
+  for (let start=0; start<dabs.length;) {
+    let end=start+1;
+    const first=dabs[start];
+    while (end<dabs.length && Math.abs(dabs[end].x-first.x)<512 && Math.abs(dabs[end].y-first.y)<512) end++;
+    const area=bounds(ctx,dabs,start,end,2);
+    const {x,y,w,h}=area;
+    if (w<=0 || h<=0) { start=end; continue; }
+    const work=buffer(0,w,h);
+    work.drawImage(ctx.canvas,x,y,w,h,0,0,w,h);
+    const image=work.getImageData(0,0,w,h);
+    let selection:Uint8ClampedArray|undefined;
+    if (stroke.clipPolys?.length) {
+      const mask=buffer(1,w,h);
+      mask.save();
+      clipSource(mask,ctx,stroke,x,y);
+      mask.fillRect(0,0,w,h);
+      mask.restore();
+      selection=mask.getImageData(0,0,w,h).data;
+    }
+    if (mixDabs(dabs,start,end,area,half,image.data,!!stroke.alphaLock,selection)) {
+      work.putImageData(image,0,0);
+      ctx.save();
+      ctx.resetTransform();
+      ctx.beginPath();
+      ctx.rect(x,y,w,h);
+      ctx.clip();
+      ctx.globalCompositeOperation='copy';
+      ctx.globalAlpha=1;
+      ctx.drawImage(work.canvas,0,0,w,h,x,y,w,h);
+      ctx.restore();
+    }
+    start=end;
+  }
+}
+
+// Blend pairs of byte lanes together when coverage is unchanged.
+function mixRGB(from:number, to:number, amount:number) {
+  const keep=256-amount;
+  const rb=((from&0xff00ff)*keep+(to&0xff00ff)*amount+0x800080)>>>8;
+  const g=((from&0xff00)*keep+(to&0xff00)*amount+0x8000)>>>8;
+  return (from&0xff000000)|(rb&0xff00ff)|(g&0xff00);
+}
+
+function mixDabs(dabs:Dab[], start:number, end:number, area:ReturnType<typeof bounds>,
+  half:number, pixels:Uint8ClampedArray, locked:boolean, selection?:Uint8ClampedArray) {
+  const {x,y,w,h}=area;
+  const paint=reservoir, touched=visits, stride=2*half+1;
+  const pigment=new Int32Array(paint.buffer), rgba=new Int32Array(pixels.buffer);
+  let changed=false;
+  for (let i=start; i<end; i++) {
+    if (applyDab(i,dabs[i])) changed=true;
+  }
+  return changed;
+
+  function applyDab(i:number, dab:Dab) {
+    let modified=false;
+    const r=dab.radius;
+    const cx=Math.floor(dab.x)-x, cy=Math.floor(dab.y)-y;
+    const fx=dab.x-x-cx-.5, fy=dab.y-y-cy-.5;
+    const previous=dabs[i-1];
+    const distance=i ? Math.hypot(dab.x-previous.x,dab.y-previous.y) : 0;
+    const refresh=1-Math.exp(-distance*(1.58-dab.strength)/r);
+    const refreshByte=Math.round(refresh*256);
+    const invR2=1/(r*r);
+    const limit=Math.ceil(r);
+    for (let v=Math.max(-limit,-cy); v<=Math.min(limit,h-1-cy); v++) {
+      const dy2=(v-fy)*(v-fy);
+      if (dy2>=r*r) continue;
+      const extent=Math.sqrt(r*r-dy2);
+      const u0=Math.max(-cx,Math.ceil(fx-extent))|0;
+      const u1=Math.min(w-1-cx,Math.floor(fx+extent))|0;
+      let index=(half+v)*stride+half+u0, pos=(cy+v)*w+cx+u0;
+      for (let u=u0; u<=u1; u++,index++,pos++) {
+        const j=pos<<2, k=index<<2;
+        if (selection && !selection[j+3]) continue;
+        // A bristle that left the footprint or selection must pick up fresh paint.
+        const active=i>0 && touched[index]===i;
+        touched[index]=i+1;
+        if (!active || !paint[k+3]) {
+          pigment[index]=rgba[pos];
+          continue;
+        }
+        if (pigment[index]===rgba[pos]) continue;
+        const q=((u-fx)*(u-fx)+dy2)*invR2;
+        const alpha=pixels[j+3], load=paint[k+3];
+        const weight=dab.strength*(1-q)*(1-q)*(selection ? selection[j+3]/255 : 1);
+        if (alpha===load && !locked) {
+          const from=rgba[pos], to=pigment[index];
+          pigment[index]=mixRGB(to,from,refreshByte);
+          rgba[pos]=mixRGB(from,to,Math.round(256*weight));
+          if (weight>0) modified=true;
+          continue;
+        }
+        const red=pixels[j], green=pixels[j+1], blue=pixels[j+2];
+        const dr=paint[k]-red, dg=paint[k+1]-green, db=paint[k+2]-blue;
+        const next=load+(alpha-load)*refresh;
+        const mix=next ? alpha*refresh/next : 0;
+        // Interpolate coverage instead of compositing the same translucent
+        // pigment over itself. A transparent pickup never erases existing ink.
+        const added=Math.max(0,load-alpha)*weight;
+        const out=locked ? alpha : alpha+added;
+        const blend=locked ? (alpha ? weight*load/255 : 0) : out ? weight*load/out : 0;
+        paint[k]-=dr*mix;
+        paint[k+1]-=dg*mix;
+        paint[k+2]-=db*mix;
+        pixels[j]=red+dr*blend;
+        pixels[j+1]=green+dg*blend;
+        pixels[j+2]=blue+db*blend;
+        paint[k+3]=next;
+        if (added>0 && !locked) pixels[j+3]=out;
+        if (blend>0) modified=true;
+      }
+    }
+    return modified;
+  }
+}
+
+export function smudgeRegion(ctx:CanvasRenderingContext2D, points:Point[], stroke:Stroke, opacity:number, eco:number) {
+  if (!points.length || opacity<=0 || stroke.size<=0) return;
+  const soft=stroke.preset==='blur_soft';
+  const m=ctx.getTransform();
+  const scale=Math.sqrt(Math.abs(m.a*m.d-m.b*m.c));
+  if (!scale) return;
+  const maxRadius=Math.max(1,Math.min(256,stroke.size*scale*(soft ? .6 : .625)));
+  const min=stroke.minSizeRatio??.05;
+  const spacing=Math.max(1,Math.min(maxRadius*.38,2)*eco)/scale;
+  let radius=0;
+  const samples=resampleByDistance(points,spacing);
+  const dabs:Dab[]=[];
+  for (const pt of samples) {
+    const p=pt.pressure??1;
+    const size=min>=.99 ? 1 : min+(1-min)*sizePressure(stroke,p,pt);
+    const r=Math.max(1,maxRadius*Math.max(0,Math.min(1,size)));
+    const x=m.a*pt.x+m.c*pt.y+m.e, y=m.b*pt.x+m.d*pt.y+m.f;
+    const last=dabs[dabs.length-1];
+    const step=soft ? .38*eco : Math.min(.72,(.46+Math.min(.16,r/400))*eco);
+    if (last && pt.t!==1 && Math.hypot(x-last.x,y-last.y)<Math.min(r,last.radius)*step) continue;
+    radius=Math.max(radius,r);
+    const pressure=inkPressure(stroke,p,min>=.99 ? 1 : .4+.6*p,pt);
+    const strength=Math.max(0,Math.min(1,opacity*pressure*(soft ? 1.2 : 1.08)));
+    dabs.push({x,y,radius:r,strength});
+  }
+  if (!dabs.some(d=>d.strength>0)) return;
+  if (soft) soften(ctx,stroke,dabs,radius);
+  else drag(ctx,stroke,dabs,radius);
 }

@@ -88,6 +88,7 @@ export async function preloadFrameImages(
         continue;
       }
       for (const st of strokes || []) {
+        st.pressureMapping?.stamp?.frames.forEach(url=>urls.add(url));
         if (st.tool === 'image' && st.imageDataUrl) {
           urls.add(st.imageDataUrl);
         }

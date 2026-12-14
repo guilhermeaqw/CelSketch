@@ -266,6 +266,30 @@ app.whenReady().then(async()=>{
     }
     w.destroy();app.exit(0);return;
   }
+  if(process.argv.includes('--stamp-check')){
+    await js("document.querySelector('.curve-open').click()");
+    await pause(450);
+    await js("document.querySelector('.node-scroll').dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,clientX:230,clientY:180}))");
+    await pause(180);
+    await js("document.querySelector('[data-add-node=stamp]').click()");
+    await pause(180);
+    await js(`(async()=>{
+      const dt=new DataTransfer();
+      for(const color of ['red','blue']){
+        const c=document.createElement('canvas');c.width=c.height=32;
+        const ctx=c.getContext('2d');ctx.fillStyle=color;ctx.fillRect(0,0,32,32);
+        dt.items.add(new File([await new Promise(r=>c.toBlob(r))],color+'.png',{type:'image/png'}))
+      }
+      const input=document.querySelector('.node-board input[type=file]');
+      input.files=dt.files;input.dispatchEvent(new Event('change',{bubbles:true}))
+    })()`);
+    await pause(800);
+    if(!await js("document.querySelector('.node-board').innerText.includes('2 quadros')"))throw Error('Stamp failed to load');
+    await js("document.querySelector('.brush-nodes>header button:last-child').click()");
+    await pause(150);await draw(1);await pause(450);
+    if(!await ink())throw Error('Missing stamp');
+    console.log('PASS stamp');w.destroy();app.exit(0);return;
+  }
   if(process.argv.includes('--sumi-check')){
     for(const selector of ['.active-brush-sample','button[title="Sumi · Nós"]','.curve-open']){
       await js("document.querySelector("+JSON.stringify(selector)+").click()");
@@ -414,6 +438,46 @@ app.whenReady().then(async()=>{
     await draw(3);await pause(400);
     if(await ink()<=clean)throw Error('Procedural graph produced no ink');
     console.log('Curve and nodes OK');
+    w.destroy();app.exit(0);return;
+  }
+  if(process.argv.includes('--history-bench')){
+    const batch=10;
+    const snapshot=()=>js("Array.from(document.querySelectorAll('.layer-thumbnail'),c=>c.toDataURL()).join('|')");
+    const checkpoints=[];
+    for(let k=0;k<count;k++){
+      await draw(k);
+      if(k+1===count-batch || k+1===count){
+        await pause(500);
+        checkpoints.push(await snapshot());
+      }
+    }
+    if(!checkpoints[0] || checkpoints[0]===checkpoints[1])throw Error('Indistinguishable history checkpoints');
+    for(let round=1;round<=3;round++){
+      for(const redo of [false,true]){
+        const modifiers=redo?['control','shift']:['control'];
+        await js(`window.stalls.length=0;
+          window.batchDone=new Promise(resolve=>{
+            let remaining=${batch};
+            function onKey(e){
+              if(!e.ctrlKey || e.shiftKey!==${redo} || e.code!=='KeyZ' || --remaining)return;
+              window.removeEventListener('keyup',onKey,true);
+              requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(true)));
+            }
+            window.addEventListener('keyup',onKey,true);
+          });void 0`);
+        const start=performance.now();
+        for(let i=0;i<batch;i++){
+          for(const type of ['keyDown','keyUp'])wc.sendInputEvent({type,keyCode:'Z',modifiers});
+        }
+        await js('window.batchDone');
+        const ms=performance.now()-start;
+        // Validate the debounced thumbnail outside the input-to-frame measurement.
+        await pause(500);
+        const match=await snapshot()===checkpoints[Number(redo)];
+        console.log(JSON.stringify({count,width,round,action:redo?'redo':'undo',batch,ms:+ms.toFixed(1),match}));
+        if(!match)throw Error('History checkpoint mismatch');
+      }
+    }
     w.destroy();app.exit(0);return;
   }
   if(process.argv.includes('--history-check')){

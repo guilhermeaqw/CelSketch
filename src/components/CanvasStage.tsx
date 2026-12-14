@@ -5,6 +5,7 @@ import { resolveGraphics } from '../utils/graphicsProfiles';
 import { createPointerMapper, samplePointer, appendSamples } from './canvas/pointerInput';
 import { useTimelapseCapture } from './canvas/useTimelapseCapture';
 import { isWarmup } from '../store/isWarmup';
+import { cachedLayer, type LayerBitmapCache } from '../utils/layerHistoryCache';
 import { layerCacheCapacity, playbackCacheLayout } from '../utils/bitmapBudget';
 import { indexFrames, lowerBound } from '../utils/frameIndex';
 import {
@@ -127,19 +128,7 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
   const liveDabStateRef = useRef<LiveDabState>(createLiveDabState());
   const liveDabMirrorStateRef = useRef<LiveDabState>(createLiveDabState());
   const liveStrokeRenderedCountRef = useRef<number>(0);
-  const layerBitmapCacheRef = useRef<
-    Map<
-      string,
-      {
-        strokesRef: Stroke[];
-        count: number;
-        width: number;
-        height: number;
-        imgTick: number;
-        canvas: HTMLCanvasElement;
-      }
-    >
-  >(new Map());
+  const layerBitmapCacheRef = useRef<LayerBitmapCache>(new Map());
   const transformSavedLassoRef = useRef<Point[][] | null>(null);
   const transformSavedLassoInvertedRef = useRef<boolean>(false);
   const selectionOpModeRef = useRef<'replace' | 'add' | 'subtract'>('replace');
@@ -1657,93 +1646,13 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
     }
     const lctx = layerBuffer.getContext('2d');
 
-    // Helper: get or rasterize a cached static bitmap for (layer, frame, tint) —
-    // O(1) blit on cache hit AND O(1) incremental append when 1-2 new strokes are added on pen-up!
-    const getCachedLayerBitmap = (
-      cacheKey: string,
-      strokes: Stroke[],
-      tint?: string
-    ): HTMLCanvasElement => {
-      const cache = layerBitmapCacheRef.current;
-      const existing = cache.get(cacheKey);
-      if (
-        existing &&
-        existing.strokesRef === strokes &&
-        existing.width === canvasWidth &&
-        existing.height === canvasHeight &&
-        existing.imgTick === imageTick
-      ) {
-        // Refresh LRU position
-        cache.delete(cacheKey);
-        cache.set(cacheKey, existing);
-        return existing.canvas;
-      }
-
-      // Incremental append: if strokes only had new non-image/non-eraser stroke(s) pushed at the end,
-      // stamp ONLY the newly added stroke(s) instead of re-rendering 100+ older strokes!
-      const hasAsyncOrDestructiveAppend =
-        existing &&
-        strokes.length > existing.count &&
-        strokes
-          .slice(existing.count)
-          .some((st) => st.tool === 'image' || st.tool === 'eraser' || st.tool === 'erase_poly');
-      if (
-        existing &&
-        !hasAsyncOrDestructiveAppend &&
-        existing.width === canvasWidth &&
-        existing.height === canvasHeight &&
-        existing.imgTick === imageTick &&
-        existing.count > 0 &&
-        strokes.length > existing.count &&
-        existing.strokesRef.every((stroke, index) => strokes[index] === stroke)
-      ) {
-        const bctx = existing.canvas.getContext('2d')!;
-        for (let i = existing.count; i < strokes.length; i++) {
-          renderStroke(bctx, strokes[i], tint, 1);
-        }
-        existing.strokesRef = strokes;
-        existing.count = strokes.length;
-        cache.delete(cacheKey);
-        cache.set(cacheKey, existing);
-        return existing.canvas;
-      }
-
-      let bmpCanvas = existing?.canvas;
-      const maxCacheEntries = layerCacheCapacity(canvasWidth, canvasHeight, isEcoMode);
-      if (!bmpCanvas) {
-        while (cache.size >= maxCacheEntries) {
-          const oldestKey = cache.keys().next().value;
-          if (!oldestKey) break;
-          const evicted = cache.get(oldestKey);
-          cache.delete(oldestKey);
-          if (!bmpCanvas && evicted) {
-            bmpCanvas = evicted.canvas;
-          } else if (evicted) {
-            evicted.canvas.width = 0;
-            evicted.canvas.height = 0;
-          }
-        }
-        if (!bmpCanvas) bmpCanvas = document.createElement('canvas');
-      }
-      if (bmpCanvas.width !== canvasWidth || bmpCanvas.height !== canvasHeight) {
-        bmpCanvas.width = canvasWidth;
-        bmpCanvas.height = canvasHeight;
-      }
-      const bctx = bmpCanvas.getContext('2d')!;
-      bctx.clearRect(0, 0, canvasWidth, canvasHeight);
-      for (const st of strokes) {
-        renderStroke(bctx, st, tint, 1);
-      }
-      cache.set(cacheKey, {
-        strokesRef: strokes,
-        count: strokes.length,
-        width: canvasWidth,
-        height: canvasHeight,
-        imgTick: imageTick,
-        canvas: bmpCanvas
-      });
-      return bmpCanvas;
-    };
+    const capacity = layerCacheCapacity(canvasWidth, canvasHeight, isEcoMode);
+    const getCachedLayerBitmap = (key: string, strokes: Stroke[], tint?: string) =>
+      cachedLayer(
+        layerBitmapCacheRef.current, key, strokes, canvasWidth, canvasHeight, imageTick, capacity,
+        !isPlaying && !tint && key.startsWith(activeLayerId + ':'),
+        (target, stroke) => renderStroke(target, stroke, tint, 1)
+      );
 
     // Render all visible layers bottom-to-top, clipped strictly to the canvas bounds!
     const activeCamLayer = getActiveCameraLayer(layers);
@@ -3061,7 +2970,7 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
           effectiveTool === 'polygon' || effectiveTool === 'star' ? polygonSides : undefined
       };
       const mapping=newStroke.pressureMapping;
-      timedStart.current=mapping?.shapeCode?.some(n=>n.kind==='time')||mapping?.sizeCode?.some(n=>n.kind==='time')||mapping?.inkCode?.some(n=>n.kind==='time')?e.timeStamp:null;
+      timedStart.current=mapping?.stamp||mapping?.shapeCode?.some(n=>n.kind==='time')||mapping?.sizeCode?.some(n=>n.kind==='time')||mapping?.inkCode?.some(n=>n.kind==='time')?e.timeStamp:null;
       if(timedStart.current!==null)pt.elapsedMs=0;
       draftStrokeRef.current = newStroke;
       stabilizerCursorRef.current = null;

@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { Search, Spline, Blend, Calculator, Waves, Shuffle, Clock } from 'lucide-react';
+import { Search, Spline, Blend, Calculator, Waves, Shuffle, Clock, Film } from 'lucide-react';
 import type { BrushNode } from '../store/pressureCurves';
 
 const choices = [
   {kind:'curve', title:'Curva', group:'Pressão', detail:'Ajustar a resposta da caneta', icon:Spline},
   {kind:'mix', title:'Mistura', group:'Combinação', detail:'Combinar duas entradas', icon:Blend},
   {kind:'math', title:'Matemática', group:'Operações', detail:'Somar, multiplicar, subtrair e comparar', icon:Calculator},
+  {kind:'stamp',title:'Carimbo animado',group:'Ponta',detail:'GIF, MP4 ou sequência de imagens',icon:Film},
   {kind:'time', title:'Tempo', group:'Variação', detail:'Oscilar com o tempo em Hz', icon:Clock},
   {kind:'noise', title:'Ruído', group:'Variação', detail:'Transições suaves ao longo do traço', icon:Waves},
   {kind:'random', title:'Aleatoriedade', group:'Variação', detail:'Valores por área, sem suavização', icon:Shuffle}
