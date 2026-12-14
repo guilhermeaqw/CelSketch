@@ -107,7 +107,7 @@ export function TitleMenu({ label, name, openMenu, setOpenMenu, width, children 
     } else if (open && (key === 'Escape' || (side && key === 'ArrowLeft'))) {
       close();
     } else if (!side && (key === 'ArrowRight' || key === 'ArrowLeft')) {
-      const buttons = Array.from(trigger.current!.parentElement!.parentElement!.querySelectorAll<HTMLButtonElement>('.menu-btn'));
+      const buttons = Array.from(trigger.current!.closest('.title-bar')!.querySelectorAll<HTMLButtonElement>('.menu-btn'));
       const next = buttons[(buttons.indexOf(trigger.current!) + (key === 'ArrowRight' ? 1 : -1) + buttons.length) % buttons.length];
       next.focus();
       if (open) next.click();
@@ -125,7 +125,7 @@ export function TitleMenu({ label, name, openMenu, setOpenMenu, width, children 
   return (
     <div className="title-menu" onKeyDown={onKeyDown}>
       <button ref={trigger} className={side ? 'dropdown-item' : 'menu-btn'}
-        data-action={name === 'view' ? name : undefined}
+        data-action={name === 'view' || name === 'layout' ? name : undefined}
         role={side ? 'menuitem' : undefined} aria-haspopup="menu" aria-expanded={open}
         onMouseEnter={() => {
           if (!open && (side || openMenu)) {

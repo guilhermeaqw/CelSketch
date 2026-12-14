@@ -1,3 +1,5 @@
+import { resolveGraphics, loadGraphics } from '../utils/graphicsProfiles';
+import { getGraphicsPreference, useProfileFilters } from '../utils/graphicsPreference';
 import { create } from 'zustand';
 import { buildWarmupLayers } from '../utils/warmupGenerator';
 import { adjustHexHsl } from '../utils/hsvUtils';
@@ -126,10 +128,14 @@ export const useHarmonyStore = create<HarmonyState>((set, get) => ({
   timelapseRecording: false,
   timelapseRootDir: typeof savedPrefs.timelapseRootDir === 'string' ? savedPrefs.timelapseRootDir : null,
   timelapseFrames: [],
-  performanceMode:
-    savedPrefs.performanceMode === 'eco' || savedPrefs.performanceMode === 'ultra'
-      ? savedPrefs.performanceMode
-      : 'auto',
+  ...loadGraphics(savedPrefs.performanceMode, savedPrefs.customGraphics, getGraphicsPreference()),
+  setPerformanceMode: performanceMode => set(s => ({
+    performanceMode,
+    customGraphics: performanceMode === 'custom' && !s.customGraphics
+      ? {...resolveGraphics(s.performanceMode)} : s.customGraphics
+  })),
+  setCustomGraphics: patch => set(s => s.performanceMode === 'custom'
+    ? {customGraphics: {...resolveGraphics('custom', s.customGraphics), ...patch}} : s),
 
   showWelcome: true,
   zoom: 0.55,
@@ -994,6 +1000,11 @@ export const useHarmonyStore = create<HarmonyState>((set, get) => ({
   ...createCelAndStrokeSlice(set, get),
   ...createProjectSlice(set, get)
 }));
+
+useProfileFilters(() => {
+  const { performanceMode, customGraphics } = useHarmonyStore.getState();
+  return resolveGraphics(performanceMode, customGraphics).filters;
+});
 
 let prefsSaveTimer: number | null = null;
 let lastElectronDirty = false;

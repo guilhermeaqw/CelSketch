@@ -199,19 +199,31 @@ app.whenReady().then(async () => {
           if (b2) { b2.click(); await sleep(400); }
         }
 
-        const workspaceMenu = async (text) => {
-          document.querySelector('[data-action=view]').click();
+        const workspaceMenu = async (text, category = null) => {
+          document.querySelector(category ? '[data-action=view]' : '[data-action=layout]').click();
           await sleep(80);
-          const category = text.includes('referência') ? 'Referências e notas' : 'Espaço de trabalho';
-          const branch = Array.from(document.querySelectorAll('.dropdown-item')).find(el => el.textContent.includes(category));
-          branch.click();
-          await sleep(80);
+          if (category) {
+            const branch = Array.from(document.querySelectorAll('.dropdown-item')).find(el => el.textContent.includes(category));
+            if (!branch) throw Error('Submenu ausente: ' + category);
+            branch.click();
+            await sleep(80);
+          }
           const item = Array.from(document.querySelectorAll('.dropdown-item')).find(el => el.textContent.includes(text));
           if (!item) throw Error('Comando ausente: ' + text);
           item.click();
           await sleep(100);
         };
         if (!document.querySelector('.illustration-shelf') || document.querySelector('.top-toolbar, .timeline-pane')) throw Error('Layout inicial de ilustração');
+        const menuLayout = document.querySelector('[data-action=layout]');
+        menuLayout.click(); await sleep(100);
+        for (const id of ['tools','color','properties','layers','timeline']) {
+          if (!document.querySelector('[data-panel-toggle='+id+']')) throw Error('Painel ausente '+id);
+        }
+        document.querySelector('[data-panel-toggle=layers]').click(); await sleep(100);
+        if (document.querySelector('.illustration-shelf')) throw Error('Ocultar Camadas');
+        document.querySelector('[data-panel-toggle=layers]').click(); await sleep(100);
+        if (!document.querySelector('.illustration-shelf')) throw Error('Exibir Camadas');
+        menuLayout.click(); await sleep(100);
         const originalLayer = document.querySelector('.layer-entry[data-active=true] button:last-child');
         const row = document.querySelector('.layer-entry[data-active=false] button:last-child');
         row.click(); await sleep(220);
@@ -745,7 +757,7 @@ app.whenReady().then(async () => {
               }
               const scene2RefCount = document.querySelectorAll('[data-ref-window] [data-ref-item]').length;
               // Switch back to Scene 1 tab -> its Reference Board MUST restore its 1 item!
-              const sceneTabs = Array.from(document.querySelectorAll('.center-pane > .panel-tabs > .panel-tab'));
+              const sceneTabs = Array.from(document.querySelectorAll('.center-pane .scene-strip > .panel-tab'));
               if (sceneTabs.length >= 2) {
                 sceneTabs[0].click();
                 await sleep(240);
@@ -844,7 +856,7 @@ app.whenReady().then(async () => {
         document.querySelector('.wheel-editor [title="Fechar"]').click();
         await sleep(50);
         window.dispatchEvent(new KeyboardEvent('keydown',{key:'y',ctrlKey:true,bubbles:true}));
-        await workspaceMenu('Adicionar referência');
+        await workspaceMenu('Adicionar referência', 'Referências e notas');
         for (let step = 0; step < 30 && !document.querySelector('[data-lock-reference]'); step++) await sleep(50);
         const modelSelect = document.querySelector('[aria-label=Modelo]');
         modelSelect.value = 'figure';

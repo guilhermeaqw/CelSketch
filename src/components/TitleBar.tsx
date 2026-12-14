@@ -1,3 +1,4 @@
+import { names, panels, useLayoutStore } from '../store/panelLayout';
 import './TopToolbar.css';
 import { toggleTheme } from '../theme';
 import { TitleMenu } from './TitleMenu';
@@ -40,31 +41,13 @@ export const TitleBar: React.FC<{ onOpenWheel: () => void }> = ({ onOpenWheel })
   const [openPopover, setOpenPopover] = useState<{ kind: 'guides' | 'rec' | 'stroke'; left: number; top: number } | null>(null);
   const [recentProjects, setRecentProjects] = useState<string[]>(() => loadRecentPaths());
   const [timelapseBusy, setTimelapseBusy] = useState(false);
-  const [appVersion, setAppVersion] = useState<string>('');
-  const [availableUpdateVer, setAvailableUpdateVer] = useState<string | null>(null);
+  const layoutRef = useRef<HTMLDivElement>(null);
+
+  const hidden = useLayoutStore(s=>s[workspace].hidden);
   const menuRef = useRef<HTMLDivElement>(null);
   const guidesBtnRef = useRef<HTMLButtonElement>(null);
   const strokeBtnRef = useRef<HTMLButtonElement>(null);
   const recBtnRef = useRef<HTMLButtonElement>(null);
-
-  useEffect(() => {
-    let active = true;
-    const api = window.harmonyAPI;
-    api?.getAppInfo?.().then((info) => {
-      if (active && info?.version) setAppVersion(info.version);
-    });
-    api?.getLastUpdateCheck?.().then((res) => {
-      if (active && res?.updateAvailable) setAvailableUpdateVer(res.latestVersion);
-    });
-    const unsub = api?.onUpdateStatusChanged?.((res) => {
-      if (!active) return;
-      setAvailableUpdateVer(res?.updateAvailable ? res.latestVersion : null);
-    });
-    return () => {
-      active = false;
-      unsub?.();
-    };
-  }, []);
 
   const savingRef = useRef(false);
 
@@ -173,7 +156,7 @@ export const TitleBar: React.FC<{ onOpenWheel: () => void }> = ({ onOpenWheel })
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
       const target = e.target as HTMLElement | null;
-      if (menuRef.current && target && !menuRef.current.contains(target)) {
+      if (menuRef.current && target && !menuRef.current.contains(target) && !layoutRef.current?.contains(target)) {
         setOpenMenu(null);
       }
       if (
@@ -490,15 +473,6 @@ export const TitleBar: React.FC<{ onOpenWheel: () => void }> = ({ onOpenWheel })
           {/* View Menu */}
           <TitleMenu name="view" label="Exibir" openMenu={openMenu} setOpenMenu={setOpenMenu} width={230}>
             <button role="menuitem" className="dropdown-item" onClick={() => { setOpenMenu(null); onOpenWheel(); }}><span>Menu radial</span><span>{formatShortcutLabel(wheelKey)}</span></button>
-            <TitleMenu label="Espaço de trabalho">
-              {(['animation','illustration'] as const).map(space => <button role="menuitem" key={space} className="dropdown-item" onClick={() => { useStudio.getState().switchWorkspace(space); setOpenMenu(null); }}>
-                <span>{space === 'animation' ? 'Animação' : 'Ilustração'}</span><span>{workspace === space && '✓'}</span>
-              </button>)}
-              {workspace === 'illustration' && <button className="dropdown-item" role="menuitemcheckbox" aria-checked={illustrationToolbar} onClick={()=>{
-                remember('illustrationToolbar', !illustrationToolbar);
-                setIllustrationToolbar(!illustrationToolbar); setOpenMenu(null);
-              }}><span>Barra de ações</span><span>{illustrationToolbar && '✓'}</span></button>}
-            </TitleMenu>
             <TitleMenu label="Guias e animação">
               <button role="menuitem" className="dropdown-item" onClick={() => { toggleOnionSkin(); setOpenMenu(null); }}>
                 <span>Onion Skin</span><span>{onionSkin ? '✓' : ''}</span>
@@ -605,40 +579,27 @@ export const TitleBar: React.FC<{ onOpenWheel: () => void }> = ({ onOpenWheel })
           {projectName}.celsketch — {canvasWidth}×{canvasHeight}
         </div>
 
-        {/* Windows Window Controls + Launcher / Update Pill */}
-        <div style={{ display: 'flex', alignItems: 'center' }} className="no-drag">
-          <button
-            onClick={() => window.harmonyAPI?.openLauncher?.()}
-            title={
-              availableUpdateVer
-                ? `Nova versão v${availableUpdateVer} disponível — clique para abrir o Launcher e atualizar`
-                : 'Abrir CelSketch Launcher / Verificar Atualizações'
-            }
-            style={{
-              height: 20,
-              marginRight: 8,
-              padding: '0 8px',
-              borderRadius: 99,
-              border: availableUpdateVer ? '1px solid rgba(56, 189, 248, 0.5)' : '1px solid rgba(255,255,255,0.1)',
-              background: availableUpdateVer ? 'rgba(14, 165, 233, 0.22)' : 'rgba(255,255,255,0.04)',
-              color: availableUpdateVer ? '#7dd3fc' : '#9ca3af',
-              fontSize: 10,
-              fontWeight: 600,
-              cursor: 'pointer',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 4
-            }}
-          >
-            <Download size={10} />
-            <span>
-              {availableUpdateVer
-                ? `Atualizar v${availableUpdateVer}`
-                : appVersion
-                ? `Launcher • v${appVersion}`
-                : 'Launcher'}
-            </span>
-          </button>
+        <div className="no-drag" style={{display:'flex',alignItems:'center'}}>
+          <div ref={layoutRef} className="layout-trigger">
+            <TitleMenu name="layout" label="Layout" openMenu={openMenu} setOpenMenu={setOpenMenu} width={224}>
+              {(['animation','illustration'] as const).map(space => <button role="menuitem" key={space} className="dropdown-item" onClick={() => { useStudio.getState().switchWorkspace(space); setOpenMenu(null); }}>
+                <span>{space === 'animation' ? 'Animação' : 'Ilustração'}</span><span>{workspace === space && '✓'}</span>
+              </button>)}
+              {workspace === 'illustration' && <button className="dropdown-item" role="menuitemcheckbox" aria-checked={illustrationToolbar} onClick={()=>{
+                remember('illustrationToolbar', !illustrationToolbar);
+                setIllustrationToolbar(!illustrationToolbar); setOpenMenu(null);
+              }}><span>Barra de ações</span><span>{illustrationToolbar && '✓'}</span></button>}
+
+              <div className="dropdown-sep" />
+              {panels.map(id=><button key={id} data-panel-toggle={id} role="menuitemcheckbox"
+                className="dropdown-item" aria-checked={!hidden.includes(id)}
+                onClick={()=>useLayoutStore.getState().reveal(workspace,id,!hidden.includes(id))}>
+                <span>{names[id]}</span><span>{!hidden.includes(id)&&'✓'}</span>
+              </button>)}
+              <div className="dropdown-sep" />
+              <button role="menuitem" className="dropdown-item" onClick={()=>{useLayoutStore.getState().reset(workspace);setOpenMenu(null)}}>Restaurar layout</button>
+            </TitleMenu>
+          </div>
           <button className="win-ctrl-btn" onClick={() => window.harmonyAPI?.minimize()} title="Minimize">
             <Minus size={13} />
           </button>

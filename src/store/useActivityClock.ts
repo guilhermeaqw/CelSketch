@@ -15,6 +15,9 @@ export function useActivityClock() {
       start = now;
       const end = Math.min(now,last+idle);
       if (!focused || scene.showWelcome || !scene.activeSceneId || end<=from || now-from>30000) return;
+      const warmup = isWarmup(scene);
+      if (!warmup && !scene.projectPath) return;
+      const id = warmup ? 'warmup' : 'file:' + scene.projectPath;
       const data = readActivity();
       const day = new Date(from);
       const midnight = new Date(day.getFullYear(),day.getMonth(),day.getDate()+1).getTime();
@@ -24,29 +27,13 @@ export function useActivityClock() {
         const next = dayKey(new Date(end));
         data.days[next] = (data.days[next] || 0) + end-midnight;
       }
-      const warmup = isWarmup(scene);
-      const draft = 'draft:'+scene.activeSceneId;
-      const id = scene.projectPath ? 'file:'+scene.projectPath : warmup ? 'warmup' : draft;
-      const prior = scene.projectPath ? data.projects[draft]?.ms || 0 : 0;
-      if (prior) delete data.projects[draft];
       data.projects[id] = {name:warmup ? 'Aquecimento' : scene.projectName || 'Sem título',
-        ms:(data.projects[id]?.ms || 0)+end-from+prior};
+        ms:(data.projects[id]?.ms || 0)+end-from};
       try { localStorage.setItem(activityKey,JSON.stringify(data)); } catch { /* Never interrupt editing. */ }
     }
     const stop = useHarmonyStore.subscribe(next => {
       if (scene.activeSceneId!==next.activeSceneId || scene.showWelcome!==next.showWelcome || scene.projectPath!==next.projectPath) {
         flush();
-        // First save may close the window before the next clock tick.
-        if (scene.activeSceneId===next.activeSceneId && !scene.projectPath && next.projectPath) {
-          const data=readActivity();
-          const draft='draft:'+scene.activeSceneId;
-          const file='file:'+next.projectPath;
-          if (data.projects[draft]) {
-            data.projects[file]={name:next.projectName, ms:(data.projects[file]?.ms || 0)+data.projects[draft].ms};
-            delete data.projects[draft];
-            try { localStorage.setItem(activityKey,JSON.stringify(data)); } catch { /* Keep the draft entry. */ }
-          }
-        }
       }
       scene=next;
     });

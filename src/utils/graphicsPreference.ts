@@ -1,9 +1,9 @@
-export type GraphicsPreference = 'auto' | 'cpu' | 'hybrid';
+export type GraphicsPreference = 'auto' | 'cpu' | 'gpu' | 'hybrid';
 
 const key = 'studio.graphicsPreference';
 
 function normalize(value: unknown): GraphicsPreference {
-  return value === 'cpu' || value === 'hybrid' ? value : 'auto';
+  return value === 'cpu' || value === 'gpu' || value === 'hybrid' ? value : 'auto';
 }
 
 function load(): GraphicsPreference {
@@ -16,8 +16,13 @@ function load(): GraphicsPreference {
 
 let preference = load();
 
+let profileFilters: (() => GraphicsPreference) | undefined;
+export function useProfileFilters(resolve: () => GraphicsPreference) {
+  profileFilters = resolve;
+}
+
 export function getGraphicsPreference(): GraphicsPreference {
-  return preference;
+  return profileFilters?.() ?? preference;
 }
 
 export function setGraphicsPreference(value: GraphicsPreference): void {

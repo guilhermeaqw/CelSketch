@@ -100,11 +100,11 @@ export function ActivityPanel() {
             </>
           )}
           {!visible.length && <p role="status">{projects.length ? 'Nenhum projeto encontrado.' :
-            'O tempo aparece aqui quando você começa a trabalhar em um projeto.'}</p>}
+            'A contagem começa quando você salva o projeto pela primeira vez.'}</p>}
           {visible.map(([id, project]) => (
             <button key={id} className="activity-row" onClick={() => setSelected(id)}
               title={id.startsWith('file:') ? id.slice(5) : project.name}>
-              <span>{project.name}{id.startsWith('draft:') && ' · Rascunho'}</span>
+              <span>{project.name}</span>
               <strong>{duration(project.ms)}</strong>
               <ChevronRight size={15} />
             </button>

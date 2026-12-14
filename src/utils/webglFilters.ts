@@ -105,111 +105,41 @@ void main() {
 }
 `;
 
-// Premultiplied-alpha Motion Blur shader (both / forward / backward)
-const MOTION_BLUR_FRAG = `#version 300 es
+// Offsets are in top-left canvas coordinates, matching blurUtils.
+const BLUR_FRAG = `#version 300 es
 precision highp float;
-in vec2 vUv;
+precision highp int;
 out vec4 outColor;
-uniform sampler2D uSrc;
-uniform vec2 uTexel;
-uniform vec2 uDir;     // (cos, -sin) in WebGL UV space
-uniform float uDist;
-uniform int uDirMode;  // 0=both, 1=forward, 2=backward
+uniform highp sampler2D uSrc;
 uniform int uTaps;
+uniform vec2 uCenter;
+uniform vec3 uSamples[35];
+uniform float uWeightSum;
+uniform bool uMotion;
 
 void main() {
-  vec3 accRgb = vec3(0.0);
-  float accA = 0.0;
-  float wSum = 0.0;
-  float denom = max(1.0, float(uTaps - 1));
-
-  for (int i = 0; i < 35; i++) {
+  ivec2 size = textureSize(uSrc, 0);
+  ivec2 p = ivec2(gl_FragCoord.xy);
+  p.y = size.y - 1 - p.y;
+  vec2 rel = vec2(p) - uCenter;
+  vec3 rgb = vec3(0.0);
+  float alpha = 0.0;
+  for (int i = 0; i < 35; ++i) {
     if (i >= uTaps) break;
-    float u = float(i) / denom;
-    float signedT = 0.0;
-    float wt = 1.0;
-    if (uDirMode == 1) {
-      signedT = u * uDist;
-      wt = 1.0 - u * 0.65;
-    } else if (uDirMode == 2) {
-      signedT = -u * uDist;
-      wt = 1.0 - u * 0.65;
-    } else {
-      signedT = (u - 0.5) * 2.0 * uDist;
-      wt = 1.0 - abs(u - 0.5) * 2.0 * 0.55;
-    }
-    vec2 uv = vUv - uDir * signedT * uTexel;
-    wSum += wt;
-    if (uv.x >= 0.0 && uv.x <= 1.0 && uv.y >= 0.0 && uv.y <= 1.0) {
-      vec4 s = texture(uSrc, uv);
-      if (s.a > 0.002) {
-        float aw = s.a * wt;
-        accRgb += s.rgb * aw;
-        accA += aw;
-      }
-    }
+    vec3 tap = uSamples[i];
+    // Round the displacement before adding the integer pixel to retain precision.
+    vec2 offset = uMotion ? tap.xy : mat2(tap.x, tap.y, -tap.y, tap.x) * rel;
+    ivec2 q = p + ivec2(floor(offset + 0.5));
+    if (any(lessThan(q, ivec2(0))) || any(greaterThanEqual(q, size))) continue;
+    q.y = size.y - 1 - q.y;
+    vec4 pixel = floor(texelFetch(uSrc, q, 0) * 255.0 + 0.5);
+    float weight = pixel.a * tap.z;
+    rgb += pixel.rgb * weight;
+    alpha += weight;
   }
-
-  float outA = clamp(accA / max(0.0001, wSum), 0.0, 1.0);
-  if (outA <= 0.002 || accA <= 0.0001) {
-    outColor = vec4(0.0);
-  } else {
-    outColor = vec4(clamp(accRgb / accA, 0.0, 1.0), outA);
-  }
-}
-`;
-
-// Premultiplied-alpha Radial Blur shader (zoom / spin)
-const RADIAL_BLUR_FRAG = `#version 300 es
-precision highp float;
-in vec2 vUv;
-out vec4 outColor;
-uniform sampler2D uSrc;
-uniform vec2 uSize;
-uniform vec2 uCenter;  // in pixels (cx, h - cy)
-uniform float uStrength;
-uniform int uSpin;     // 0=zoom, 1=spin
-uniform int uTaps;
-
-void main() {
-  vec2 px = vUv * uSize;
-  vec2 rel = px - uCenter;
-  float denom = max(1.0, float(uTaps - 1));
-  float maxFrac = (uStrength / 100.0) * 0.24;
-  float maxRad = (uStrength / 100.0) * 0.42;
-
-  vec3 accRgb = vec3(0.0);
-  float accA = 0.0;
-
-  for (int i = 0; i < 25; i++) {
-    if (i >= uTaps) break;
-    float u = float(i) / denom;
-    vec2 samplePx;
-    if (uSpin == 1) {
-      float ang = (u - 0.5) * maxRad;
-      float ca = cos(ang);
-      float sa = sin(ang);
-      samplePx = uCenter + vec2(rel.x * ca - rel.y * sa, rel.x * sa + rel.y * ca);
-    } else {
-      float sc = 1.0 - u * maxFrac;
-      samplePx = uCenter + rel * sc;
-    }
-    vec2 uv = samplePx / uSize;
-    if (uv.x >= 0.0 && uv.x <= 1.0 && uv.y >= 0.0 && uv.y <= 1.0) {
-      vec4 s = texture(uSrc, uv);
-      if (s.a > 0.002) {
-        accRgb += s.rgb * s.a;
-        accA += s.a;
-      }
-    }
-  }
-
-  float outA = clamp(accA / float(uTaps), 0.0, 1.0);
-  if (outA <= 0.002 || accA <= 0.0001) {
-    outColor = vec4(0.0);
-  } else {
-    outColor = vec4(clamp(accRgb / accA, 0.0, 1.0), outA);
-  }
+  // Off-canvas samples are transparent and still count in the denominator.
+  float a = floor(alpha / uWeightSum + 0.5);
+  outColor = a > 0.0 ? vec4(floor(rgb / alpha + 0.5), a) / 255.0 : vec4(0.0);
 }
 `;
 
@@ -218,6 +148,12 @@ function isSoftwareRenderer(gl: WebGL2RenderingContext): boolean {
   const info = gl.getExtension('WEBGL_debug_renderer_info');
   const name = gl.getParameter(info?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER);
   return /swiftshader|llvmpipe|softpipe|swrast|software|basic render driver|\bwarp\b/i.test(String(name));
+}
+
+function blurTaps(cfg: BlurSettings): number {
+  return cfg.mode === 'motion'
+    ? Math.max(9, Math.min(35, Math.round(cfg.radius * 0.9) | 1))
+    : Math.max(9, Math.min(25, Math.round(cfg.radius * 0.5) | 1));
 }
 
 class WebGLFilterEngine {
@@ -229,8 +165,7 @@ class WebGLFilterEngine {
   private lutTex: WebGLTexture | null = null;
   private progHsl: WebGLProgram | null = null;
   private progLevels: WebGLProgram | null = null;
-  private progMotion: WebGLProgram | null = null;
-  private progRadial: WebGLProgram | null = null;
+  private progBlur: WebGLProgram | null = null;
   private ready = false;
 
   private maxSize = 0;
@@ -318,10 +253,9 @@ class WebGLFilterEngine {
       this.lutTex = this.makeTex(gl, false);
       this.progHsl = this.link(gl, HSL_FRAG);
       this.progLevels = this.link(gl, LEVELS_FRAG);
-      this.progMotion = this.link(gl, MOTION_BLUR_FRAG);
-      this.progRadial = this.link(gl, RADIAL_BLUR_FRAG);
+      this.progBlur = this.link(gl, BLUR_FRAG);
       this.ready = Boolean(
-        this.vao && this.srcTex && this.lutTex && this.progHsl && this.progLevels && this.progMotion && this.progRadial
+        this.vao && this.srcTex && this.lutTex && this.progHsl && this.progLevels && this.progBlur
       );
     } catch {
       this.ready = false;
@@ -331,10 +265,10 @@ class WebGLFilterEngine {
   public isAvailable(): boolean {
     const mode = getGraphicsPreference();
     if (mode === 'cpu' || this.contextLost) return false;
-    // Try the browser's strict check first, even when hybrid was selected.
+    // Try the browser's strict check first, including explicit GPU requests.
     if (this.needsInit) this.init(true);
-    if (mode === 'hybrid' && this.strictContext && !this.gl) this.init(false);
-    if (mode === 'auto' && !this.strictContext) return false;
+    if (mode === 'gpu' && this.strictContext && !this.gl) this.init(false);
+    if (mode !== 'gpu' && !this.strictContext) return false;
     return this.ready && !!this.gl && !this.gl.isContextLost();
   }
 
@@ -380,7 +314,7 @@ class WebGLFilterEngine {
   }
 
   public applyHsl(src: HTMLCanvasElement | HTMLImageElement, dst: HTMLCanvasElement, steps: HsvAdjustment[]): boolean {
-    if (!this.isAvailable() || steps.length === 0 || steps.length > 8) return false;
+    if (!this.isAvailable()) return false;
     const w = src instanceof HTMLImageElement ? src.naturalWidth : src.width;
     const h = src instanceof HTMLImageElement ? src.naturalHeight : src.height;
     if (w <= 0 || h <= 0 || w > this.maxSize || h > this.maxSize) return false;
@@ -422,40 +356,50 @@ class WebGLFilterEngine {
   }
 
   public applyBlur(src: HTMLCanvasElement, dst: HTMLCanvasElement, cfg: BlurSettings): boolean {
-    if (!this.isAvailable() || cfg.mode === 'gaussian') return false;
+    if (!this.isAvailable()) return false;
     const w = src.width;
     const h = src.height;
     if (w <= 0 || h <= 0 || w > this.maxSize || h > this.maxSize) return false;
     const gl = this.gl!;
     this.uploadSource(src, w, h);
 
-    if (cfg.mode === 'motion') {
-      const dist = Math.max(1, Math.min(100, cfg.radius));
-      const rad = ((cfg.angle || 0) * Math.PI) / 180;
-      const taps = Math.max(9, Math.min(35, Math.round(dist * 0.9) | 1));
-      const dirMode = cfg.direction === 'forward' ? 1 : cfg.direction === 'backward' ? 2 : 0;
-      gl.useProgram(this.progMotion!);
-      gl.uniform1i(gl.getUniformLocation(this.progMotion!, 'uSrc'), 0);
-      gl.uniform2f(gl.getUniformLocation(this.progMotion!, 'uTexel'), 1 / w, 1 / h);
-      gl.uniform2f(gl.getUniformLocation(this.progMotion!, 'uDir'), Math.cos(rad), -Math.sin(rad));
-      gl.uniform1f(gl.getUniformLocation(this.progMotion!, 'uDist'), dist);
-      gl.uniform1i(gl.getUniformLocation(this.progMotion!, 'uDirMode'), dirMode);
-      gl.uniform1i(gl.getUniformLocation(this.progMotion!, 'uTaps'), taps);
-      gl.drawArrays(gl.TRIANGLES, 0, 3);
-      return this.blitToDst(dst, w, h);
+    const motion = cfg.mode === 'motion';
+    const taps = blurTaps(cfg);
+    const samples = new Float32Array(taps * 3);
+    const radius = Math.max(1, Math.min(motion ? 100 : 80, cfg.radius));
+    const rad = ((cfg.angle || 0) * Math.PI) / 180;
+    const dx = Math.cos(rad), dy = Math.sin(rad);
+    const spin = radius / 100 * 0.42;
+    const zoom = radius / 100 * 0.24;
+    let weightSum = 0;
+    // Match the CPU's Float32 tables once per draw, not per fragment.
+    for (let i = 0; i < taps; i++) {
+      const u = i / (taps - 1);
+      let weight = 1;
+      if (motion) {
+        const both = cfg.direction !== 'forward' && cfg.direction !== 'backward';
+        const t = both ? (u - 0.5) * 2 : cfg.direction === 'forward' ? u : -u;
+        weight = 1 - Math.abs(t) * (both ? 0.55 : 0.65);
+        samples[i * 3] = Math.round(Math.fround(-dx * (t * radius)));
+        samples[i * 3 + 1] = Math.round(Math.fround(-dy * (t * radius)));
+      } else if (cfg.radialStyle === 'spin') {
+        const angle = (u - 0.5) * spin;
+        samples[i * 3] = Math.fround(Math.cos(angle)) - 1;
+        samples[i * 3 + 1] = Math.sin(angle);
+      } else {
+        samples[i * 3] = Math.fround(1 - u * zoom) - 1;
+      }
+      samples[i * 3 + 2] = weight;
+      weightSum += weight;
     }
-
-    const strength = Math.max(1, Math.min(80, cfg.radius));
-    const taps = Math.max(9, Math.min(25, Math.round(strength * 0.5) | 1));
-    const cx = (cfg.centerX ?? 0.5) * w;
-    const cy = (1 - (cfg.centerY ?? 0.5)) * h;
-    gl.useProgram(this.progRadial!);
-    gl.uniform1i(gl.getUniformLocation(this.progRadial!, 'uSrc'), 0);
-    gl.uniform2f(gl.getUniformLocation(this.progRadial!, 'uSize'), w, h);
-    gl.uniform2f(gl.getUniformLocation(this.progRadial!, 'uCenter'), cx, cy);
-    gl.uniform1f(gl.getUniformLocation(this.progRadial!, 'uStrength'), strength);
-    gl.uniform1i(gl.getUniformLocation(this.progRadial!, 'uSpin'), cfg.radialStyle === 'spin' ? 1 : 0);
-    gl.uniform1i(gl.getUniformLocation(this.progRadial!, 'uTaps'), taps);
+    const program = this.progBlur!;
+    gl.useProgram(program);
+    gl.uniform1i(gl.getUniformLocation(program, 'uSrc'), 0);
+    gl.uniform1i(gl.getUniformLocation(program, 'uMotion'), Number(motion));
+    gl.uniform2f(gl.getUniformLocation(program, 'uCenter'), (cfg.centerX ?? 0.5) * w, (cfg.centerY ?? 0.5) * h);
+    gl.uniform1i(gl.getUniformLocation(program, 'uTaps'), taps);
+    gl.uniform3fv(gl.getUniformLocation(program, 'uSamples[0]'), samples);
+    gl.uniform1f(gl.getUniformLocation(program, 'uWeightSum'), weightSum);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     return this.blitToDst(dst, w, h);
   }
@@ -463,9 +407,23 @@ class WebGLFilterEngine {
 
 let sharedEngine: WebGLFilterEngine | undefined;
 
-function tryFilter(apply: (engine: WebGLFilterEngine) => boolean): boolean {
+// Heuristic work units: one LUT lookup per pixel, weighted for HSL steps
+// and blur samples. Each invocation runs on one path only.
+const HYBRID_THRESHOLD = 512 * 512;
+
+function tryFilter(
+  src: HTMLCanvasElement | HTMLImageElement,
+  workPerPixel: number,
+  apply: (engine: WebGLFilterEngine) => boolean
+): boolean {
   if (getGraphicsPreference() === 'cpu' || typeof document === 'undefined') return false;
   try {
+    if (getGraphicsPreference() === 'hybrid') {
+      const pixels = src instanceof HTMLImageElement
+        ? src.naturalWidth * src.naturalHeight
+        : src.width * src.height;
+      if (pixels * workPerPixel < HYBRID_THRESHOLD) return false;
+    }
     return apply(sharedEngine ??= new WebGLFilterEngine());
   } catch {
     // Uploads and canvas copies can also throw instead of setting a GL error.
@@ -474,13 +432,15 @@ function tryFilter(apply: (engine: WebGLFilterEngine) => boolean): boolean {
 }
 
 export function applyHslWebGL(src: HTMLCanvasElement | HTMLImageElement, dst: HTMLCanvasElement, steps: HsvAdjustment[]): boolean {
-  return tryFilter(engine => engine.applyHsl(src, dst, steps));
+  if (!steps.length || steps.length > 8) return false;
+  return tryFilter(src, 4 * steps.length, engine => engine.applyHsl(src, dst, steps));
 }
 
 export function applyLevelsWebGL(src: HTMLCanvasElement | HTMLImageElement, dst: HTMLCanvasElement, lut: Uint8Array): boolean {
-  return tryFilter(engine => engine.applyLevels(src, dst, lut));
+  return tryFilter(src, 1, engine => engine.applyLevels(src, dst, lut));
 }
 
 export function applyBlurWebGL(src: HTMLCanvasElement, dst: HTMLCanvasElement, cfg: BlurSettings): boolean {
-  return tryFilter(engine => engine.applyBlur(src, dst, cfg));
+  if (cfg.mode === 'gaussian') return false;
+  return tryFilter(src, blurTaps(cfg), engine => engine.applyBlur(src, dst, cfg));
 }

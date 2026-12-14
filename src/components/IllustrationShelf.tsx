@@ -1,25 +1,12 @@
 import { LayerMenu, sizeKey } from './LayerMenu';
 import { editLayers } from '../store/editLayers';
+import './PanelContents.css';
 import './LayerPanel.css';
 import { LayerThumbnail } from './LayerThumbnail';
 import { useRef, useState, type CSSProperties } from 'react';
-import { Eye, EyeOff, Plus, Paintbrush, Folder, FolderOpen, Layers, Camera, Lock, Unlock, Blend, Shield, CornerDownRight } from 'lucide-react';
+import { Eye, EyeOff, Plus, Folder, FolderOpen, Layers, Camera, Lock, Unlock, Blend, Shield, CornerDownRight } from 'lucide-react';
 import { useHarmonyStore } from '../store/useHarmonyStore';
-import { useStudio } from '../store/illustration';
-import { brushLabel } from './rightpanel/BrushGalleryTab';
 
-export function BrushPicker() {
-  const favorites = useStudio(s => s.favorites);
-  const preset = useHarmonyStore(s => s.activeBrushPreset);
-  const { selectBrushPreset, setRightTab } = useHarmonyStore.getState();
-  return <div className="illustration-brushes" role="group" aria-label="Pincéis">
-    <button className="icon-btn" title="Abrir galeria de pincéis" onClick={() => setRightTab('brushes')}><Paintbrush size={14}/><span>{brushLabel(preset)}</span></button>
-    {favorites.length > 0 && <select className="harmony-input" aria-label="Pincéis favoritos" value={favorites.includes(preset) ? preset : ''} onChange={e => {
-      const id = favorites.find(item => item === e.target.value);
-      if (id) selectBrushPreset(id);
-    }}><option value="" disabled>Favoritos</option>{favorites.map(id => <option key={id} value={id}>{brushLabel(id)}</option>)}</select>}
-  </div>;
-}
 const blendModes = {
   'source-over':'Normal', multiply:'Multiplicar', screen:'Trama', overlay:'Sobrepor',
   darken:'Escurecer', lighten:'Clarear', 'color-dodge':'Subexposição de cor',
@@ -55,7 +42,7 @@ export function IllustrationShelf() {
     if (name.trim()) actions.renameLayer(id,name.trim());
     setEditing(null);
   }
-  return <section className="illustration-shelf" data-size={size} aria-label="Camadas">
+  return <section className="illustration-shelf panel-layers" data-size={size} aria-label="Camadas">
     <header><strong>Camadas{selected.length>1 && <small>{selected.length}</small>}</strong><div className="layer-actions" role="group" aria-label="Ações de camada">
       <div className="layer-create">
         <button className="icon-btn" title="Nova camada" onClick={()=>actions.addLayer()}><Plus size={15}/></button>
@@ -100,6 +87,5 @@ export function IllustrationShelf() {
           <button className="layer-name" title={layer.name+' · Duplo clique para renomear'} aria-pressed={selectedIds.includes(layer.id)} onClick={e=>select(layer.id,e)} onDoubleClick={()=>setEditing(layer.id)}>{layer.name}</button>}
       </div>)}
     </div></div>
-    <BrushPicker/>
   </section>;
 }

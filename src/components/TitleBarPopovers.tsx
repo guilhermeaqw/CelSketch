@@ -5,14 +5,10 @@ import { FolderOpen, Trash2, Video } from 'lucide-react';
 import { useHarmonyStore } from '../store/useHarmonyStore';
 
 function StrokeControls() {
-  const smoothing = useHarmonyStore(s => s.brushSmoothing);
   const erasing = useHarmonyStore(s => s.activeTool === 'eraser');
   const opacity = useHarmonyStore(s => erasing ? s.eraserOpacity : s.brushOpacity);
-  const { setBrushSmoothing, setBrushOpacity, setEraserOpacity } = useHarmonyStore.getState();
+  const { setBrushOpacity, setEraserOpacity } = useHarmonyStore.getState();
   return <div className="stroke-controls">
-    <label>Estabilização <output>{smoothing}%</output>
-      <input type="range" min={0} max={100} value={smoothing} onChange={e=>setBrushSmoothing(+e.target.value)}/>
-    </label>
     <label>{erasing?'Opacidade da borracha':'Opacidade do pincel'} <output>{Math.round(opacity*100)}%</output>
       <input type="range" min={5} max={100} value={Math.round(opacity*100)} onChange={e=>(erasing?setEraserOpacity:setBrushOpacity)(+e.target.value/100)}/>
     </label>

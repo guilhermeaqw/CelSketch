@@ -116,3 +116,12 @@ html[data-theme=light] .cs-conflict { color: #8b4500; }
   .cs-pref, .cs-key-row { flex-wrap: wrap; gap: 5px; }
   .cs-pref > :first-child { flex: 1 1 170px; }
 }
+
+.cs-settings:has(.cs-graphics) { height: min(554px,94vh); }
+.cs-settings fieldset.cs-graphics { padding:0; margin-top:10px; }
+.cs-settings .cs-graphics legend { margin-bottom:6px; }
+.cs-settings .cs-graphics .cs-pref { padding:9px 0; }
+.cs-graphics:disabled .cs-pref { color:var(--text-muted); cursor:default; }
+.cs-settings .cs-graphics :disabled { opacity:.85; cursor:default; filter:grayscale(1); }
+.cs-settings .cs-modes label:last-child { flex:1.35; }
+@media(max-width:680px) { .cs-settings .cs-modes { display:grid; grid-template-columns:repeat(3,1fr); } }

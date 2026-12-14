@@ -839,7 +839,6 @@ export const createCelAndStrokeSlice = (set: HarmonySet, _get: HarmonyGet) => ({
 
   toggleTimelapseRecording: () => set((s) => ({ timelapseRecording: !s.timelapseRecording })),
   setTimelapseRootDir: (timelapseRootDir) => set({ timelapseRootDir }),
-  setPerformanceMode: (performanceMode) => set({ performanceMode }),
   pushTimelapseFrame: (dataUrl) =>
     set((s) => ({
       timelapseFrames: [...s.timelapseFrames.slice(-1499), dataUrl]

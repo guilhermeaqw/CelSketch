@@ -2,8 +2,12 @@
 
 ## Pendentes
 
+### Próximo objetivo
+- [ ] Personalizar todo o espaço de trabalho por arraste, incluindo ferramentas, painéis e timeline.
+- [ ] Reposicionar, encaixar, redimensionar, recolher, restaurar e maximizar painéis sem setas repetidas.
+- [ ] Lembrar cada layout e permitir restaurar o padrão.
+
 ### Desempenho
-- [ ] Medir 100 traços em 4K com e sem timelapse, incluindo atrasos e memória.
 - [ ] Testar com mesa digitalizadora e em PC de entrada sem GPU dedicada.
 - [ ] Comparar filtros em Automático, CPU e CPU + GPU.
 - [ ] Reduzir alocações por traço e medir o ganho.
@@ -35,6 +39,11 @@
 ## Concluídas
 
 ### Em desenvolvimento local
+- [x] Medir 100 traços em 1080p e 4K com e sem timelapse.
+- [x] Corrigir capturas repetidas e reduzir o custo da gravação.
+- [x] Corrigir diferenças dos desfoques entre CPU e GPU nos 64 casos de filtros.
+- [x] Adicionar perfis gráficos e ajustes personalizados persistentes.
+- [x] Fixar o estabilizador e excluir rascunhos da contagem de atividade.
 - [x] Simplificar Filtros, Opções e a barra de ações.
 - [x] Organizar as configurações por assunto.
 - [x] Criar a prévia de atualização com progresso, reinício e confirmação.

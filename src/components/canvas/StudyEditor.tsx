@@ -3,7 +3,7 @@ import type { Limb, Study, SavedStudy, Vec } from '../../types/study';
 import { dragVector, studyMesh } from '../../utils/studyMesh';
 
 import { useHarmonyStore } from '../../store/useHarmonyStore';
-import { detectIsWeakHardware } from '../../utils/canvasRenderer';
+import { resolveGraphics } from '../../utils/graphicsProfiles';
 import { studyPreviewSize } from '../../utils/bitmapBudget';
 
 type Region = Limb | 'head' | 'torso' | 'move' | 'turn' | 'light';
@@ -127,8 +127,8 @@ export default function StudyEditor({
   }
 
   function lock() {
-    const mode = useHarmonyStore.getState().performanceMode;
-    const eco = mode === 'eco' || (mode === 'auto' && detectIsWeakHardware());
+    const {performanceMode, customGraphics} = useHarmonyStore.getState();
+    const eco = !resolveGraphics(performanceMode, customGraphics).studyDetail;
     const size = studyPreviewSize(s.size, eco);
     const preview = encodePreview(size) ?? encodePreview(Math.floor(size / 2));
     if (!preview) {

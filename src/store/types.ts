@@ -1,3 +1,4 @@
+import type { PerformanceMode, GraphicsSettings } from '../utils/graphicsProfiles';
 import type { SavedStudy } from '../types/study';
 import type { StateCreator } from 'zustand';
 import type { LevelsAdjustment } from '../utils/levelsUtils';
@@ -169,7 +170,9 @@ export interface HarmonyState {
   timelapseFrames: string[];
 
   // Performance mode ('auto' | 'eco' | 'ultra')
-  performanceMode: 'auto' | 'eco' | 'ultra';
+  performanceMode: PerformanceMode;
+  customGraphics: GraphicsSettings | null;
+  setCustomGraphics: (patch: Partial<GraphicsSettings>) => void;
 
   // View state
   showWelcome: boolean;
@@ -397,7 +400,7 @@ export interface HarmonyState {
   deleteStrokes: (strokeIds: string[]) => void;
   toggleTimelapseRecording: () => void;
   setTimelapseRootDir: (dir: string | null) => void;
-  setPerformanceMode: (mode: 'auto' | 'eco' | 'ultra') => void;
+  setPerformanceMode: (mode: HarmonyState['performanceMode']) => void;
   pushTimelapseFrame: (dataUrl: string) => void;
   clearTimelapse: () => void;
   clearCurrentFrame: () => void;

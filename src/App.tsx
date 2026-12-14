@@ -5,6 +5,7 @@ import type { RecoveryEntry } from './types/harmony';
 import type { LibraryAction } from '../electron/libraryAction';
 import { useStudio } from './store/illustration';
 import { IllustrationShelf } from './components/IllustrationShelf';
+import { StabilizerControl } from './components/StabilizerControl';
 import { FocusBrushControls } from './components/FocusBrushControls';
 import React, { Suspense, lazy, useEffect, useState } from 'react';
 import './DrawingChrome.css';
@@ -14,7 +15,9 @@ import { TitleBar } from './components/TitleBar';
 import { ToolsBar } from './components/ToolsBar';
 import { WarmupGuide } from './components/WarmupGuide';
 import { CanvasStage } from './components/CanvasStage';
-import { RightPanel } from './components/RightPanel';
+import { PanelWorkspace } from './components/PanelWorkspace';
+import { useLayoutStore } from './store/panelLayout';
+import { ColorPanel, PropertiesPanel } from './components/RightPanel';
 import { TimelinePanel } from './components/TimelinePanel';
 import { DockablePanel } from './components/DockablePanel';
 import { useHarmonyStore } from './store/useHarmonyStore';
@@ -492,7 +495,7 @@ export const App: React.FC = () => {
         if (warmup) {
           e.preventDefault();
           s.setCurrentFrame(s.currentFrame + (forward ? 1 : -1));
-        } else if (workspace === 'animation' && !focused) {
+        } else if (!focused && !useLayoutStore.getState()[workspace].hidden.includes('timeline')) {
           e.preventDefault();
           if (e.altKey) forward ? s.jumpToNextDrawing() : s.jumpToPrevDrawing();
           else forward ? s.nextFrame() : s.prevFrame();
@@ -773,103 +776,10 @@ export const App: React.FC = () => {
       <TitleBar onOpenWheel={() => setWheelOrigin({x:window.innerWidth/2,y:window.innerHeight/2})} />
       {wheelOrigin && <Suspense fallback={null}><ToolWheel origin={wheelOrigin} onClose={()=>setWheelOrigin(null)} /></Suspense>}
 
-      <div className="workspace-main">
-        <DockablePanel
-          key={workspace + "Tools"}
-          workspace={workspace}
-          title="Tools"
-          dockSide="left"
-          defaultDockedSize={46}
-          minDockedSize={42}
-          maxDockedSize={140}
-          defaultFloatPos={{ x: 24, y: 90 }}
-          defaultFloatSize={{ w: 92, h: 360 }}
-        >
-          <ToolsBar />
-        </DockablePanel>
-
-        <div className="center-pane" onPointerMove={e => { if (!e.buttons) pointer.current = { x:e.clientX,y:e.clientY }; }}>
-          <div className="panel-tabs scene-strip" ref={sceneStrip} role="group" aria-label="Cenas abertas">
-            {openScenes.map((scene) => {
-              const isActive = scene.id === activeSceneId;
-              const tabDirty = isActive ? isDirty : scene.isDirty;
-              return (
-                <div
-                  key={scene.id}
-                  onClick={() => switchSceneTab(scene.id)}
-                  className={`panel-tab ${isActive ? 'active' : ''}`}
-                >
-                  <button
-                    className="scene-name"
-                    aria-pressed={isActive}
-                    title={scene.name + '.celsketch'}
-                  >
-                    <span>{scene.name}</span>
-                    {tabDirty && <b aria-label="Alterações não salvas">*</b>}
-                  </button>
-                  <button
-                    className="scene-close"
-                    aria-label={'Fechar cena ' + scene.name}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      if (tabDirty) {
-                        const ok = window.confirm(
-                          `A cena "${scene.name}" tem alterações não salvas. Deseja fechar mesmo assim?`
-                        );
-                        if (!ok) return;
-                      }
-                      const api = window.harmonyAPI;
-                      const last = openScenes.length === 1 && api?.openLauncher && api.confirmClose;
-                      if (last) setReturningToLibrary(true);
-                      closeSceneTab(scene.id);
-                      void discardSceneRecovery(scene.id).catch(console.warn).then(async () => {
-                        if (!last || useHarmonyStore.getState().openScenes.length) return;
-                        const result = await api.openLauncher!();
-                        if (result.ok && !useHarmonyStore.getState().openScenes.length) {
-                          await api.confirmClose!(false);
-                        }
-                      }).catch(console.warn).finally(() => setReturningToLibrary(false));
-                    }}
-                    title="Fechar cena"
-                  >
-                    <X size={11} />
-                  </button>
-                </div>
-              );
-            })}
-            <button
-              onClick={() => useHarmonyStore.getState().setNewProjectModalOpen(true)}
-              title="Nova cena em nova aba (Ctrl+N)"
-              className="scene-add"
-            >
-              <Plus size={13} />
-            </button>
-            <button className="icon-btn focus-enter" onClick={() => setFocused(true)} title="Modo de desenho focado (F8)">
-              <Maximize2 size={14} />
-            </button>
-          </div>
-
-          {focused && <FocusBrushControls onExit={() => setFocused(false)} />}
-          {warmup && <WarmupGuide />}
-          <CanvasStage />
-        </div>
-
-        <DockablePanel
-          key={workspace + "Colour & Brushes"}
-          workspace={workspace}
-          title="Colour & Brushes"
-          dockSide="right"
-          defaultDockedSize={285}
-          minDockedSize={210}
-          maxDockedSize={560}
-          defaultFloatPos={{ x: 960, y: 90 }}
-          defaultFloatSize={{ w: 290, h: 460 }}
-        >
-          <RightPanel />
-          {workspace === "illustration" && <IllustrationShelf />}
-        </DockablePanel>
-
-        {notesPanelOpen && (
+      <PanelWorkspace workspace={workspace} focused={focused} contents={{
+        tools:<ToolsBar />, color:<ColorPanel />, properties:<PropertiesPanel />,
+        layers:<IllustrationShelf />, timeline:<TimelinePanel hidden={focused} />
+      }} notes={notesPanelOpen && (
           <DockablePanel
             key={workspace + "Tarefas & Notas"}
             workspace={workspace}
@@ -886,22 +796,77 @@ export const App: React.FC = () => {
               <NotesChecklistPanel />
             </Suspense>
           </DockablePanel>
-        )}
-      </div>
+      )}>
+        <div className="center-pane" onPointerMove={e => { if (!e.buttons) pointer.current = { x:e.clientX,y:e.clientY }; }}>
+          <div className="panel-tabs scene-header">
+            <div className="scene-strip" ref={sceneStrip} role="group" aria-label="Cenas abertas">
+              {openScenes.map((scene) => {
+                const isActive = scene.id === activeSceneId;
+                const tabDirty = isActive ? isDirty : scene.isDirty;
+                return (
+                  <div
+                    key={scene.id}
+                    onClick={() => switchSceneTab(scene.id)}
+                    className={`panel-tab ${isActive ? 'active' : ''}`}
+                  >
+                    <button
+                      className="scene-name"
+                      aria-pressed={isActive}
+                      title={scene.name + '.celsketch'}
+                    >
+                      <span>{scene.name}</span>
+                      {tabDirty && <b aria-label="Alterações não salvas">*</b>}
+                    </button>
+                    <button
+                      className="scene-close"
+                      aria-label={'Fechar cena ' + scene.name}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (tabDirty) {
+                          const ok = window.confirm(
+                            `A cena "${scene.name}" tem alterações não salvas. Deseja fechar mesmo assim?`
+                          );
+                          if (!ok) return;
+                        }
+                        const api = window.harmonyAPI;
+                        const last = openScenes.length === 1 && api?.openLauncher && api.confirmClose;
+                        if (last) setReturningToLibrary(true);
+                        closeSceneTab(scene.id);
+                        void discardSceneRecovery(scene.id).catch(console.warn).then(async () => {
+                          if (!last || useHarmonyStore.getState().openScenes.length) return;
+                          const result = await api.openLauncher!();
+                          if (result.ok && !useHarmonyStore.getState().openScenes.length) {
+                            await api.confirmClose!(false);
+                          }
+                        }).catch(console.warn).finally(() => setReturningToLibrary(false));
+                      }}
+                      title="Fechar cena"
+                    >
+                      <X size={11} />
+                    </button>
+                  </div>
+                );
+              })}
+              <button
+                onClick={() => useHarmonyStore.getState().setNewProjectModalOpen(true)}
+                title="Nova cena em nova aba (Ctrl+N)"
+                className="scene-add"
+              >
+                <Plus size={13} />
+              </button>
+            </div>
+            {!focused && <StabilizerControl />}
+            <button className="icon-btn focus-enter" onClick={() => setFocused(true)} title="Modo de desenho focado (F8)">
+              <Maximize2 size={14} />
+            </button>
+          </div>
 
-      {workspace === "animation" && <DockablePanel
-        key={workspace + "Timeline"}
-        workspace={workspace}
-        title="Timeline"
-        dockSide="bottom"
-        defaultDockedSize={225}
-        minDockedSize={120}
-        maxDockedSize={480}
-        defaultFloatPos={{ x: 140, y: 520 }}
-        defaultFloatSize={{ w: 860, h: 240 }}
-      >
-        <TimelinePanel hidden={focused} />
-      </DockablePanel>}
+          {focused && <FocusBrushControls onExit={() => setFocused(false)} />}
+          {warmup && <WarmupGuide />}
+          <CanvasStage />
+        </div>
+
+      </PanelWorkspace>
       <Suspense fallback={null}>
         <LazyModalHost closeConfirmOpen={closeConfirmOpen} onCloseConfirm={() => setCloseConfirmOpen(false)} />
       </Suspense>

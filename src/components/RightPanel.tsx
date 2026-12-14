@@ -1,6 +1,6 @@
-import './RightPanel.layers.css';
+import './PanelContents.css';
 import { StudioNav } from './StudioNav';
-import { Palette, SlidersHorizontal, Brush } from 'lucide-react';
+import { Palette, SlidersHorizontal, Brush, Paintbrush } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
 import { Plus, Video, Eye, EyeOff, RotateCcw, Trash2, Sparkles, Grid } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
@@ -10,11 +10,82 @@ import { CAMERA_EFFECT_PRESETS, getInterpolatedCamera } from '../utils/cameraUti
 import { BrushGalleryTab, brushLabel, BrushStrokeThumbnail } from './rightpanel/BrushGalleryTab';
 import { ColorPanelTab } from './rightpanel/ColorPanelTab';
 
-import { BrushPicker } from './IllustrationShelf';
 import { useStudio } from '../store/illustration';
 
-export const RightPanel: React.FC = () => {
-  const showFavorites = useStudio(s => s.workspace === 'animation' && s.favorites.length > 0);
+export function BrushPicker() {
+  const favorites = useStudio(s => s.favorites);
+  const preset = useHarmonyStore(s => s.activeBrushPreset);
+  const { selectBrushPreset, setRightTab } = useHarmonyStore.getState();
+  return <div className="illustration-brushes" role="group" aria-label="Pincéis">
+    <button className="icon-btn" title="Abrir galeria de pincéis" onClick={() => setRightTab('brushes')}><Paintbrush size={14}/><span>{brushLabel(preset)}</span></button>
+    {favorites.length > 0 && <select className="harmony-input" aria-label="Pincéis favoritos" value={favorites.includes(preset) ? preset : ''} onChange={e => {
+      const id = favorites.find(item => item === e.target.value);
+      if (id) selectBrushPreset(id);
+    }}><option value="" disabled>Favoritos</option>{favorites.map(id => <option key={id} value={id}>{brushLabel(id)}</option>)}</select>}
+  </div>;
+}
+
+function ColorControls() {
+  const { activeColor, secondaryColor, recentColors, setActiveColor, pushRecentColor, swapColors } =
+    useHarmonyStore(useShallow(s => ({
+      activeColor: s.activeColor,
+      secondaryColor: s.secondaryColor,
+      recentColors: s.recentColors,
+      setActiveColor: s.setActiveColor,
+      pushRecentColor: s.pushRecentColor,
+      swapColors: s.swapColors
+    })));
+  return (
+    <ColorPanelTab
+      activeColor={activeColor}
+      secondaryColor={secondaryColor}
+      recentColors={recentColors}
+      onChangeColor={setActiveColor}
+      onPushRecentColor={pushRecentColor}
+      onSwapColors={swapColors}
+    />
+  );
+}
+
+export function ColorPanel() {
+  return (
+    <div className="right-pane panel-contents" data-inspector="colour">
+      <ColorControls />
+    </div>
+  );
+}
+
+const toolTabs = [
+  { id: 'properties', label: 'Ferramenta', icon: SlidersHorizontal },
+  { id: 'brushes', label: 'Pincéis', icon: Brush }
+] as const;
+const inspectorTabs = [{ id: 'colour', label: 'Cor', icon: Palette }, ...toolTabs] as const;
+
+export function PropertiesPanel() {
+  const tab = useHarmonyStore(s => s.rightTab === 'brushes' ? 'brushes' : 'properties');
+  const setRightTab = useHarmonyStore(s => s.setRightTab);
+  return (
+    <div className="right-pane panel-contents" data-inspector={tab}>
+      <StudioNav label="Propriedades e pincéis" value={tab} onChange={setRightTab} choices={toolTabs} />
+      <ToolContents rightTab={tab} />
+    </div>
+  );
+}
+
+// Compatibility for hosts that still dock all three tabs together.
+export function RightPanel() {
+  const tab = useHarmonyStore(s => s.rightTab);
+  const setRightTab = useHarmonyStore(s => s.setRightTab);
+  return (
+    <div className="right-pane" data-inspector={tab}>
+      <StudioNav label="Inspetor" value={tab} onChange={setRightTab} choices={inspectorTabs} />
+      {tab === 'colour' ? <ColorControls /> : <ToolContents rightTab={tab} />}
+    </div>
+  );
+}
+
+function ToolContents({ rightTab }: { rightTab: 'properties' | 'brushes' }) {
+  const showPicker = useStudio(s => s.workspace === 'illustration' || s.favorites.length > 0);
   const bucketProbe = useHarmonyStore(s => s.bucketProbe);
   const { setBucketProbe } = useHarmonyStore.getState();
   const [showEffectPicker, setShowEffectPicker] = useState(false);
@@ -32,7 +103,6 @@ export const RightPanel: React.FC = () => {
   }, []);
 
   const {
-    rightTab,
     activeTool,
     activeBrushPreset,
     activeColor,
@@ -62,7 +132,6 @@ export const RightPanel: React.FC = () => {
     liquifyMode,
     liquifySize,
     liquifyStrength,
-    recentColors,
     hasActiveSelection,
     activeSelectionInverted,
     layers,
@@ -72,7 +141,6 @@ export const RightPanel: React.FC = () => {
     cameraGuides
   } = useHarmonyStore(
     useShallow((s) => ({
-      rightTab: s.rightTab,
       activeTool: s.activeTool,
       activeBrushPreset: s.activeBrushPreset,
       activeColor: s.activeColor,
@@ -102,7 +170,6 @@ export const RightPanel: React.FC = () => {
       liquifyMode: s.liquifyMode,
       liquifySize: s.liquifySize,
       liquifyStrength: s.liquifyStrength,
-      recentColors: s.recentColors,
       hasActiveSelection: Boolean(s.activeSelectionPoly && s.activeSelectionPoly.length >= 3),
       activeSelectionInverted: s.activeSelectionInverted,
       layers: s.layers,
@@ -125,9 +192,6 @@ export const RightPanel: React.FC = () => {
   const {
     setRightTab,
     selectBrushPreset,
-    setActiveColor,
-    swapColors,
-    pushRecentColor,
     setBrushSize,
     setBrushMinSize,
     setUsePressure,
@@ -169,24 +233,8 @@ export const RightPanel: React.FC = () => {
   const lightInk = 0.299 * (rgb >> 16) + 0.587 * ((rgb >> 8) & 255) + 0.114 * (rgb & 255) > 140;
 
   return (
-    <div className="right-pane" data-inspector={rightTab}>
-      <StudioNav label="Inspetor" value={rightTab} onChange={setRightTab} choices={[
-        { id:'colour',label:'Cor',icon:Palette }, { id:'properties',label:'Ferramenta',icon:SlidersHorizontal },
-        { id:'brushes',label:'Pincéis',icon:Brush }
-      ]}/>
-      {showFavorites && <BrushPicker />}
-
-      {/* COLOUR WHEEL TAB */}
-      {rightTab === 'colour' && (
-        <ColorPanelTab
-          activeColor={activeColor}
-          secondaryColor={secondaryColor}
-          recentColors={recentColors}
-          onChangeColor={setActiveColor}
-          onPushRecentColor={pushRecentColor}
-          onSwapColors={swapColors}
-        />
-      )}
+    <>
+      {showPicker && <BrushPicker />}
 
       {/* TOOL PROPERTIES TAB (Contextual & Clean) */}
       {rightTab === 'properties' && (
@@ -1373,6 +1421,6 @@ export const RightPanel: React.FC = () => {
           onSelectEraser={setEraserPreset}
         />
       )}
-    </div>
+    </>
   );
-};
+}

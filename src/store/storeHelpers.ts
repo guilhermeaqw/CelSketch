@@ -324,6 +324,7 @@ export const PREF_KEYS = [
   'autoSaveIntervalSec',
   'timelapseRootDir',
   'performanceMode',
+  'customGraphics',
   'showBrushSizeHud'
 ] as const;
 

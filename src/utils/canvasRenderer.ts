@@ -40,33 +40,7 @@ const sketchSutImg = preloadBrushImg(SKETCH_SUT_TIP_URL);
 const sketchPaperImg = preloadBrushImg(SKETCH_SUT_PAPER_URL);
 
 // Adaptive hardware detection & Eco mode scaling (runs smoothly on no-GPU PCs, scales up on strong GPUs)
-let cachedWeakHardware: boolean | null = null;
 let globalEcoMode = false;
-
-export function detectIsWeakHardware(): boolean {
-  if (cachedWeakHardware !== null) return cachedWeakHardware;
-  try {
-    const cores = navigator.hardwareConcurrency || 4;
-    const c = document.createElement('canvas');
-    const gl = c.getContext('webgl') || c.getContext('experimental-webgl');
-    if (!gl) {
-      cachedWeakHardware = true;
-      return true;
-    }
-    const dbg = (gl as WebGLRenderingContext).getExtension('WEBGL_debug_renderer_info');
-    if (dbg) {
-      const renderer = String((gl as WebGLRenderingContext).getParameter(dbg.UNMASKED_RENDERER_WEBGL) || '');
-      if (/swiftshader|basic render|llvmpipe|software|mesa|virgl/i.test(renderer)) {
-        cachedWeakHardware = true;
-        return true;
-      }
-    }
-    cachedWeakHardware = cores <= 4;
-  } catch {
-    cachedWeakHardware = false;
-  }
-  return cachedWeakHardware;
-}
 
 export function setGlobalEcoMode(eco: boolean) {
   globalEcoMode = eco;
@@ -1532,6 +1506,14 @@ export function withLayerMasks<T extends DrawingLayer>(
   };
 }
 
+// Only the most recent rasterization can own the shared scratch surface.
+// No additional full-resolution bitmap is retained.
+export interface CaptureRaster {
+  strokes?: readonly Stroke[];
+  eco?: boolean;
+}
+let scratchOwner: CaptureRaster | undefined;
+
 export function renderFrameToCanvas(
   canvas: HTMLCanvasElement,
   layers: DrawingLayer[],
@@ -1540,7 +1522,8 @@ export function renderFrameToCanvas(
   height: number,
   bgColor: string | null = '#ffffff',
   useCamera = true,
-  postProcess?: PostProcessSettings | null
+  postProcess?: PostProcessSettings | null,
+  captureRaster?: CaptureRaster
 ) {
   if (canvas.width !== width || canvas.height !== height) {
     canvas.width = width;
@@ -1566,6 +1549,9 @@ export function renderFrameToCanvas(
 
   // Group clipping masks with their base layer BEFORE visibility filtering so hiding a base hides its clipped children cleanly!
   const drawingStack = [...layers].reverse().filter((l) => l.type === 'drawing');
+  if (scratchCanvases.layer?.width !== width || scratchCanvases.layer.height !== height) {
+    scratchOwner = undefined;
+  }
   const layerScratch = ensureRfScratch('layer', width, height);
   if (!layerScratch) return;
   const { canvas: layerCanvas, ctx: lctx } = layerScratch;
@@ -1577,9 +1563,22 @@ export function renderFrameToCanvas(
   ) => {
     const strokes = getEffectiveFrameStrokes(layer, frame);
     if (strokes.length === 0) return false;
-    lctx.clearRect(0, 0, width, height);
-    for (const st of strokes) {
-      renderStroke(lctx, st);
+    const previous = captureRaster && scratchOwner === captureRaster && captureRaster.eco === globalEcoMode
+      ? captureRaster.strokes : undefined;
+    scratchOwner = undefined;
+    // Only extend an immutable prefix. Undo, replacements, loaded images,
+    // font changes and other consumers of the scratch surface force a repaint.
+    const append = previous && strokes.length > previous.length &&
+      previous.every((stroke, index) => strokes[index] === stroke);
+    if (!append) lctx.clearRect(0, 0, width, height);
+    for (let i = append ? previous.length : 0; i < strokes.length; i++) {
+      renderStroke(lctx, strokes[i]);
+    }
+    if (captureRaster && lineSutImg.complete && sketchSutImg.complete && sketchPaperImg.complete &&
+        strokes.every(st => st.tool === 'brush' || st.tool === 'eraser' || st.tool === 'pencil')) {
+      captureRaster.strokes = strokes;
+      captureRaster.eco = globalEcoMode;
+      scratchOwner = captureRaster;
     }
     const kf = getInterpolatedLayerTransform(layer, frame);
     targetCtx.save();

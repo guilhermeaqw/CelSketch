@@ -1,3 +1,4 @@
+import { resolveGraphics } from '../utils/graphicsProfiles';
 import { createPointerMapper, samplePointer, appendSamples } from './canvas/pointerInput';
 import { useTimelapseCapture } from './canvas/useTimelapseCapture';
 import { isWarmup } from '../store/isWarmup';
@@ -54,7 +55,6 @@ import {
   performMagicWandPolygon,
   renderFrameToCanvas,
   withLayerMasks,
-  detectIsWeakHardware,
   setGlobalEcoMode
 } from '../utils/canvasRenderer';
 import { getCachedImage } from '../utils/layerResolver';
@@ -392,7 +392,7 @@ export const CanvasStage: React.FC = () => {
     onionNext,
     activeSceneId,
     timelapseRecording,
-    performanceMode,
+    performanceMode, customGraphics,
     showBrushSizeHud,
     invertSelectionTrigger
   } = useHarmonyStore(
@@ -463,7 +463,7 @@ export const CanvasStage: React.FC = () => {
       onionNext: s.onionNext,
       activeSceneId: s.activeSceneId,
       timelapseRecording: s.timelapseRecording,
-      performanceMode: s.performanceMode,
+      performanceMode: s.performanceMode, customGraphics: s.customGraphics,
       showBrushSizeHud: s.showBrushSizeHud,
       invertSelectionTrigger: s.invertSelectionTrigger
     }))
@@ -594,12 +594,16 @@ export const CanvasStage: React.FC = () => {
     if (textDraft) setTextDraft(null);
   }, [activeLayerId, currentFrame]);
 
-  const isEcoMode =
-    performanceMode === 'eco' || (performanceMode === 'auto' && detectIsWeakHardware());
-
+  const graphics = resolveGraphics(performanceMode, customGraphics);
+  const isEcoMode = !graphics.layerCache;
   useEffect(() => {
     setGlobalEcoMode(isEcoMode);
+    for (const entry of layerBitmapCacheRef.current.values()) {
+      entry.canvas.width = entry.canvas.height = 0;
+    }
+    layerBitmapCacheRef.current.clear();
   }, [isEcoMode]);
+  useEffect(() => { clearPlaybackCache(); }, [clearPlaybackCache, graphics.playbackCache, isEcoMode]);
 
   // Sync active closed selection polygons + inverted flag to store so Ctrl+U (HsvModal) & UI buttons stay in sync!
   useEffect(() => {
@@ -1556,7 +1560,7 @@ export const CanvasStage: React.FC = () => {
     const container = containerRef.current;
     if (!canvas || !container) return;
 
-    const dpr = isEcoMode ? 1 : Math.min(2, window.devicePixelRatio || 1);
+    const dpr = Math.min(graphics.scale, window.devicePixelRatio || 1);
     const rect = containerRectRef.current || container.getBoundingClientRect();
     if (!rect || rect.width <= 0 || rect.height <= 0) return;
     const targetW = Math.floor(rect.width * dpr);
@@ -2217,7 +2221,7 @@ export const CanvasStage: React.FC = () => {
 
         // Store crisp viewport-sized snapshot in Playback RAM Cache so Loop #2+ plays at locked FPS!
         if (canUsePlaybackCache) {
-          const { cw, ch, maxPlaybackFrames } = playbackCacheLayout(canvasWidth, canvasHeight, isEcoMode);
+          const { cw, ch, maxPlaybackFrames } = playbackCacheLayout(canvasWidth, canvasHeight, !graphics.playbackCache);
           const pCache = playbackFrameCacheRef.current;
           while (pCache.size >= maxPlaybackFrames) {
             const oldestF = pCache.keys().next().value;
@@ -2406,6 +2410,7 @@ export const CanvasStage: React.FC = () => {
     blurPreview,
     postProcess,
     isEcoMode,
+    graphics,
     selectionPolys
   ]);
 
@@ -3878,7 +3883,7 @@ export const CanvasStage: React.FC = () => {
       Boolean(levelsPreview) ||
       Boolean(blurPreview) ||
       lightTable ||
-      isEcoMode ||
+      !graphics.playbackCache ||
       study || totalFrames <= 1
     ) {
       return;
@@ -3915,7 +3920,7 @@ export const CanvasStage: React.FC = () => {
       }
 
       const maxWarmFrames = Math.min(6, Math.max(0, totalFrames - 1));
-      const { cw, ch, maxPlaybackFrames } = playbackCacheLayout(canvasWidth, canvasHeight, isEcoMode);
+      const { cw, ch, maxPlaybackFrames } = playbackCacheLayout(canvasWidth, canvasHeight, !graphics.playbackCache);
       let stepIdx = 1;
       const warmNext = () => {
         if (cancelled || stepIdx > maxWarmFrames) return;
@@ -3995,7 +4000,7 @@ export const CanvasStage: React.FC = () => {
     hsvPreview,
     levelsPreview,
     blurPreview,
-    performanceMode,
+    graphics,
     layers,
     postProcess,
     cameraViewMode,
