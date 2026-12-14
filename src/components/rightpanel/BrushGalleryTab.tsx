@@ -38,6 +38,7 @@ export const BrushStrokeThumbnail: React.FC<{
   opacity: number;
 }> = ({ preset, size, minRatio, opacity, color = '#f0f0f0', pressureEnabled = true, tool = 'brush' }) => {
   const {curve}=usePressureCurve(preset);
+  const alpha=usePressureCurve(preset,false,true);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [imgTick, setImgTick] = useState(0);
 
@@ -68,10 +69,11 @@ export const BrushStrokeThumbnail: React.FC<{
       const x = 16 + t * (canvas.width - 32);
       const y = canvas.height / 2 + Math.sin(t * Math.PI * 2) * 10;
       const pressure = Math.sin(t * Math.PI);
-      points.push({ x, y, pressure: pressureEnabled ? response(Math.max(0.08, pressure),curve) : 1 });
+      points.push({ x, y, pressure: pressureEnabled ? alpha.enabled ? Math.max(.08,pressure) : response(Math.max(0.08, pressure),curve) : 1 });
     }
 
     const demoStroke: Stroke = {
+      pressureMapping:pressureEnabled&&alpha.enabled?{size:curve,opacity:alpha.curve}:undefined,
       id: `preview-${preset}`,
       tool,
       preset,
@@ -85,7 +87,7 @@ export const BrushStrokeThumbnail: React.FC<{
       points
     };
     renderStroke(ctx, demoStroke);
-  }, [preset, size, minRatio, opacity, imgTick, color, pressureEnabled, tool, curve]);
+  }, [preset, size, minRatio, opacity, imgTick, color, pressureEnabled, tool, curve, alpha.enabled, alpha.curve]);
 
   return <canvas ref={canvasRef} width={220} height={38} style={{ display: 'block', width: '100%', height: 38 }} />;
 };

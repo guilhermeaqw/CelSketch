@@ -135,6 +135,23 @@ app.whenReady().then(async()=>{
     await js("document.querySelector('.brush-pressure circle').dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true}))");
     await pause(100);
     if(!await js("document.querySelector('.brush-pressure circle').getAttribute('aria-valuenow')==='68'"))throw Error('Curve edit');
+    const thumb=()=>js("Array.from(document.querySelectorAll('canvas')).find(c=>c.width===220&&c.height===38).toDataURL()");
+    const original=await thumb();
+    await js("document.querySelector('.curve-tabs button:last-child').click()");
+    await pause(100);
+    const alpha=async value=>{
+      await js("var currentAlpha=document.querySelector('.brush-pressure select');currentAlpha.value='"+value+"';currentAlpha.dispatchEvent(new Event('change',{bubbles:true}))");
+      await pause(180);
+    };
+    await alpha('Firme');
+    const firm=await thumb();
+    await alpha('Suave');
+    if(original===firm || firm===await thumb())throw Error('No opacity response');
+    await alpha('original');
+    if(original!==await thumb())throw Error('Original changed');
+    await js("document.querySelector('.curve-tabs button:first-child').click()");
+    await pause(100);
+    if(!await js("document.querySelector('.brush-pressure circle').getAttribute('aria-valuenow')==='68'"))throw Error('Size changed');
     console.log('Curve OK');
     w.destroy();app.exit(0);return;
   }

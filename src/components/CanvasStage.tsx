@@ -2422,16 +2422,19 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number})=>vo
 
   const {curve:brushCurve}=usePressureCurve(activeBrushPreset);
   const {curve:eraserCurve}=usePressureCurve(eraserPreset,true);
+  const brushAlpha=usePressureCurve(activeBrushPreset,false,true);
+  const eraserAlpha=usePressureCurve(eraserPreset,true,true);
   const getPointFromEvent = useCallback(
     (ev: { clientX: number; clientY: number } & PressureInput): Point => {
       const base = screenToCanvas(ev.clientX, ev.clientY);
       const raw = resolvePressure(ev, usePressure);
       const erase=activeTool==='eraser'||(ev.pointerType==='pen'&&((ev as PointerEvent).buttons&32)!==0);
       const curve=erase?eraserCurve:activeTool==='brush'||activeTool==='pencil'?brushCurve:null;
-      const pressure=curve?Math.max(.02,response(raw,curve)):raw;
+      const separate=erase?eraserAlpha.enabled:brushAlpha.enabled;
+      const pressure=curve&&!separate?Math.max(.02,response(raw,curve)):raw;
       return { x: base.x, y: base.y, pressure };
     },
-    [screenToCanvas, usePressure, activeTool, brushCurve, eraserCurve]
+    [screenToCanvas, usePressure, activeTool, brushCurve, eraserCurve, brushAlpha.enabled, eraserAlpha.enabled]
   );
 
   const readColorAtClient = useCallback(
@@ -3031,6 +3034,8 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number})=>vo
         id: `st-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         tool: effectiveTool,
         preset: isEr ? eraserPreset : activeBrushPreset,
+        pressureMapping: usePressure && (isEr || effectiveTool==='brush' || effectiveTool==='pencil') && (isEr?eraserAlpha:brushAlpha).enabled
+          ? {size:isEr?eraserCurve:brushCurve,opacity:(isEr?eraserAlpha:brushAlpha).curve}:undefined,
         artLayer: activeArtLayer,
         swatchId: activeSwatch.id,
         color: activeColor,

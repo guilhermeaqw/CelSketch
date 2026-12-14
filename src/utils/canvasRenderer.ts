@@ -1,3 +1,4 @@
+import { sizePressure, inkPressure, ribbonInk } from './pressureInk';
 import { smudgeRegion } from './smudgeRegion';
 import { DrawingLayer, Point, PostProcessSettings, Stroke } from '../types/harmony';
 import { getCachedImage, getEffectiveCelSourceFrame, getEffectiveFrameStrokes, getInterpolatedLayerTransform, getLayerEffectiveOpacity, isLayerEffectivelyVisible, preloadFrameImages } from './layerResolver';
@@ -428,7 +429,8 @@ function renderIncrementalDabsWithState(
       spacing,
       state,
       (pt) => {
-        const p = minRatio >= 0.99 ? 1 : Math.max(0.02, Math.min(1, pt.pressure));
+        if(stroke.pressureMapping) ctx.globalAlpha=(isScratchAlphaOne?1:baseOpacity)*inkPressure(stroke,pt.pressure,1);
+        const p = minRatio >= 0.99 ? 1 : Math.max(0.02, Math.min(1, sizePressure(stroke,pt.pressure)));
         const diam =
           minRatio >= 0.99
             ? Math.max(1.0, stroke.size)
@@ -458,9 +460,9 @@ function renderIncrementalDabsWithState(
       spacing,
       state,
       (pt) => {
-        const p = minRatio >= 0.99 ? 1 : Math.max(0.04, Math.min(1, pt.pressure));
+        const p = minRatio >= 0.99 ? 1 : Math.max(0.04, Math.min(1, sizePressure(stroke,pt.pressure)));
         const r = Math.max(2.2, calcDabRadius(p) * 1.48);
-        ctx.globalAlpha = Math.min(1, baseOpacity * 0.085 * (0.35 + 0.65 * p));
+        ctx.globalAlpha = Math.min(1, baseOpacity * 0.085 * inkPressure(stroke,pt.pressure,(0.35 + 0.65 * p)));
         ctx.drawImage(tip, pt.x - r, pt.y - r, r * 2, r * 2);
       },
       finalize
@@ -472,13 +474,13 @@ function renderIncrementalDabsWithState(
       spacing,
       state,
       (pt) => {
-        const p = minRatio >= 0.99 ? 1 : Math.max(0.06, Math.min(1, pt.pressure));
+        const p = minRatio >= 0.99 ? 1 : Math.max(0.06, Math.min(1, sizePressure(stroke,pt.pressure)));
         const r = Math.max(1.8, calcDabRadius(p) * 1.18);
         const rot = hash2d(pt.index, 3.71) * Math.PI * 2;
         ctx.save();
         ctx.translate(pt.x, pt.y);
         ctx.rotate(rot);
-        ctx.globalAlpha = Math.min(0.85, baseOpacity * 0.13 * (0.35 + 0.65 * p));
+        ctx.globalAlpha = Math.min(0.85, baseOpacity * 0.13 * inkPressure(stroke,pt.pressure,(0.35 + 0.65 * p)));
         ctx.drawImage(tip, -r, -r, r * 2, r * 2);
         ctx.restore();
       },
@@ -491,12 +493,12 @@ function renderIncrementalDabsWithState(
       spacing,
       state,
       (pt) => {
-        const p = minRatio >= 0.99 ? 1 : Math.max(0.06, Math.min(1, pt.pressure));
+        const p = minRatio >= 0.99 ? 1 : Math.max(0.06, Math.min(1, sizePressure(stroke,pt.pressure)));
         const r = Math.max(1.8, calcDabRadius(p) * 1.12);
         ctx.save();
         ctx.translate(pt.x, pt.y);
         ctx.rotate(pt.angle);
-        ctx.globalAlpha = Math.min(1, baseOpacity * (0.24 + 0.55 * p));
+        ctx.globalAlpha = Math.min(1, baseOpacity * inkPressure(stroke,pt.pressure,(0.24 + 0.55 * p)));
         ctx.drawImage(tip, -r, -r, r * 2, r * 2);
         ctx.restore();
       },
@@ -510,7 +512,8 @@ function renderIncrementalDabsWithState(
       spacing,
       state,
       (pt) => {
-        const p = minRatio >= 0.99 ? 1 : Math.max(0.2, Math.min(1, pt.pressure));
+        if(stroke.pressureMapping) ctx.globalAlpha=baseOpacity*.32*inkPressure(stroke,pt.pressure,1);
+        const p = minRatio >= 0.99 ? 1 : Math.max(0.2, Math.min(1, sizePressure(stroke,pt.pressure)));
         const r = Math.max(1.5, calcDabRadius(p));
         ctx.save();
         ctx.translate(pt.x, pt.y);
@@ -534,6 +537,7 @@ function renderIncrementalDabsWithState(
       spacing,
       state,
       (pt) => {
+        if(stroke.pressureMapping) ctx.globalAlpha=(isScratchAlphaOne?1:baseOpacity)*inkPressure(stroke,pt.pressure,1);
         if (stamp) {
           ctx.drawImage(stamp, Math.round(pt.x - half), Math.round(pt.y - half));
         } else {
@@ -550,13 +554,13 @@ function renderIncrementalDabsWithState(
       spacing,
       state,
       (pt) => {
-        const p = minRatio >= 0.99 ? 1 : Math.max(0.04, Math.min(1, pt.pressure));
+        const p = minRatio >= 0.99 ? 1 : Math.max(0.04, Math.min(1, sizePressure(stroke,pt.pressure)));
         const r = Math.max(1.1, calcDabRadius(p) * (isGraphite ? 1.14 : 1.05));
         const rot = hash2d(pt.index, 7.13) * Math.PI * 2;
         ctx.save();
         ctx.translate(pt.x, pt.y);
         ctx.rotate(rot);
-        ctx.globalAlpha = Math.min(1, baseOpacity * (isGraphite ? 0.2 + 0.65 * p : 0.24 + 0.66 * p));
+        ctx.globalAlpha = Math.min(1, baseOpacity * inkPressure(stroke,pt.pressure,(isGraphite ? 0.2 + 0.65 * p : 0.24 + 0.66 * p)));
         ctx.drawImage(tip, -r, -r, r * 2, r * 2);
         ctx.restore();
       },
@@ -697,12 +701,17 @@ export function renderStroke(
         return Math.max(0.4, stroke.size / 2);
       }
       // Clean, faithful pressure response (ZERO artificial index-pinched necks on thick starts!)
-      const p = Math.max(0.02, Math.min(1, pressure));
+      const p = Math.max(0.02, Math.min(1, sizePressure(stroke,pressure)));
       const curveExp = preset === 'sai_inkpen' ? 1.68 : preset === 'sai_pen' ? 1.35 : 1.25;
       const width = stroke.size * (minRatio + (1 - minRatio) * Math.pow(p, curveExp));
       return Math.max(0.35, width / 2);
     };
 
+    if (stroke.pressureMapping && ['sai_pen','sai_inkpen'].includes(preset)) {
+      ribbonInk(ctx,curvePts,stroke.size,tipColor,stroke.pressureMapping);
+      renderVariableWidthRibbon(ctx,curvePts,calcRadius);
+      return;
+    }
     if (preset === 'csp_sketch') {
       // Sketch.sut (鉛筆R): zero-allocation reusable scratch canvas + world-space paper grain
       const tip = getTintedSutTip('sketch', tipColor);
@@ -740,14 +749,14 @@ export function renderStroke(
           const diam =
             minRatio >= 0.99
               ? Math.max(1.4, stroke.size)
-              : Math.max(1.2, stroke.size * (minRatio + (1 - minRatio) * Math.pow(p, 1.25)));
+              : Math.max(1.2, stroke.size * (minRatio + (1 - minRatio) * Math.pow(sizePressure(stroke,p), 1.25)));
           const w = diam * 1.06;
           const h = diam * aspect * 0.84;
           const randRot = (hash2d(i, 5.19) - 0.5) * 0.58;
           targetCtx.save();
           targetCtx.translate(pt.x, pt.y);
           targetCtx.rotate(pt.angle + randRot);
-          targetCtx.globalAlpha = Math.min(1, 0.58 * (0.28 + 0.72 * p) * (scratch ? 1 : stroke.opacity * opacityMultiplier));
+          targetCtx.globalAlpha = Math.min(1, 0.58 * inkPressure(stroke,pt.pressure??1,(0.28 + 0.72 * p)) * (scratch ? 1 : stroke.opacity * opacityMultiplier));
           targetCtx.drawImage(tip, -w / 2, -h / 2, w, h);
           targetCtx.restore();
         }
@@ -782,7 +791,7 @@ export function renderStroke(
         const pt = dabs[i];
         const p = minRatio >= 0.99 ? 1 : Math.max(0.05, Math.min(1, pt.pressure ?? 1));
         const r = Math.max(2.5, calcRadius(p, i, dabs.length) * 1.45);
-        ctx.globalAlpha = Math.min(1, stroke.opacity * opacityMultiplier * 0.11 * (0.35 + 0.65 * p));
+        ctx.globalAlpha = Math.min(1, stroke.opacity * opacityMultiplier * 0.11 * inkPressure(stroke,pt.pressure??1,(0.35 + 0.65 * p)));
         ctx.drawImage(tip, pt.x - r, pt.y - r, r * 2, r * 2);
       }
     } else if (preset === 'blur_soft' && stroke.tool !== 'eraser') {
@@ -821,7 +830,7 @@ export function renderStroke(
               const pt = dabs[i];
               const p = minRatio >= 0.99 ? 1 : Math.max(0.15, Math.min(1, pt.pressure ?? 1));
               const r = Math.max(3, calcRadius(p, i, dabs.length) * 1.15);
-              mctx.globalAlpha = Math.min(1, stroke.opacity * opacityMultiplier * (0.35 + 0.65 * p));
+              mctx.globalAlpha = Math.min(1, stroke.opacity * opacityMultiplier * inkPressure(stroke,pt.pressure??1,(0.35 + 0.65 * p)));
               mctx.drawImage(softTip, pt.x - bx - r, pt.y - by - r, r * 2, r * 2);
             }
             bctx.globalCompositeOperation = 'destination-in';
@@ -869,7 +878,7 @@ export function renderStroke(
           for (let i = 1; i < dabs.length; i++) {
             const pt = dabs[i];
             const p = minRatio >= 0.99 ? 1 : Math.max(0.15, Math.min(1, pt.pressure ?? 1));
-            const dabAlpha = Math.min(0.92, strength * (0.4 + 0.6 * p));
+            const dabAlpha = Math.min(0.92, strength * inkPressure(stroke,pt.pressure??1,(0.4 + 0.6 * p)));
             dest.save();
             dest.globalAlpha = dabAlpha;
             dest.drawImage(pickup, pt.x - dx, pt.y - dy, brushDiam, brushDiam);
@@ -953,6 +962,7 @@ export function renderStroke(
       const dabs = resampleByDistance(curvePts, Math.max(0.75, Math.min(1.5, sz * 0.22)));
       ctx.imageSmoothingEnabled = false;
       for (const pt of dabs) {
+        if(stroke.pressureMapping)ctx.globalAlpha=baseOp*inkPressure(stroke,pt.pressure??1,1);
         if (stamp) {
           ctx.drawImage(stamp, Math.round(pt.x - half), Math.round(pt.y - half));
         } else {
@@ -989,7 +999,7 @@ export function renderStroke(
           sctx.save();
           sctx.translate(-bx, -by);
 
-          if (minRatio >= 0.99 || stroke.tool === 'eraser') {
+          if (!stroke.pressureMapping && (minRatio >= 0.99 || stroke.tool === 'eraser')) {
             // Uniform hard-edge opacity across entire stroke (single crisp pass!)
             sctx.fillStyle = tipColor;
             sctx.strokeStyle = tipColor;
@@ -1022,7 +1032,7 @@ export function renderStroke(
             );
             const alphaBucketOf = (pressure?: number) => {
               const p = Math.max(0.03, Math.min(1, pressure ?? 1));
-              const targetAlpha = Math.min(1, baseOp * (minRatio + (1 - minRatio) * Math.pow(p, 1.3)));
+              const targetAlpha = Math.min(1, baseOp * inkPressure(stroke,p,(minRatio + (1 - minRatio) * Math.pow(p, 1.3))));
               return Math.max(0, Math.min(BUCKETS - 1, Math.round(targetAlpha * (BUCKETS - 1))));
             };
             if (dabs.length === 1) {

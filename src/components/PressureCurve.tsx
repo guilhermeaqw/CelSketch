@@ -1,10 +1,21 @@
-import { useLayoutEffect, useRef } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { usePressureCurve } from '../store/pressureCurves';
 import { linear, type ResponseCurve } from '../utils/responseCurve';
 
 const presets:Record<string,ResponseCurve>={Linear:linear,Suave:[.7,.92],Firme:[.08,.3],'Em S':[0,1]};
 export function PressureCurve({preset,erase=false}:{preset:string;erase?:boolean}){
-  const {curve,update,save}=usePressureCurve(preset,erase);
+  const [alpha,setAlpha]=useState(false);
+  return <>
+    <div className="curve-tabs">
+      <button aria-pressed={!alpha} onClick={()=>setAlpha(false)}>Tamanho</button>
+      <button aria-pressed={alpha} onClick={()=>setAlpha(true)}>Opacidade</button>
+    </div>
+    <CurveEditor key={String(alpha)} {...{preset,erase,alpha}}/>
+  </>;
+}
+function CurveEditor({preset,erase,alpha}:{preset:string;erase:boolean;alpha:boolean}){
+  const {curve,enabled,reset,update,save}=usePressureCurve(preset,erase,alpha);
+  const original=alpha&&!enabled;
   const drag=useRef<{index:number;id:number;start:ResponseCurve}>();
   useLayoutEffect(()=>()=>{if(drag.current)update(drag.current.start)},[preset,erase]);
   const y=(v:number)=>100-90*v;
@@ -14,13 +25,14 @@ export function PressureCurve({preset,erase=false}:{preset:string;erase?:boolean
   }
   return <div style={{marginTop:10,color:'var(--text-muted)',fontSize:11}}>
     <label style={{display:'flex',alignItems:'center',justifyContent:'space-between'}}>Resposta à pressão
-      <select aria-label="Curva de pressão" value={Object.keys(presets).find(k=>presets[k].every((v,i)=>v===curve[i]))??''}
-        onChange={e=>{update(presets[e.target.value]);save()}}>
+      <select aria-label="Curva de pressão" value={original?"original":Object.keys(presets).find(k=>presets[k].every((v,i)=>v===curve[i]))??''}
+        onChange={e=>{if(e.target.value==='original')reset();else{update(presets[e.target.value]);save()}}}>
+        {alpha&&<option value="original">Original</option>}
         <option value="" disabled>Personalizada</option>
         {Object.keys(presets).map(k=><option key={k}>{k}</option>)}
       </select>
     </label>
-    <svg viewBox="0 0 200 110" style={{display:'block',width:'100%',height:110,background:'var(--bg-input)',borderRadius:8,marginTop:6,touchAction:'none',cursor:'ns-resize'}}
+    {original?<div style={{marginTop:6}}>Usa a opacidade do preset.</div>:<svg viewBox="0 0 200 110" style={{display:'block',width:'100%',height:110,background:'var(--bg-input)',borderRadius:8,marginTop:6,touchAction:'none',cursor:'ns-resize'}}
       onPointerDown={e=>{
         const p=e.currentTarget.getScreenCTM();
         if(!p||e.button!==0||drag.current)return;
@@ -44,6 +56,6 @@ export function PressureCurve({preset,erase=false}:{preset:string;erase?:boolean
           if(!['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key))return;
           e.preventDefault();e.stopPropagation();adjust(i,v+(['ArrowUp','ArrowRight'].includes(e.key) ? .02 : -.02));save();
         }}/>)}
-    </svg>
+    </svg>}
   </div>;
 }

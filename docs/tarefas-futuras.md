@@ -3,7 +3,7 @@
 ## Pendentes
 
 ### Próximo passo · Pincéis
-- [ ] Reutilizar a curva de pressão nos nós e separar as respostas de tamanho e opacidade.
+- [ ] Reutilizar as curvas de tamanho e opacidade nos nós.
 - [ ] Alternar entre editor comum e nós, sincronizando parâmetros e preservando conexões complexas.
 - [ ] Ramificar e recombinar pressão, carimbo, opacidade e cálculos com múltiplas entradas e saídas.
 - [ ] Animar e distorcer o traço com tempo, ruído, aleatoriedade e funções matemáticas.
@@ -61,6 +61,9 @@
 ---
 
 ## Concluídas
+
+### 1.26.13
+- [x] Separar curvas de tamanho e opacidade por pincel e borracha.
 
 ### 1.26.12
 - [x] Editar a curva de pressão por preset de pincel e borracha.
