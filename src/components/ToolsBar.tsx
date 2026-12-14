@@ -1,6 +1,7 @@
 import './ToolsBar.css';
 import { useMenuBounds } from './useMenuBounds';
 import { ToolRail } from './ToolRail';
+import { DrawingGuides } from './DrawingGuides';
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -373,6 +374,7 @@ export const ToolsBar: React.FC = () => {
 
         {UTILITY_TOOLS.slice(0, 2).map(renderTool)}
       </div>
+      <DrawingGuides />
       <div className="tools-section" role="group" aria-label="Navegação">
         {UTILITY_TOOLS.slice(2).map(renderTool)}
       </div>

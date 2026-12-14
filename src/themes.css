@@ -111,3 +111,29 @@ html[data-theme="light"] {
   /* Captions sit on the original dark gradient over project artwork. */
   .project-library .studio-caption { color: var(--on-accent); }
 }
+
+html[data-tinted] {
+  --theme-base: #1b1b20;
+  --theme-edge: black;
+  --theme-ink: white;
+  --bg-panel: color-mix(in srgb, var(--theme-tint) 14%, var(--theme-base));
+  --bg-panel-header: color-mix(in srgb, var(--theme-tint) 23%, var(--theme-base));
+  --bg-toolbar: var(--bg-panel);
+  --bg-app: color-mix(in srgb, var(--bg-panel) 65%, var(--theme-edge));
+  --bg-input: color-mix(in srgb, var(--bg-panel) 80%, var(--theme-edge));
+  --studio-line: color-mix(in srgb, var(--theme-ink) 16%, var(--bg-panel));
+  --studio-selected: color-mix(in srgb, var(--accent-blue) 22%, var(--bg-panel));
+}
+html[data-tinted][data-theme="light"] {
+  --theme-base: #f8fafc;
+  --theme-edge: white;
+  --theme-ink: black;
+}
+html[data-gradient="horizontal"] { --theme-angle: 90deg; }
+html[data-gradient="diagonal"] { --theme-angle: 135deg; }
+html:is([data-gradient="horizontal"], [data-gradient="diagonal"])
+:is(.top-toolbar, .panel-tabs, .timeline-controls, .cs-settings header, .cs-settings nav) {
+  background-image: linear-gradient(var(--theme-angle),
+    color-mix(in srgb, var(--theme-tint) 24%, var(--bg-panel)),
+    color-mix(in srgb, var(--accent-blue) 9%, var(--bg-panel)));
+}

@@ -1,0 +1,26 @@
+.drawing-guides label.tool-btn {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+}
+.drawing-guides select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.drawing-guides label span {
+  position: absolute;
+  bottom: 1px;
+  right: 2px;
+  font: bold 10px/1 system-ui;
+}
+:root .tools-rail .drawing-guides .tool-btn[data-enabled=true],
+.drawing-guides label:focus-within {
+  box-shadow: inset 0 0 0 2px var(--accent-blue);
+  color: var(--accent-blue);
+}

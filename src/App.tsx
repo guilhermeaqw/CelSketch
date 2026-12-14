@@ -117,7 +117,7 @@ const StatusBarFrame: React.FC = () => {
   );
 };
 
-const ToolWheel = React.lazy(() => import('./components/ToolWheel').then(m => ({ default: m.ToolWheel })));
+import { ToolWheel, type WheelOrigin } from './components/ToolWheel';
 
 export const App: React.FC = () => {
   const [startingFromLibrary, setStartingFromLibrary] = useState(() => new URLSearchParams(location.search).has('libraryAction'));
@@ -125,7 +125,7 @@ export const App: React.FC = () => {
   const warmup = useHarmonyStore(isWarmup);
   const workspace = useStudio(s => s.workspace);
   const pointer = React.useRef<{ x: number; y: number } | null>(null);
-  const [wheelOrigin,setWheelOrigin] = useState<{ x: number; y: number } | null>(null);
+  const [wheelOrigin,setWheelOrigin] = useState<WheelOrigin | null>(null);
   const openWheel = () => setWheelOrigin(pointer.current ?? { x: window.innerWidth/2, y: window.innerHeight/2 });
   const sceneStrip = React.useRef<HTMLDivElement>(null);
   const [focused, setFocused] = useState(false);
@@ -744,7 +744,7 @@ export const App: React.FC = () => {
     <div className="app-shell" data-workspace={workspace} data-drawing-focus={focused}>
       <EditorUpdateOffer />
       <TitleBar onOpenWheel={() => setWheelOrigin({x:window.innerWidth/2,y:window.innerHeight/2})} />
-      {wheelOrigin && <Suspense fallback={null}><ToolWheel origin={wheelOrigin} onClose={()=>setWheelOrigin(null)} /></Suspense>}
+      {wheelOrigin && <ToolWheel origin={wheelOrigin} onClose={()=>setWheelOrigin(null)} />}
 
       <PanelWorkspace workspace={workspace} focused={focused} contents={{
         post:<Suspense fallback={null}><PostProcessModal /></Suspense>,

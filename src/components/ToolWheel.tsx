@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { ChevronUp, ChevronDown, Plus, Settings2, X, Trash2, ChevronLeft, ChevronRight } from 'lucide-react';
 import { preference, remember, useStudio } from '../store/illustration';
 import { currentSceneCommands } from '../commands/harmonyCommands';
 import { normalizeWheels, wheelActions, wheelCatalog, type Wheel, type WheelSettings } from '../utils/toolWheels';
 import './toolWheel.css';
 
-export interface WheelOrigin { x: number; y: number }
+export interface WheelOrigin { x: number; y: number; pointerId?: number }
 function point(radius:number, degrees:number) {
   const angle = degrees * Math.PI/180;
   return [150 + Math.sin(angle)*radius, 150 - Math.cos(angle)*radius];
@@ -32,11 +32,36 @@ export function ToolWheel({ origin, onClose }: { origin:WheelOrigin; onClose:()=
   const pages = Math.max(1,Math.ceil(wheel.items.length/8));
   const visiblePage = Math.min(page,pages-1);
   const items = wheel.items.slice(visiblePage*8,visiblePage*8+8);
-  useEffect(()=>{
+  useLayoutEffect(()=>{
     const el=dialog.current!;
     el.showModal();
     return ()=>el.close();
   },[]);
+  useLayoutEffect(()=>{
+    if(origin.pointerId===undefined || editing) return;
+    const cancel=()=>onClose();
+    const finish=(e:PointerEvent)=>{
+      if(e.pointerId!==origin.pointerId) return;
+      if(e.type==='pointerup' && e.button===2 && Math.hypot(e.clientX-origin.x,e.clientY-origin.y)>5){
+        const sector=document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-wheel-action]');
+        const id=sector?.getAttribute('data-wheel-action');
+        if(sector && id && dialog.current?.contains(sector) && items.includes(id)){
+          onClose();
+          execute(wheelCatalog.get(id)!);
+          return;
+        }
+      }
+      cancel();
+    };
+    window.addEventListener('pointerup',finish,true);
+    window.addEventListener('pointercancel',finish,true);
+    window.addEventListener('blur',cancel);
+    return ()=>{
+      window.removeEventListener('pointerup',finish,true);
+      window.removeEventListener('pointercancel',finish,true);
+      window.removeEventListener('blur',cancel);
+    };
+  },[origin,editing,items,execute,onClose]);
   function save(next:WheelSettings) {
     remember('wheels.v1',next);
     setSettings(next);
@@ -62,7 +87,7 @@ export function ToolWheel({ origin, onClose }: { origin:WheelOrigin; onClose:()=
   return <dialog ref={dialog} aria-label={editing?'Personalizar menu radial':'Menu radial'} className={'wheel-dialog '+(editing?'wheel-editor':'wheel-popup')}
     style={editing?undefined:{left:`clamp(0px, calc(${origin.x}px - var(--wheel-size)/2), calc(100vw - var(--wheel-size)))`,
       top:`clamp(0px, calc(${origin.y}px - var(--wheel-size)/2), calc(100vh - var(--wheel-size)))`}}
-    onContextMenu={e=>{if(!editing){e.preventDefault();onClose();}}}
+    onContextMenu={e=>{if(!editing){e.preventDefault();if(origin.pointerId===undefined)onClose();}}}
     onCancel={e=>{e.preventDefault();onClose();}} onKeyDown={e=>e.stopPropagation()}
     onPointerDown={e=>{if(e.target===dialog.current){const r=dialog.current.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)onClose();}}}>
     {editing ? <>
@@ -94,7 +119,7 @@ export function ToolWheel({ origin, onClose }: { origin:WheelOrigin; onClose:()=
           const a=wheelCatalog.get(id)!;
           const [x,y]=point(99,i*360/items.length);
           const run=()=>{onClose();execute(a);};
-          return <g key={id} tabIndex={0} role="button" aria-label={a.label} onPointerLeave={()=>setHover(undefined)} onPointerEnter={()=>setHover(a.label)} onFocus={()=>setHover(a.label)}
+          return <g key={id} data-wheel-action={id} tabIndex={origin.pointerId===undefined?0:-1} role="button" aria-label={a.label} onPointerLeave={()=>setHover(undefined)} onPointerEnter={()=>setHover(a.label)} onFocus={()=>{if(origin.pointerId===undefined)setHover(a.label);}}
             onClick={run} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();run();}}}>
             <title>{a.label}</title><path d={sector(i,items.length)}/><a.icon x={x-12} y={y-12} width={24} height={24} pointerEvents="none"/></g>;
         })}

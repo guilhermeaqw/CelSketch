@@ -10,16 +10,18 @@ test('wheel dispatches each saved ID exactly once without loading the store', ()
     next: 'nextFrame', swap: 'swapColors', values: 'toggleGrayscaleMode'
   };
   const tools = 'brush pencil eraser paint eyedropper lasso hand zoom enclosefill magicwand liquify gradient line rectangle ellipse polygon star arrow text polylasso'.split(' ');
+  const presets=wheelActions.filter(a=>a.kind==='preset').map(a=>a.id);
+  assert.ok(presets.includes('sai_pen'));
   const calls = [];
-  const target = { activeSceneId: 'a', setTool: id => calls.push(id) };
+  const target = { activeSceneId: 'a', selectBrushPreset:id=>calls.push(id), setTool: id => calls.push(id) };
   for (const method of Object.values(methods)) target[method] = () => calls.push(method);
   const execute = commandsForScene('a', () => target);
-  assert.deepEqual(wheelActions.map(a => a.id), [...tools, ...Object.keys(methods)]);
+  assert.deepEqual(wheelActions.map(a => a.id), [...tools, ...Object.keys(methods), ...presets]);
   for (const item of wheelActions) {
     assert.equal('run' in item, false);
     assert.equal(execute(item), true);
   }
-  assert.deepEqual(calls, [...tools, ...Object.values(methods)]);
+  assert.deepEqual(calls, [...tools, ...Object.values(methods), ...presets]);
 });
 
 test('commands use fresh state and reject a different active scene', () => {

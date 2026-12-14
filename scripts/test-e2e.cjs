@@ -244,9 +244,11 @@ app.whenReady().then(async () => {
           await sleep(100);
         };
         if (!document.querySelector('.illustration-shelf') || document.querySelector('.top-toolbar, .timeline-pane')) throw Error('Layout inicial de ilustração');
-        const menuLayout = document.querySelector('[data-action=layout]');
+        const menuLayout = document.querySelector('[data-action=view]');
         menuLayout.click(); await sleep(100);
-        for (const id of ['tools','color','properties','layers','timeline','post']) {
+        Array.from(document.querySelectorAll('.dropdown-item')).find(el=>el.textContent.includes('Painéis')).click();
+        await sleep(100);
+        for (const id of ['tools','color','recent','properties','layers','timeline','post']) {
           if (!document.querySelector('[data-panel-toggle='+id+']')) throw Error('Painel ausente '+id);
         }
         document.querySelector('[data-panel-toggle=layers]').click(); await sleep(100);
@@ -311,7 +313,7 @@ app.whenReady().then(async () => {
         closePost();
         await sleep(100);
         if (document.querySelector('[data-group=post]')) throw Error('Ocultar Pós-produção');
-        await workspaceMenu('Pós-produção');
+        await workspaceMenu('Pós-produção','Painéis');
         menuLayout.click();
         await sleep(200);
         if (document.querySelector('[aria-label="Meus presets"]')?.value !== 'Teste de acabamento') throw Error('Preset de pós-produção não persistiu');
@@ -880,14 +882,22 @@ app.whenReady().then(async () => {
 
         await workspaceMenu('Ilustração');
         const illustrationOpened = Boolean(document.querySelector('.illustration-shelf')) && !document.querySelector('.timeline-pane');
-        const rightClick = target => target.dispatchEvent(new MouseEvent('contextmenu',{button:2,bubbles:true,cancelable:true,clientX:420,clientY:320}));
-        rightClick(document.querySelector('[data-drawing-canvas]'));
-        for(let i=0;i<50 && !document.querySelector('.wheel-popup[open]');i++) await sleep(30);
-        const radial = document.querySelector('.wheel-popup[open]');
-        if(!radial) throw Error('Roda pelo botão direito');
-        rightClick(radial);
+        const holdWheel=()=>document.querySelector('[data-drawing-canvas]').dispatchEvent(new PointerEvent('pointerdown',{button:2,buttons:2,pointerId:22,bubbles:true,cancelable:true,clientX:420,clientY:320}));
+        const releaseWheel=(x,y)=>window.dispatchEvent(new PointerEvent('pointerup',{button:2,pointerId:22,bubbles:true,clientX:x,clientY:y}));
+        holdWheel();
+        await sleep(200);
+        if(!document.querySelector('.wheel-popup[open]')) throw Error('Roda pelo botão direito');
+        releaseWheel(420,320);
         await sleep(100);
         if(document.querySelector('.wheel-popup')) throw Error('Fechar roda pelo botão direito');
+        holdWheel();
+        await sleep(250);
+        const sector=document.querySelector('[data-wheel-action=eraser] path').getBoundingClientRect();
+        releaseWheel(sector.left+sector.width/2,sector.top+sector.height/2);
+        await sleep(100);
+        if(!document.querySelector('.quick-brush [aria-label*=borracha]'))throw Error('Escolher borracha ao soltar');
+        window.dispatchEvent(new KeyboardEvent('keydown',{key:'b',bubbles:true}));
+        await sleep(100);
         const openWheel = async () => {
           window.dispatchEvent(new KeyboardEvent('keydown',{key:'F2',bubbles:true}));
           for (let i=0;i<40 && !document.querySelector('.wheel-hub');i++) await sleep(30);

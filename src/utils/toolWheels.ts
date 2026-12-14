@@ -1,3 +1,4 @@
+import { DEFAULT_BRUSHES, BLUR_BRUSHES } from './brushCatalog.ts';
 import {
   Paintbrush, Pencil, Eraser, PaintBucket, Pipette, Hand, ZoomIn, Lasso, Wand2, Waves,
   Minus, Square, Circle, Pentagon, Star, MoveUpRight, Type, Blend, ScanLine, Spline,
@@ -28,7 +29,8 @@ export const wheelActions: Action[] = [
   { kind: 'action', id: 'prev', label: 'Quadro anterior', icon: ChevronLeft },
   { kind: 'action', id: 'next', label: 'Próximo quadro', icon: ChevronRight },
   { kind: 'action', id: 'swap', label: 'Trocar cores', icon: FlipHorizontal2 },
-  { kind: 'action', id: 'values', label: 'Conferir valores', icon: Contrast }
+  { kind: 'action', id: 'values', label: 'Conferir valores', icon: Contrast },
+  ...[...DEFAULT_BRUSHES,...BLUR_BRUSHES].map(({id,label}):Action=>({kind:"preset",id,label:"Pincel · "+label,icon:Paintbrush}))
 ];
 export const wheelCatalog = new Map<string, Action>(wheelActions.map(item => [item.id,item]));
 export interface Wheel { id: string; name: string; items: string[] }

@@ -1,14 +1,17 @@
 .cs-offer,.cs-save-update{color:var(--text-main);background:var(--bg-panel);border:1px solid var(--studio-line);border-radius:13px;padding:16px;box-shadow:0 12px 36px #0005;font-size:13px}
-.cs-offer{position:fixed;right:18px;bottom:24px;z-index:8100;width:min(314px,90vw)}
+.cs-offer{position:fixed;right:18px;bottom:24px;z-index:8100;box-sizing:border-box;width:min(356px,90vw)}
 .cs-offer strong,.cs-offer div{display:flex;align-items:center;gap:8px}
 .cs-offer p{line-height:1.45;color:var(--text-muted);margin:9px 0 14px}
 .cs-offer p[role=alert]{color:var(--text-main)}
 .cs-offer div{justify-content:flex-end}
-.cs-offer button{padding:7px 12px;background:transparent;color:inherit;font:inherit;border:0;border-radius:7px;cursor:pointer}
+.cs-offer button{padding:8px 10px;background:transparent;color:inherit;font:inherit;border:0;border-radius:7px;cursor:pointer}
 .cs-offer button:hover{background:color-mix(in srgb,currentColor 9%,transparent)}
 .cs-offer button[data-update-accept]{color:white;background:linear-gradient(115deg,#385cd1,#684ac6)}
 .cs-offer button[data-update-accept]:hover{filter:brightness(1.12)}
 .cs-save-update::backdrop{background:#0006}
 
-.cs-offer div{flex-wrap:wrap}
-.cs-offer button[data-update-discard]{color:color-mix(in srgb,var(--text-main) 48%,#f34456);width:100%}
+.cs-offer div{flex-wrap:wrap;font-size:12px}
+.cs-offer button[data-update-discard]{background:var(--bg-input);color:var(--text-main)}
+
+.cs-offer button[data-update-later]{float:right;display:grid;place-items:center;margin:-6px -6px 0 4px;color:var(--text-muted)}
+.cs-offer button[data-update-discard]:hover{background:color-mix(in srgb,#f34456 14%,transparent)}

@@ -1,5 +1,14 @@
+import { Contrast } from 'lucide-react';
+import { useHarmonyStore } from '../../store/useHarmonyStore';
 import React from 'react';
 import { ColorWheel } from '../ColorWheel';
+
+function ValuesButton(){
+  const active=useHarmonyStore(s=>s.grayscaleMode);
+  return <button className="icon-btn" aria-pressed={active} aria-label="Conferir valores em cinza"
+    title="Conferir valores · Ctrl+Y" style={{color:active?'var(--accent-blue)':undefined}}
+    onClick={()=>useHarmonyStore.getState().toggleGrayscaleMode()}><Contrast size={16}/></button>;
+}
 
 export interface ColorPanelTabProps {
   activeColor: string;
@@ -71,6 +80,7 @@ export const ColorPanelTab: React.FC<ColorPanelTabProps> = ({
       >
         ⇄ Alternar (X)
       </button>
+      <ValuesButton/>
     </div>
 
   </div>

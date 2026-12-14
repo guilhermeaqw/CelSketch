@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Download } from 'lucide-react';
+import { Download, X } from 'lucide-react';
 import type { UpdateCheckResult } from '../types/harmony';
 import { useHarmonyStore } from '../store/useHarmonyStore';
 import { saveOpenScenes } from '../utils/projectSave';
@@ -31,12 +31,14 @@ export function UpdateOffer({version, accept, later, discard, error='', busy=fal
   version:string;accept:()=>void;later:()=>void;discard?:()=>void;error?:string;busy?:boolean;
 }) {
   return <aside className="cs-offer" role="region" aria-label="Atualização disponível">
+    <button data-update-later title="Ignorar atualização" aria-label="Ignorar atualização" disabled={busy} onClick={later}><X size={15}/></button>
     <strong role="status"><Download size={15}/>CelSketch {version} disponível</strong>
     <p>{discard?'Há alterações em aberto. Salvar antes de atualizar?':'O CelSketch reiniciará após a instalação.'}</p>
     {error && <p role="alert">{error}</p>}
-    <div><button data-update-later disabled={busy} onClick={later}>Agora não</button>
+    <div>
+    {discard && <button data-update-discard disabled={busy} onClick={discard}>Não salvar e atualizar</button>}
     <button data-update-accept disabled={busy} onClick={accept}>{busy?'Aguarde…':discard?'Salvar e atualizar':'Atualizar'}</button>
-    {discard && <button data-update-discard disabled={busy} onClick={discard}>Descartar e atualizar</button>}</div>
+    </div>
   </aside>;
 }
 

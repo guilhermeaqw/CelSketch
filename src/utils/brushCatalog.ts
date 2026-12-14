@@ -1,0 +1,22 @@
+import type { BrushPresetId } from '../types/harmony';
+export const DEFAULT_BRUSHES: { id: BrushPresetId; label: string; previewSize: number; minRatio: number; opacity: number }[] = [
+  { id: 'csp_line', label: 'Line (Seu Brush)', previewSize: 13, minRatio: 0.05, opacity: 1 },
+  { id: 'csp_sketch', label: 'Sketch (Seu Brush)', previewSize: 15, minRatio: 0.15, opacity: 0.85 },
+  { id: 'sai_pen', label: 'G-Pen Lineart', previewSize: 10, minRatio: 0.04, opacity: 1 },
+  { id: 'sai_inkpen', label: 'Nanquim Dinâmico', previewSize: 14, minRatio: 0.02, opacity: 1 },
+  { id: 'sai_pencil', label: 'Lápis 2B', previewSize: 11, minRatio: 0.18, opacity: 0.88 },
+  { id: 'sai_water', label: 'Aquarela', previewSize: 18, minRatio: 0.2, opacity: 0.72 },
+  { id: 'sai_airbrush', label: 'Aerógrafo Suave', previewSize: 22, minRatio: 0.25, opacity: 0.75 },
+  { id: 'sai_binary', label: 'Caneta Binária', previewSize: 5, minRatio: 1, opacity: 1 },
+  { id: 'sai_opacity_pen', label: 'Caneta Opacidade (Valor)', previewSize: 12, minRatio: 0.08, opacity: 0.85 }
+];
+
+export const BLUR_BRUSHES: { id: BrushPresetId; label: string; previewSize: number; minRatio: number; opacity: number }[] = [
+  { id: 'blur_soft', label: 'Esfumar Suave', previewSize: 24, minRatio: 0.3, opacity: 0.7 },
+  { id: 'blur_smudge', label: 'Borrar / Misturar', previewSize: 20, minRatio: 0.2, opacity: 0.8 }
+];
+
+export function brushLabel(preset: BrushPresetId) {
+  const known = [...DEFAULT_BRUSHES, ...BLUR_BRUSHES].find(b => b.id === preset);
+  return known?.label || ({sketch_graphite: 'Grafite', sai_brush: 'Pincel', sai_marker: 'Marcador'} as Partial<Record<BrushPresetId, string>>)[preset] || preset;
+}

@@ -1,6 +1,6 @@
 import { names, panels, useLayoutStore } from '../store/panelLayout';
 import './TopToolbar.css';
-import { toggleTheme } from '../theme';
+import { RecentProjectsDialog } from './RecentProjectsDialog';
 import { TitleMenu } from './TitleMenu';
 import { PenTool as WorkspacePen } from 'lucide-react';
 import React, { useState, useRef, useEffect } from 'react';
@@ -40,6 +40,8 @@ export const TitleBar: React.FC<{ onOpenWheel: () => void }> = ({ onOpenWheel })
   const [openMenu, setOpenMenu] = useState<string | null>(null);
   const [openPopover, setOpenPopover] = useState<{ kind: 'guides' | 'rec' | 'stroke'; left: number; top: number } | null>(null);
   const [recentProjects, setRecentProjects] = useState<string[]>(() => loadRecentPaths());
+  const [showRecents, setShowRecents] = useState(false);
+  const resetKey = useHarmonyStore(s => s.customShortcuts.reset_view);
   const [recProgress, setRecProgress] = useState<number | null>(null);
   const timelapseBusy = recProgress !== null;
   const layoutRef = useRef<HTMLDivElement>(null);
@@ -76,7 +78,6 @@ export const TitleBar: React.FC<{ onOpenWheel: () => void }> = ({ onOpenWheel })
     postProcessActive,
     lightTable,
     onionSkin,
-    grayscaleMode,
     rotation,
     autoSaveEnabled,
     autoSaveIntervalSec,
@@ -103,7 +104,6 @@ export const TitleBar: React.FC<{ onOpenWheel: () => void }> = ({ onOpenWheel })
       postProcessActive: hasActivePostProcess(s.postProcess),
       lightTable: s.lightTable,
       onionSkin: s.onionSkin,
-      grayscaleMode: s.grayscaleMode,
       rotation: s.rotation,
       autoSaveEnabled: s.autoSaveEnabled,
       autoSaveIntervalSec: s.autoSaveIntervalSec,
@@ -136,13 +136,11 @@ export const TitleBar: React.FC<{ onOpenWheel: () => void }> = ({ onOpenWheel })
     addCameraLayer,
     toggleLightTable,
     toggleOnionSkin,
-    toggleGrayscaleMode,
     setHsvModalOpen,
     setLevelsModalOpen,
     setBlurModalOpen,
     setSettingsModalOpen,
     setExportModalOpen,
-    setShowWelcome,
     setNewProjectModalOpen,
     resetView,
     clearCurrentFrame,
@@ -284,6 +282,7 @@ export const TitleBar: React.FC<{ onOpenWheel: () => void }> = ({ onOpenWheel })
         const parsed = await unpackProjectPayload(res);
         const loaded = loadProjectData(parsed, filePath);
         setRecentProjects(saveRecentPath(filePath));
+        setShowRecents(false);
         await restoreProjectAudio(loaded.sceneId, loaded.wasAlreadyOpen, parsed.audioTrackPath);
       } catch (err) {
         console.error('Failed to parse recent project', err);
@@ -349,7 +348,7 @@ export const TitleBar: React.FC<{ onOpenWheel: () => void }> = ({ onOpenWheel })
               <span>Abrir projeto…</span><span style={{ color: '#888' }}>Ctrl+O</span>
             </button>
             <TitleMenu label="Projetos recentes">
-              <button role="menuitem" className="dropdown-item" onClick={() => { if (window.harmonyAPI?.openLauncher) window.harmonyAPI.openLauncher(); else setShowWelcome(true); setOpenMenu(null); }}>
+              <button role="menuitem" className="dropdown-item" onClick={() => { setOpenMenu(null); setShowRecents(true); }}>
                 <span>Ver todos os projetos…</span>
               </button>
               {recentProjects.length > 0 && <div className="dropdown-sep" />}
@@ -415,7 +414,14 @@ export const TitleBar: React.FC<{ onOpenWheel: () => void }> = ({ onOpenWheel })
           </TitleMenu>
 
           {/* View Menu */}
-          <TitleMenu name="view" label="Exibir" openMenu={openMenu} setOpenMenu={setOpenMenu} width={230}>
+          <TitleMenu name="view" label="Exibir" openMenu={openMenu} setOpenMenu={setOpenMenu} width={254}>
+            <TitleMenu label="Painéis">
+              {panels.map(id=><button key={id} data-panel-toggle={id} role="menuitemcheckbox"
+                className="dropdown-item" aria-checked={!hidden.includes(id)}
+                onClick={()=>useLayoutStore.getState().reveal(workspace,id,!hidden.includes(id))}>
+                <span>{names[id]}</span><span>{!hidden.includes(id)&&'✓'}</span>
+              </button>)}
+            </TitleMenu>
             <button role="menuitem" className="dropdown-item" title="Botão direito na tela de desenho" onClick={() => { setOpenMenu(null); onOpenWheel(); }}><span>Menu radial</span><span>{formatShortcutLabel(wheelKey)}</span></button>
             <TitleMenu label="Guias e animação">
               <button role="menuitem" className="dropdown-item" onClick={() => { toggleOnionSkin(); setOpenMenu(null); }}>
@@ -456,19 +462,9 @@ export const TitleBar: React.FC<{ onOpenWheel: () => void }> = ({ onOpenWheel })
                 <span>Checklist &amp; Anotações (Alt+N)</span><span>{notesPanelOpen ? '✓' : ''}</span>
               </button>
             </TitleMenu>
-            <button role="menuitem" className="dropdown-item" onClick={() => { toggleGrayscaleMode(); setOpenMenu(null); }}>
-              <span>Conferir valores (Ctrl+Y)</span><span>{grayscaleMode ? '✓' : ''}</span>
-            </button>
             <div className="dropdown-sep" />
             <button role="menuitem" className="dropdown-item" onClick={() => { resetView(); setOpenMenu(null); }}>
-              <span>Restaurar visualização</span><span style={{ color: '#888' }}>5</span>
-            </button>
-            <button role="menuitem" className="dropdown-item" onClick={() => { resetRotation(); setOpenMenu(null); }}>
-              <span>Zerar Rotação</span><span style={{ color: '#888' }}>0°</span>
-            </button>
-            <button role="menuitemcheckbox" data-action="theme" aria-checked={document.documentElement.dataset.theme === 'light'}
-              className="dropdown-item" onClick={() => { toggleTheme(); setOpenMenu(null); }}>
-              <span>Tema claro</span><span>{document.documentElement.dataset.theme === 'light' && '✓'}</span>
+              <span>Restaurar visualização</span><span style={{ color: '#888' }}>{formatShortcutLabel(resetKey)}</span>
             </button>
           </TitleMenu>
 
@@ -534,12 +530,6 @@ export const TitleBar: React.FC<{ onOpenWheel: () => void }> = ({ onOpenWheel })
                 setIllustrationToolbar(!illustrationToolbar); setOpenMenu(null);
               }}><span>Barra de ações</span><span>{illustrationToolbar && '✓'}</span></button>}
 
-              <div className="dropdown-sep" />
-              {panels.map(id=><button key={id} data-panel-toggle={id} role="menuitemcheckbox"
-                className="dropdown-item" aria-checked={!hidden.includes(id)}
-                onClick={()=>useLayoutStore.getState().reveal(workspace,id,!hidden.includes(id))}>
-                <span>{names[id]}</span><span>{!hidden.includes(id)&&'✓'}</span>
-              </button>)}
               <div className="dropdown-sep" />
               <button role="menuitem" className="dropdown-item" onClick={()=>{useLayoutStore.getState().reset(workspace);setOpenMenu(null)}}>Restaurar layout</button>
             </TitleMenu>
@@ -697,6 +687,7 @@ export const TitleBar: React.FC<{ onOpenWheel: () => void }> = ({ onOpenWheel })
         </button>
       </div>}
 
+      {showRecents && <RecentProjectsDialog paths={recentProjects} onOpen={handleOpenRecent} onClose={() => setShowRecents(false)} />}
       <TitleBarPopovers
         openPopover={openPopover}
         onClose={() => setOpenPopover(null)}

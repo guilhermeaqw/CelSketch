@@ -100,7 +100,7 @@ const ART_LAYERS: { id: ArtLayerId; label: string }[] = [
 import { newStudy } from '../types/study';
 const StudyEditor = React.lazy(() => import('./canvas/StudyEditor'));
 
-export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number})=>void}> = ({onOpenWheel}) => {
+export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;pointerId:number})=>void}> = ({onOpenWheel}) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const containerRectRef = useRef<DOMRect | null>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -2535,6 +2535,11 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number})=>vo
 
   const activePointer = useRef<number | null>(null);
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (e.button === 2 && activePointer.current === null && !editingStudy && !transformActive) {
+      e.preventDefault();
+      onOpenWheel({x:e.clientX,y:e.clientY,pointerId:e.pointerId});
+      return;
+    }
     if (activePointer.current !== null || (e.button !== 0 && e.button !== 1)) return;
     activePointer.current = e.pointerId;
     // Allow middle-click pan, ignore right-click (button 2) and extra buttons so context menus/barrel buttons never draw!
@@ -4146,10 +4151,7 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number})=>vo
         onContextMenu={(e) => {
           e.preventDefault();
           if (activePointer.current !== null || editingStudy) return;
-          if (!transformActive) {
-            if (e.button === 2) onOpenWheel({x:e.clientX,y:e.clientY});
-            return;
-          }
+          if (!transformActive) return;
           const rect = containerRef.current?.getBoundingClientRect();
           if (rect) setTransformMenuPos({ x: e.clientX - rect.left, y: e.clientY - rect.top });
         }}

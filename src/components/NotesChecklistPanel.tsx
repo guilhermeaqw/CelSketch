@@ -1,3 +1,4 @@
+import './NotesChecklistPanel.css';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Check,
@@ -18,7 +19,7 @@ import type { ChecklistGroup, ChecklistItem, SceneNotesData, TaskCategory } from
 import {
   CATEGORY_COLOR_SWATCHES,
   countPendingTasks,
-  hexToSoftBg,
+
   normalizeSceneNotes
 } from '../utils/notesUtils';
 
@@ -77,11 +78,6 @@ export const NotesChecklistPanel: React.FC = () => {
 
   const [notesExpanded, setNotesExpanded] = useState(true);
 
-  useEffect(() => {
-    const t = window.setTimeout(() => saveGlobalNotes(globalData), 200);
-    return () => window.clearTimeout(t);
-  }, [globalData]);
-
   // Reset per-scene transient filters/edits when switching scene tabs or scope so Scene B isn't stuck on a Scene A custom category!
   useEffect(() => {
     setActiveCategoryFilter('all');
@@ -90,7 +86,7 @@ export const NotesChecklistPanel: React.FC = () => {
     setCreatingList(false);
     setCreatingCat(false);
     setNewListCatId('geral');
-    setTaskTagDrafts({});
+    setTaskDrafts({}); setTaskTagDrafts({}); setNewListTitle(''); setNewCatName('');
   }, [activeSceneId, scope]);
 
   const sceneData = useMemo(() => normalizeSceneNotes(rawSceneNotes), [rawSceneNotes]);
@@ -101,7 +97,7 @@ export const NotesChecklistPanel: React.FC = () => {
   const updateCurrentData = (updater: (prev: SceneNotesData) => SceneNotesData, markDirty = true) => {
     const next = normalizeSceneNotes(updater(currentData));
     if (scope === 'global') {
-      setGlobalData(next);
+      saveGlobalNotes(next); setGlobalData(next);
     } else {
       setSceneNotes(next, markDirty);
     }
@@ -170,6 +166,7 @@ export const NotesChecklistPanel: React.FC = () => {
       ...prev,
       checklists: [...(prev.checklists || []), grp]
     }));
+    if (activeCategoryFilter !== 'all') setActiveCategoryFilter(targetCat);
     setNewListTitle('');
     setCreatingList(false);
   };
@@ -351,779 +348,148 @@ export const NotesChecklistPanel: React.FC = () => {
     );
   }, [checklists, activeCategoryFilter]);
 
+  const percent = totalTasks ? Math.round(doneTasks * 100 / totalTasks) : 0;
+  const options = categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>);
+  const arrow = (open:boolean) => open ? <ChevronDown/> : <ChevronRight/>;
+  const badge = (cat:TaskCategory, change:()=>void) => (
+    <button className="nc-tag" title={cat.name + ' · Clique para trocar de categoria'} onClick={change}>
+      <i style={{background:cat.color}}/><span>{cat.name}</span>
+    </button>
+  );
+
   return (
-    <div
-      data-notes-panel="true"
-      className="right-pane"
-      style={{
-        height: '100%',
-        display: 'flex',
-        flexDirection: 'column',
-        background: '#22252d',
-        overflow: 'hidden'
-      }}
-    >
-      {/* Scope Tabs (matches Colour / Brushes / Tool Properties panel-tabs!) */}
-      <div className="panel-tabs" style={{ flexShrink: 0 }}>
-        <button
-          data-notes-tab="scene"
-          onClick={() => {
-            setScope('scene');
-            setActiveCategoryFilter('all');
-          }}
-          className={`panel-tab ${scope === 'scene' ? 'active' : ''}`}
-          style={{ flex: 1, justifyContent: 'center', gap: 5 }}
-          title="Salvo dentro do arquivo .celsketch desta cena"
-        >
-          <FolderOpen size={11.5} />
-          <span style={{ maxWidth: 112, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-            Cena: {projectName}
-          </span>
-          {scenePending > 0 && (
-            <span
-              style={{
-                fontSize: 9.5,
-                fontWeight: 700,
-                padding: '0 5px',
-                borderRadius: 99,
-                background: 'rgba(59,130,246,0.28)',
-                color: '#bfdbfe'
-              }}
-            >
-              {scenePending}
-            </span>
-          )}
-        </button>
-        <button
-          data-notes-tab="global"
-          onClick={() => {
-            setScope('global');
-            setActiveCategoryFilter('all');
-          }}
-          className={`panel-tab ${scope === 'global' ? 'active' : ''}`}
-          style={{ flex: 1, justifyContent: 'center', gap: 5 }}
-          title="Tarefas e anotações globais — disponíveis em qualquer cena"
-        >
-          <Globe size={11.5} />
-          <span>Geral</span>
-          {globalPending > 0 && (
-            <span
-              style={{
-                fontSize: 9.5,
-                fontWeight: 700,
-                padding: '0 5px',
-                borderRadius: 99,
-                background: 'rgba(16,185,129,0.26)',
-                color: '#a7f3d0'
-              }}
-            >
-              {globalPending}
-            </span>
-          )}
-        </button>
+    <div data-notes-panel="true" className="nc">
+      <div className="nc-tabs">
+        {(['scene','global'] as const).map(key => {
+          const scene = key === 'scene';
+          const count = scene ? scenePending : globalPending;
+          return <button key={key} data-notes-tab={key} aria-pressed={scope===key}
+            title={scene ? projectName : 'Disponível em todas as cenas'} onClick={()=>setScope(key)}>
+            {scene ? <FolderOpen/> : <Globe/>}
+            {scene ? 'Cena' : 'Geral'}{count>0 && <small>{count}</small>}
+          </button>;
+        })}
       </div>
-
-      {/* Category Filter & Custom Category Creator */}
-      <div
-        style={{
-          padding: '7px 8px',
-          background: '#1c1f27',
-          borderBottom: '1px solid #2d3240',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: 6,
-          flexShrink: 0
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <span
-            style={{
-              fontSize: 10,
-              fontWeight: 700,
-              color: '#9ca3af',
-              textTransform: 'uppercase',
-              letterSpacing: '0.04em',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 4
-            }}
-          >
-            <Tag size={10} />
-            Categorias
-          </span>
-          <button
-            data-new-category-btn="true"
-            className="icon-btn"
-            onClick={() => setCreatingCat((v) => !v)}
-            style={{ height: 20, fontSize: 10, padding: '0 6px', gap: 3 }}
-            title="Criar nova categoria personalizada"
-          >
-            <Plus size={10} />
-            <span>Categoria</span>
-          </button>
+      <div className="nc-scroll">
+        <div className="nc-row nc-summary">
+          <ListChecks/><strong title={scope==='scene'?projectName:undefined}>
+            {scope==='scene'?projectName || 'Cena atual':'Todas as cenas'}
+          </strong>
+          <small>{doneTasks} de {totalTasks} concluídas</small>
         </div>
-
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
-          <button
-            data-category-chip="all"
-            onClick={() => setActiveCategoryFilter('all')}
-            style={{
-              height: 20,
-              padding: '0 7px',
-              borderRadius: 99,
-              border: `1px solid ${activeCategoryFilter === 'all' ? '#3b82f6' : '#353b4a'}`,
-              background: activeCategoryFilter === 'all' ? 'rgba(59,130,246,0.22)' : '#252934',
-              color: activeCategoryFilter === 'all' ? '#dbeafe' : '#9ca3af',
-              fontSize: 10,
-              fontWeight: 600,
-              cursor: 'pointer'
-            }}
-          >
-            Todas
-          </button>
-          {categories.map((cat) => {
-            const selected = activeCategoryFilter === cat.id;
-            return (
-              <div
-                key={cat.id}
-                data-category-chip={cat.id}
-                onClick={() => setActiveCategoryFilter(selected ? 'all' : cat.id)}
-                style={{
-                  height: 20,
-                  padding: '0 6px',
-                  borderRadius: 99,
-                  border: `1px solid ${selected ? cat.color : '#343a49'}`,
-                  background: selected ? hexToSoftBg(cat.color, 0.25) : '#252934',
-                  color: selected ? '#fff' : '#cbd5e1',
-                  fontSize: 10,
-                  fontWeight: 600,
-                  cursor: 'pointer',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 4
-                }}
-              >
-                <span
-                  style={{
-                    width: 6,
-                    height: 6,
-                    borderRadius: 99,
-                    background: cat.color,
-                    flexShrink: 0
-                  }}
-                />
-                <span>{cat.name}</span>
-                {categories.length > 1 && cat.id !== 'geral' && (
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleDeleteCategory(cat.id);
-                    }}
-                    title={`Remover categoria "${cat.name}"`}
-                    style={{
-                      background: 'none',
-                      border: 'none',
-                      color: '#94a3b8',
-                      cursor: 'pointer',
-                      padding: 0,
-                      display: 'inline-flex',
-                      alignItems: 'center'
-                    }}
-                  >
-                    <X size={9} />
-                  </button>
-                )}
+        <div className="nc-track"><div style={{width:percent+'%'}}/></div>
+        <div className="nc-row nc-actions">
+          <button className="nc-primary" data-new-checklist-btn="true" aria-expanded={creatingList}
+            onClick={()=>{
+              setCreatingCat(false);
+              setNewListCatId(activeCategoryFilter==='all'?getCategory('geral').id:activeCategoryFilter);
+              setCreatingList(!creatingList);
+            }}><Plus/>Checklist</button>
+          <button data-new-category-btn="true" aria-expanded={creatingCat}
+            onClick={()=>{setCreatingList(false);setCreatingCat(!creatingCat)}}><Tag/>Categoria</button>
+        </div>
+        {creatingCat && <form onSubmit={e=>{e.preventDefault();handleCreateCategory()}}
+          onKeyDown={e=>{if(e.key==='Escape')setCreatingCat(false)}}>
+          <div className="nc-row">
+            <input data-new-category-input="true" autoFocus placeholder="Nome da categoria" aria-label="Nome da categoria"
+              value={newCatName} onChange={e=>setNewCatName(e.target.value)}/>
+            <button type="button" title="Cancelar" onClick={()=>setCreatingCat(false)}><X/></button>
+          </div>
+          <div className="nc-row nc-wrap">
+            {CATEGORY_COLOR_SWATCHES.map(color=><button type="button" key={color} className="nc-color"
+              title={color} aria-pressed={color===newCatColor} onClick={()=>setNewCatColor(color)}>
+              <i style={{background:color}}/>
+            </button>)}
+            <button data-save-category-btn="true" className="nc-primary" disabled={!newCatName.trim()}>Criar</button>
+          </div>
+        </form>}
+        {creatingList && <form onSubmit={e=>{e.preventDefault();handleCreateChecklist()}}
+          onKeyDown={e=>{if(e.key==='Escape')setCreatingList(false)}}>
+          <input data-new-checklist-input="true" autoFocus placeholder="Nome do checklist" aria-label="Nome do checklist"
+            value={newListTitle} onChange={e=>setNewListTitle(e.target.value)}/>
+          <div className="nc-row">
+            <select aria-label="Categoria da lista" value={newListCatId} onChange={e=>setNewListCatId(e.target.value)}>{options}</select>
+            <button type="button" title="Cancelar" onClick={()=>setCreatingList(false)}><X/></button>
+            <button data-save-checklist-btn="true" className="nc-primary">Criar</button>
+          </div>
+        </form>}
+        <div className="nc-row nc-wrap nc-filters">
+          <button data-category-chip="all" aria-pressed={activeCategoryFilter==='all'}
+            onClick={()=>setActiveCategoryFilter('all')}>Todas</button>
+          {categories.map(c=><button key={c.id} data-category-chip={c.id} title={c.name}
+            aria-pressed={activeCategoryFilter===c.id}
+            onClick={()=>setActiveCategoryFilter(activeCategoryFilter===c.id?'all':c.id)}>
+            <i style={{background:c.color}}/><span>{c.name}</span>
+          </button>)}
+          {activeCategoryFilter!=='all' && activeCategoryFilter!=='geral' && categories.length>1 &&
+            <button className="nc-delete" title="Excluir categoria selecionada"
+              onClick={()=>handleDeleteCategory(activeCategoryFilter)}><Trash2/></button>}
+        </div>
+        {!visibleChecklists.length && <p>Nenhum checklist nesta categoria.</p>}
+        {visibleChecklists.map(g=>{
+          const items = activeCategoryFilter==='all'||g.categoryId===activeCategoryFilter
+            ? g.items : g.items.filter(t=>t.tag===activeCategoryFilter);
+          const done = items.filter(t=>t.done).length;
+          const tag = taskTagDrafts[g.id] || (activeCategoryFilter==='all'?g.categoryId:activeCategoryFilter);
+          return <section key={g.id} data-checklist-group={g.id}>
+            <div className="nc-row nc-heading">
+              <button title={g.collapsed?'Expandir':'Recolher'} aria-expanded={!g.collapsed}
+                onClick={()=>toggleGroupCollapse(g.id)}>{arrow(!g.collapsed)}</button>
+              {editingListId===g.id ?
+                <input autoFocus aria-label="Renomear checklist" value={editingListTitle}
+                  onChange={e=>setEditingListTitle(e.target.value)} onBlur={commitListRename}
+                  onKeyDown={e=>{
+                    if(e.key==='Enter')e.currentTarget.blur();
+                    if(e.key==='Escape')setEditingListId(null);
+                  }}/> :
+                <button className="nc-text" title="Renomear checklist"
+                  onClick={()=>{setEditingListId(g.id);setEditingListTitle(g.title)}}>{g.title}</button>}
+              <small>{done}/{items.length}</small>
+              <button className="nc-delete" title="Excluir checklist" onClick={()=>{
+                if(!g.items.length || window.confirm('Excluir o checklist e todas as suas tarefas?'))deleteChecklistGroup(g.id);
+              }}><Trash2/></button>
+            </div>
+            {!g.collapsed && <>
+              <div className="nc-row nc-meta">
+                {badge(getCategory(g.categoryId),()=>cycleGroupCategory(g.id))}
+                {done>0 && <button onClick={()=>clearDoneInGroup(g.id)}>Limpar concluídas ({done})</button>}
               </div>
-            );
-          })}
-        </div>
-
-        {creatingCat && (
-          <div
-            style={{
-              background: '#232732',
-              border: '1px solid #3b4254',
-              borderRadius: 6,
-              padding: 6,
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 6
-            }}
-          >
-            <div style={{ display: 'flex', gap: 4 }}>
-              <input
-                data-new-category-input="true"
-                autoFocus
-                type="text"
-                className="harmony-input"
-                placeholder="Nome da categoria (ex: Personagem)..."
-                value={newCatName}
-                onChange={(e) => setNewCatName(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault();
-                    handleCreateCategory();
-                  } else if (e.key === 'Escape') {
-                    setCreatingCat(false);
-                  }
-                }}
-                style={{ flex: 1, height: 24, fontSize: 11, padding: '0 7px' }}
-              />
-              <button
-                data-save-category-btn="true"
-                className="icon-btn active"
-                onClick={handleCreateCategory}
-                style={{ height: 24, padding: '0 8px', fontSize: 10.5 }}
-              >
-                Criar
-              </button>
-            </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-              <span style={{ fontSize: 10, color: '#9ca3af' }}>Cor:</span>
-              {CATEGORY_COLOR_SWATCHES.map((swatch) => (
-                <button
-                  key={swatch}
-                  onClick={() => setNewCatColor(swatch)}
-                  style={{
-                    width: 14,
-                    height: 14,
-                    borderRadius: 99,
-                    background: swatch,
-                    border: newCatColor === swatch ? '2px solid #fff' : '1px solid rgba(0,0,0,0.4)',
-                    cursor: 'pointer',
-                    padding: 0
-                  }}
-                />
-              ))}
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* Main Scrollable Body: Multiple Checklists */}
-      <div
-        style={{
-          flex: 1,
-          minHeight: 0,
-          overflowY: 'auto',
-          padding: 8,
-          display: 'flex',
-          flexDirection: 'column',
-          gap: 8
-        }}
-      >
-        {/* Checklists Section Header + "+ Checklist" */}
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <span
-            style={{
-              fontSize: 10,
-              fontWeight: 700,
-              color: '#9ca3af',
-              textTransform: 'uppercase',
-              letterSpacing: '0.04em',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 4
-            }}
-          >
-            <ListChecks size={11} />
-            Checklists {totalTasks > 0 ? `(${doneTasks}/${totalTasks})` : `(${checklists.length})`}
-          </span>
-          <button
-            data-new-checklist-btn="true"
-            className="icon-btn active"
-            onClick={() => {
-              setCreatingList((v) => !v);
-              setNewListCatId(activeCategoryFilter !== 'all' ? activeCategoryFilter : categories[0]?.id || 'geral');
-            }}
-            style={{ height: 21, fontSize: 10, padding: '0 7px', gap: 3 }}
-            title="Criar um novo checklist nesta aba"
-          >
-            <Plus size={11} />
-            <span>Checklist</span>
-          </button>
-        </div>
-
-        {/* Inline New Checklist Creator */}
-        {creatingList && (
-          <div
-            style={{
-              background: '#1b1e26',
-              border: '1px solid #3a86ff',
-              borderRadius: 6,
-              padding: 7,
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 6
-            }}
-          >
-            <input
-              data-new-checklist-input="true"
-              autoFocus
-              type="text"
-              className="harmony-input"
-              placeholder="Nome do checklist (ex: Rough, Personagem, Revisão)..."
-              value={newListTitle}
-              onChange={(e) => setNewListTitle(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault();
-                  handleCreateChecklist();
-                } else if (e.key === 'Escape') {
-                  setCreatingList(false);
-                }
-              }}
-              style={{ width: '100%', height: 25, fontSize: 11, padding: '0 7px' }}
-            />
-            <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-              <select
-                value={newListCatId}
-                onChange={(e) => setNewListCatId(e.target.value)}
-                className="harmony-input"
-                style={{ flex: 1, height: 23, fontSize: 10.5, padding: '0 4px' }}
-              >
-                {categories.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
-              <button
-                className="icon-btn"
-                onClick={() => setCreatingList(false)}
-                style={{ height: 23, fontSize: 10.5, padding: '0 7px' }}
-              >
-                Cancelar
-              </button>
-              <button
-                data-save-checklist-btn="true"
-                className="icon-btn active"
-                onClick={handleCreateChecklist}
-                style={{ height: 23, fontSize: 10.5, padding: '0 9px' }}
-              >
-                Criar
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* Checklist Cards */}
-        {visibleChecklists.length === 0 ? (
-          <div
-            style={{
-              color: '#6b7280',
-              fontSize: 11,
-              textAlign: 'center',
-              padding: '16px 8px',
-              border: '1px dashed #323846',
-              borderRadius: 6
-            }}
-          >
-            Nenhum checklist nesta categoria.
-            <br />
-            <span style={{ fontSize: 10 }}>Clique em "+ Checklist" para criar um novo.</span>
-          </div>
-        ) : (
-          visibleChecklists.map((grp) => {
-            const grpCat = getCategory(grp.categoryId);
-            const grpTotal = grp.items.length;
-            const grpDone = grp.items.filter((it) => it.done).length;
-            const grpPct = grpTotal > 0 ? Math.round((grpDone / grpTotal) * 100) : 0;
-            const displayedItems =
-              activeCategoryFilter === 'all' || grp.categoryId === activeCategoryFilter
-                ? grp.items
-                : grp.items.filter((it) => it.tag === activeCategoryFilter);
-
-            const selectedAddTag =
-              taskTagDrafts[grp.id] ||
-              (activeCategoryFilter !== 'all' ? activeCategoryFilter : grp.categoryId) ||
-              categories[0]?.id ||
-              'geral';
-
-            return (
-              <div
-                key={grp.id}
-                data-checklist-group={grp.id}
-                style={{
-                  background: '#1a1d24',
-                  border: '1px solid #2e3442',
-                  borderLeft: `3px solid ${grpCat.color}`,
-                  borderRadius: 6,
-                  overflow: 'hidden',
-                  flexShrink: 0
-                }}
-              >
-                {/* Checklist Group Header */}
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 5,
-                    padding: '6px 7px',
-                    background: '#1f232c',
-                    borderBottom: grp.collapsed ? 'none' : '1px solid #2a2f3d'
-                  }}
-                >
-                  <button
-                    onClick={() => toggleGroupCollapse(grp.id)}
-                    style={{
-                      background: 'none',
-                      border: 'none',
-                      color: '#9ca3af',
-                      cursor: 'pointer',
-                      padding: 0,
-                      display: 'inline-flex',
-                      alignItems: 'center'
-                    }}
-                  >
-                    {grp.collapsed ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
-                  </button>
-
-                  {editingListId === grp.id ? (
-                    <input
-                      autoFocus
-                      className="harmony-input"
-                      value={editingListTitle}
-                      onChange={(e) => setEditingListTitle(e.target.value)}
-                      onBlur={commitListRename}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') commitListRename();
-                        else if (e.key === 'Escape') setEditingListId(null);
-                      }}
-                      style={{ flex: 1, height: 20, fontSize: 11, padding: '0 5px' }}
-                    />
-                  ) : (
-                    <span
-                      onDoubleClick={() => {
-                        setEditingListId(grp.id);
-                        setEditingListTitle(grp.title);
-                      }}
-                      title="Duplo clique para renomear o checklist"
-                      style={{
-                        flex: 1,
-                        fontSize: 11.5,
-                        fontWeight: 700,
-                        color: '#e5e7eb',
-                        overflow: 'hidden',
-                        textOverflow: 'ellipsis',
-                        whiteSpace: 'nowrap',
-                        cursor: 'text'
-                      }}
-                    >
-                      {grp.title}
-                    </span>
-                  )}
-
-                  <button
-                    onClick={() => cycleGroupCategory(grp.id)}
-                    title={`Categoria do checklist: ${grpCat.name} (clique para trocar)`}
-                    style={{
-                      fontSize: 9,
-                      fontWeight: 700,
-                      padding: '1px 5px',
-                      borderRadius: 4,
-                      background: hexToSoftBg(grpCat.color, 0.2),
-                      color: grpCat.color,
-                      border: `1px solid ${hexToSoftBg(grpCat.color, 0.45)}`,
-                      cursor: 'pointer',
-                      flexShrink: 0
-                    }}
-                  >
-                    {grpCat.name}
-                  </button>
-
-                  <span style={{ fontSize: 10, color: '#9ca3af', fontWeight: 600, flexShrink: 0 }}>
-                    {grpDone}/{grpTotal}
-                  </span>
-
-                  <button
-                    onClick={() => deleteChecklistGroup(grp.id)}
-                    title="Excluir este checklist"
-                    style={{
-                      background: 'none',
-                      border: 'none',
-                      color: '#6b7280',
-                      cursor: 'pointer',
-                      padding: 1,
-                      display: 'inline-flex',
-                      alignItems: 'center'
-                    }}
-                  >
-                    <Trash2 size={11} />
-                  </button>
-                </div>
-
-                {/* Progress Bar */}
-                {grpTotal > 0 && (
-                  <div style={{ height: 3, background: '#262b36' }}>
-                    <div
-                      style={{
-                        width: `${grpPct}%`,
-                        height: '100%',
-                        background: grpPct === 100 ? '#10b981' : grpCat.color,
-                        transition: 'width 180ms ease'
-                      }}
-                    />
-                  </div>
-                )}
-
-                {/* Checklist Items + Add Row */}
-                {!grp.collapsed && (
-                  <div style={{ padding: 7, display: 'flex', flexDirection: 'column', gap: 5 }}>
-                    <div style={{ display: 'flex', gap: 4 }}>
-                      <select
-                        value={selectedAddTag}
-                        onChange={(e) =>
-                          setTaskTagDrafts((prev) => ({ ...prev, [grp.id]: e.target.value }))
-                        }
-                        className="harmony-input"
-                        style={{ width: 68, height: 24, fontSize: 10, padding: '0 3px' }}
-                        title="Categoria da tarefa"
-                      >
-                        {categories.map((c) => (
-                          <option key={c.id} value={c.id}>
-                            {c.name}
-                          </option>
-                        ))}
-                      </select>
-                      <input
-                        data-new-task-input="true"
-                        data-group-id={grp.id}
-                        type="text"
-                        className="harmony-input"
-                        placeholder="Nova tarefa..."
-                        value={taskDrafts[grp.id] || ''}
-                        onChange={(e) =>
-                          setTaskDrafts((prev) => ({ ...prev, [grp.id]: e.target.value }))
-                        }
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') {
-                            e.preventDefault();
-                            handleAddTask(grp.id, grp.categoryId);
-                          }
-                        }}
-                        style={{ flex: 1, height: 24, fontSize: 11, padding: '0 7px' }}
-                      />
-                      <button
-                        data-add-task-btn="true"
-                        data-group-id={grp.id}
-                        className="icon-btn active"
-                        onClick={() => handleAddTask(grp.id, grp.categoryId)}
-                        title="Adicionar tarefa"
-                        style={{ height: 24, padding: '0 6px' }}
-                      >
-                        <Plus size={12} />
-                      </button>
-                    </div>
-
-                    {displayedItems.length === 0 ? (
-                      <div style={{ fontSize: 10.5, color: '#6b7280', textAlign: 'center', padding: '6px 4px' }}>
-                        Nenhuma tarefa neste checklist.
-                      </div>
-                    ) : (
-                      displayedItems.map((item) => {
-                        const itemCat = getCategory(item.tag);
-                        return (
-                          <div
-                            key={item.id}
-                            data-checklist-item={item.done ? 'done' : 'todo'}
-                            style={{
-                              display: 'flex',
-                              alignItems: 'center',
-                              gap: 6,
-                              padding: '4px 6px',
-                              background: item.done ? 'rgba(30, 35, 46, 0.5)' : '#212530',
-                              border: '1px solid #2d3342',
-                              borderRadius: 4
-                            }}
-                          >
-                            <button
-                              onClick={() => toggleTask(grp.id, item.id)}
-                              style={{
-                                width: 15,
-                                height: 15,
-                                borderRadius: 3,
-                                border: `1.5px solid ${item.done ? '#10b981' : '#5b667d'}`,
-                                background: item.done ? '#10b981' : 'transparent',
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                                color: '#06281e',
-                                cursor: 'pointer',
-                                padding: 0,
-                                flexShrink: 0
-                              }}
-                            >
-                              {item.done && <Check size={10} strokeWidth={3} />}
-                            </button>
-
-                            {editingTaskId === item.id ? (
-                              <input
-                                autoFocus
-                                className="harmony-input"
-                                value={editingTaskText}
-                                onChange={(e) => setEditingTaskText(e.target.value)}
-                                onBlur={() => commitTaskEdit(grp.id)}
-                                onKeyDown={(e) => {
-                                  if (e.key === 'Enter') commitTaskEdit(grp.id);
-                                  else if (e.key === 'Escape') setEditingTaskId(null);
-                                }}
-                                style={{ flex: 1, height: 20, fontSize: 11, padding: '0 5px' }}
-                              />
-                            ) : (
-                              <span
-                                onDoubleClick={() => {
-                                  setEditingTaskId(item.id);
-                                  setEditingTaskText(item.text);
-                                }}
-                                title="Duplo clique para editar"
-                                style={{
-                                  flex: 1,
-                                  fontSize: 11,
-                                  color: item.done ? '#6b7280' : '#e5e7eb',
-                                  textDecoration: item.done ? 'line-through' : 'none',
-                                  wordBreak: 'break-word',
-                                  cursor: 'text'
-                                }}
-                              >
-                                {item.text}
-                              </span>
-                            )}
-
-                            <button
-                              onClick={() => cycleTaskCategory(grp.id, item.id)}
-                              title={`Categoria: ${itemCat.name} (clique para trocar)`}
-                              style={{
-                                fontSize: 9,
-                                fontWeight: 700,
-                                padding: '1px 5px',
-                                borderRadius: 4,
-                                background: hexToSoftBg(itemCat.color, 0.2),
-                                color: itemCat.color,
-                                border: 'none',
-                                cursor: 'pointer',
-                                flexShrink: 0
-                              }}
-                            >
-                              {itemCat.name}
-                            </button>
-
-                            <button
-                              onClick={() => deleteTask(grp.id, item.id)}
-                              title="Remover tarefa"
-                              style={{
-                                background: 'none',
-                                border: 'none',
-                                color: '#6b7280',
-                                cursor: 'pointer',
-                                padding: 1,
-                                display: 'flex',
-                                alignItems: 'center',
-                                flexShrink: 0
-                              }}
-                            >
-                              <Trash2 size={11} />
-                            </button>
-                          </div>
-                        );
-                      })
-                    )}
-
-                    {grpDone > 0 && (
-                      <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-                        <button
-                          onClick={() => clearDoneInGroup(grp.id)}
-                          style={{
-                            background: 'none',
-                            border: 'none',
-                            color: '#94a3b8',
-                            fontSize: 10,
-                            cursor: 'pointer',
-                            padding: 0
-                          }}
-                        >
-                          Limpar concluídas ({grpDone})
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-            );
-          })
-        )}
-      </div>
-
-      {/* Collapsible Freeform Notes Section at Bottom */}
-      <div
-        style={{
-          borderTop: '1px solid #2e3442',
-          background: '#1c1f27',
-          padding: '6px 8px 8px',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: 5,
-          flexShrink: 0
-        }}
-      >
-        <button
-          onClick={() => setNotesExpanded((v) => !v)}
-          style={{
-            background: 'none',
-            border: 'none',
-            padding: 0,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            cursor: 'pointer',
-            color: '#9ca3af',
-            fontSize: 10,
-            fontWeight: 700,
-            textTransform: 'uppercase',
-            letterSpacing: '0.04em'
-          }}
-        >
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-            <FileText size={11} />
-            Anotações ({scope === 'scene' ? 'Cena' : 'Geral'})
-          </span>
-          {notesExpanded ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+              {items.map(t=><div className="nc-row nc-task" key={t.id} data-checklist-item={t.done?'done':'todo'}>
+                <button role="checkbox" aria-checked={t.done} aria-label={t.text} onClick={()=>toggleTask(g.id,t.id)}>
+                  <b>{t.done && <Check/>}</b>
+                </button>
+                {editingTaskId===t.id ?
+                  <input autoFocus aria-label="Editar tarefa" value={editingTaskText}
+                    onChange={e=>setEditingTaskText(e.target.value)} onBlur={()=>commitTaskEdit(g.id)}
+                    onKeyDown={e=>{
+                      if(e.key==='Enter')e.currentTarget.blur();
+                      if(e.key==='Escape')setEditingTaskId(null);
+                    }}/> :
+                  <button className="nc-text" title="Editar tarefa"
+                    onClick={()=>{setEditingTaskId(t.id);setEditingTaskText(t.text)}}>{t.text}</button>}
+                {badge(getCategory(t.tag),()=>cycleTaskCategory(g.id,t.id))}
+                <button className="nc-delete" title="Remover tarefa" onClick={()=>deleteTask(g.id,t.id)}><X/></button>
+              </div>)}
+              <form className="nc-row nc-add" onSubmit={e=>{
+                e.preventDefault();
+                handleAddTask(g.id,g.categoryId);
+                e.currentTarget.querySelector('input')?.focus();
+              }}>
+                <input data-new-task-input="true" data-group-id={g.id} aria-label="Nova tarefa" placeholder="Nova tarefa…"
+                  value={taskDrafts[g.id]||''} onChange={e=>setTaskDrafts({...taskDrafts,[g.id]:e.target.value})}/>
+                <select aria-label="Categoria da tarefa" value={tag} onChange={e=>setTaskTagDrafts({...taskTagDrafts,[g.id]:e.target.value})}>{options}</select>
+                <button className="nc-primary" data-add-task-btn="true" data-group-id={g.id}
+                  title="Adicionar tarefa" disabled={!taskDrafts[g.id]?.trim()}><Plus/></button>
+              </form>
+            </>}
+          </section>
+        })}
+        <button className="nc-notes" aria-expanded={notesExpanded} onClick={()=>setNotesExpanded(!notesExpanded)}>
+          <FileText/>Anotações {arrow(notesExpanded)}
         </button>
-
-        {notesExpanded && (
-          <textarea
-            data-notes-textarea="true"
-            value={currentData.notes}
-            onChange={(e) =>
-              updateCurrentData((prev) => ({
-                ...prev,
-                notes: e.target.value
-              }))
-            }
-            placeholder={
-              scope === 'scene'
-                ? 'Anotações desta cena (roteiro, timing, paleta, correções)...'
-                : 'Anotações gerais dos seus projetos (visíveis em qualquer cena)...'
-            }
-            style={{
-              width: '100%',
-              height: 92,
-              resize: 'vertical',
-              minHeight: 62,
-              maxHeight: 200,
-              background: '#14171e',
-              border: '1px solid #2f3545',
-              borderRadius: 5,
-              color: '#e5e7eb',
-              fontSize: 11.5,
-              lineHeight: 1.45,
-              padding: '6px 8px',
-              outline: 'none',
-              fontFamily: 'inherit',
-              boxSizing: 'border-box'
-            }}
-          />
-        )}
+        {notesExpanded && <textarea data-notes-textarea="true" aria-label="Anotações" value={currentData.notes}
+          onChange={e=>updateCurrentData(prev=>({...prev,notes:e.target.value}))}
+          placeholder={scope==='scene'?'Ideias e ajustes desta cena…':'Notas para todas as cenas…'}/>}
       </div>
     </div>
   );

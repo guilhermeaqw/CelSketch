@@ -126,3 +126,8 @@ html[data-theme=light] .cs-conflict { color: #8b4500; }
 .cs-settings .cs-graphics :disabled { opacity:.85; cursor:default; filter:grayscale(1); }
 .cs-settings .cs-modes label:last-child { flex:1.35; }
 @media(max-width:680px) { .cs-settings .cs-modes { display:grid; grid-template-columns:repeat(3,1fr); } }
+
+.cs-settings .cs-theme .cs-pref { padding: 9px 0; flex-wrap: wrap; }
+.cs-theme .cs-pref label { display: flex; align-items: center; gap: 8px; }
+.cs-theme input[type=color] { width: 42px; height: 32px; padding: 1px 3px; cursor: pointer; }
+.cs-theme .cs-modes label:last-child { flex: 1; }

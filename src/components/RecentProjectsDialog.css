@@ -1,0 +1,47 @@
+.recent-projects-dialog {
+  margin: auto;
+  width: min(560px, 92vw);
+  padding: 20px;
+  border: 1px solid var(--border-light);
+  border-radius: 12px;
+  background: var(--bg-panel);
+  color: var(--text-main);
+  box-shadow: 0 16px 60px #0005;
+  -webkit-app-region: no-drag;
+}
+.recent-projects-dialog::backdrop { background: #0007; }
+.recent-projects-dialog header { display: flex; align-items: center; justify-content: space-between; }
+.recent-projects-dialog h2 { font-size: 16px; }
+.recent-projects-dialog input {
+  margin: 14px 0;
+  width: 100%;
+  background: var(--bg-input);
+  border: 1px solid var(--border-light);
+  border-radius: 6px;
+  padding: 10px;
+  color: inherit;
+}
+.recent-projects-dialog section { max-height: 55vh; overflow: auto; }
+.recent-projects-dialog button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9px;
+  background: transparent;
+  color: inherit;
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+  text-align: left;
+}
+.recent-projects-dialog section button { width: 100%; }
+.recent-projects-dialog button:hover { background: var(--bg-panel-header); }
+.recent-projects-dialog button:focus-visible { outline: 2px solid var(--accent-blue); outline-offset: -2px; }
+.recent-projects-dialog span { min-width: 0; }
+.recent-projects-dialog strong, .recent-projects-dialog small {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.recent-projects-dialog small { margin-top: 4px; color: var(--text-muted); }
