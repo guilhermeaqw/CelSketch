@@ -1,3 +1,4 @@
+import { launcherPlacement, rememberLauncher } from './launcherPlacement';
 import { pathToFileURL } from 'node:url';
 import { registerWindowIpc } from './windowIpc';
 import { writeFileAtomic } from './atomicFileWriter';
@@ -158,18 +159,10 @@ function createLauncherWindow() {
   const display = mainWindow
     ? screen.getDisplayMatching(mainWindow.getBounds())
     : screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
-  const area = display.workArea;
-  // Reference window measured at 1266 × 779 on a 1920 × 1032 work area.
-  const preferredScale = Math.min(area.width / 1920, area.height / 1032);
-  const scale = Math.min(Math.max(preferredScale, 700 / 1266, 480 / 779),
-    area.width / 1266, area.height / 779);
-  const width = Math.round(1266 * scale);
-  const height = Math.round(779 * scale);
+  const placement = launcherPlacement(display);
+  const {width, height} = placement.bounds;
   launcherWindow = new BrowserWindow({
-    width,
-    height,
-    x: area.x + Math.floor((area.width - width) / 2),
-    y: area.y + Math.floor((area.height - height) / 2),
+    ...placement.bounds,
     minWidth: Math.min(700, width),
     minHeight: Math.min(480, height),
     show: false,
@@ -201,9 +194,7 @@ function createLauncherWindow() {
     return { action: 'deny' };
   });
 
-  launcherWindow.once('ready-to-show', () => {
-    launcherWindow?.show();
-  });
+  rememberLauncher(launcherWindow, placement);
 
   const isDev = !app.isPackaged;
   if (isDev) {

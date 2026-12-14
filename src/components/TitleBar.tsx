@@ -14,7 +14,6 @@ import {
   Camera,
   Sparkles,
   ChevronDown,
-  Settings,
   CheckSquare
 } from 'lucide-react';
 import { TitleBarPopovers } from './TitleBarPopovers';
@@ -98,11 +97,9 @@ export const TitleBar: React.FC<{ onOpenWheel: () => void }> = ({ onOpenWheel })
     timelapseRecording,
     timelapseRootDir,
     timelapseCount,
-    performanceMode,
     referenceWindowOpen,
     notesPanelOpen,
     pendingSceneTasks,
-    showBrushSizeHud,
     canUndo,
     canRedo
   } = useHarmonyStore(
@@ -128,11 +125,9 @@ export const TitleBar: React.FC<{ onOpenWheel: () => void }> = ({ onOpenWheel })
       timelapseRecording: s.timelapseRecording,
       timelapseRootDir: s.timelapseRootDir,
       timelapseCount: s.timelapseFrames.length,
-      performanceMode: s.performanceMode,
       referenceWindowOpen: s.referenceWindowOpen,
       notesPanelOpen: s.notesPanelOpen,
       pendingSceneTasks: countPendingTasks(s.sceneNotes),
-      showBrushSizeHud: s.showBrushSizeHud,
       canUndo: s.undoStack.length > 0,
       canRedo: s.redoStack.length > 0
     }))
@@ -144,7 +139,6 @@ export const TitleBar: React.FC<{ onOpenWheel: () => void }> = ({ onOpenWheel })
     setAutoSaveEnabled,
     toggleTimelapseRecording,
     setTimelapseRootDir,
-    setPerformanceMode,
     toggleReferenceWindow,
     toggleNotesPanel,
     toggleSymmetry,
@@ -163,7 +157,6 @@ export const TitleBar: React.FC<{ onOpenWheel: () => void }> = ({ onOpenWheel })
     setBlurModalOpen,
     setPostProcessModalOpen,
     setSettingsModalOpen,
-    setShowBrushSizeHud,
     setExportModalOpen,
     setShowWelcome,
     setNewProjectModalOpen,
@@ -578,56 +571,31 @@ export const TitleBar: React.FC<{ onOpenWheel: () => void }> = ({ onOpenWheel })
           {/* Filtros & Efeitos Menu */}
           <TitleMenu name="filters" label="Filtros" openMenu={openMenu} setOpenMenu={setOpenMenu} width={260}>
             <button role="menuitem" className="dropdown-item" onClick={() => { setHsvModalOpen(true); setOpenMenu(null); }}>
-              <span>Matiz / Saturação / Luminosidade...</span><span style={{ color: '#888' }}>Ctrl+U</span>
+              <span>Matiz e saturação…</span><span className="filter-shortcut">Ctrl+U</span>
             </button>
             <button role="menuitem" className="dropdown-item" onClick={() => { setLevelsModalOpen(true); setOpenMenu(null); }}>
-              <span>Níveis / Brilho & Contraste...</span><span style={{ color: '#888' }}>Ctrl+L</span>
+              <span>Níveis…</span><span className="filter-shortcut">Ctrl+L</span>
             </button>
             <button role="menuitem" className="dropdown-item" onClick={() => { setBlurModalOpen(true); setOpenMenu(null); }}>
-              <span>Desfoque (Movimento / Gaussiano / Radial)...</span><span style={{ color: '#888' }}>Ctrl+Shift+B</span>
+              <span>Desfoque…</span><span className="filter-shortcut">Ctrl+Shift+B</span>
             </button>
             <div className="dropdown-sep" />
             <button role="menuitem" className="dropdown-item" onClick={() => { setPostProcessModalOpen(true); setOpenMenu(null); }}>
-              <span>Pós-Produção (Look de Anime)...</span>
+              <span>Pós-produção…</span>
               <span style={{ color: postProcessActive ? '#60a5fa' : '#888', fontWeight: postProcessActive ? 600 : 400 }}>
-                {postProcessActive ? 'ON' : 'FX'}
+                {postProcessActive ? 'Ativa' : ''}
               </span>
             </button>
           </TitleMenu>
 
-          {/* Opções / Preferences Menu */}
-          <TitleMenu name="options" label="Opções" openMenu={openMenu} setOpenMenu={setOpenMenu} width={250}>
+          <TitleMenu name="options" label="Opções" openMenu={openMenu} setOpenMenu={setOpenMenu} width={260}>
             <button role="menuitem" className="dropdown-item" onClick={() => { setSettingsModalOpen(true); setOpenMenu(null); }}>
-              <span>Configurações e Atalhos...</span><span style={{ color: '#60a5fa' }}>⚙</span>
+              <span>Configurações e atalhos…</span>
             </button>
-            <div className="dropdown-sep" />
-            <button role="menuitem" className="dropdown-item" onClick={() => { setShowBrushSizeHud(!showBrushSizeHud); setOpenMenu(null); }}>
-              <span>Feedback Visual do Pincel</span><span>{showBrushSizeHud ? '✓' : ''}</span>
-            </button>
-            <button role="menuitem" className="dropdown-item" onClick={() => { setAutoSaveEnabled(!autoSaveEnabled); setOpenMenu(null); }}>
-              <span>Auto-Save ({autoSaveIntervalSec}s)</span><span>{autoSaveEnabled ? '✓' : ''}</span>
-            </button>
-            <div className="dropdown-sep" />
-            <TitleMenu label="Desempenho">
-              <button role="menuitem" className="dropdown-item" onClick={() => { setPerformanceMode('auto'); setOpenMenu(null); }}>
-                <span>Auto (Recomendado)</span><span>{performanceMode === 'auto' ? '●' : ''}</span>
-              </button>
-              <button role="menuitem" className="dropdown-item" onClick={() => { setPerformanceMode('eco'); setOpenMenu(null); }}>
-                <span>Eco (PC Fraco / Leve)</span><span>{performanceMode === 'eco' ? '●' : ''}</span>
-              </button>
-              <button role="menuitem" className="dropdown-item" onClick={() => { setPerformanceMode('ultra'); setOpenMenu(null); }}>
-                <span>Ultra (Máxima Definição)</span><span>{performanceMode === 'ultra' ? '●' : ''}</span>
-              </button>
-            </TitleMenu>
-            <div className="dropdown-sep" />
-            <button role="menuitem"
-              className="dropdown-item"
-              onClick={() => {
-                setOpenMenu(null);
-                window.harmonyAPI?.openLauncher?.();
-              }}
-            >
-              <span>CelSketch Launcher / Atualizações</span>
+            <button role="menuitemcheckbox" aria-checked={autoSaveEnabled} className="dropdown-item"
+              onClick={() => { setAutoSaveEnabled(!autoSaveEnabled); setOpenMenu(null); }}>
+              <span>Salvamento automático ({autoSaveIntervalSec} s)</span>
+              <span aria-hidden="true">{autoSaveEnabled && '✓'}</span>
             </button>
           </TitleMenu>
         </div>
@@ -691,7 +659,7 @@ export const TitleBar: React.FC<{ onOpenWheel: () => void }> = ({ onOpenWheel })
         </button>
 
         <div className="action-cluster" role="group" aria-label="Histórico">
-  <button className="icon-btn" onClick={undo} disabled={!canUndo} title="Desfazer (Ctrl+Z)">
+          <button className="icon-btn" onClick={undo} disabled={!canUndo} title="Desfazer (Ctrl+Z)">
             <Undo2 size={14} />
           </button>
           <button className="icon-btn" onClick={redo} disabled={!canRedo} title="Refazer (Ctrl+Shift+Z)">
@@ -750,9 +718,9 @@ export const TitleBar: React.FC<{ onOpenWheel: () => void }> = ({ onOpenWheel })
                 onClick={toggleReferenceWindow}
                 aria-pressed={referenceWindowOpen}
                 data-ref-btn="true"
-                title="Prancheta de Referência desta cena (salva dentro do arquivo .celsketch — Imagens, GIFs, MP4, Notas e Multi-Monitor)"
+                title="Referências da cena"
               >
-                <span>Ref</span>
+                <span>Referências</span>
               </button>
 
               <button
@@ -761,7 +729,7 @@ export const TitleBar: React.FC<{ onOpenWheel: () => void }> = ({ onOpenWheel })
                 aria-pressed={notesPanelOpen}
                 data-notes-btn="true"
                 style={{ gap: 4 }}
-                title="Checklist & Anotações da Cena e Gerais (Alt+N)"
+                title="Notas e tarefas (Alt+N)"
               >
                 <CheckSquare size={12} />
                 <span>Notas</span>
@@ -783,7 +751,7 @@ export const TitleBar: React.FC<{ onOpenWheel: () => void }> = ({ onOpenWheel })
             title="Pós-Produção ativa — clique para ajustar"
           >
             <Sparkles size={12} />
-            <span>Pós-Prod</span>
+            <span>Pós-produção</span>
           </button>
         )}
 
@@ -821,14 +789,6 @@ export const TitleBar: React.FC<{ onOpenWheel: () => void }> = ({ onOpenWheel })
             </span>
           )}
           <ChevronDown size={11} style={{ opacity: 0.75 }} />
-        </button>
-
-        <button
-          className="icon-btn"
-          onClick={() => setSettingsModalOpen(true)}
-          title="Configurações e Atalhos do Teclado"
-        >
-          <Settings size={14} />
         </button>
       </div>}
 

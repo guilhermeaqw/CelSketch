@@ -1,3 +1,4 @@
+import { LauncherUpdateOverlay, UpdateNotice } from './LauncherUpdateOverlay';
 import { ActivityPanel } from './ActivityPanel';
 import type { LibraryAction } from '../../electron/libraryAction';
 import { NewProjectModal } from './NewProjectModal';
@@ -118,8 +119,16 @@ const ReleaseNotesBody: React.FC<{ notes: string }> = ({ notes }) => {
   );
 };
 
+const pendingKey = 'celsketch.update.pending';
+function markPending(version?: string) {
+  try {
+    if (version) localStorage.setItem(pendingKey, version);
+    else localStorage.removeItem(pendingKey);
+  } catch { /* Storage is optional for the restart notice. */ }
+}
+
 export const LauncherApp: React.FC = () => {
-  const [appVersion, setAppVersion] = useState('1.26.1');
+  const [appVersion, setAppVersion] = useState('1.26.2');
   const [installMode, setInstallMode] = useState<InstallMode>('installed');
   const [editorOpen, setEditorOpen] = useState(false);
 
@@ -137,6 +146,13 @@ export const LauncherApp: React.FC = () => {
   const autoLaunchCancelledRef = useRef(false);
   const attemptedVersion = useRef<string | null>(null);
   const downloading = useRef(false);
+  const [notice, setNotice] = useState('');
+  const visibleSince = useRef(0);
+  useEffect(() => {
+    if (!notice) return;
+    const timer = window.setTimeout(() => setNotice(''), 5000);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
   const installing = useRef(false);
 
 
@@ -190,6 +206,12 @@ export const LauncherApp: React.FC = () => {
         const info = await api.getAppInfo();
         if (!active) return;
         setAppVersion(info.version);
+        try {
+          if (localStorage.getItem(pendingKey) === info.version) {
+            setNotice('CelSketch atualizado para a versão ' + info.version);
+          }
+          markPending();
+        } catch { /* Keep startup independent of storage access. */ }
         setInstallMode(info.installMode);
         setEditorOpen(info.editorOpen);
       }
@@ -263,6 +285,7 @@ export const LauncherApp: React.FC = () => {
     if (downloading.current) return;
     downloading.current = true;
     attemptedVersion.current = updateInfo.latestVersion;
+    visibleSince.current = performance.now();
     setPhase('downloading');
     setErrorMsg(null);
     setProgress({
@@ -317,12 +340,15 @@ export const LauncherApp: React.FC = () => {
     setPhase('installing');
     setErrorMsg(null);
     try {
+      markPending(updateInfo?.latestVersion);
       const res = await window.harmonyAPI.installUpdate(downloadedPath, installMode, automatic);
       if (!res.ok) {
+        markPending();
         setErrorMsg(res.error || 'Não foi possível aplicar a atualização.');
         setPhase(res.needsSave ? 'ready' : 'error');
       }
     } catch (err) {
+      markPending();
       setErrorMsg(err instanceof Error ? err.message : 'Falha ao instalar atualização.');
       setPhase('error');
     } finally {
@@ -341,7 +367,13 @@ export const LauncherApp: React.FC = () => {
         if (!active) return;
         setEditorOpen(info.editorOpen);
         if (info.editorOpen) {
+          visibleSince.current = 0;
           timer = window.setTimeout(installWhenIdle, 1500);
+        } else if (!visibleSince.current) {
+          visibleSince.current = performance.now();
+          timer = window.setTimeout(installWhenIdle, 2200);
+        } else if (performance.now() - visibleSince.current < 2200) {
+          timer = window.setTimeout(installWhenIdle, Math.ceil(2200 - (performance.now() - visibleSince.current)));
         } else {
           await handleInstallNow(true);
         }
@@ -396,15 +428,7 @@ export const LauncherApp: React.FC = () => {
               {phase === 'available' && <button className="launcher-update-action" onClick={handleDownloadUpdate}>
                 <Download size={14} />Atualizar{updateInfo?.assetSize ? ` · ${formatBytes(updateInfo.assetSize)}` : ''}
               </button>}
-              {phase === 'downloading' && <>
-                <progress max={100} value={progress?.percent ?? 0} aria-label="Download da atualização" />
-                <div className="launcher-transfer">
-                  <small>{progress?.percent ?? 0}% · {formatBytes(progress?.downloadedBytes || 0)}
-                    {progress?.totalBytes ? ` / ${formatBytes(progress.totalBytes)}` : ''}
-                    {progress?.speedBytesPerSec ? ` · ${formatBytes(progress.speedBytesPerSec)}/s` : ''}</small>
-                  <button onClick={handleCancelDownload}>Cancelar</button>
-                </div>
-              </>}
+
               {phase === 'ready' && <button className="launcher-update-action" onClick={() => handleInstallNow(false)}>Instalar agora</button>}
             </section>
 {autoLaunchCountdown !== null && <div className="launcher-transfer">Abrindo em {autoLaunchCountdown}s…
@@ -416,6 +440,10 @@ export const LauncherApp: React.FC = () => {
       }}/>Sempre animar a interface (ao reiniciar)</label>
       <label className="launcher-pref"><input type="checkbox" checked={autoLaunchPref} onChange={e=>handleToggleAutoLaunch(e.target.checked)}/>Abrir direto quando atualizado</label>
     </footer>
-  }}/><NewProjectModal onCreate={settings => handleLaunchEditor(null, settings)} /></>;
+  }}/><NewProjectModal onCreate={settings => handleLaunchEditor(null, settings)} />
+    {notice && <UpdateNotice message={notice} onClose={() => setNotice('')} />}
+    {(phase === 'downloading' || phase === 'installing' || (phase === 'ready' && !editorOpen && !errorMsg)) &&
+      <LauncherUpdateOverlay phase={phase} from={appVersion} to={version} progress={progress} onCancel={handleCancelDownload} />}
+  </>;
 };
 export default LauncherApp;

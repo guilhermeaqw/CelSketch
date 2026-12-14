@@ -19,14 +19,15 @@ ipcMain.handle('file:getLaunchFile', () => null);
 ipcMain.handle('file:listRecoveries', () => []);
 ipcMain.handle('file:checkRecovery', () => ({ exists: false }));
 let offerUpdate = false;
+let installedVersion = '1.9.3';
 let editorRunning = false;
 let downloadCount = 0;
 const installRequests = [];
-ipcMain.handle('app:getInfo', () => ({ version: '1.9.3', installMode: 'installed', platform: process.platform, editorOpen: editorRunning }));
+ipcMain.handle('app:getInfo', () => ({ version: installedVersion, installMode: 'installed', platform: process.platform, editorOpen: editorRunning }));
 ipcMain.handle('launcher:getPrefs', () => ({ autoLaunchIfUpToDate: false }));
 ipcMain.handle('launcher:setPrefs', (_e, p) => ({ autoLaunchIfUpToDate: Boolean(p?.autoLaunchIfUpToDate) }));
 ipcMain.handle('updater:check', () => ({
-  updateAvailable: offerUpdate, currentVersion: '1.9.3', latestVersion: offerUpdate ? '1.9.4' : '1.9.3',
+  updateAvailable: offerUpdate, currentVersion: installedVersion, latestVersion: offerUpdate ? '1.9.4' : installedVersion,
   installMode: 'installed', assetUrl: 'https://example.invalid/test.asar', assetName: 'test.asar'
 }));
 ipcMain.handle('updater:download', () => {
@@ -136,12 +137,21 @@ app.whenReady().then(async () => {
     ));
     if (downloadCount !== 1 || installRequests.length) throw new Error('Update interrupted the editor');
     editorRunning = false;
+    await waitUntil(() => launcherWin.webContents.executeJavaScript(
+      "document.querySelector('dialog.cs-update[open]')?.innerText.includes('Atualização pronta')"
+    ));
+    if (installRequests.length) throw new Error('Restart notice skipped');
     await waitUntil(() => installRequests.length > 0);
     if (installRequests.length !== 1 || !installRequests[0].automatic || installRequests[0].filePath !== 'test.asar') {
       throw new Error('Expected one automatic installation after editor close');
     }
     report.launcher.automaticUpdate = true;
     offerUpdate = false;
+    installedVersion = '1.9.4';
+    await launcherWin.loadFile(distHtml, { query: { mode: 'launcher' } });
+    await waitUntil(() => launcherWin.webContents.executeJavaScript(
+      "document.body.innerText.includes('CelSketch atualizado para a versão 1.9.4')"
+    ));
     launcherWin.destroy();
 
     // 2. Editor Window + Lazy Modals + WebGL2 GPU Post-Process check

@@ -753,7 +753,8 @@ export const App: React.FC = () => {
     </div>
   ) : null;
 
-  if (showWelcome && startingFromLibrary) return null;
+  const [returningToLibrary, setReturningToLibrary] = useState(false);
+  if (showWelcome && (startingFromLibrary || returningToLibrary)) return null;
   if (showWelcome) {
     return (
       <Suspense fallback={<div style={{ width: '100vw', height: '100vh', background: '#171920' }} />}>
@@ -817,8 +818,17 @@ export const App: React.FC = () => {
                         );
                         if (!ok) return;
                       }
+                      const api = window.harmonyAPI;
+                      const last = openScenes.length === 1 && api?.openLauncher && api.confirmClose;
+                      if (last) setReturningToLibrary(true);
                       closeSceneTab(scene.id);
-                      void discardSceneRecovery(scene.id).catch(console.warn);
+                      void discardSceneRecovery(scene.id).catch(console.warn).then(async () => {
+                        if (!last || useHarmonyStore.getState().openScenes.length) return;
+                        const result = await api.openLauncher!();
+                        if (result.ok && !useHarmonyStore.getState().openScenes.length) {
+                          await api.confirmClose!(false);
+                        }
+                      }).catch(console.warn).finally(() => setReturningToLibrary(false));
                     }}
                     title="Fechar cena"
                   >

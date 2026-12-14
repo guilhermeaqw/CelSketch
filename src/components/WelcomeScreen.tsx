@@ -4,7 +4,6 @@ import {
   FilePlus,
   FolderOpen,
   Code2,
-  Download,
   Keyboard,
   Minus,
   Square,
@@ -424,7 +423,6 @@ export const WelcomeScreen: React.FC<{host?:LibraryHost}> = ({host}) => {
           <div className="studio-utilities">
             <SidebarHighlight/>
             <button onClick={() => setShowShortcutsModal(true)}><Keyboard size={15} />Atalhos do teclado</button>
-            {!host && <button onClick={() => window.harmonyAPI?.openLauncher?.()}><Download size={15} />Launcher e atualizações</button>}
             <button onClick={() => window.harmonyAPI?.openExternal
               ? window.harmonyAPI.openExternal('https://github.com/guilhermeaqw/CelSketch')
               : window.harmonyAPI?.openPath('https://github.com/guilhermeaqw/CelSketch')}>

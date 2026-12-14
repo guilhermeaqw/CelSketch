@@ -1,0 +1,98 @@
+dialog.cs-update,
+.cs-update-notice {
+  box-sizing: border-box;
+  background: #222327;
+  color: #f3f4f8;
+  border: 1px solid #41434b;
+  box-shadow: 0 18px 60px #0007;
+  font: 13px/1.5 "Segoe UI", sans-serif;
+  overflow-wrap: anywhere;
+  -webkit-app-region: no-drag;
+}
+
+dialog.cs-update {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(416px, 92vw);
+  max-height: 92vh;
+  overflow: auto;
+  padding: clamp(16px, 4vw, 26px);
+  border-radius: 16px;
+}
+
+.cs-update::backdrop { background: #08090caa; }
+.cs-update header, .cs-update-versions, .cs-update-row, .cs-update-notice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.cs-update header { gap: 14px; margin-bottom: 24px; }
+.cs-update h2 { margin: 0; font-size: 17px; font-weight: 600; }
+.cs-update-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  color: #9ebfff;
+  background: #30384c;
+}
+
+.cs-update-versions { margin-top: 3px; gap: 6px; flex-wrap: wrap; color: #b7bac6; }
+.cs-update-versions strong { color: #b2caff; }
+.cs-update-row { justify-content: space-between; font-variant-numeric: tabular-nums; }
+.cs-update progress {
+  display: block;
+  appearance: none;
+  width: 100%;
+  height: 8px;
+  margin: 8px 0;
+  border: 0;
+  border-radius: 8px;
+  overflow: hidden;
+  background: #393b43;
+  accent-color: #847cff;
+}
+
+.cs-update progress::-webkit-progress-bar { background: transparent; }
+.cs-update progress::-webkit-progress-value {
+  background: linear-gradient(90deg, #489cff, #a67aff);
+  border-radius: 8px;
+}
+
+.cs-update progress:indeterminate {
+  background: repeating-linear-gradient(120deg, #4775bc 0 8px, #7964be 8px 16px);
+}
+
+.cs-update-details { font-size: 12px; color: #b7bac6; }
+.cs-update p { margin: 20px 0 0; color: #c6c8d2; }
+.cs-update button, .cs-update-notice button {
+  display: grid;
+  place-items: center;
+  color: inherit;
+  border: 1px solid #52545c;
+  border-radius: 8px;
+  background: #303137;
+  cursor: pointer;
+  font: inherit;
+}
+
+.cs-update button { margin: 20px 0 0 auto; padding: 7px 14px; }
+.cs-update-notice {
+  position: fixed;
+  z-index: 10000;
+  bottom: 18px;
+  right: 18px;
+  max-width: min(380px, calc(100vw - 36px));
+  padding: 9px 10px 9px 14px;
+  border-radius: 12px;
+  box-shadow: 0 6px 24px #0005;
+}
+
+.cs-update-notice > svg { flex: none; color: #9ebfff; }
+.cs-update-notice button { flex: none; width: 30px; height: 30px; background: transparent; border: 0; }
+:is(.cs-update, .cs-update-notice) button:hover { background: #42444d; }
+:is(.cs-update, .cs-update-notice) button:focus-visible { outline: 2px solid #91bdff; outline-offset: 2px; }

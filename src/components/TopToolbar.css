@@ -1,5 +1,17 @@
+.title-menu .filter-shortcut {
+  margin-inline-start: 12px;
+  color: var(--text-main);
+  opacity: .75;
+  white-space: nowrap;
+}
+
+.action-strip button:focus-visible {
+  outline: 2px solid var(--accent-blue);
+  outline-offset: -2px;
+}
+
 .top-toolbar.action-strip {
-  gap: 6px;
+  gap: 4px;
   scrollbar-width: thin;
   color: var(--text-main);
 }
@@ -12,16 +24,15 @@
 }
 
 .action-strip .action-cluster {
-  background: var(--bg-input);
-  border: 1px solid var(--studio-line);
-  border-radius: 10px;
-  padding: 2px;
+  padding-inline: 4px;
+  border-inline: 1px solid var(--studio-line);
 }
 
 .action-strip button:is(.icon-btn, .action-disclosure) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 4px;
   height: 28px;
   min-width: 28px;
   padding: 0 7px;
