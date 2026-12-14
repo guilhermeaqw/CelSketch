@@ -5,7 +5,7 @@ import './PanelContents.css';
 import './LayerPanel.css';
 import { LayerThumbnail } from './LayerThumbnail';
 import { useState, type CSSProperties } from 'react';
-import { Eye, EyeOff, Plus, Folder, FolderOpen, Layers, Camera, Lock, Unlock, Blend, Shield, CornerDownRight } from 'lucide-react';
+import { Eye, EyeOff, Plus, Folder, FolderOpen, Layers, Camera, Lock, Unlock, Blend, Shield, Trash2, CornerDownRight } from 'lucide-react';
 import { useHarmonyStore } from '../store/useHarmonyStore';
 
 const blendModes = {
@@ -27,6 +27,7 @@ export function IllustrationShelf() {
   const select = (id:string,e:React.MouseEvent)=>actions.toggleSelectLayer(id,e.ctrlKey||e.metaKey,e.shiftKey);
   const folders = layers.filter(layer => layer.type === 'folder');
   const collapsed = new Set(folders.filter(folder=>folder.collapsed).map(folder=>folder.id));
+  const singleDrawing = layers.filter(layer=>layer.type==='drawing').length===1;
   const rows = layers.filter(layer => !layer.parentId || !collapsed.has(layer.parentId));
   const activeIndex = rows.findIndex(layer => layer.id === activeId);
   const drawing = selected.every(l=>l.type==='drawing');
@@ -64,6 +65,11 @@ export function IllustrationShelf() {
           </>:<Layers size={14}/>}
         {layer.maskLayerId && layers.some(l=>l.id===layer.maskLayerId) && <span title={'Máscara · '+layers.find(l=>l.id===layer.maskLayerId)?.name}><Blend size={12}/></span>}
         {layer.alphaLock && <span title="Alfa travado"><Shield size={12}/></span>}
+        <button className="icon-btn layer-trash" disabled={singleDrawing && layer.type==='drawing'}
+          aria-label={'Excluir '+layer.name}
+          title={singleDrawing && layer.type==='drawing'?'Mantenha uma camada de desenho':layer.type==='folder'?'Excluir pasta e manter camadas':'Excluir '+layer.name+' · Ctrl+Z para desfazer'}
+          onPointerDown={e=>e.stopPropagation()}
+          onClick={e=>{e.stopPropagation();actions.deleteLayer(layer.id)}}><Trash2 size={14}/></button>
         {editing===layer.id?<input className="layer-name-input" aria-label="Nome da camada" autoFocus defaultValue={layer.name} onFocus={e=>e.target.select()}
           onBlur={e=>rename(layer.id,e.target.value)} onKeyDown={e=>{e.stopPropagation();if(e.key==='Escape'){e.currentTarget.value=layer.name;setEditing(null);}if(e.key==='Enter')e.currentTarget.blur();}}/>:
           <button className="layer-name" title={layer.name+' · Duplo clique para renomear'} aria-pressed={selectedIds.includes(layer.id)} onClick={e=>select(layer.id,e)} onDoubleClick={()=>setEditing(layer.id)}>{layer.name}</button>}

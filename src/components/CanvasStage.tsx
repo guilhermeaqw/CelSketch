@@ -2933,7 +2933,7 @@ export const CanvasStage: React.FC = () => {
         while (baseIdx < layers.length && layers[baseIdx].clippingMask) baseIdx++;
         const baseLayer = layers[baseIdx];
         if (!baseLayer || getEffectiveFrameStrokes(baseLayer, currentFrame).length === 0) {
-          showFillToast('Clipping Mask ativo em camada base vazia — desative (Ctrl+Alt+G) ou pinte a base primeiro.', false);
+          showFillToast('A base do recorte está vazia. Pinte a camada de baixo ou desative o recorte (Ctrl+Alt+G).', false);
           return;
         }
       }

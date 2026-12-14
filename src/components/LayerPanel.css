@@ -41,3 +41,8 @@
 :root .illustration-shelf { flex-basis:45%; min-height:min(260px,49%); }
 :root .layer-pop button > svg { display:block; flex:none; color:inherit; }
 :root .illustration-shelf .layer-entry[data-folder=true]:not([data-selected=true]) { background:var(--bg-panel-header); }
+
+.illustration-shelf .layer-entry .layer-trash { order:10; flex:0 0 22px; opacity:0; pointer-events:none; transition:opacity 120ms ease; }
+.illustration-shelf .layer-entry:is([data-active=true],:hover,:focus-within) .layer-trash { opacity:1; pointer-events:auto; }
+.illustration-shelf .layer-entry .layer-trash:disabled { color:var(--text-muted); cursor:default; }
+.illustration-shelf .layer-entry .layer-trash:enabled:hover { color:#f45870; background:#f458701a; }

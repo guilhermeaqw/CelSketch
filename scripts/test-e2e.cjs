@@ -239,6 +239,14 @@ app.whenReady().then(async () => {
         document.querySelector('[data-panel-toggle=layers]').click(); await sleep(100);
         if (!document.querySelector('.illustration-shelf')) throw Error('Exibir Camadas');
         menuLayout.click(); await sleep(100);
+        const trash = document.querySelector('.layer-entry[data-active=false] .layer-trash');
+        const deletedId = trash.closest('.layer-entry').dataset.moveLayer;
+        const hasLayer = () => [...document.querySelectorAll('.layer-entry')].some(row=>row.dataset.moveLayer===deletedId);
+        trash.click(); await sleep(150);
+        if(hasLayer()) throw Error('Exclusão pela linha');
+        window.dispatchEvent(new KeyboardEvent('keydown', {key:'z',ctrlKey:true,bubbles:true}));
+        await sleep(180);
+        if(!hasLayer()) throw Error('Desfazer exclusão pela linha');
         const originalLayer = document.querySelector('.layer-entry[data-active=true] button:last-child');
         const row = document.querySelector('.layer-entry[data-active=false] button:last-child');
         row.click(); await sleep(220);
@@ -396,14 +404,14 @@ app.whenReady().then(async () => {
           rowsAfterInsert.length === rowsBeforeInsert.length + 1 &&
           bottomIdxAfter >= 2; // inserted right above bottom, NOT at index 0!
 
-        // v1.6.0 + v1.8.1: Clipping Mask Ctrl+Alt+G + Unmistakable Visual Feedback (badge, toolbar button, status pill, HUD toast!)
+        // v1.6.0 + v1.8.1: Clipping Mask Ctrl+Alt+G + Unmistakable Visual Feedback (badge, toolbar button, status pill, no HUD toast)
         window.dispatchEvent(new KeyboardEvent('keydown', { key: 'g', ctrlKey: true, altKey: true, bubbles: true }));
         await sleep(160);
         const clipMaskToggled = Boolean(document.querySelector('[data-layer-row][data-clipping="true"]'));
         const clipMaskVisualFeedback = Boolean(
           document.querySelector('[data-clipping-badge="true"]') &&
           document.querySelector('[data-status-clipping="true"]') &&
-          document.querySelector('[data-clipping-toast="true"]') &&
+          !document.querySelector('[data-clipping-toast="true"]') &&
           /Clip ON/i.test(document.querySelector('[data-clipping-toolbar-btn="true"]')?.textContent || '')
         );
         // Toggle back off so merge test stays clean

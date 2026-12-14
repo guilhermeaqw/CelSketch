@@ -994,7 +994,7 @@ export const TimelinePanel: React.FC<{ hidden?: boolean }> = ({ hidden = false }
                         : 'Clipping Mask ATIVO, mas sem camada de desenho abaixo!'
                       : isClipBase
                       ? 'Camada base de Clipping Mask • Botão direito: opções • Arraste para reordenar'
-                      : 'Botão direito: Mesclar/Clipping Mask • Arraste para reordenar • Shift+Clique intervalo • Ctrl+Clique várias'
+                      : 'Arraste para reordenar · Botão direito para mais opções'
                   }
                   style={{
                     width: LAYER_COLUMN_WIDTH,

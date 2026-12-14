@@ -9,3 +9,6 @@
 .cs-offer button[data-update-accept]{color:white;background:linear-gradient(115deg,#385cd1,#684ac6)}
 .cs-offer button[data-update-accept]:hover{filter:brightness(1.12)}
 .cs-save-update::backdrop{background:#0006}
+
+.cs-offer div{flex-wrap:wrap}
+.cs-offer button[data-update-discard]{color:color-mix(in srgb,var(--text-main) 48%,#f34456);width:100%}

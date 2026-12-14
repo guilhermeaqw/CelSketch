@@ -27,15 +27,16 @@ export function useUpdatePoll(enabled:boolean, check:()=>void) {
   }, [enabled]);
 }
 
-export function UpdateOffer({version, accept, later, editor=false, error='', busy=false}:{
-  version:string;accept:()=>void;later:()=>void;editor?:boolean;error?:string;busy?:boolean;
+export function UpdateOffer({version, accept, later, discard, error='', busy=false}:{
+  version:string;accept:()=>void;later:()=>void;discard?:()=>void;error?:string;busy?:boolean;
 }) {
   return <aside className="cs-offer" role="region" aria-label="Atualização disponível">
     <strong role="status"><Download size={15}/>CelSketch {version} disponível</strong>
-    <p>{editor?'Os projetos com alterações serão salvos antes de fechar o editor.':'O CelSketch reiniciará após a instalação.'}</p>
+    <p>{discard?'Há alterações em aberto. Salvar antes de atualizar?':'O CelSketch reiniciará após a instalação.'}</p>
     {error && <p role="alert">{error}</p>}
     <div><button data-update-later disabled={busy} onClick={later}>Agora não</button>
-    <button data-update-accept disabled={busy} onClick={accept}>{busy?'Salvando…':editor?'Salvar e atualizar':'Atualizar'}</button></div>
+    <button data-update-accept disabled={busy} onClick={accept}>{busy?'Aguarde…':discard?'Salvar e atualizar':'Atualizar'}</button>
+    {discard && <button data-update-discard disabled={busy} onClick={discard}>Descartar e atualizar</button>}</div>
   </aside>;
 }
 
@@ -59,21 +60,25 @@ export function EditorUpdateOffer() {
     return ()=>{active=false;off?.()};
   },[]);
   useUpdatePoll(!busy,()=>{void window.harmonyAPI?.checkForUpdates?.().catch(()=>{})});
+  const dirty = useHarmonyStore(s=>s.isDirty || s.openScenes.some(scene=>scene.id!==s.activeSceneId && scene.isDirty));
+  const [discarding,setDiscarding] = useState(false);
   if(!offer)return null;
-  async function accept(){
+  async function accept(discard=false){
     const api=window.harmonyAPI;
     if(busy||!offer||!api?.openLauncher||!api.confirmClose)return;
+    if(discard && !window.confirm('Descartar as alterações não salvas de todos os projetos abertos e atualizar? Esta ação não pode ser desfeita.')) return;
+    setDiscarding(discard);
     setBusy(true);
     setError('');
     try {
       dialog.current?.showModal();
-      if(!await saveOpenScenes()){setError('Atualização pausada. Confira os projetos e tente novamente.');return;}
+      if(!discard && !await saveOpenScenes()){setError('Atualização pausada. Confira os projetos e tente novamente.');return;}
       const result=await api.openLauncher(offer.latestVersion);
       const state=useHarmonyStore.getState();
-      if(!result.ok || state.isDirty || state.openScenes.some(s=>s.id!==state.activeSceneId&&s.isDirty)){
+      if(!result.ok || (!discard && (state.isDirty || state.openScenes.some(s=>s.id!==state.activeSceneId&&s.isDirty)))){
         throw Error('O editor continua aberto. Confira as alterações antes de atualizar.');
       }
-      await api.confirmClose(false);
+      await api.confirmClose(discard);
     }catch(e){
       setError(e instanceof Error?e.message:'Não foi possível salvar os projetos.');
     }finally{
@@ -82,8 +87,8 @@ export function EditorUpdateOffer() {
     }
   }
   return <>
-    <UpdateOffer version={offer.latestVersion} editor busy={busy} error={error} accept={accept}
+    <UpdateOffer version={offer.latestVersion} discard={dirty?()=>accept(true):undefined} busy={busy} error={error} accept={()=>accept()}
       later={()=>{dismissed.current=offer.latestVersion;setOffer(undefined);setError('')}}/>
-    <dialog ref={dialog} className="cs-save-update" onCancel={e=>e.preventDefault()}>Salvando projetos…</dialog>
+    <dialog ref={dialog} className="cs-save-update" onCancel={e=>e.preventDefault()}>{discarding || !dirty?'Preparando atualização…':'Salvando projetos…'}</dialog>
   </>;
 }

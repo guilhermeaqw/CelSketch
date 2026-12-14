@@ -135,7 +135,7 @@ app.whenReady().then(async()=>{
       return {filePath:'C:/Temp/rec.celsketch',canceled:false};
     });
     ipcMain.handle('launcher:openLauncher',(_,v)=>{actions.push(v);return {ok:true}});
-    ipcMain.handle('window:confirmClose',()=>{actions.push('close')});
+    ipcMain.handle('window:confirmClose',(_,discard)=>{actions.push(discard?'discard':'close')});
     await draw(1);
     await pause(200);
     wc.send('updater:statusChanged',{updateAvailable:true,latestVersion:'2.0.0',installMode:'installed'});
@@ -146,7 +146,16 @@ app.whenReady().then(async()=>{
       if(i<2 && actions.length!==i+1)throw Error('Unexpected close '+actions);
     }
     if(actions.join()!=='save,save,save,2.0.0,close')throw Error(actions.join());
-    console.log('Save guards OK');
+    if(await js("!!document.querySelector('[data-update-discard]')"))throw Error('Unexpected discard');
+    await draw(2);
+    await pause(200);
+    for(const confirm of [false,true]){
+      await js("window.confirm=()=>"+confirm+";document.querySelector('[data-update-discard]').click()");
+      await pause(300);
+      if(actions.length!==(confirm?7:5))throw Error(actions.join());
+    }
+    if(actions.slice(-2).join()!=='2.0.0,discard')throw Error(actions.join());
+    console.log('Save and discard guards OK');
     w.destroy();app.exit(0);return;
   }
   if(testRec){

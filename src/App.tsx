@@ -643,36 +643,6 @@ export const App: React.FC = () => {
     }
   }
 
-  const [clipToast, setClipToast] = useState<{ text: string; active: boolean; warn?: boolean } | null>(null);
-  const prevClipRef = React.useRef<{ id: string | undefined; clipped: boolean }>({
-    id: activeLayer?.id,
-    clipped: Boolean(activeLayer?.clippingMask)
-  });
-
-  useEffect(() => {
-    const currId = activeLayer?.id;
-    const currClipped = Boolean(activeLayer?.type === 'drawing' && activeLayer.clippingMask);
-    const prev = prevClipRef.current;
-    prevClipRef.current = { id: currId, clipped: currClipped };
-    if (!currId || prev.id !== currId || prev.clipped === currClipped) return;
-
-    if (currClipped) {
-      setClipToast({
-        text: activeClipBaseName
-          ? `⤵ Clipping Mask ATIVO → recortado em "${activeClipBaseName}"`
-          : '⤵ Clipping Mask ATIVO (adicione uma camada de desenho abaixo como base)',
-        active: true,
-        warn: !activeClipBaseName
-      });
-    } else {
-      setClipToast({
-        text: `Clipping Mask DESATIVADO em "${activeLayer?.name || 'Camada'}"`,
-        active: false
-      });
-    }
-    const timer = window.setTimeout(() => setClipToast(null), 1900);
-    return () => window.clearTimeout(timer);
-  }, [activeLayer?.id, activeLayer?.type, activeLayer?.clippingMask, activeLayer?.name, activeClipBaseName]);
 
   const recoveryBanner = recoveryOffer ? (
     <div
@@ -870,36 +840,6 @@ export const App: React.FC = () => {
       <Suspense fallback={null}>
         <LazyModalHost closeConfirmOpen={closeConfirmOpen} onCloseConfirm={() => setCloseConfirmOpen(false)} />
       </Suspense>
-      {clipToast && (
-        <div
-          data-clipping-toast="true"
-          style={{
-            position: 'fixed',
-            top: 96,
-            left: '50%',
-            transform: 'translateX(-50%)',
-            zIndex: 1800,
-            pointerEvents: 'none',
-            padding: '7px 14px',
-            borderRadius: 99,
-            background: clipToast.active
-              ? clipToast.warn
-                ? 'rgba(120, 53, 15, 0.94)'
-                : 'rgba(136, 19, 55, 0.94)'
-              : 'rgba(30, 41, 59, 0.94)',
-            border: `1px solid ${
-              clipToast.active ? (clipToast.warn ? '#f59e0b' : '#fb7185') : '#64748b'
-            }`,
-            color: '#fff',
-            fontSize: 12,
-            fontWeight: 700,
-            boxShadow: '0 8px 26px rgba(0,0,0,0.55)',
-            whiteSpace: 'nowrap'
-          }}
-        >
-          {clipToast.text}
-        </div>
-      )}
       {recoveryBanner}
 
       <div className="status-bar drawing-status">
@@ -911,7 +851,7 @@ export const App: React.FC = () => {
               data-status-clipping="true"
               data-missing-base={!activeClipBaseName}
             >
-              {activeClipBaseName ? `Clip → ${activeClipBaseName}` : '⚠ CLIP (sem base)'}
+              {activeClipBaseName ? `Recorte → ${activeClipBaseName}` : 'Recorte sem base'}
             </span>
           )}
         </span>
