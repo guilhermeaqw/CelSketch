@@ -6,6 +6,7 @@ export const NodeView: React.FC = () => {
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [offset, setOffset] = useState({ x: 0, y: 0 });
 
+  const moved = React.useRef(false);
   const compositeX = 360;
   const compositeY = 260;
   const displayX = 270;
@@ -15,12 +16,17 @@ export const NodeView: React.FC = () => {
 
   const handleMouseDown = (e: React.MouseEvent, id: string, nodeX: number, nodeY: number) => {
     setActiveLayer(id);
+    moved.current = false;
     setDraggingId(id);
     setOffset({ x: e.clientX - nodeX, y: e.clientY - nodeY });
   };
 
   const handleMouseMove = (e: React.MouseEvent) => {
     if (!draggingId) return;
+    if (!moved.current) {
+      useHarmonyStore.getState().pushUndoSnapshot();
+      moved.current = true;
+    }
     updateNodePosition(draggingId, e.clientX - offset.x, e.clientY - offset.y);
   };
 

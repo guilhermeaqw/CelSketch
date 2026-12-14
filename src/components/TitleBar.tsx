@@ -459,7 +459,7 @@ export const TitleBar: React.FC<{ onOpenWheel: () => void }> = ({ onOpenWheel })
                 <span>Janela de Referência (Cena)</span><span>{referenceWindowOpen ? '✓' : ''}</span>
               </button>
               <button role="menuitem" className="dropdown-item" onClick={() => { toggleNotesPanel(); setOpenMenu(null); }}>
-                <span>Checklist &amp; Anotações (Alt+N)</span><span>{notesPanelOpen ? '✓' : ''}</span>
+                <span>Notas (Alt+N)</span><span>{notesPanelOpen ? '✓' : ''}</span>
               </button>
             </TitleMenu>
             <div className="dropdown-sep" />
@@ -624,7 +624,7 @@ export const TitleBar: React.FC<{ onOpenWheel: () => void }> = ({ onOpenWheel })
                 aria-pressed={notesPanelOpen}
                 data-notes-btn="true"
                 style={{ gap: 4 }}
-                title="Notas e tarefas (Alt+N)"
+                title="Notas (Alt+N)"
               >
                 <CheckSquare size={12} />
                 <span>Notas</span>

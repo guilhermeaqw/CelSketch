@@ -251,6 +251,23 @@ app.whenReady().then(async()=>{
     console.log('Curve and nodes OK');
     w.destroy();app.exit(0);return;
   }
+  if(process.argv.includes('--history-check')){
+    const shortcut=async shift=>{
+      for(const type of ['keyDown','keyUp'])wc.sendInputEvent({type,keyCode:'Z',modifiers:shift?['control','shift']:['control']});
+      await pause(420);
+      return ink();
+    };
+    for(const focus of [false,true]){
+
+      const before=await ink();
+      await draw(focus?2:1);await pause(450);
+      if(focus && !await js("(()=>{const s=document.querySelector('select');s.focus();return document.activeElement===s})()"))throw Error('Select not focused');
+      const after=await ink(),undo=await shortcut(false),redo=await shortcut(true);
+      console.log({before,after,undo,redo,focus});
+      if(after<=before||undo!==before||redo<=undo||Math.abs(redo-after)>after*.05)throw Error('History mismatch');
+    }
+    console.log('History OK');w.destroy();app.exit(0);return;
+  }
   if(process.argv.includes('--quick-brush-check')){
     const before=await ink();
     const values=()=>js("Array.from(document.querySelectorAll('.quick-brush input'),e=>Number(e.value))");

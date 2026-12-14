@@ -25,7 +25,7 @@ import { DockablePanel } from './components/DockablePanel';
 import { useHarmonyStore } from './store/useHarmonyStore';
 import { hasAnyBlockingModal } from './store/storeHelpers';
 import { matchesShortcutCombo } from './utils/shortcuts';
-import { isTextEditingTarget, decodeAudioBufferTrack } from './utils/appUtils';
+import { isHistoryShortcut, isTextEditingTarget, decodeAudioBufferTrack } from './utils/appUtils';
 import { unpackProjectPayload } from './utils/projectCodec';
 
 import { matchesSave, saveProject, type SaveSnapshot } from './utils/projectSave';
@@ -362,7 +362,8 @@ export const App: React.FC = () => {
       if (s.showWelcome || hasAnyBlockingModal(s) || closeConfirmOpenRef.current) {
         return;
       }
-      if (isTextEditingTarget(e.target)) return;
+      const history = isHistoryShortcut(e);
+      if (isTextEditingTarget(e.target) && !(history && e.target instanceof HTMLSelectElement)) return;
       if (matchesShortcutCombo(e,s.customShortcuts.tool_wheel)) {
         e.preventDefault();
         if (!e.repeat) openWheel();
@@ -372,7 +373,8 @@ export const App: React.FC = () => {
       if (e.ctrlKey || e.metaKey) {
         const k = e.key.toLowerCase();
         let handledCtrl = true;
-        if (k === 'z') {
+        if (history) {
+          if (e.defaultPrevented) return;
           e.preventDefault();
           if (e.shiftKey) s.redo();
           else s.undo();

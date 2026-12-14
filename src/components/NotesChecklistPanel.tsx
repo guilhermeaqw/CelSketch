@@ -76,10 +76,12 @@ export const NotesChecklistPanel: React.FC = () => {
   const [editingListId, setEditingListId] = useState<string | null>(null);
   const [editingListTitle, setEditingListTitle] = useState('');
 
-  const [notesExpanded, setNotesExpanded] = useState(true);
+  const [tasks, setTasks] = useState(false);
+  const [filters, setFilters] = useState(false);
 
   // Reset per-scene transient filters/edits when switching scene tabs or scope so Scene B isn't stuck on a Scene A custom category!
   useEffect(() => {
+    setFilters(false);
     setActiveCategoryFilter('all');
     setEditingTaskId(null);
     setEditingListId(null);
@@ -331,12 +333,7 @@ export const NotesChecklistPanel: React.FC = () => {
     setEditingTaskId(null);
   };
 
-  const scenePending = countPendingTasks(sceneData);
-  const globalPending = countPendingTasks(globalData);
-
-  const allItems = checklists.flatMap((g) => g.items);
-  const totalTasks = allItems.length;
-  const doneTasks = allItems.filter((it) => it.done).length;
+  const pending = countPendingTasks(currentData);
 
   // Filter checklists cleanly when a category chip is selected
   const visibleChecklists = useMemo(() => {
@@ -348,7 +345,6 @@ export const NotesChecklistPanel: React.FC = () => {
     );
   }, [checklists, activeCategoryFilter]);
 
-  const percent = totalTasks ? Math.round(doneTasks * 100 / totalTasks) : 0;
   const options = categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>);
   const arrow = (open:boolean) => open ? <ChevronDown/> : <ChevronRight/>;
   const badge = (cat:TaskCategory, change:()=>void) => (
@@ -360,33 +356,25 @@ export const NotesChecklistPanel: React.FC = () => {
   return (
     <div data-notes-panel="true" className="nc">
       <div className="nc-tabs">
-        {(['scene','global'] as const).map(key => {
-          const scene = key === 'scene';
-          const count = scene ? scenePending : globalPending;
-          return <button key={key} data-notes-tab={key} aria-pressed={scope===key}
-            title={scene ? projectName : 'Disponível em todas as cenas'} onClick={()=>setScope(key)}>
-            {scene ? <FolderOpen/> : <Globe/>}
-            {scene ? 'Cena' : 'Geral'}{count>0 && <small>{count}</small>}
-          </button>;
-        })}
+        <button aria-pressed={!tasks} onClick={()=>setTasks(false)}><FileText/>Texto</button>
+        <button data-notes-tasks aria-pressed={tasks} onClick={()=>setTasks(true)}>
+          <ListChecks/>Tarefas{pending>0 && <small title="Pendentes">{pending}</small>}
+        </button>
       </div>
+      {!tasks ? <textarea data-notes-textarea="true" aria-label="Texto da nota" value={currentData.notes}
+        onChange={e=>updateCurrentData(prev=>({...prev,notes:e.target.value}))}
+        placeholder={scope==='scene'?'Anote uma ideia para esta cena…':'Anote uma ideia para todas as cenas…'}/> :
       <div className="nc-scroll">
-        <div className="nc-row nc-summary">
-          <ListChecks/><strong title={scope==='scene'?projectName:undefined}>
-            {scope==='scene'?projectName || 'Cena atual':'Todas as cenas'}
-          </strong>
-          <small>{doneTasks} de {totalTasks} concluídas</small>
-        </div>
-        <div className="nc-track"><div style={{width:percent+'%'}}/></div>
         <div className="nc-row nc-actions">
-          <button className="nc-primary" data-new-checklist-btn="true" aria-expanded={creatingList}
+          <button data-new-checklist-btn="true" aria-expanded={creatingList}
             onClick={()=>{
               setCreatingCat(false);
               setNewListCatId(activeCategoryFilter==='all'?getCategory('geral').id:activeCategoryFilter);
               setCreatingList(!creatingList);
-            }}><Plus/>Checklist</button>
-          <button data-new-category-btn="true" aria-expanded={creatingCat}
-            onClick={()=>{setCreatingList(false);setCreatingCat(!creatingCat)}}><Tag/>Categoria</button>
+            }}><Plus/>Nova lista</button>
+          <button data-notes-filters aria-expanded={filters} onClick={()=>{setFilters(!filters);setCreatingCat(false)}}>
+            <Tag/><span>{activeCategoryFilter==='all'?'Categorias':getCategory(activeCategoryFilter).name}</span>
+          </button>
         </div>
         {creatingCat && <form onSubmit={e=>{e.preventDefault();handleCreateCategory()}}
           onKeyDown={e=>{if(e.key==='Escape')setCreatingCat(false)}}>
@@ -405,7 +393,7 @@ export const NotesChecklistPanel: React.FC = () => {
         </form>}
         {creatingList && <form onSubmit={e=>{e.preventDefault();handleCreateChecklist()}}
           onKeyDown={e=>{if(e.key==='Escape')setCreatingList(false)}}>
-          <input data-new-checklist-input="true" autoFocus placeholder="Nome do checklist" aria-label="Nome do checklist"
+          <input data-new-checklist-input="true" autoFocus placeholder="Nome da lista" aria-label="Nome da lista"
             value={newListTitle} onChange={e=>setNewListTitle(e.target.value)}/>
           <div className="nc-row">
             <select aria-label="Categoria da lista" value={newListCatId} onChange={e=>setNewListCatId(e.target.value)}>{options}</select>
@@ -413,7 +401,9 @@ export const NotesChecklistPanel: React.FC = () => {
             <button data-save-checklist-btn="true" className="nc-primary">Criar</button>
           </div>
         </form>}
-        <div className="nc-row nc-wrap nc-filters">
+        {filters && <div className="nc-row nc-wrap nc-filters">
+          <button data-new-category-btn="true" aria-expanded={creatingCat}
+            onClick={()=>{setCreatingList(false);setCreatingCat(!creatingCat)}}><Plus/>Nova categoria</button>
           <button data-category-chip="all" aria-pressed={activeCategoryFilter==='all'}
             onClick={()=>setActiveCategoryFilter('all')}>Todas</button>
           {categories.map(c=><button key={c.id} data-category-chip={c.id} title={c.name}
@@ -424,8 +414,8 @@ export const NotesChecklistPanel: React.FC = () => {
           {activeCategoryFilter!=='all' && activeCategoryFilter!=='geral' && categories.length>1 &&
             <button className="nc-delete" title="Excluir categoria selecionada"
               onClick={()=>handleDeleteCategory(activeCategoryFilter)}><Trash2/></button>}
-        </div>
-        {!visibleChecklists.length && <p>Nenhum checklist nesta categoria.</p>}
+        </div>}
+        {!visibleChecklists.length && <p>Nenhuma lista nesta categoria.</p>}
         {visibleChecklists.map(g=>{
           const items = activeCategoryFilter==='all'||g.categoryId===activeCategoryFilter
             ? g.items : g.items.filter(t=>t.tag===activeCategoryFilter);
@@ -436,24 +426,24 @@ export const NotesChecklistPanel: React.FC = () => {
               <button title={g.collapsed?'Expandir':'Recolher'} aria-expanded={!g.collapsed}
                 onClick={()=>toggleGroupCollapse(g.id)}>{arrow(!g.collapsed)}</button>
               {editingListId===g.id ?
-                <input autoFocus aria-label="Renomear checklist" value={editingListTitle}
+                <input autoFocus aria-label="Renomear lista" value={editingListTitle}
                   onChange={e=>setEditingListTitle(e.target.value)} onBlur={commitListRename}
                   onKeyDown={e=>{
                     if(e.key==='Enter')e.currentTarget.blur();
                     if(e.key==='Escape')setEditingListId(null);
                   }}/> :
-                <button className="nc-text" title="Renomear checklist"
-                  onClick={()=>{setEditingListId(g.id);setEditingListTitle(g.title)}}>{g.title}</button>}
+                <button className="nc-text" title="Renomear lista"
+                  onClick={()=>{setEditingListId(g.id);setEditingListTitle(g.title)}}>{g.id==='chk-main'&&g.title==='Checklist Principal'?'Minha lista':g.title}</button>}
               <small>{done}/{items.length}</small>
-              <button className="nc-delete" title="Excluir checklist" onClick={()=>{
-                if(!g.items.length || window.confirm('Excluir o checklist e todas as suas tarefas?'))deleteChecklistGroup(g.id);
+              <button className="nc-delete" title="Excluir lista" onClick={()=>{
+                if(!g.items.length || window.confirm('Excluir a lista e todas as suas tarefas?'))deleteChecklistGroup(g.id);
               }}><Trash2/></button>
             </div>
             {!g.collapsed && <>
-              <div className="nc-row nc-meta">
+              {(filters||done>0||g.categoryId!=='geral') && <div className="nc-row nc-meta">
                 {badge(getCategory(g.categoryId),()=>cycleGroupCategory(g.id))}
                 {done>0 && <button onClick={()=>clearDoneInGroup(g.id)}>Limpar concluídas ({done})</button>}
-              </div>
+              </div>}
               {items.map(t=><div className="nc-row nc-task" key={t.id} data-checklist-item={t.done?'done':'todo'}>
                 <button role="checkbox" aria-checked={t.done} aria-label={t.text} onClick={()=>toggleTask(g.id,t.id)}>
                   <b>{t.done && <Check/>}</b>
@@ -467,7 +457,7 @@ export const NotesChecklistPanel: React.FC = () => {
                     }}/> :
                   <button className="nc-text" title="Editar tarefa"
                     onClick={()=>{setEditingTaskId(t.id);setEditingTaskText(t.text)}}>{t.text}</button>}
-                {badge(getCategory(t.tag),()=>cycleTaskCategory(g.id,t.id))}
+                {(filters||t.tag!==g.categoryId) && badge(getCategory(t.tag),()=>cycleTaskCategory(g.id,t.id))}
                 <button className="nc-delete" title="Remover tarefa" onClick={()=>deleteTask(g.id,t.id)}><X/></button>
               </div>)}
               <form className="nc-row nc-add" onSubmit={e=>{
@@ -477,19 +467,23 @@ export const NotesChecklistPanel: React.FC = () => {
               }}>
                 <input data-new-task-input="true" data-group-id={g.id} aria-label="Nova tarefa" placeholder="Nova tarefa…"
                   value={taskDrafts[g.id]||''} onChange={e=>setTaskDrafts({...taskDrafts,[g.id]:e.target.value})}/>
-                <select aria-label="Categoria da tarefa" value={tag} onChange={e=>setTaskTagDrafts({...taskTagDrafts,[g.id]:e.target.value})}>{options}</select>
+                <select hidden={!filters} aria-label="Categoria da tarefa" value={tag} onChange={e=>setTaskTagDrafts({...taskTagDrafts,[g.id]:e.target.value})}>{options}</select>
                 <button className="nc-primary" data-add-task-btn="true" data-group-id={g.id}
                   title="Adicionar tarefa" disabled={!taskDrafts[g.id]?.trim()}><Plus/></button>
               </form>
             </>}
           </section>
         })}
-        <button className="nc-notes" aria-expanded={notesExpanded} onClick={()=>setNotesExpanded(!notesExpanded)}>
-          <FileText/>Anotações {arrow(notesExpanded)}
-        </button>
-        {notesExpanded && <textarea data-notes-textarea="true" aria-label="Anotações" value={currentData.notes}
-          onChange={e=>updateCurrentData(prev=>({...prev,notes:e.target.value}))}
-          placeholder={scope==='scene'?'Ideias e ajustes desta cena…':'Notas para todas as cenas…'}/>}
+      </div>}
+      <div className="nc-scope">
+        {(['scene','global'] as const).map(key => {
+          const scene = key === 'scene';
+          return <button key={key} data-notes-tab={key} aria-pressed={scope===key}
+            title={scene ? projectName : 'Disponível em todas as cenas'} onClick={()=>setScope(key)}>
+            {scene ? <FolderOpen/> : <Globe/>}
+            {scene ? 'Nesta cena' : 'Global'}
+          </button>;
+        })}
       </div>
     </div>
   );

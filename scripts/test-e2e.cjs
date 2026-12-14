@@ -713,6 +713,11 @@ app.whenReady().then(async () => {
           await sleep(160);
           const notesPanel = document.querySelector('[data-notes-panel="true"]');
           const isDockedInWorkspace = Boolean(notesPanel && notesPanel.closest('.workspace-main'));
+          if(!notesPanel?.querySelector('[data-notes-textarea]'))throw Error('Notas sem editor de texto');
+          notesPanel.querySelector('[data-notes-tasks]').click();
+          await sleep(80);
+          notesPanel.querySelector('[data-notes-filters]').click();
+          await sleep(80);
           const taskInput = document.querySelector('[data-new-task-input="true"]');
           const addTaskBtn = document.querySelector('[data-add-task-btn="true"]');
           if (notesPanel && taskInput && addTaskBtn) {

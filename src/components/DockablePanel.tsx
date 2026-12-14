@@ -246,7 +246,7 @@ export const DockablePanel: React.FC<DockablePanelProps> = ({
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: isFloating ? 10.5 : 10, color: isFloating ? '#bbb' : '#888', overflow: 'hidden' }}>
             {isFloating && <GripHorizontal size={12} style={{ flexShrink: 0 }} />}
-            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{title === 'Tools' ? 'Ferramentas' : title === 'Colour & Brushes' ? 'Inspetor' : title}</span>
+            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{title === 'Tarefas & Notas' ? 'Notas' : title === 'Tools' ? 'Ferramentas' : title === 'Colour & Brushes' ? 'Inspetor' : title}</span>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 2, flexShrink: 0 }}>
             <button

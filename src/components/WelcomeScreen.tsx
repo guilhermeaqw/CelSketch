@@ -625,7 +625,7 @@ export const WelcomeScreen: React.FC<{host?:LibraryHost}> = ({host}) => {
                 ['Ctrl+T / C', 'Transformar / Cortar tela (Crop)'],
                 ['F1 / Space / R', 'Espelhar / Mover tela / Rotacionar tela'],
                 ['Shift+Space / ← →', 'Play-Pause / Frame anterior e próximo'],
-                ['Alt+N', 'Abrir / Fechar painel de Tarefas & Notas']
+                ['Alt+N', 'Abrir ou fechar Notas']
               ].map(([keys, desc]) => (
                 <div
                   key={keys}

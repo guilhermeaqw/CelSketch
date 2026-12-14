@@ -50,11 +50,6 @@
 }
 .nc-tabs small {padding:0 5px;background:var(--wash);border-radius:8px;color:inherit}
 .nc-scroll {overflow:auto;overscroll-behavior:contain;padding:12px 10px;flex:1}
-.nc-summary strong {flex:1}
-.nc-summary svg {color:var(--accent-blue)}
-.nc-track {margin:7px 0 13px;background:var(--line);border-radius:4px;overflow:hidden}
-.nc-track div {height:4px;background:var(--accent-blue)}
-.nc-actions button {flex:1;border:1px solid var(--line);font-weight:600;min-height:31px}
 .nc button.nc-primary,.nc button[aria-checked=true] b {color:white;background:#2364ce}
 .nc button.nc-primary:hover {background:#194fa9}
 .nc button:disabled {opacity:.5;cursor:default}
@@ -70,7 +65,7 @@
 .nc i {display:block;width:8px;height:8px;border-radius:50%;flex:none;box-shadow:inset 0 0 0 1px #0002}
 .nc .nc-color {padding:4px;min-height:24px}
 .nc-color i {width:16px;height:16px}
-.nc section,.nc form:not(.nc-add) {
+.nc form:not(.nc-add) {
   background:var(--bg-panel-header);
   border:1px solid var(--line);
   border-radius:10px;
@@ -99,9 +94,32 @@
 .nc-add {margin-top:5px}
 .nc-add select {flex:0 1 30%}
 .nc-add button {flex:none;min-height:30px}
-.nc .nc-notes {width:100%;justify-content:flex-start;font-weight:600;padding:6px 2px}
-.nc-notes svg:last-child {margin-left:auto}
-.nc textarea {width:100%;min-height:76px;resize:vertical;padding:9px;display:block}
+.nc textarea {
+  flex:1;
+  width:100%;
+  min-height:48px;
+  padding:16px;
+  resize:none;
+  line-height:1.75;
+  font-size:13px;
+  background:transparent;
+  border:0;
+  border-radius:0;
+}
+.nc textarea:focus-visible {outline:none;box-shadow:inset 0 1px var(--accent-blue)}
+.nc-tabs button {font-weight:400}
+.nc-scope {display:flex;align-items:center;justify-content:center;gap:6px;padding:6px;border-top:1px solid var(--line)}
+.nc-scope button,.nc-actions button {font-size:11px;color:var(--secondary);white-space:nowrap}
+.nc-scope button[aria-pressed=true],.nc-actions button[aria-expanded=true] {color:var(--text-main);background:var(--wash)}
+.nc-actions {justify-content:space-between}
+.nc section {padding-block:9px;border-top:1px solid var(--line);margin-top:6px}
+.nc-task {border:0;padding:1px 0}
+.nc-heading .nc-text {font-size:12px;font-weight:500}
+.nc-add [hidden] {display:none}
+.nc-add button:disabled {display:none}
+@media (hover:hover) and (pointer:fine) {
+  .nc :is(.nc-task,.nc-heading):not(:hover,:focus-within) .nc-delete {opacity:0}
+}
 @container (max-width:265px) {
   .nc-scroll {padding-inline:6px}
   .nc button.nc-tag {max-width:27%}

@@ -98,22 +98,21 @@ export function drawStageGuidesAndOverlays(params: StageOverlayParams): void {
     // Perspective Ruler Guides (1P / 2P / 3P / Fisheye 5-Point) with Draggable Vanishing Points
     if (perspectiveMode > 0) {
       ctx.save();
-      if (perspectiveMode === 4) {
-        // Fisheye (5-Point Curvilinear Perspective Sphere) centered on VP1
-        const cx = vanishingPoints[0].x;
-        const cy = vanishingPoints[0].y;
-        const radius = Math.min(canvasWidth, canvasHeight) * 0.46;
+      ctx.setLineDash([]);
+      const origin = vanishingPoints[0];
+      const fisheye = perspectiveMode === 4;
+      const activeVps = vanishingPoints.slice(0, fisheye ? 1 : perspectiveMode);
+      const colors = ['#00d2ff', '#ff64c8', '#ffc832'];
+      const radius = Math.min(canvasWidth, canvasHeight) * 0.46;
+      const reach = Math.hypot(canvasWidth, canvasHeight) +
+        Math.hypot(ctx.canvas.width, ctx.canvas.height) / zoom;
 
-        // Outer sphere circle + horizon & vertical meridian
+      if (fisheye) {
+        const { x: cx, y: cy } = origin;
         ctx.strokeStyle = 'rgba(0, 210, 255, 0.55)';
         ctx.lineWidth = 1.5 / zoom;
         ctx.beginPath();
         ctx.arc(cx, cy, radius, 0, Math.PI * 2);
-        ctx.stroke();
-
-        ctx.beginPath();
-        ctx.moveTo(cx - radius, cy);
-        ctx.lineTo(cx + radius, cy);
         ctx.moveTo(cx, cy - radius);
         ctx.lineTo(cx, cy + radius);
         ctx.stroke();
@@ -133,53 +132,53 @@ export function drawStageGuidesAndOverlays(params: StageOverlayParams): void {
           ctx.quadraticCurveTo(cx + radius * frac * 1.4, cy, cx, cy + radius);
           ctx.stroke();
         }
+      } else {
+        ctx.save();
+        ctx.globalAlpha *= 0.35;
+        ctx.lineWidth = 1 / zoom;
+        activeVps.forEach((vp, idx) => {
+          const length = reach + Math.hypot(vp.x, vp.y);
+          ctx.strokeStyle = colors[idx];
+          ctx.beginPath();
+          for (let r = 0; r < 24; r++) {
+            const angle = r * Math.PI / 12;
+            ctx.moveTo(vp.x, vp.y);
+            ctx.lineTo(vp.x + Math.cos(angle) * length, vp.y + Math.sin(angle) * length);
+          }
+          ctx.stroke();
+        });
+        ctx.restore();
+      }
 
-        // Draggable Fisheye Center Handle
-        ctx.fillStyle = '#00d2ff';
+      // VP3 controls verticals. Only VP1 and VP2 define the horizon.
+      const second = activeVps[1];
+      const dx = second ? second.x - origin.x : 0;
+      const dy = second ? second.y - origin.y : 0;
+      const distance = Math.hypot(dx, dy);
+      const extent = fisheye ? radius : reach + Math.hypot(origin.x, origin.y);
+      const hx = distance ? extent * dx / distance : extent;
+      const hy = distance ? extent * dy / distance : 0;
+
+      // Draw above the grid, with a dark edge for light artwork.
+      ctx.beginPath();
+      ctx.moveTo(origin.x - hx, origin.y - hy);
+      ctx.lineTo(origin.x + hx, origin.y + hy);
+      ctx.strokeStyle = 'rgba(8, 24, 42, 0.68)';
+      ctx.lineWidth = 3.5 / zoom;
+      ctx.stroke();
+      ctx.strokeStyle = '#54e4ff';
+      ctx.lineWidth = 1.5 / zoom;
+      ctx.stroke();
+
+      activeVps.forEach((vp, idx) => {
+        ctx.fillStyle = colors[idx];
         ctx.beginPath();
-        ctx.arc(cx, cy, 7 / zoom, 0, Math.PI * 2);
+        ctx.arc(vp.x, vp.y, 7 / zoom, 0, Math.PI * 2);
         ctx.fill();
         ctx.strokeStyle = '#111';
         ctx.lineWidth = 1.5 / zoom;
         ctx.stroke();
-      } else {
-        const activeVps =
-          perspectiveMode === 1
-            ? [vanishingPoints[0]]
-            : perspectiveMode === 2
-            ? [vanishingPoints[0], vanishingPoints[1]]
-            : [vanishingPoints[0], vanishingPoints[1], vanishingPoints[2]];
-
-        // Horizon line (through VP1)
-        ctx.strokeStyle = 'rgba(0, 210, 255, 0.55)';
-        ctx.lineWidth = 1.5 / zoom;
-        ctx.beginPath();
-        ctx.moveTo(-canvasWidth, vanishingPoints[0].y);
-        ctx.lineTo(canvasWidth * 2, vanishingPoints[0].y);
-        ctx.stroke();
-
-        const vpColors = ['rgba(0, 210, 255, 0.35)', 'rgba(255, 100, 200, 0.35)', 'rgba(255, 200, 50, 0.35)'];
-        activeVps.forEach((vp, idx) => {
-          ctx.strokeStyle = vpColors[idx];
-          ctx.lineWidth = 1 / zoom;
-          const rays = 24;
-          for (let r = 0; r < rays; r++) {
-            const ang = (r / rays) * Math.PI * 2;
-            ctx.beginPath();
-            ctx.moveTo(vp.x, vp.y);
-            ctx.lineTo(vp.x + Math.cos(ang) * canvasWidth * 2.5, vp.y + Math.sin(ang) * canvasWidth * 2.5);
-            ctx.stroke();
-          }
-          // Vanishing point handle
-          ctx.fillStyle = idx === 0 ? '#00d2ff' : idx === 1 ? '#ff64c8' : '#ffc832';
-          ctx.beginPath();
-          ctx.arc(vp.x, vp.y, 7 / zoom, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.strokeStyle = '#111';
-          ctx.lineWidth = 1.5 / zoom;
-          ctx.stroke();
-        });
-      }
+      });
       ctx.restore();
     }
 
