@@ -332,6 +332,7 @@ export interface HarmonyState {
 
   // Layers & Drawing
   prepareUnderpaint: () => void;
+  addAdjustmentLayer: () => string | undefined;
   addLayer: (name?: string) => void;
   addFolderLayer: (name?: string) => void;
   addCameraLayer: (name?: string) => void;

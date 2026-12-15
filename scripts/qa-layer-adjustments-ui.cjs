@@ -46,6 +46,18 @@ async function check() {
   assert(effects().curveMid === 128 && effects().blur === 0 && effects().glow === 5,'reset');
   state().undo();
   assert(effects().curveMid === 175 && effects().blur === 12,'undo reset');
+  const base={...layer,id:'base'},clip={...layer,id:'clip',clippingMask:true};
+  store.setState({layers:[clip,base],activeLayerId:base.id});
+  const adjustment=state().addAdjustmentLayer();
+  assert(state().layers[0].id===adjustment,'insert above clipping group');
+  const before=state().layers;
+  state().addStroke({id:'blocked',tool:'brush',points:[{x:0,y:0}]});
+  assert(state().layers===before,'blocked paint');
+  const top={...layer,id:'top'};
+  store.setState({layers:[top,...before],selectedLayerIds:[top.id,base.id]});
+  const prior=state().layers;
+  state().mergeSelectedLayers();
+  assert(state().layers===prior,'blocked merge across adjustment');
   return 'PASS layer adjustments';
 }
 
@@ -65,7 +77,7 @@ app.whenReady().then(async () => {
     globalName:'qa', jsx:'automatic', define:{'process.env.NODE_ENV':'"production"'}
   }).outputFiles[0].text;
   const win = new BrowserWindow({show:false,webPreferences:{backgroundThrottling:false}});
-  await win.loadURL('about:blank');
+  await win.loadFile(__filename);
   const result = await win.webContents.executeJavaScript(code+'\n('+check+')().catch(e => e.stack)');
   if (result !== 'PASS layer adjustments') throw Error(result);
   console.log(result);

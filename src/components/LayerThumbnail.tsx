@@ -1,3 +1,5 @@
+import { SlidersHorizontal } from 'lucide-react';
+import './LayerThumbnail.css';
 import { memo, useEffect, useRef, useState } from 'react';
 import { useHarmonyStore } from '../store/useHarmonyStore';
 import type { DrawingLayer, Stroke } from '../types/harmony';
@@ -6,6 +8,15 @@ import { getEffectiveCelSourceFrame } from '../utils/frameIndex';
 import { getCachedImage } from '../utils/layerResolver';
 
 export const LayerThumbnail = memo(function LayerThumbnail({ layer }: { layer: DrawingLayer }) {
+  if (layer.adjustment) {
+    return <span className="adjustment-thumbnail" role="img" aria-label="Camada de ajuste">
+      <SlidersHorizontal aria-hidden="true" />
+    </span>;
+  }
+  return <DrawingThumbnail layer={layer} />;
+});
+
+function DrawingThumbnail({ layer }: { layer: DrawingLayer }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const previous = useRef<{ strokes: Stroke[]; width: number; height: number }>();
   const [visible, setVisible] = useState(false);
@@ -68,4 +79,4 @@ export const LayerThumbnail = memo(function LayerThumbnail({ layer }: { layer: D
   }, [visible, strokes, width, height]);
 
   return <canvas ref={canvas} width={120} height={72} className="layer-thumbnail" aria-hidden="true" />;
-});
+}

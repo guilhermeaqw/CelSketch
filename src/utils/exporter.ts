@@ -506,7 +506,6 @@ export async function exportVideoAnimation(
   const videoH = Math.max(2, height % 2 === 0 ? height : height + 1);
   const canvas = document.createElement('canvas');
   const srcCanvas = videoW !== width || videoH !== height ? document.createElement('canvas') : null;
-  let stream: MediaStream | null = null;
   const images=exportImages();
 
   try {
@@ -528,64 +527,82 @@ export async function exportVideoAnimation(
       }
     };
 
-    const codec = pickSupportedVideoCodec(webmOnly);
     const safeFps = Math.max(1, fps);
-    stream = canvas.captureStream(0);
-    let videoTrack = stream.getVideoTracks()[0] as MediaStreamTrack & { requestFrame?: () => void };
-    if (!videoTrack || typeof videoTrack.requestFrame !== 'function') {
-      stream.getTracks().forEach((t) => t.stop());
-      stream = canvas.captureStream(safeFps);
-      videoTrack = stream.getVideoTracks()[0] as MediaStreamTrack & { requestFrame?: () => void };
-    }
-    const recorder = new MediaRecorder(stream, {
-      mimeType: codec.mimeType,
-      videoBitsPerSecond: 8_000_000
-    });
+    const record = async (mimeType: string) => {
+      let stream = canvas.captureStream(0);
+      try {
+        let videoTrack = stream.getVideoTracks()[0] as MediaStreamTrack & { requestFrame?: () => void };
+        if (!videoTrack || typeof videoTrack.requestFrame !== 'function') {
+          stream.getTracks().forEach((t) => t.stop());
+          stream = canvas.captureStream(safeFps);
+          videoTrack = stream.getVideoTracks()[0] as MediaStreamTrack & { requestFrame?: () => void };
+        }
+        let recorder: MediaRecorder;
+        try {
+          recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 8_000_000 });
+        } catch (error) {
+          if (mimeType.startsWith('video/mp4')) return null;
+          throw error;
+        }
 
-    const chunks: Blob[] = [];
-    recorder.ondataavailable = (e) => {
-      if (e.data.size > 0) chunks.push(e.data);
+        const chunks: Blob[] = [];
+        recorder.ondataavailable = (e) => {
+          if (e.data.size > 0) chunks.push(e.data);
+        };
+
+        let failed = false;
+        const donePromise = new Promise<Blob | null>((resolve) => {
+          recorder.onstop = () => resolve(new Blob(chunks, { type: mimeType }));
+          recorder.onerror = () => { failed = true; resolve(null); };
+        });
+
+        drawVideoFrame(sFrame);
+        try {
+          recorder.start(250);
+        } catch (error) {
+          if (mimeType.startsWith('video/mp4')) return null;
+          throw error;
+        }
+        const frameDuration = 1000 / safeFps;
+        let nextTick = performance.now();
+
+        for (let f = sFrame; f <= eFrame && !failed; f++) {
+          onProgress?.(`Renderizando Vídeo frame ${f}/${eFrame}...`);
+          if (f > sFrame) drawVideoFrame(f);
+          videoTrack?.requestFrame?.();
+          // Clamp pacing so slow frames never cause subsequent fast frames to burst at 0ms
+          const now = performance.now();
+          nextTick = Math.max(nextTick + frameDuration, now + frameDuration * 0.65);
+          const waitMs = Math.max(1, nextTick - now);
+          await new Promise((r) => setTimeout(r, waitMs));
+        }
+
+        // Hold final frame for one full frame duration before stopping so it isn't truncated
+        await new Promise((r) => setTimeout(r, Math.max(16, Math.round(frameDuration))));
+
+        if (recorder.state !== 'inactive') recorder.stop();
+        return await donePromise;
+      } finally {
+        stream.getTracks().forEach(t => t.stop());
+      }
     };
 
-    const donePromise = new Promise<Blob>((resolve, reject) => {
-      recorder.onstop = () => resolve(new Blob(chunks, { type: codec.mimeType }));
-      recorder.onerror = (ev) =>
-        reject(new Error(`Erro no MediaRecorder: ${(ev as ErrorEvent).message || 'falha na gravação'}`));
-    });
-
-    // Draw initial frame BEFORE starting recorder so frame 1 is never blank!
-    drawVideoFrame(sFrame);
-    recorder.start();
-    const frameDuration = 1000 / safeFps;
-    let nextTick = performance.now();
-
-    for (let f = sFrame; f <= eFrame; f++) {
-      onProgress?.(`Renderizando Vídeo frame ${f}/${eFrame}...`);
-      if (f > sFrame) {
-        drawVideoFrame(f);
-      }
-      videoTrack?.requestFrame?.();
-      // Clamp pacing so slow frames never cause subsequent fast frames to burst at 0ms
-      const now = performance.now();
-      nextTick = Math.max(nextTick + frameDuration, now + frameDuration * 0.65);
-      const waitMs = Math.max(1, nextTick - now);
-      await new Promise((r) => setTimeout(r, waitMs));
+    // Electron can advertise AVC yet emit no data. Retry MP4 with VP9 before WebM.
+    let codec = pickSupportedVideoCodec(webmOnly);
+    const attempts = [codec];
+    if (codec.ext === 'mp4') {
+      const vp9 = 'video/mp4;codecs=vp9';
+      if (MediaRecorder.isTypeSupported(vp9)) attempts.push({ ...codec, mimeType: vp9 });
+      attempts.push(pickSupportedVideoCodec(true));
     }
-
-    // Hold final frame for one full frame duration before stopping so it isn't truncated
-    await new Promise((r) => setTimeout(r, Math.max(16, Math.round(frameDuration))));
-
-    if (recorder.state !== 'inactive') recorder.stop();
-    const blob = await donePromise;
-    if (!blob.size) {
-      if(codec.ext==='mp4'){
-        onProgress?.('MP4 indisponível. Preparando WebM…');
-        stream.getTracks().forEach(t=>t.stop());
-        images.release();
-        return exportVideoAnimation(layers,startFrame,endFrame,fps,width,height,projectName,onProgress,postProcess,true);
-      }
-      throw new Error('O gravador não produziu vídeo. Nenhum arquivo foi salvo.');
+    let blob: Blob | null = null;
+    for (const candidate of attempts) {
+      if (candidate !== codec) onProgress?.('Tentando ' + candidate.mimeType + '...');
+      codec = candidate;
+      blob = await record(codec.mimeType);
+      if (blob?.size) break;
     }
+    if (!blob?.size) throw new Error('O gravador não produziu vídeo. Nenhum arquivo foi salvo.');
     const buffer = await blob.arrayBuffer();
 
     const safeName = sanitizeExportName(projectName);
@@ -599,7 +616,6 @@ export async function exportVideoAnimation(
   } finally {
     images.release();
     onProgress?.('');
-    stream?.getTracks().forEach((t) => t.stop());
     canvas.width = 0;
     canvas.height = 0;
     if (srcCanvas) {

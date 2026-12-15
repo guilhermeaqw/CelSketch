@@ -162,6 +162,21 @@ app.whenReady().then(async()=>{
     }
     console.log('PASS three fields and four slider modes');w.destroy();app.exit(0);return;
   }
+  if(process.argv.includes('--adjustment-check')){
+    const act=async s=>{await js(s);await pause(200)};
+    const expect=async s=>{if(!await js(s))throw Error(s)};
+    await act("document.querySelector('[data-shortcut-action]').dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true}))");
+    await expect("!!document.querySelector('.tool-shortcut-dialog[open]')");
+    await act("document.querySelector('.tool-shortcut-dialog').dispatchEvent(new Event('cancel',{cancelable:true}))");
+    await act("document.querySelector('[aria-controls=layer-options]').click()");
+    await act("[...document.querySelectorAll('#layer-options button')].find(b=>b.innerText.includes('Nova camada de ajuste')).click()");
+    await expect("!!document.querySelector('.layer-adjustments[open]')");
+    await act("(()=>{const e=document.querySelector('.layer-adjustments input');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,5);e.dispatchEvent(new Event('input',{bubbles:true}))})()");
+    await act("document.querySelector('.layer-adjustments button[type=submit]').click()");
+    await act("document.querySelector('.layer-preview[title*=ajuste]').dispatchEvent(new MouseEvent('dblclick',{bubbles:true}))");
+    await expect("document.querySelector('.layer-adjustments input').value==='5'");
+    console.log('PASS tool shortcut and editable adjustment layer');w.destroy();app.exit(0);return;
+  }
   if(process.argv.includes('--ui-check')){
     const click=async (selector,label='')=>{
       await js("Array.from(document.querySelectorAll("+JSON.stringify(selector)+")).find(b=>b.textContent.includes("+JSON.stringify(label)+")).click()");

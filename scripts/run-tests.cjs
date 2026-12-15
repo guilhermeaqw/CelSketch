@@ -9,6 +9,7 @@ const isolated = spawnSync(process.execPath, [
   'scripts/activity.test.cjs',
   'scripts/brushProgram.test.cjs',
   'scripts/colorChannels.test.cjs',
+  'scripts/tonalCurve.test.cjs',
   'scripts/stampTiming.test.cjs',
   'scripts/layerMove.test.cjs',
   'scripts/bitmapBudget.test.cjs',

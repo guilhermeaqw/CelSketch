@@ -2,15 +2,11 @@
 
 ## Pendentes
 
-### Próximo passo · Pincéis
-- [ ] Validar MP4 nativo em máquinas onde o gravador gera vídeo vazio.
-
 ### Acesso e cores
-- [ ] Definir atalhos pelo botão direito em comandos, ferramentas e painéis, avisando sobre conflitos.
+- [ ] Definir atalhos pelo botão direito em comandos e painéis, avisando sobre conflitos.
 - [ ] Revisar com UI/UX como forma, cursor e resposta visual indicam o que dá para clicar e arrastar.
 
-### Camadas e composição
-- [ ] Criar camadas de ajuste independentes com curvas multiponto, desfoque e máscara de recorte.
+### Próximo passo · Camadas e composição
 - [ ] Alternar entre lista e grafo de camadas, combinando ajustes, texturas e efeitos animados.
 
 ### Tela e padrões
@@ -23,6 +19,7 @@
 - [ ] Recolher painéis em uma faixa compacta e incluir Notas na restauração geral.
 
 ### Desempenho
+- [ ] Verificar H.264 e compatibilidade dos MP4/VP9 em outros computadores.
 - [ ] Testar com mesa digitalizadora e em PC de entrada sem GPU dedicada.
 - [ ] Comparar filtros em Automático, CPU e CPU + GPU.
 - [ ] Reduzir alocações por traço e medir o ganho.
@@ -50,6 +47,12 @@
 ---
 
 ## Concluídas
+
+### 1.26.36
+
+- [x] Criar camadas de ajuste independentes com curvas multiponto, desfoque e máscara de recorte.
+- [x] Atribuir atalhos pelo botão direito nas ferramentas configuráveis e verificar conflitos.
+- [x] Validar MP4/VP9 e WebM quando o gravador H.264 falhar.
 
 ### 1.26.35
 

@@ -17,3 +17,10 @@ dialog.layer-adjustments {
 .layer-adjustments button[type=submit] { background:var(--selection-wash); color:var(--signal); }
 .layer-adjustments button:hover:enabled { border-color:var(--signal); }
 .layer-adjustments button:disabled { opacity:.5; cursor:default; }
+.layer-adjustments svg { touch-action:none; user-select:none; cursor:crosshair; }
+.layer-adjustments svg:focus-visible { outline:2px solid var(--signal); }
+.layer-adjustments .tone-knot { cursor:grab; }
+.layer-adjustments svg:active, .layer-adjustments .tone-knot:active { cursor:grabbing; }
+.layer-adjustments #tone-help { display:block; color:var(--text-muted); line-height:1.4; margin:6px 0 12px; }
+.layer-adjustments .tone-tools { align-items:center; justify-content:space-between; margin-bottom:8px; font-size:12px; }
+.layer-adjustments .tone-tools button { padding:4px 7px; font-size:11px; }

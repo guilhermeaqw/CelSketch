@@ -14,6 +14,7 @@ import {
   Repeat,
   Plus,
   FolderPlus,
+  SlidersHorizontal,
   Copy,
   Layers,
   Trash2,
@@ -94,6 +95,10 @@ export const TimelinePanel: React.FC<{ hidden?: boolean }> = ({ hidden = false }
   const [editingName, setEditingName] = useState('');
   const [frameMenu, setFrameMenu] = useState<{ x: number; y: number; layerId: string; frame: number } | null>(null);
   const [adjustId, setAdjustId] = useState<string | null>(null);
+  function createAdjustment() {
+    const id = useHarmonyStore.getState().addAdjustmentLayer();
+    if (id) setAdjustId(id);
+  }
   const [layerMenu, setLayerMenu] = useState<{ x: number; y: number; layerId: string } | null>(null);
   const frameMenuRef = useRef<HTMLDivElement>(null);
   const layerMenuRef = useRef<HTMLDivElement>(null);
@@ -757,6 +762,9 @@ export const TimelinePanel: React.FC<{ hidden?: boolean }> = ({ hidden = false }
                 <button className="icon-btn" onClick={() => addLayer()} title="Nova Layer">
                   <Plus size={13} /> Nova camada
                 </button>
+                <button className="icon-btn" onClick={createAdjustment}>
+                  <SlidersHorizontal size={13} /> Nova camada de ajuste
+                </button>
                 <button className="icon-btn" onClick={() => addFolderLayer()} title="Nova Pasta de Layers">
                   <FolderPlus size={13} /> Nova pasta
                 </button>
@@ -1087,7 +1095,7 @@ export const TimelinePanel: React.FC<{ hidden?: boolean }> = ({ hidden = false }
                   />
 
                   {layer.type === 'drawing' && (
-                    <span title={layer.locked ? layer.name : 'Duplo clique para ajustar a camada'}
+                    <span title={layer.adjustment ? 'Camada de ajuste · Duplo clique para editar' : layer.locked ? layer.name : 'Duplo clique para ajustar a camada'}
                       onDoubleClick={() => { if (!layer.locked) setAdjustId(layer.id); }}>
                       <LayerThumbnail layer={layer} />
                     </span>
@@ -1118,10 +1126,14 @@ export const TimelinePanel: React.FC<{ hidden?: boolean }> = ({ hidden = false }
                       <span
                         onDoubleClick={(e) => {
                           e.stopPropagation();
+                          if (layer.adjustment && !layer.locked && !e.altKey) {
+                            setAdjustId(layer.id);
+                            return;
+                          }
                           setEditingLayerId(layer.id);
                           setEditingName(layer.name);
                         }}
-                        title={isClipBase ? 'Camada base de Clipping Mask • Duplo-clique para renomear' : 'Duplo-clique para renomear'}
+                        title={layer.adjustment ? 'Duplo clique para editar o ajuste · Alt + duplo clique para renomear' : isClipBase ? 'Camada base de Clipping Mask • Duplo-clique para renomear' : 'Duplo-clique para renomear'}
                         style={{
                           fontSize: 11,
                           color: 'var(--text-main)',
@@ -1867,7 +1879,7 @@ export const TimelinePanel: React.FC<{ hidden?: boolean }> = ({ hidden = false }
           !belowLayer.locked;
 
         const menuLeft = Math.max(8, Math.min(layerMenu.x, window.innerWidth - 265));
-        const menuTop = Math.max(8, Math.min(layerMenu.y, window.innerHeight - 290));
+        const menuTop = Math.max(8, Math.min(layerMenu.y, window.innerHeight - 330));
 
         return (
           <div
@@ -1880,7 +1892,7 @@ export const TimelinePanel: React.FC<{ hidden?: boolean }> = ({ hidden = false }
               <button className="dropdown-item" disabled={targetLayer.locked} onClick={() => {
                 setLayerMenu(null);
                 setAdjustId(targetLayer.id);
-              }}>Ajustes da camada…</button>
+              }}>{targetLayer.adjustment ? 'Editar ajuste…' : 'Ajustes da camada…'}</button>
             )}
             {canMergeSelected && (
               <button
@@ -1941,6 +1953,16 @@ export const TimelinePanel: React.FC<{ hidden?: boolean }> = ({ hidden = false }
             >
               <span>Nova Camada Acima</span>
               <span style={{ color: 'var(--text-muted)' }}>Ctrl+R</span>
+            </button>
+            <button
+              className="dropdown-item"
+              onClick={() => {
+                setActiveLayer(targetLayer.id);
+                setLayerMenu(null);
+                createAdjustment();
+              }}
+            >
+              <span><SlidersHorizontal size={13} /> Nova camada de ajuste</span>
             </button>
             <button
               className="dropdown-item"

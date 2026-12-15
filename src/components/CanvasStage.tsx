@@ -1,3 +1,4 @@
+import { applyAdjustment,beginAdjustmentStack,compositionOrder } from '../utils/adjustmentStack';
 import { MixerBrush } from './MixerBrush';
 import { linear } from '../utils/responseCurve';
 import { applyTonalCurve } from '../utils/tonalCurve';
@@ -622,7 +623,7 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
     if (autoFillSilhouetteTrigger === 0) return;
     const state = useHarmonyStore.getState();
     const activeLayer = state.layers.find((l) => l.id === state.activeLayerId);
-    if (!activeLayer || activeLayer.locked || activeLayer.type !== 'drawing' || !isLayerEffectivelyVisible(activeLayer, state.layers)) {
+    if (!activeLayer || activeLayer.adjustment || activeLayer.locked || activeLayer.type !== 'drawing' || !isLayerEffectivelyVisible(activeLayer, state.layers)) {
       showFillToast('Selecione uma camada de desenho visível e desbloqueada.', false);
       return;
     }
@@ -945,7 +946,7 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
 
   const openTransform = useCallback(() => {
     const activeLayer = layers.find((l) => l.id === activeLayerId);
-    if (!activeLayer || activeLayer.locked || activeLayer.type === 'folder') return;
+    if (!activeLayer || activeLayer.adjustment || activeLayer.locked || activeLayer.type === 'folder') return;
     const frameStrokes = getEffectiveFrameStrokes(activeLayer, currentFrame);
     if (frameStrokes.length === 0) return;
 
@@ -1760,7 +1761,9 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
         stageCtx.drawImage(studyImage, study.x - study.size/2, study.y - study.size/2, study.size, study.size);
         stageCtx.restore();
       }
-      const ordered = [...layers].reverse().filter((l) => l.type !== 'camera');
+      const destination=stageCtx;
+      stageCtx=beginAdjustmentStack(destination,layers,canvasWidth,canvasHeight);
+      const ordered = compositionOrder([...layers].reverse().filter((l) => l.type !== 'camera'));
       const drawRawLayer = (
         targetCtx: CanvasRenderingContext2D,
         layer: (typeof ordered)[number],
@@ -1921,7 +1924,7 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
 
         const kf = getInterpolatedLayerTransform(layer, currentFrame);
         const effOpacity = getLayerEffectiveOpacity(layer, layers, currentFrame);
-        sourceCanvas=applyTonalCurve(sourceCanvas,layer.effects?.curveMid);
+        sourceCanvas=applyTonalCurve(sourceCanvas,layer.effects?.curveMid,layer.effects?.curvePoints);
         const lightTableDim = !asMask && lightTable && !isCurrent ? 0.3 : 1;
 
         const filters: string[] = [];
@@ -2034,6 +2037,11 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
           continue;
         }
 
+        if(layer.adjustment){
+          applyAdjustment(stageCtx,layer,layers,currentFrame,drawRawLayer);
+          idx=look;
+          continue;
+        }
         if (onionSkin && !isPlaying && !layer.holdFrames) {
           // Drawing-aware Onion Skin: step through distinct drawn cels (works cleanly on 2s/3s & celDurations!)
           const { drawn } = indexFrames(layer.frames);
@@ -2096,6 +2104,7 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
             gctx.clearRect(0, 0, canvasWidth, canvasHeight);
             renderLayerInto(gctx, layer, 'source-over');
             for (const clipChild of clippedChildren) {
+              if(clipChild.adjustment){applyAdjustment(gctx,clipChild,layers,currentFrame,drawRawLayer);continue}
               const childBlend = clipChild.blendMode || 'source-over';
               if (childBlend === 'source-over') {
                 renderLayerInto(gctx, clipChild, 'source-atop');
@@ -2137,6 +2146,8 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
         renderLayerInto(stageCtx, layer, layer.blendMode || 'source-over');
         idx = look;
       }
+      if(stageCtx!==destination)destination.drawImage(stageCtx.canvas,0,0);
+      stageCtx=destination;
       stageCtx.restore();
 
       if (useOffscreenStage && postProcessCanvasRef.current) {
@@ -2667,7 +2678,7 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
     // Liquify (Deformação de pixels suave em tempo real — J): Empurrar / Inflar / Comprimir / Girar
     if (activeTool === 'liquify') {
       const activeLayer = layers.find((l) => l.id === activeLayerId);
-      if (!activeLayer || activeLayer.locked || !isLayerEffectivelyVisible(activeLayer, layers) || activeLayer.type !== 'drawing') return;
+      if (!activeLayer || activeLayer.adjustment || activeLayer.locked || !isLayerEffectivelyVisible(activeLayer, layers) || activeLayer.type !== 'drawing') return;
       const strokes = getEffectiveFrameStrokes(activeLayer, currentFrame);
       if (strokes.length === 0) return;
       const session = createLiquifySession(
@@ -2760,7 +2771,7 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
             .map((st) => st.id);
           setSelectedStrokeIds(freshHits);
         }
-        if (activeLayer && !activeLayer.locked && activeLayer.type !== 'folder' && freshHits.length > 0) {
+        if (activeLayer && !activeLayer.adjustment && !activeLayer.locked && activeLayer.type !== 'folder' && freshHits.length > 0) {
           pushUndoSnapshot();
         }
         setIsDraggingSelection(true);
@@ -2833,7 +2844,7 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
     const activeLayer = layers.find((l) => l.id === activeLayerId);
     if (
       !activeLayer ||
-      activeLayer.locked ||
+      activeLayer.adjustment || activeLayer.locked ||
       activeLayer.type === 'folder' ||
       activeLayer.type === 'camera' ||
       !isLayerEffectivelyVisible(activeLayer, layers)

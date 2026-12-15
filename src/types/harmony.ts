@@ -148,6 +148,7 @@ export interface LayerTransformKeyframe {
 
 export interface LayerEffects {
   curveMid?: number;
+  curvePoints?: [number,number][];
   blur: number;
   glow: number;
   glowColor: string;
@@ -157,6 +158,7 @@ export interface LayerEffects {
 export type PoseTag = 'key' | 'breakdown' | 'inbetween';
 
 export interface DrawingLayer {
+  adjustment?: boolean;
   fillSourceId?: string;
   id: string;
   name: string;

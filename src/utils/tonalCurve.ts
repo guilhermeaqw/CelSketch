@@ -1,26 +1,67 @@
-/** Three-point monotone cubic. The endpoints stay black and white. */
-export function tonalValue(x:number,mid:number){
-  const a=mid/128,b=(255-mid)/127;
-  const slope=2*a*b/(a+b);
-  const left=x<=128;
-  const t=left?x/128:(x-128)/127;
-  const w=left?128:127;
-  const delta=left?a:b;
-  const y=(left?0:mid)+w*t*(delta+(1-t)*(left?t*(delta-slope):(1-t)*(slope-delta)));
-  return Math.max(0,Math.min(255,Math.round(y)));
+export type TonePoint = [number, number];
+const byte = (value:number) => Math.max(0, Math.min(255, Math.round(value)));
+
+// Only interior knots are editable. Older layers carry just the value at 128.
+export function tonalPoints(mid=128, points?:TonePoint[]):TonePoint[] {
+  const knots = new Map<number,number>();
+  if (Array.isArray(points)) {
+    for (const point of points) {
+      if (!Array.isArray(point) || point.length !== 2 || !point.every(Number.isFinite)) continue;
+      const x = byte(point[0]);
+      if (x > 0 && x < 255) knots.set(x, byte(point[1]));
+    }
+  }
+  if (!knots.size) return [[128, Number.isFinite(mid) ? byte(mid) : 128]];
+  return Array.from(knots).sort(([a],[b]) => a-b);
+}
+
+function interpolate(points:TonePoint[]) {
+  const knots:TonePoint[] = [[0,0], ...points, [255,255]];
+  const slopes = knots.slice(1).map(([x,y],i) =>
+    (y-knots[i][1]) / (x-knots[i][0]));
+  // Harmonic tangents preserve the legacy midpoint and flatten local extrema.
+  const tangents = knots.map((_,i) => {
+    if (!i) return slopes[0];
+    if (i === slopes.length) return slopes[i-1];
+    const a = slopes[i-1], b = slopes[i];
+    return a*b > 0 ? 2*a*b/(a+b) : 0;
+  });
+  return (x:number) => {
+    if (x <= 0) return 0;
+    if (x >= 255) return 255;
+    let i = 0;
+    while (knots[i+1][0] < x) i++;
+    const [start,y] = knots[i];
+    const w = knots[i+1][0]-start, t = (x-start)/w, delta = slopes[i];
+    const bend = (1-t)*(tangents[i]-delta) + t*(delta-tangents[i+1]);
+    return byte(y + w*t*(delta + (1-t)*bend));
+  };
+}
+
+export function tonalValue(x:number, mid=128, points?:TonePoint[]) {
+  return interpolate(tonalPoints(mid,points))(x);
 }
 
 let scratch:HTMLCanvasElement|undefined;
-const tables=new Map<number,Uint8ClampedArray>();
-// Consume the result immediately. Never change the layer bitmap or history cache.
-export function applyTonalCurve(source:HTMLCanvasElement,mid=128){
-  if(!Number.isFinite(mid)||mid===128)return source;
-  mid=Math.round(Math.max(0,Math.min(255,mid)));
-  let table=tables.get(mid);
-  if(!table){
-    table=Uint8ClampedArray.from({length:256},(_,i)=>tonalValue(i,mid));
-    tables.set(mid,table);
+const tables = new Map<string,Uint8ClampedArray>();
+export function tonalTable(mid=128, points?:TonePoint[]) {
+  const knots = tonalPoints(mid,points);
+  const key = JSON.stringify(knots);
+  let table = tables.get(key);
+  if (!table) {
+    const sample = interpolate(knots);
+    table = Uint8ClampedArray.from({length:256}, (_,i) => sample(i));
+    if (tables.size >= 64) tables.delete(tables.keys().next().value!);
+    tables.set(key,table);
   }
+  return table;
+}
+
+// Consume the result immediately. Never change the layer bitmap or history cache.
+export function applyTonalCurve(source:HTMLCanvasElement, mid=128, points?:TonePoint[]) {
+  if ((!points?.length && (!Number.isFinite(mid) || mid===128)) || !source.width || !source.height) return source;
+  const table = tonalTable(mid,points);
+  if (table.every((y,x) => y===x)) return source;
   const canvas=scratch??=document.createElement('canvas');
   if(canvas.width!==source.width)canvas.width=source.width;
   if(canvas.height!==source.height)canvas.height=source.height;

@@ -12,11 +12,15 @@ import {
   splitCelDurationsAt
 } from '../storeHelpers';
 
+export function canEditStrokes(layer: DrawingLayer | undefined): layer is DrawingLayer {
+  return !!layer && !layer.adjustment && !layer.locked && layer.type !== 'folder' && layer.type !== 'camera';
+}
+
 export const createCelAndStrokeSlice = (set: HarmonySet, _get: HarmonyGet) => ({
   setCelDuration: (layerId, startFrame, duration) =>
     set((s) => {
       const target = s.layers.find((l) => l.id === layerId);
-      if (!target || target.locked || target.type === 'folder') return s;
+      if (!target || target.adjustment || target.locked || target.type === 'folder') return s;
       return {
         layers: s.layers.map((l) => {
           if (l.id !== layerId) return l;
@@ -43,7 +47,7 @@ export const createCelAndStrokeSlice = (set: HarmonySet, _get: HarmonyGet) => ({
     set((s) => {
       if (fromFrame === toFrame || toFrame < 1 || toFrame > s.totalFrames) return s;
       const target = s.layers.find((l) => l.id === layerId);
-      if (!target || target.locked || target.type === 'folder' || target.frames[fromFrame] === undefined) return s;
+      if (!target || target.adjustment || target.locked || target.type === 'folder' || target.frames[fromFrame] === undefined) return s;
       const snapshot = makeSnapshot(s);
       const layers = s.layers.map((l) => {
         if (l.id !== layerId) return l;
@@ -93,7 +97,7 @@ export const createCelAndStrokeSlice = (set: HarmonySet, _get: HarmonyGet) => ({
   splitExposure: (layerId, frame) =>
     set((s) => {
       const layer = s.layers.find(l => l.id === layerId);
-      if (!layer || layer.type !== 'drawing' || layer.locked || layer.frames[frame] !== undefined ||
+      if (!canEditStrokes(layer) || layer.type !== 'drawing' || layer.frames[frame] !== undefined ||
           !Number.isInteger(frame) || frame < 1 || frame > s.totalFrames) return s;
       const strokes = resolveEffectiveStrokes(layer, frame);
       if (!strokes.length) return s;
@@ -112,7 +116,7 @@ export const createCelAndStrokeSlice = (set: HarmonySet, _get: HarmonyGet) => ({
   substituteCel: (layerId, targetFrame, sourceFrame) =>
     set((s) => {
       const target = s.layers.find((l) => l.id === layerId);
-      if (!target || target.locked || target.type === 'folder' || !target.frames[sourceFrame]) return s;
+      if (!target || target.adjustment || target.locked || target.type === 'folder' || !target.frames[sourceFrame]) return s;
       const snapshot = makeSnapshot(s);
       const layers = s.layers.map((l) => {
         if (l.id !== layerId) return l;
@@ -160,7 +164,7 @@ export const createCelAndStrokeSlice = (set: HarmonySet, _get: HarmonyGet) => ({
       const b = Math.max(startFrame, endFrame);
       if (a === b) return s;
       const target = s.layers.find((l) => l.id === layerId);
-      if (!target || target.locked || target.type === 'folder') return s;
+      if (!target || target.adjustment || target.locked || target.type === 'folder') return s;
       const snapshot = makeSnapshot(s);
       const layers = s.layers.map((l) => {
         if (l.id !== layerId) return l;
@@ -228,7 +232,7 @@ export const createCelAndStrokeSlice = (set: HarmonySet, _get: HarmonyGet) => ({
       const a = Math.min(startFrame, endFrame);
       const b = Math.max(startFrame, endFrame);
       const target = s.layers.find((l) => l.id === layerId);
-      if (!target || target.locked || target.type === 'folder') return s;
+      if (!target || target.adjustment || target.locked || target.type === 'folder') return s;
       const snapshot = makeSnapshot(s);
       const layers = s.layers.map((l) => {
         if (l.id !== layerId) return l;
@@ -275,7 +279,7 @@ export const createCelAndStrokeSlice = (set: HarmonySet, _get: HarmonyGet) => ({
       const b = Math.max(startFrame, endFrame);
       if (a + delta < 1 || b + delta > s.totalFrames) return s;
       const target = s.layers.find((l) => l.id === layerId);
-      if (!target || target.locked || target.type === 'folder') return s;
+      if (!target || target.adjustment || target.locked || target.type === 'folder') return s;
       const snapshot = makeSnapshot(s);
       const layers = s.layers.map((l) => {
         if (l.id !== layerId) return l;
@@ -364,6 +368,7 @@ export const createCelAndStrokeSlice = (set: HarmonySet, _get: HarmonyGet) => ({
               ...l,
               effects: {
                 curveMid: l.effects?.curveMid,
+                curvePoints: l.effects?.curvePoints,
                 blur: l.effects?.blur ?? 0,
                 glow: l.effects?.glow ?? 0,
                 glowColor: l.effects?.glowColor ?? '#38bdf8',
@@ -414,7 +419,7 @@ export const createCelAndStrokeSlice = (set: HarmonySet, _get: HarmonyGet) => ({
     set((s) => {
       if (s.clipboardStrokes.length === 0) return s;
       const targetLayer = s.layers.find((l) => l.id === s.activeLayerId);
-      if (!targetLayer || targetLayer.locked || targetLayer.type === 'folder' || targetLayer.type === 'camera') return s;
+      if (!canEditStrokes(targetLayer)) return s;
       const snapshot = makeSnapshot(s);
       const pasted = cloneStrokesWithNewIds(s.clipboardStrokes, 'st-paste');
       const layers = s.layers.map((l) => {
@@ -439,7 +444,7 @@ export const createCelAndStrokeSlice = (set: HarmonySet, _get: HarmonyGet) => ({
   extendExposureF5: () =>
     set((s) => {
       const targetLayer = s.layers.find((l) => l.id === s.activeLayerId);
-      if (!targetLayer || targetLayer.locked || targetLayer.type === 'folder' || targetLayer.type === 'camera') return s;
+      if (!canEditStrokes(targetLayer)) return s;
       const snapshot = makeSnapshot(s);
       const coveringStart = findCoveringCelStart(targetLayer, s.currentFrame);
       const shiftFrom = coveringStart !== null
@@ -476,7 +481,7 @@ export const createCelAndStrokeSlice = (set: HarmonySet, _get: HarmonyGet) => ({
   reduceExposureShiftF5: () =>
     set((s) => {
       const targetLayer = s.layers.find((l) => l.id === s.activeLayerId);
-      if (!targetLayer || targetLayer.locked || targetLayer.type === 'folder' || targetLayer.type === 'camera') return s;
+      if (!canEditStrokes(targetLayer)) return s;
       const removeAt = s.currentFrame;
       const snapshot = makeSnapshot(s);
       const coveringStart = findCoveringCelStart(targetLayer, removeAt);
@@ -578,7 +583,7 @@ export const createCelAndStrokeSlice = (set: HarmonySet, _get: HarmonyGet) => ({
   addStroke: (stroke, insertAtBottom = false) =>
     set((s) => {
       const targetLayer = s.layers.find((l) => l.id === s.activeLayerId);
-      if (!targetLayer || targetLayer.locked || targetLayer.type === 'folder' || targetLayer.type === 'camera') return s;
+      if (!canEditStrokes(targetLayer)) return s;
       const finalStroke: Stroke =
         targetLayer.alphaLock && stroke.tool !== 'eraser' && stroke.tool !== 'erase_poly' && !insertAtBottom
           ? { ...stroke, alphaLock: true }
@@ -668,7 +673,7 @@ export const createCelAndStrokeSlice = (set: HarmonySet, _get: HarmonyGet) => ({
     set((s) => {
       if (newStrokes.length === 0) return s;
       const targetLayer = s.layers.find((l) => l.id === s.activeLayerId);
-      if (!targetLayer || targetLayer.locked || targetLayer.type === 'folder' || targetLayer.type === 'camera') return s;
+      if (!canEditStrokes(targetLayer)) return s;
       const snapshot = makeSnapshot(s);
       const layers = s.layers.map((l) => {
         if (l.id !== s.activeLayerId) return l;
@@ -706,7 +711,7 @@ export const createCelAndStrokeSlice = (set: HarmonySet, _get: HarmonyGet) => ({
     set((s) => {
       if (strokeIds.length === 0 || (dx === 0 && dy === 0)) return s;
       const targetLayer = s.layers.find((l) => l.id === s.activeLayerId);
-      if (!targetLayer || targetLayer.locked || targetLayer.type === 'folder' || targetLayer.type === 'camera') return s;
+      if (!canEditStrokes(targetLayer)) return s;
       const idSet = new Set(strokeIds);
       const layers = s.layers.map((l) => {
         if (l.id !== s.activeLayerId) return l;
@@ -755,7 +760,7 @@ export const createCelAndStrokeSlice = (set: HarmonySet, _get: HarmonyGet) => ({
     set((s) => {
       if (updated.length === 0) return s;
       const targetLayer = s.layers.find((l) => l.id === s.activeLayerId);
-      if (!targetLayer || targetLayer.locked || targetLayer.type === 'folder' || targetLayer.type === 'camera') return s;
+      if (!canEditStrokes(targetLayer)) return s;
       const map = new Map(updated.map((st) => [st.id, st]));
       const snapshot = makeSnapshot(s);
       const layers = s.layers.map((l) => {
@@ -786,7 +791,7 @@ export const createCelAndStrokeSlice = (set: HarmonySet, _get: HarmonyGet) => ({
   setFrameStrokes: (nextStrokes) =>
     set((s) => {
       const targetLayer = s.layers.find((l) => l.id === s.activeLayerId);
-      if (!targetLayer || targetLayer.locked || targetLayer.type === 'folder' || targetLayer.type === 'camera') return s;
+      if (!canEditStrokes(targetLayer)) return s;
       const snapshot = makeSnapshot(s);
       const layers = s.layers.map((l) => {
         if (l.id !== s.activeLayerId) return l;
@@ -814,7 +819,7 @@ export const createCelAndStrokeSlice = (set: HarmonySet, _get: HarmonyGet) => ({
     set((s) => {
       if (strokeIds.length === 0) return s;
       const targetLayer = s.layers.find((l) => l.id === s.activeLayerId);
-      if (!targetLayer || targetLayer.locked || targetLayer.type === 'folder' || targetLayer.type === 'camera') return s;
+      if (!canEditStrokes(targetLayer)) return s;
       const idSet = new Set(strokeIds);
       const snapshot = makeSnapshot(s);
       const layers = s.layers.map((l) => {
@@ -851,7 +856,7 @@ export const createCelAndStrokeSlice = (set: HarmonySet, _get: HarmonyGet) => ({
   insertFrameAfterCurrent: () =>
     set((s) => {
       const activeLayer = s.layers.find((l) => l.id === s.activeLayerId);
-      if (!activeLayer || activeLayer.locked || activeLayer.type === 'folder' || activeLayer.type === 'camera') return s;
+      if (!canEditStrokes(activeLayer)) return s;
       const snapshot = makeSnapshot(s);
 
       // If current frame has no frame yet on this layer, create it right here AND auto-split any stretched Cel covering it!
@@ -909,7 +914,7 @@ export const createCelAndStrokeSlice = (set: HarmonySet, _get: HarmonyGet) => ({
   clearCurrentFrame: () =>
     set((s) => {
       const targetLayer = s.layers.find((l) => l.id === s.activeLayerId);
-      if (!targetLayer || targetLayer.locked || targetLayer.type === 'folder' || targetLayer.type === 'camera') return s;
+      if (!canEditStrokes(targetLayer)) return s;
       const snapshot = makeSnapshot(s);
       const layers = s.layers.map((l) => {
         if (l.id !== s.activeLayerId) return l;
@@ -936,7 +941,7 @@ export const createCelAndStrokeSlice = (set: HarmonySet, _get: HarmonyGet) => ({
   duplicateFrameToNext: () =>
     set((s) => {
       const targetLayer = s.layers.find((l) => l.id === s.activeLayerId);
-      if (!targetLayer || targetLayer.locked || targetLayer.type === 'folder' || targetLayer.type === 'camera') return s;
+      if (!canEditStrokes(targetLayer)) return s;
       const next = Math.min(1000, s.currentFrame + 1);
       if (next === s.currentFrame) return s;
       const snapshot = makeSnapshot(s);

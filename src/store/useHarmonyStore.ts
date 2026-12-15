@@ -30,7 +30,7 @@ import {
   syncActiveTabInList
 } from './storeHelpers';
 import { createLayerSlice } from './slices/layerSlice';
-import { createCelAndStrokeSlice } from './slices/celAndStrokeSlice';
+import { canEditStrokes, createCelAndStrokeSlice } from './slices/celAndStrokeSlice';
 import { createProjectSlice } from './slices/projectSlice';
 
 export type { AudioTrackData, HarmonyState, ImportedLayerSpec, SceneTab };
@@ -693,7 +693,7 @@ export const useHarmonyStore = create<HarmonyState>((set, get) => ({
     set((s) => {
       if (!colorize && hDelta === 0 && sDelta === 0 && vDelta === 0) return { hsvPreview: null };
       const targetLayer = s.layers.find((l) => l.id === s.activeLayerId);
-      if (!targetLayer || targetLayer.locked || targetLayer.type !== 'drawing') return { hsvPreview: null };
+      if (!canEditStrokes(targetLayer) || targetLayer.type !== 'drawing') return { hsvPreview: null };
       const snapshot = makeSnapshot(s);
       const step = { h: hDelta, s: sDelta, v: vDelta, ...(colorize ? { colorize: true } : {}) };
       const adjustStroke = (st: Stroke): Stroke => {
@@ -754,7 +754,7 @@ export const useHarmonyStore = create<HarmonyState>((set, get) => ({
     set((s) => {
       if (isNoopLevels(adj)) return { levelsPreview: null };
       const targetLayer = s.layers.find((l) => l.id === s.activeLayerId);
-      if (!targetLayer || targetLayer.locked || targetLayer.type === 'folder' || targetLayer.type === 'camera') {
+      if (!canEditStrokes(targetLayer)) {
         return { levelsPreview: null };
       }
       const snapshot = makeSnapshot(s);
@@ -808,7 +808,7 @@ export const useHarmonyStore = create<HarmonyState>((set, get) => ({
     set((s) => {
       if (isNoopBlur(cfg) || typeof document === 'undefined') return { blurPreview: null };
       const targetLayer = s.layers.find((l) => l.id === s.activeLayerId);
-      if (!targetLayer || targetLayer.locked || targetLayer.type === 'folder' || targetLayer.type === 'camera') {
+      if (!canEditStrokes(targetLayer)) {
         return { blurPreview: null };
       }
       const snapshot = makeSnapshot(s);

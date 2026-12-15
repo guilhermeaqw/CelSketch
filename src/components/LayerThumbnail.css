@@ -1,0 +1,31 @@
+.adjustment-thumbnail {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 46px;
+  height: 28px;
+  border-radius: 5px;
+  color: var(--accent-blue);
+  background: color-mix(in srgb, var(--accent-blue) 13%, var(--bg-input));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent-blue) 35%, transparent);
+}
+.adjustment-thumbnail svg {
+  width: 70%;
+  height: 70%;
+  pointer-events: none;
+}
+.timeline-layer-label .adjustment-thumbnail,
+.illustration-shelf[data-size="0"] .adjustment-thumbnail {
+  width: 30px;
+  height: 18px;
+  border-radius: 3px;
+}
+.illustration-shelf[data-size="2"] .adjustment-thumbnail {
+  width: 70px;
+  height: 42px;
+}
+:is(.layer-entry[data-active=true], .timeline-layer-label[data-current=true]) .adjustment-thumbnail {
+  outline: 1px solid var(--signal, var(--accent-blue));
+  outline-offset: 1px;
+}

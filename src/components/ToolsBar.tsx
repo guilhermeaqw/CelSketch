@@ -1,4 +1,5 @@
 import './ToolsBar.css';
+import { ToolShortcutDialog } from './ToolShortcutDialog';
 import { useMenuBounds } from './useMenuBounds';
 import { ToolRail } from './ToolRail';
 import { DrawingGuides } from './DrawingGuides';
@@ -116,6 +117,7 @@ interface ToolGroupButtonProps {
   onClose: () => void;
   flyoutPos: { left: number; top: number } | null;
   onSelect: (id: ToolId) => void;
+  onAssign: (action: ShortcutActionId) => void;
   getToolShortcut: (id: ToolId, fallback: string) => string;
 }
 
@@ -132,6 +134,7 @@ const ToolGroupButton: React.FC<ToolGroupButtonProps> = ({
   onClose,
   flyoutPos,
   onSelect,
+  onAssign,
   getToolShortcut
 }) => {
   const flyoutRef = useMenuBounds(flyoutPos?.left, flyoutPos?.top);
@@ -219,22 +222,33 @@ const ToolGroupButton: React.FC<ToolGroupButtonProps> = ({
             }}
           >
             <div className="tools-flyout-title">{groupTitle}</div>
-            {tools.map((st) => (
-              <button
-                key={st.id}
-                data-current={currentObj.id === st.id ? '' : undefined}
-                aria-pressed={activeTool === st.id}
-                onClick={(event) => {
-                  onSelect(st.id);
-                  if (event.detail === 0) triggerRef.current?.querySelector('button')?.focus();
-                  onClose();
-                }}
-              >
-                {st.icon}
-                <span>{st.label}</span>
-                <kbd>{getToolShortcut(st.id, st.shortcut)}</kbd>
-              </button>
-            ))}
+            {tools.map((st) => {
+              const action = TOOL_SHORTCUT_ACTION[st.id];
+              return (
+                <button
+                  key={st.id}
+                  data-shortcut-action={action}
+                  title={action ? 'Clique direito para atribuir atalho' : undefined}
+                  onContextMenu={action ? event => {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    triggerRef.current?.querySelector('button')?.focus();
+                    onAssign(action);
+                  } : undefined}
+                  data-current={currentObj.id === st.id ? '' : undefined}
+                  aria-pressed={activeTool === st.id}
+                  onClick={(event) => {
+                    onSelect(st.id);
+                    if (event.detail === 0) triggerRef.current?.querySelector('button')?.focus();
+                    onClose();
+                  }}
+                >
+                  {st.icon}
+                  <span>{st.label}</span>
+                  <kbd>{getToolShortcut(st.id, st.shortcut)}</kbd>
+                </button>
+              );
+            })}
           </div>,
           document.body
         )}
@@ -251,6 +265,7 @@ export const ToolsBar: React.FC = () => {
   const customShortcuts = useHarmonyStore((s) => s.customShortcuts);
   const [openFlyout, setOpenFlyout] = useState<{ groupId: string; left: number; top: number } | null>(null);
   const closeTimerRef = useRef<number | null>(null);
+  const [assigning, setAssigning] = useState<ShortcutActionId | null>(null);
 
   const getToolShortcut = (toolId: ToolId, fallback: string) => {
     const actionId = TOOL_SHORTCUT_ACTION[toolId];
@@ -265,6 +280,7 @@ export const ToolsBar: React.FC = () => {
   };
 
   const handleOpenFlyout = (groupId: string, rect: DOMRect) => {
+    if (assigning) return;
     cancelClose();
     const menuWidth = 304;
     const left =
@@ -303,13 +319,26 @@ export const ToolsBar: React.FC = () => {
     };
   }, [openFlyout]);
 
+  const assign = (action: ShortcutActionId) => {
+    cancelClose();
+    setOpenFlyout(null);
+    setAssigning(action);
+  };
   const renderTool = (t: ToolItem) => (
     <button
       key={t.id}
+      data-shortcut-action={TOOL_SHORTCUT_ACTION[t.id]}
+      onContextMenu={event => {
+        const action = TOOL_SHORTCUT_ACTION[t.id];
+        if (!action) return;
+        event.preventDefault();
+        event.stopPropagation();
+        assign(action);
+      }}
       aria-pressed={activeTool === t.id}
       className={activeTool === t.id ? 'tool-btn active' : 'tool-btn'}
       onClick={() => setTool(t.id)}
-      title={t.label + ' (' + getToolShortcut(t.id, t.shortcut) + ')'}
+      title={t.label + ' (' + getToolShortcut(t.id, t.shortcut) + ') · Clique direito para atribuir atalho'}
     >
       {t.icon}
     </button>
@@ -317,9 +346,11 @@ export const ToolsBar: React.FC = () => {
 
   return (
     <ToolRail activeTool={activeTool}>
+      {assigning && <ToolShortcutDialog action={assigning} close={() => setAssigning(null)} />}
       <div className="tools-section" role="group" aria-label="Seleção">
         <ToolGroupButton
           groupId="selection"
+          onAssign={assign}
           groupTitle="Seleção"
           tools={SELECTION_TOOLS}
           activeTool={activeTool}
@@ -342,6 +373,7 @@ export const ToolsBar: React.FC = () => {
       <div className="tools-section" role="group" aria-label="Cor, formas e texto">
         <ToolGroupButton
           groupId="fill"
+          onAssign={assign}
           groupTitle="Preenchimento"
           tools={FILL_TOOLS}
           activeTool={activeTool}
@@ -358,6 +390,7 @@ export const ToolsBar: React.FC = () => {
 
         <ToolGroupButton
           groupId="shapes"
+          onAssign={assign}
           groupTitle="Formas"
           tools={SHAPE_TOOLS}
           activeTool={activeTool}

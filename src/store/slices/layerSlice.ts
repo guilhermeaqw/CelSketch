@@ -31,6 +31,21 @@ function insertAboveActiveLayer(
 }
 
 export const createLayerSlice = (set: HarmonySet, _get: HarmonyGet) => ({
+  addAdjustmentLayer: () => {
+    const id=crypto.randomUUID();
+    set(s=>{
+      const layer:DrawingLayer={
+        id,name:'Ajuste',type:'drawing',adjustment:true,visible:true,locked:false,solo:false,
+        opacity:1,tagColor:'#9386fa',frames:{},nodeX:120,nodeY:110,
+        effects:{blur:0,curveMid:128,glow:0,glowColor:'#38bdf8',dropShadow:false}
+      };
+      let index=s.layers.findIndex(l=>l.id===s.activeLayerId);
+      while(index>0 && s.layers[index-1].clippingMask)index--;
+      return {layers:insertAboveActiveLayer(s.layers,s.layers[index]?.id??s.activeLayerId,layer),
+        activeLayerId:id,selectedLayerIds:[id],undoStack:[...s.undoStack.slice(-39),makeSnapshot(s)],redoStack:[],isDirty:true};
+    });
+    return id;
+  },
   addLayer: (name) =>
     set((s) => {
       const idx = s.layers.length + 1;
@@ -60,7 +75,7 @@ export const createLayerSlice = (set: HarmonySet, _get: HarmonyGet) => ({
 
   prepareUnderpaint: () => set(s => {
     const active = s.layers.find(layer => layer.id === s.activeLayerId);
-    if (!active || active.type !== 'drawing') return s;
+    if (!active || active.adjustment || active.type !== 'drawing') return s;
     const source = s.layers.find(layer => layer.id === active.fillSourceId) ?? active;
     const existing = s.layers.find(layer => layer.fillSourceId === source.id && layer.parentId === source.parentId);
     const target = existing ?? {
@@ -378,7 +393,7 @@ export const createLayerSlice = (set: HarmonySet, _get: HarmonyGet) => ({
         bottom.type === 'folder' ||
         top.type === 'camera' ||
         bottom.type === 'camera' ||
-        top.locked ||
+        top.adjustment || bottom.adjustment || top.locked ||
         bottom.locked
       ) {
         return s;
@@ -390,7 +405,7 @@ export const createLayerSlice = (set: HarmonySet, _get: HarmonyGet) => ({
         Boolean(top.clippingMask) ||
         top.opacity < 0.999 ||
         Boolean(top.blendMode && top.blendMode !== 'source-over') ||
-        Boolean(top.effects && ((top.effects.curveMid??128)!==128 || top.effects.blur > 0 || top.effects.glow > 0 || top.effects.dropShadow)) ||
+        Boolean(top.effects && (top.effects.curvePoints?.length || (top.effects.curveMid??128)!==128 || top.effects.blur > 0 || top.effects.glow > 0 || top.effects.dropShadow)) ||
         Boolean(top.keyframes && Object.keys(top.keyframes).length > 0) ||
         Object.values(top.frames).some((sts) =>
           sts.some((st) => st.tool === 'eraser' || st.tool === 'erase_poly' || st.alphaLock)
@@ -485,9 +500,10 @@ export const createLayerSlice = (set: HarmonySet, _get: HarmonyGet) => ({
       const selSet = new Set(s.selectedLayerIds.length > 0 ? s.selectedLayerIds : [s.activeLayerId]);
       // Preserve exact top-to-bottom stack order from s.layers
       const chosen = s.layers.filter((l) => selSet.has(l.id) && l.type === 'drawing' && !l.locked);
-      if (chosen.length < 2) return s;
+      if (chosen.some(l=>l.adjustment)||chosen.length < 2) return s;
 
       const bottom = chosen[chosen.length - 1];
+      if(s.layers.slice(s.layers.indexOf(chosen[0]),s.layers.indexOf(bottom)).some(l=>l.adjustment))return s;
       const upperLayers = chosen.slice(0, -1);
       const upperIds = new Set(upperLayers.map((l) => l.id));
 
@@ -496,7 +512,7 @@ export const createLayerSlice = (set: HarmonySet, _get: HarmonyGet) => ({
           Boolean(top.clippingMask) ||
           top.opacity < 0.999 ||
           Boolean(top.blendMode && top.blendMode !== 'source-over') ||
-          Boolean(top.effects && ((top.effects.curveMid??128)!==128 || top.effects.blur > 0 || top.effects.glow > 0 || top.effects.dropShadow)) ||
+          Boolean(top.effects && (top.effects.curvePoints?.length || (top.effects.curveMid??128)!==128 || top.effects.blur > 0 || top.effects.glow > 0 || top.effects.dropShadow)) ||
           Boolean(top.keyframes && Object.keys(top.keyframes).length > 0) ||
           Object.values(top.frames).some((sts) =>
             sts.some((st) => st.tool === 'eraser' || st.tool === 'erase_poly' || st.alphaLock)
@@ -721,8 +737,8 @@ export const createLayerSlice = (set: HarmonySet, _get: HarmonyGet) => ({
         .filter((l) => l.id !== id)
         .map((l) => (l.parentId === id ? { ...l, parentId: null } : l));
       // Never leave a scene with zero drawing layers (only folders/cameras)
-      if (!remaining.some((l) => l.type === 'drawing')) return s;
-      const fallbackActive = remaining.find((l) => l.type === 'drawing')?.id || remaining[0].id;
+      if (!remaining.some((l) => l.type === 'drawing' && !l.adjustment)) return s;
+      const fallbackActive = remaining.find((l) => l.type === 'drawing' && !l.adjustment)?.id || remaining[0].id;
       const nextActive = s.activeLayerId === id ? fallbackActive : s.activeLayerId;
       return {
         undoStack: [...s.undoStack.slice(-39), makeSnapshot(s)],
@@ -741,9 +757,9 @@ export const createLayerSlice = (set: HarmonySet, _get: HarmonyGet) => ({
       const remaining = s.layers
         .filter((l) => !targetIds.has(l.id))
         .map((l) => (l.parentId && targetIds.has(l.parentId) ? { ...l, parentId: null } : l));
-      if (remaining.length === 0 || !remaining.some((l) => l.type === 'drawing')) {
+      if (remaining.length === 0 || !remaining.some((l) => l.type === 'drawing' && !l.adjustment)) {
         // Keep at least one drawing layer so scene is never empty or folder/camera-only
-        const kept = [...s.layers].reverse().find((l) => l.type === 'drawing') || s.layers[s.layers.length - 1];
+        const kept = [...s.layers].reverse().find((l) => l.type === 'drawing' && !l.adjustment) || s.layers[s.layers.length - 1];
         if (!kept || s.layers.length <= 1) return s;
         const cleanKept = kept.parentId ? { ...kept, parentId: null } : kept;
         const nextLayers = remaining.some((l) => l.id === cleanKept.id) ? remaining : [...remaining, cleanKept];
@@ -759,7 +775,7 @@ export const createLayerSlice = (set: HarmonySet, _get: HarmonyGet) => ({
         };
       }
       const fallbackActive =
-        remaining.find((l) => l.type === 'drawing')?.id ||
+        remaining.find((l) => l.type === 'drawing' && !l.adjustment)?.id ||
         remaining.find((l) => l.type !== 'folder')?.id ||
         remaining[0].id;
       const nextActive = targetIds.has(s.activeLayerId) ? fallbackActive : s.activeLayerId;

@@ -17,6 +17,7 @@ async function render(width, height, count, fps) {
       return {ok:true};
     },
     saveBinaryFile: async (name, label, extensions, bytes) => {
+      if (!bytes.length) throw Error('Empty save: '+name);
       let binary = '';
       for (const byte of bytes) binary += String.fromCharCode(byte);
       files[name] = btoa(binary);
@@ -55,16 +56,26 @@ async function render(width, height, count, fps) {
     const result = await run();
     if (result.error || result.canceled) throw Error(JSON.stringify(result));
   }
-  // Diagnose a zero-byte MP4 separately. Keep the original failure in the report.
-  if (files['stamp.mp4'] === '') {
-    const supported = MediaRecorder.isTypeSupported;
-    try {
-      MediaRecorder.isTypeSupported = type => type.startsWith('video/webm') &&
-        supported.call(MediaRecorder,type);
-      await qa.exportVideoAnimation(...args);
-    } finally {
-      MediaRecorder.isTypeSupported = supported;
-    }
+  if (!files['stamp.mp4']) throw Error('Expected a decodable MP4 before fallback test');
+  // Simulate empty AVC output and a VP9 startup failure. WebM still records normally.
+  const Native = window.MediaRecorder;
+  try {
+    window.MediaRecorder = class extends Native {
+      start(...options) {
+        if (this.mimeType.startsWith('video/mp4') && this.mimeType.includes('vp9'))
+          throw new DOMException('QA MP4 startup failure', 'NotSupportedError');
+        super.start(...options);
+      }
+      constructor(stream, options) {
+        super(stream, options);
+        if (options.mimeType.startsWith('video/mp4'))
+          this.addEventListener('dataavailable', event => event.stopImmediatePropagation());
+      }
+    };
+    await qa.exportVideoAnimation(...args);
+    if (!files['stamp.webm']) throw Error('Empty MP4 did not trigger WebM fallback');
+  } finally {
+    window.MediaRecorder = Native;
   }
   return files;
 }
@@ -102,7 +113,7 @@ app.whenReady().then(async () => {
     bundle:true, write:false, format:'iife', globalName:'qa'
   }).outputFiles[0].text;
   const win = new BrowserWindow({show:false,webPreferences:{backgroundThrottling:false}});
-  await win.loadURL('about:blank');
+  await win.loadFile(__filename);
   const files = await win.webContents.executeJavaScript(code+'\n('+render+')('+[width,height,count,fps]+')');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(),'celsketch-files-'));
   try {

@@ -1,3 +1,4 @@
+import { applyAdjustment,beginAdjustmentStack,compositionOrder } from './adjustmentStack';
 import { applyTonalCurve } from './tonalCurve';
 import { visitStamp } from './stampGeometry';
 import {evaluate} from './brushProgram';
@@ -1469,7 +1470,7 @@ export function withLayerMasks<T extends DrawingLayer>(
   return (ctx: CanvasRenderingContext2D, layer: T, op: GlobalCompositeOperation) => {
     const id = layer.maskLayerId;
     const source = layer.type === 'drawing' && id && id !== layer.id
-      ? layers.find(l => l.id === id && l.type === 'drawing')
+      ? layers.find(l => l.id === id && l.type === 'drawing' && !l.adjustment)
       : undefined;
     if (!source) return draw(ctx, layer, op, false);
 
@@ -1534,7 +1535,7 @@ export function renderFrameToCanvas(
   }
 
   // Group clipping masks with their base layer BEFORE visibility filtering so hiding a base hides its clipped children cleanly!
-  const drawingStack = [...layers].reverse().filter((l) => l.type === 'drawing');
+  const drawingStack = compositionOrder([...layers].reverse().filter((l) => l.type === 'drawing'));
   if (scratchCanvases.layer?.width !== width || scratchCanvases.layer.height !== height) {
     scratchOwner = undefined;
   }
@@ -1584,11 +1585,12 @@ export function renderFrameToCanvas(
     targetCtx.translate(width / 2 + kf.x, height / 2 + kf.y);
     targetCtx.rotate((kf.rotation * Math.PI) / 180);
     targetCtx.scale(kf.scale, kf.scale);
-    targetCtx.drawImage(applyTonalCurve(layerCanvas,layer.effects?.curveMid), -width / 2, -height / 2);
+    targetCtx.drawImage(applyTonalCurve(layerCanvas,layer.effects?.curveMid,layer.effects?.curvePoints), -width / 2, -height / 2);
     targetCtx.restore();
     return true;
   };
 
+  const output=beginAdjustmentStack(ctx,layers,width,height);
   const drawTransformedLayer = withLayerMasks(layers, width, height, drawRawLayer);
   for (let i = 0; i < drawingStack.length; i++) {
     const layer = drawingStack[i];
@@ -1612,8 +1614,13 @@ export function renderFrameToCanvas(
       }
     }
 
+    if(layer.adjustment){
+      applyAdjustment(output,layer,layers,frame,drawRawLayer);
+      i=j-1;
+      continue;
+    }
     if (visibleChildren.length === 0) {
-      drawTransformedLayer(ctx, layer, layer.blendMode || 'source-over');
+      drawTransformedLayer(output, layer, layer.blendMode || 'source-over');
     } else {
       const groupScratch = ensureRfScratch('group', width, height);
       if (groupScratch) {
@@ -1622,6 +1629,7 @@ export function renderFrameToCanvas(
         const drewBase = drawTransformedLayer(gctx, layer, 'source-over');
         if (drewBase) {
           for (const child of visibleChildren) {
+            if(child.adjustment){applyAdjustment(gctx,child,layers,frame,drawRawLayer);continue}
             const childBlend = child.blendMode || 'source-over';
             if (childBlend === 'source-over') {
               drawTransformedLayer(gctx, child, 'source-atop');
@@ -1644,15 +1652,16 @@ export function renderFrameToCanvas(
               }
             }
           }
-          ctx.save();
-          ctx.globalCompositeOperation = layer.blendMode || 'source-over';
-          ctx.drawImage(groupCanvas, 0, 0);
-          ctx.restore();
+          output.save();
+          output.globalCompositeOperation = layer.blendMode || 'source-over';
+          output.drawImage(groupCanvas, 0, 0);
+          output.restore();
         }
       }
       i = j - 1;
     }
   }
+  if(output!==ctx)ctx.drawImage(output.canvas,0,0);
   if (hasCam) {
     ctx.restore();
   }

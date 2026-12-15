@@ -15,7 +15,7 @@ export function LayerMenu({adjust, active, selected, size, resize}: {
   const actions = useHarmonyStore.getState();
   const layers = actions.layers;
   const folders = layers.filter(l=>l.type==='folder');
-  const drawings = layers.filter(l=>l.type==='drawing');
+  const drawings = layers.filter(l=>l.type==='drawing'&&!l.adjustment);
   const ids = selected.map(l=>l.id);
   const multi = ids.length>1;
   const paint = selected.every(l=>l.type==='drawing');
@@ -38,8 +38,12 @@ export function LayerMenu({adjust, active, selected, size, resize}: {
       {...{popover:'auto'}} id="layer-options" className="layer-pop" role="group" aria-label="Opções da camada"
       onKeyDown={e=>e.stopPropagation()}>
       <strong>{multi ? ids.length+' camadas' : active.name}</strong>
+      <button onClick={()=>run(()=>{
+        const id = actions.addAdjustmentLayer();
+        if (id) adjust(id);
+      })}><SlidersHorizontal/>Nova camada de ajuste</button>
       {active.type==='drawing' && !multi && <button disabled={active.locked} onClick={()=>run(()=>adjust(active.id))}>
-        <SlidersHorizontal/>Ajustes da camada…
+        <SlidersHorizontal/>{active.adjustment ? 'Editar ajuste…' : 'Ajustes da camada…'}
       </button>}
       {paint && <>
         <button onClick={()=>run(()=>editLayers(ids,{group:'new'}))}><FolderPlus/>Agrupar</button>

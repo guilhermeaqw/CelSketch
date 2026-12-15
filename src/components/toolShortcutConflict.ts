@@ -1,0 +1,38 @@
+import { SHORTCUT_DEFINITIONS, type ShortcutActionId, type ShortcutMap } from '../utils/shortcuts';
+
+// App and CanvasStage also handle keys outside the customizable shortcut map.
+const fixed:Record<string,string>={
+  f3:'Pesquisar comandos',f5:'Estender exposição','shift+f5':'Reduzir exposição',
+  f6:'Duplicar quadro',',':'Quadro anterior','.':'Próximo quadro',
+  m:'Seleção retangular','shift+m':'Seleção elíptica','shift+u':'Alternar formas',
+  'shift+q':'Laço poligonal','shift+g':'Laço de preenchimento','alt+g':'Laço poligonal de preenchimento',
+  'alt+f4':'Fechar janela','ctrl+w':'Fechar aba','ctrl+shift+b':'Desfoque',
+  'ctrl+shift+i':'Inverter seleção','ctrl+alt+g':'Máscara de recorte',
+  'ctrl+e':'Mesclar camadas','ctrl+shift+z':'Refazer'
+};
+const control:Record<string,string>={
+  a:'Selecionar tudo',c:'Copiar',d:'Cancelar seleção',l:'Níveis',n:'Novo projeto',
+  o:'Abrir projeto',r:'Nova camada',s:'Salvar',t:'Transformar',u:'Matiz e saturação',
+  v:'Colar',x:'Recortar',y:'Escala de cinza',z:'Desfazer','0':'Redefinir zoom',
+  '=':'Aumentar zoom','-':'Diminuir zoom'
+};
+
+export function toolShortcutConflict(action:ShortcutActionId,combo:string,map:ShortcutMap){
+  const key=combo.toLowerCase();
+  const duplicate=SHORTCUT_DEFINITIONS.find(d=>d.id!==action&&map[d.id]?.toLowerCase()===key);
+  if(duplicate)return 'Já usado por '+duplicate.label+'.';
+  const parts=key.split('+');
+  const base=parts[parts.length-1];
+  if(!base||['dead','unidentified','process','altgraph','capslock','numlock','scrolllock','contextmenu',
+    'tab','enter','escape','backspace','delete','arrowup','arrowdown','arrowleft','arrowright'].includes(base))
+    return 'Tecla indisponível. Escolha outra combinação.';
+  const ctrl=parts.includes('ctrl');
+  const alt=parts.includes('alt');
+  const reserved=fixed[key] || (ctrl && control[base]) ||
+    (ctrl && alt && base==='g' && 'Máscara de recorte') ||
+    (ctrl && parts.includes('shift') && (base==='i'||base==='b') && 'Comando do editor') ||
+    (!ctrl && base==='r' && 'Girar tela') ||
+    (!ctrl && !alt && base==='d' && 'Controle de desenho') ||
+    (base==='space' && !parts.includes('shift') && 'Mover tela');
+  return reserved?'Reservado para '+reserved+'.':'';
+}

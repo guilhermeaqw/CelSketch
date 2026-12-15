@@ -63,7 +63,7 @@ export function IllustrationShelf() {
           : layer.type==='camera'?<Camera size={14}/>:layer.type==='drawing'?<>
             {layer.parentId && <i className="layer-indent" aria-hidden="true"/>}
             {layer.clippingMask && <span title="Máscara de recorte"><CornerDownRight size={12}/></span>}
-            <button className="layer-preview" title={layer.locked ? layer.name : 'Duplo clique para ajustar a camada'}
+            <button className="layer-preview" title={layer.adjustment ? 'Camada de ajuste · Duplo clique para editar' : layer.locked ? layer.name : 'Duplo clique para ajustar a camada'}
               onDoubleClick={()=>{if(!layer.locked)setAdjustId(layer.id);}} aria-label={'Selecionar '+layer.name} onClick={e=>select(layer.id,e)}><LayerThumbnail layer={layer}/></button>
           </>:<Layers size={14}/>}
         {layer.maskLayerId && layers.some(l=>l.id===layer.maskLayerId) && <span title={'Máscara · '+layers.find(l=>l.id===layer.maskLayerId)?.name}><Blend size={12}/></span>}
@@ -75,7 +75,7 @@ export function IllustrationShelf() {
           onClick={e=>{e.stopPropagation();actions.deleteLayer(layer.id)}}><Trash2 size={14}/></button>
         {editing===layer.id?<input className="layer-name-input" aria-label="Nome da camada" autoFocus defaultValue={layer.name} onFocus={e=>e.target.select()}
           onBlur={e=>rename(layer.id,e.target.value)} onKeyDown={e=>{e.stopPropagation();if(e.key==='Escape'){e.currentTarget.value=layer.name;setEditing(null);}if(e.key==='Enter')e.currentTarget.blur();}}/>:
-          <button className="layer-name" title={layer.name+' · Duplo clique para renomear'} aria-pressed={selectedIds.includes(layer.id)} onClick={e=>select(layer.id,e)} onDoubleClick={()=>setEditing(layer.id)}>{layer.name}</button>}
+          <button className="layer-name" title={layer.name + (layer.adjustment ? ' · Duplo clique para editar o ajuste · Alt + duplo clique para renomear' : ' · Duplo clique para renomear')} aria-pressed={selectedIds.includes(layer.id)} onClick={e=>select(layer.id,e)} onDoubleClick={e=>layer.adjustment && !layer.locked && !e.altKey ? setAdjustId(layer.id) : setEditing(layer.id)}>{layer.name}</button>}
       </div>)}
     </div></div>
   {adjustId && <LayerAdjustments key={adjustId} id={adjustId} close={() => setAdjustId(null)} />}
