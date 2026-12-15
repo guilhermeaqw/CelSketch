@@ -9,7 +9,7 @@
 - [ ] Adicionar texturas e efeitos animados ao grafo de camadas.
 
 ### Tela e padrões
-- [ ] Expandir a tela por blocos além de 8.192 px e escolher a região de exportação sem recortar o projeto.
+- [ ] Exportar uma região livre em alta resolução e ampliar o suporte a operações raster fora do quadro.
 - [ ] Personalizar dimensões e contornos da tela, incluindo círculo, ondas e formas livres.
 - [ ] Repetir padrões sem emendas no eixo X, Y ou em ambos.
 - [ ] Criar molduras e bordas desenhadas ou texturizadas, com intensidade e distribuição por trecho.
@@ -46,6 +46,9 @@
 ---
 
 ## Concluídas
+
+### 1.26.38
+- [x] Tela infinita com zoom livre, navegação por aba e exportação da área visível em PNG.
 
 ### 1.26.37
 - [x] Editar camadas, ajustes e conexões de máscara em nós.

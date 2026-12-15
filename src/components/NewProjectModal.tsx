@@ -150,11 +150,11 @@ export const NewProjectModal: React.FC<{ onCreate?: (settings: NewSceneSettings)
           <input type="checkbox" checked={infiniteCanvas} data-new-project-infinite="true"
             onChange={e => setInfiniteCanvas(e.target.checked)}
             aria-describedby={infiniteCanvas ? 'project-expandable-hint' : undefined} />
-          Tela expansível
+          Tela infinita
         </label>
         {infiniteCanvas ? (
           <p id="project-expandable-hint" role="status">
-            A tela se expande automaticamente até 8192 px por eixo. Para exportar, defina a área de recorte.
+            Desenhe em qualquer direção. Em Arquivo, exporte a área visível em PNG ou use o quadro original.
           </p>
         ) : (
           <>

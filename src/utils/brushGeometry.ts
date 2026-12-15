@@ -193,17 +193,22 @@ export interface ResampledPoint extends Point {
   t: number; // normalized 0..1 progress along stroke
 }
 
+// Enough for the full 8192 x 8192 diagonal at the minimum spacing of 0.65 px.
+export const MAX_SEGMENT_DABS = 18000;
+const MAX_RESAMPLED_INTERVALS = 131072;
+
 export function resampleByDistance(pts: Point[], spacing: number): ResampledPoint[] {
   if (pts.length === 0) return [];
   if (pts.length === 1) {
     return [{ ...pts[0], angle: 0, t: 0 }];
   }
-  const step = Math.max(0.65, spacing);
   const out: ResampledPoint[] = [];
   let totalDist = 0;
   for (let i = 1; i < pts.length; i++) {
     totalDist += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
   }
+  if (!Number.isFinite(totalDist)) return [];
+  const step = Math.max(0.65, Number.isFinite(spacing) ? spacing : 0.65, totalDist / MAX_RESAMPLED_INTERVALS);
   if (totalDist < 0.001) {
     return [{ ...pts[0], angle: 0, t: 0 }];
   }
@@ -224,22 +229,24 @@ export function resampleByDistance(pts: Point[], spacing: number): ResampledPoin
     const pa = a.pressure ?? 1;
     const pb = b.pressure ?? 1;
 
+    // Spread extreme jumps over the whole segment, including its endpoint.
+    const limited = segLen / step > MAX_SEGMENT_DABS;
     let d = step - carry;
-    while (d <= segLen) {
-      const f = d / segLen;
+    for (let n = 1; n <= MAX_SEGMENT_DABS && (limited || d <= segLen); n++) {
+      const f = limited ? n / MAX_SEGMENT_DABS : d / segLen;
       const point: ResampledPoint = {
         x: a.x + dx * f,
         y: a.y + dy * f,
         pressure: pa + (pb - pa) * f,
         angle,
-        t: Math.min(1, (walked + d) / totalDist)
+        t: Math.min(1, (walked + (limited ? segLen * f : d)) / totalDist)
       };
       const time = interpolateElapsedMs(a, b, f);
       if (time !== undefined) point.elapsedMs = time;
       out.push(point);
       d += step;
     }
-    carry = segLen - (d - step);
+    carry = limited ? 0 : segLen - (d - step);
     walked += segLen;
   }
 

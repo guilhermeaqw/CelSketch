@@ -11,7 +11,7 @@ interface View {
 
 // Compute the inverse once per view change. Read the live bounds for each event.
 export function createPointerMapper(v:View) {
-  const zoom = Number.isFinite(v.zoom) && v.zoom > .01 ? v.zoom : .55;
+  const zoom = Number.isFinite(v.zoom) && v.zoom > 0 ? v.zoom : .55;
   const panX = Number.isFinite(v.panX) ? v.panX : 0;
   const panY = Number.isFinite(v.panY) ? v.panY : 0;
   const angle = Number.isFinite(v.rotation) ? -v.rotation * Math.PI / 180 : 0;
@@ -19,8 +19,8 @@ export function createPointerMapper(v:View) {
   const layer = v.cameraViewMode && getActiveCameraLayer(v.layers);
   const camera = layer && getInterpolatedCamera(layer,v.currentFrame);
   return (clientX:number,clientY:number,rect:Pick<DOMRect,'left'|'top'|'width'|'height'>):Point => {
-    const dx = clientX - (rect.left + rect.width/2 + panX);
-    const dy = clientY - (rect.top + rect.height/2 + panY);
+    const dx = clientX - (rect.left + rect.width/2) - panX;
+    const dy = clientY - (rect.top + rect.height/2) - panY;
     const x = (dx*cos - dy*sin)/zoom * (v.flipX ? -1 : 1) + v.canvasWidth/2;
     const y = (dx*sin + dy*cos)/zoom + v.canvasHeight/2;
     return camera ? cameraViewToArtwork(x,y,camera,v.canvasWidth,v.canvasHeight) : {x,y};

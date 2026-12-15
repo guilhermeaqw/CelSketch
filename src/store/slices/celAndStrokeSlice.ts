@@ -1,4 +1,3 @@
-import {fitDrawing} from '../expandCanvas';
 import type { DrawingLayer, LayerTransformKeyframe, PoseTag, Stroke } from '../../types/harmony';
 import type { HarmonyGet, HarmonySet, HarmonyState } from '../types';
 import { renderStroke } from '../../utils/canvasRenderer';
@@ -665,7 +664,7 @@ export const createCelAndStrokeSlice = (set: HarmonySet, _get: HarmonyGet) => ({
       return {
         undoStack: [...s.undoStack.slice(-39), snapshot],
         redoStack: [],
-        ...fitDrawing(s,layers,[finalStroke]),
+        layers,
         isDirty: true
       };
     }),
@@ -703,7 +702,7 @@ export const createCelAndStrokeSlice = (set: HarmonySet, _get: HarmonyGet) => ({
       return {
         undoStack: [...s.undoStack.slice(-39), snapshot],
         redoStack: [],
-        ...fitDrawing(s,layers,newStrokes),
+        layers,
         isDirty: true
       };
     }),

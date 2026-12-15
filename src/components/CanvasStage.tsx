@@ -1,3 +1,4 @@
+import { viewportLayer } from './canvas/infiniteView';
 import { applyAdjustment,beginAdjustmentStack,compositionOrder } from '../utils/adjustmentStack';
 import { MixerBrush } from './MixerBrush';
 import { linear } from '../utils/responseCurve';
@@ -202,6 +203,7 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
   const draftStrokeRef = useRef<Stroke | null>(null);
   const stabilizerCursorRef = useRef<Point | null>(null);
   const stabilizerTipRef = useRef<Point | null>(null);
+  const infiniteCanvas = useHarmonyStore(s=>s.infiniteCanvas);
   const drawStageRef = useRef<(() => void) | null>(null);
   const liveRafRef = useRef<number | null>(null);
   const scheduleLivePaint = useCallback(() => {
@@ -1560,7 +1562,7 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
 
   // Main render loop (also exposed via drawStageRef for zero-React-re-render rAF pen painting!)
   useEffect(() => {
-    const paintStage = () => {
+    const paintStage = (snapshot?: (canvas:HTMLCanvasElement)=>void) => {
     const draftStroke = draftStrokeRef.current;
     const stabilizerCursor = stabilizerCursorRef.current;
     const canvas = canvasRef.current;
@@ -1587,7 +1589,7 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
       return;
     }
 
-    const safeZoom = Number.isFinite(zoom) && zoom > 0.01 ? zoom : 0.55;
+    const safeZoom = Number.isFinite(zoom) && zoom > 0 ? zoom : 0.55;
     const safePanX = Number.isFinite(panX) ? panX : 0;
     const safePanY = Number.isFinite(panY) ? panY : 0;
     const safeRot = Number.isFinite(rotation) ? rotation : 0;
@@ -1602,7 +1604,7 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
     ctx.filter = 'none';
 
     // Outer dark workspace backdrop
-    ctx.fillStyle = '#141417';
+    ctx.fillStyle = infiniteCanvas ? '#f8f8f8' : '#141417';
     ctx.fillRect(0, 0, rect.width, rect.height);
 
     // Transform into camera stage space
@@ -1612,14 +1614,16 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
     ctx.translate(-canvasWidth / 2, -canvasHeight / 2);
 
     // Stage Paper / Camera Background (fast zero-shadowBlur drop-shadow — 10x faster on CPU/iGPU!)
+    if (!infiniteCanvas) {
     const shadowOffset = Math.max(2, 6 / zoom);
     ctx.fillStyle = 'rgba(0, 0, 0, 0.38)';
     ctx.fillRect(shadowOffset, shadowOffset, canvasWidth, canvasHeight);
     ctx.fillStyle = '#f8f8f8';
     ctx.fillRect(0, 0, canvasWidth, canvasHeight);
 
+    }
     // 12-Field Animation Grid
-    if (showGrid) {
+    if (showGrid && !snapshot) {
       ctx.save();
       ctx.strokeStyle = 'rgba(58, 134, 255, 0.18)';
       ctx.lineWidth = 1 / zoom;
@@ -1650,6 +1654,21 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
       ctx.restore();
     }
 
+    const worldWidth=canvasWidth, worldHeight=canvasHeight;
+    const activeCamLayer = getActiveCameraLayer(layers);
+    const activeCamState = activeCamLayer ? getInterpolatedCamera(activeCamLayer, currentFrame) : null;
+    const isThroughCamera = Boolean(cameraViewMode && activeCamLayer && activeCamState);
+    {
+    // Finite scenes rasterize at document resolution. Infinite scenes rasterize
+    // in screen space so distance from the origin costs no extra pixels.
+    const canvasWidth=infiniteCanvas ? targetW : worldWidth;
+    const canvasHeight=infiniteCanvas ? targetH : worldHeight;
+    const worldTransform = ctx.getTransform();
+    if(infiniteCanvas && isThroughCamera && activeCamState){
+      applyCameraTransformToCtx(ctx,activeCamState,worldWidth,worldHeight);
+    }
+    const viewport = infiniteCanvas ? ctx.getTransform() : null;
+    if(viewport) ctx.resetTransform();
     // Persistent offscreen layer compositor (3x faster, zero GC stutter!)
     if (!layerBufferRef.current) {
       layerBufferRef.current = document.createElement('canvas');
@@ -1662,22 +1681,18 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
     const lctx = layerBuffer.getContext('2d');
 
     const capacity = layerCacheCapacity(canvasWidth, canvasHeight, isEcoMode);
-    const getCachedLayerBitmap = (key: string, strokes: Stroke[], tint?: string) =>
+    const getCachedLayerBitmap = (key: string, strokes: Stroke[], tint?: string, view?: ReturnType<typeof viewportLayer>) =>
       cachedLayer(
-        layerBitmapCacheRef.current, key, strokes, canvasWidth, canvasHeight, imageTick, capacity,
+        layerBitmapCacheRef.current, view ? key+view.key : key, strokes, canvasWidth, canvasHeight, imageTick, capacity,
         !isPlaying && !tint && key.startsWith(activeLayerId + ':'),
-        (target, stroke) => renderStroke(target, stroke, tint, 1)
+        (target, stroke) => view ? view.paint(target,stroke,tint) : renderStroke(target, stroke, tint, 1)
       );
 
-    // Render all visible layers bottom-to-top, clipped strictly to the canvas bounds!
-    const activeCamLayer = getActiveCameraLayer(layers);
-    const activeCamState = activeCamLayer ? getInterpolatedCamera(activeCamLayer, currentFrame) : null;
-    const isThroughCamera = Boolean(cameraViewMode && activeCamLayer && activeCamState);
     // Defer expensive CPU getImageData post-processing while actively dragging a brush stroke so painting stays 60-144fps!
     const useLivePostProcess = !comparingPost && hasActivePostProcess(postProcess) && !draftStroke;
 
     // O(1) Playback RAM Preview Cache check: invalidates automatically on any edit/setting change!
-    const canUsePlaybackCache =
+    const canUsePlaybackCache = !viewport &&
       !comparingPost &&
       isPlaying &&
       !draftStroke &&
@@ -1751,12 +1766,13 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
       stageCtx.clip();
 
       // If "Ver pela Câmera" (Camera View Mode) is ON, apply the exact 2D Camera lens transform!
-      if (isThroughCamera && activeCamState) {
+      if (!viewport && isThroughCamera && activeCamState) {
         applyCameraTransformToCtx(stageCtx, activeCamState, canvasWidth, canvasHeight);
       }
 
       if (!editingStudy && study && studyImage) {
         stageCtx.save();
+        if(viewport) stageCtx.setTransform(viewport);
         stageCtx.globalAlpha = study.opacity;
         stageCtx.drawImage(studyImage, study.x - study.size/2, study.y - study.size/2, study.size, study.size);
         stageCtx.restore();
@@ -1777,6 +1793,10 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
         const celSourceFrame = getEffectiveCelSourceFrame(layer, currentFrame) || currentFrame;
         const baseCacheKey = `${layer.id}:${celSourceFrame}:base`;
 
+        const kf = getInterpolatedLayerTransform(layer, currentFrame);
+        const view = viewport ? viewportLayer(viewport,worldWidth,worldHeight,kf) : undefined;
+        const paint = view?.paint ?? renderStroke;
+        const base = () => getCachedLayerBitmap(baseCacheKey,strokes,undefined,view);
         let sourceCanvas: HTMLCanvasElement;
         if (isCurrent && liquifySessionRef.current) {
           sourceCanvas = liquifySessionRef.current.canvas;
@@ -1785,15 +1805,15 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
           const transformingIds = new Set(transformOrigStrokes.map((s) => s.id));
           for (const st of strokes) {
             if (transformingIds.has(st.id)) continue;
-            renderStroke(lctx, st);
+            paint(lctx, st);
           }
           if (transformCutEraseMask) {
-            renderStroke(lctx, transformCutEraseMask);
+            paint(lctx, transformCutEraseMask);
           }
           if (transformOrigBounds && transformQuad) {
             const previewStrokes = mapStrokesToQuad(transformOrigStrokes, transformOrigBounds, transformQuad);
             for (const st of previewStrokes) {
-              renderStroke(lctx, st);
+              paint(lctx, st);
             }
           }
           sourceCanvas = layerBuffer;
@@ -1802,7 +1822,7 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
             layer.alphaLock && draftStroke.tool !== 'eraser' && draftStroke.tool !== 'erase_poly'
               ? { ...draftStroke, alphaLock: true }
               : draftStroke;
-          const canIncremental = canRenderLiveIncremental(effectiveDraft) && !shiftLineAxisRef.current;
+          const canIncremental = !viewport && canRenderLiveIncremental(effectiveDraft) && !shiftLineAxisRef.current;
 
           if (canIncremental) {
             const usesScratch = liveIncrementalUsesScratch(effectiveDraft);
@@ -1839,7 +1859,7 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
                       lsCtx,
                       {
                         ...effectiveDraft,
-                        points: effectiveDraft.points.map((p) => ({ ...p, x: canvasWidth - p.x }))
+                        points: effectiveDraft.points.map((p) => ({ ...p, x: worldWidth - p.x }))
                       },
                       liveDabMirrorStateRef.current,
                       true
@@ -1851,7 +1871,7 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
 
               lctx.clearRect(0, 0, canvasWidth, canvasHeight);
               if (strokes.length > 0) {
-                const baseBmp = getCachedLayerBitmap(baseCacheKey, strokes);
+                const baseBmp = base();
                 lctx.drawImage(baseBmp, 0, 0);
               }
               lctx.save();
@@ -1865,7 +1885,7 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
               if (isNewStroke) {
                 lctx.clearRect(0, 0, canvasWidth, canvasHeight);
                 if (strokes.length > 0) {
-                  const baseBmp = getCachedLayerBitmap(baseCacheKey, strokes);
+                  const baseBmp = base();
                   lctx.drawImage(baseBmp, 0, 0);
                 }
                 liveStrokeIdRef.current = effectiveDraft.id;
@@ -1880,7 +1900,7 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
                     lctx,
                     {
                       ...effectiveDraft,
-                      points: effectiveDraft.points.map((p) => ({ ...p, x: canvasWidth - p.x }))
+                      points: effectiveDraft.points.map((p) => ({ ...p, x: worldWidth - p.x }))
                     },
                     liveDabMirrorStateRef.current,
                     false
@@ -1896,36 +1916,36 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
             liveStrokeRenderedCountRef.current = 0;
             lctx.clearRect(0, 0, canvasWidth, canvasHeight);
             if (strokes.length > 0) {
-              const baseBmp = getCachedLayerBitmap(baseCacheKey, strokes);
+              const baseBmp = base();
               lctx.drawImage(baseBmp, 0, 0);
             }
-            renderStroke(lctx, effectiveDraft);
+            paint(lctx, effectiveDraft);
             if (symmetryMode === 'vertical' && effectiveDraft.points.length > 0 && effectiveDraft.tool !== 'gradient') {
-              renderStroke(lctx, {
+              paint(lctx, {
                 ...effectiveDraft,
-                mirroredStampWidth: effectiveDraft.pressureMapping?.stamp ? canvasWidth : undefined,
-                points: effectiveDraft.points.map((p) => ({ ...p, x: canvasWidth - p.x }))
+                mirroredStampWidth: effectiveDraft.pressureMapping?.stamp ? worldWidth : undefined,
+                points: effectiveDraft.points.map((p) => ({ ...p, x: worldWidth - p.x }))
               });
             }
             sourceCanvas = layerBuffer;
           }
         } else if (preview) {
           lctx.clearRect(0, 0, canvasWidth, canvasHeight);
-          lctx.drawImage(getCachedLayerBitmap(baseCacheKey, strokes), 0, 0);
+          lctx.drawImage(base(), 0, 0);
           lctx.save();
           lctx.globalCompositeOperation = bucketBehind ? 'destination-over' : layer.alphaLock ? 'source-atop' : 'source-over';
           lctx.globalAlpha = brushOpacity * 0.45;
+          if(view) lctx.setTransform(view.matrix);
           lctx.drawImage(preview.canvas, preview.x, preview.y);
           lctx.restore();
           sourceCanvas = layerBuffer;
         } else {
-          sourceCanvas = getCachedLayerBitmap(baseCacheKey, strokes);
+          sourceCanvas = base();
         }
 
-        const kf = getInterpolatedLayerTransform(layer, currentFrame);
         const effOpacity = getLayerEffectiveOpacity(layer, layers, currentFrame);
         sourceCanvas=applyTonalCurve(sourceCanvas,layer.effects?.curveMid,layer.effects?.curvePoints);
-        const lightTableDim = !asMask && lightTable && !isCurrent ? 0.3 : 1;
+        const lightTableDim = !snapshot && !asMask && lightTable && !isCurrent ? 0.3 : 1;
 
         const filters: string[] = [];
         if (layer.effects) {
@@ -1957,7 +1977,7 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
             : activeLevels
               ? `lvl:${activeLevels.blackPoint},${activeLevels.gamma},${activeLevels.whitePoint},${activeLevels.brightness},${activeLevels.contrast}`
               : `blur:${activeBlur!.mode},${activeBlur!.radius},${activeBlur!.angle},${activeBlur!.direction},${activeBlur!.radialStyle},${activeBlur!.centerX},${activeBlur!.centerY}`;
-          const cacheKey = `${layer.id}:${currentFrame}:${canvasWidth}x${canvasHeight}:${adjSig}:${strokes.length}:${imageTick}`;
+          const cacheKey = `${view?.key??""}${layer.id}:${currentFrame}:${canvasWidth}x${canvasHeight}:${adjSig}:${strokes.length}:${imageTick}`;
           if (!hsvPreviewCanvasRef.current) {
             hsvPreviewCanvasRef.current = document.createElement('canvas');
           }
@@ -1993,9 +2013,10 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
         if (hasSelectionHsv) {
           clipUnselectedRegion(targetCtx);
         }
-        targetCtx.translate(canvasWidth / 2 + kf.x, canvasHeight / 2 + kf.y);
+        if(viewport) targetCtx.translate(canvasWidth/2,canvasHeight/2);
+        else { targetCtx.translate(canvasWidth / 2 + kf.x, canvasHeight / 2 + kf.y);
         targetCtx.rotate((kf.rotation * Math.PI) / 180);
-        targetCtx.scale(kf.scale, kf.scale);
+        targetCtx.scale(kf.scale, kf.scale); }
         targetCtx.drawImage(
           activeColorAdj && !hasSelectionHsv && hsvFilteredCanvas ? hsvFilteredCanvas : sourceCanvas,
           -canvasWidth / 2,
@@ -2011,9 +2032,10 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
           if (filters.length > 0) {
             targetCtx.filter = filters.join(' ');
           }
-          targetCtx.translate(canvasWidth / 2 + kf.x, canvasHeight / 2 + kf.y);
+          if(viewport) targetCtx.translate(canvasWidth/2,canvasHeight/2);
+        else { targetCtx.translate(canvasWidth / 2 + kf.x, canvasHeight / 2 + kf.y);
           targetCtx.rotate((kf.rotation * Math.PI) / 180);
-          targetCtx.scale(kf.scale, kf.scale);
+          targetCtx.scale(kf.scale, kf.scale); }
           targetCtx.drawImage(hsvFilteredCanvas, -canvasWidth / 2, -canvasHeight / 2);
           targetCtx.restore();
         }
@@ -2042,7 +2064,7 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
           idx=look;
           continue;
         }
-        if (onionSkin && !isPlaying && !layer.holdFrames) {
+        if (!snapshot && onionSkin && !isPlaying && !layer.holdFrames) {
           // Drawing-aware Onion Skin: step through distinct drawn cels (works cleanly on 2s/3s & celDurations!)
           const { drawn } = indexFrames(layer.frames);
           const start = getEffectiveCelSourceFrame(layer, currentFrame) || currentFrame;
@@ -2054,13 +2076,14 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
             const stepDist = prevSlice.length - i;
             const prevStrokes = layer.frames[f];
             if (!prevStrokes || prevStrokes.length === 0) continue;
-            const bmp = getCachedLayerBitmap(`${layer.id}:${f}:prev`, prevStrokes, '#e04848');
             const okf = getInterpolatedLayerTransform(layer, f);
+            const bmp = getCachedLayerBitmap(`${layer.id}:${f}:prev`, prevStrokes, '#e04848',viewport ? viewportLayer(viewport,worldWidth,worldHeight,okf) : undefined);
             stageCtx.save();
             stageCtx.globalAlpha = 0.45 / stepDist;
-            stageCtx.translate(canvasWidth / 2 + okf.x, canvasHeight / 2 + okf.y);
+            if(viewport) stageCtx.translate(canvasWidth/2,canvasHeight/2);
+            else { stageCtx.translate(canvasWidth / 2 + okf.x, canvasHeight / 2 + okf.y);
             stageCtx.rotate((okf.rotation * Math.PI) / 180);
-            stageCtx.scale(okf.scale, okf.scale);
+            stageCtx.scale(okf.scale, okf.scale); }
             stageCtx.drawImage(bmp, -canvasWidth / 2, -canvasHeight / 2);
             stageCtx.restore();
           }
@@ -2070,13 +2093,14 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
             const stepDist = i + 1;
             const nextStrokes = layer.frames[f];
             if (!nextStrokes || nextStrokes.length === 0) continue;
-            const bmp = getCachedLayerBitmap(`${layer.id}:${f}:next`, nextStrokes, '#32b85c');
             const okf = getInterpolatedLayerTransform(layer, f);
+            const bmp = getCachedLayerBitmap(`${layer.id}:${f}:next`, nextStrokes, '#32b85c',viewport ? viewportLayer(viewport,worldWidth,worldHeight,okf) : undefined);
             stageCtx.save();
             stageCtx.globalAlpha = 0.45 / stepDist;
-            stageCtx.translate(canvasWidth / 2 + okf.x, canvasHeight / 2 + okf.y);
+            if(viewport) stageCtx.translate(canvasWidth/2,canvasHeight/2);
+            else { stageCtx.translate(canvasWidth / 2 + okf.x, canvasHeight / 2 + okf.y);
             stageCtx.rotate((okf.rotation * Math.PI) / 180);
-            stageCtx.scale(okf.scale, okf.scale);
+            stageCtx.scale(okf.scale, okf.scale); }
             stageCtx.drawImage(bmp, -canvasWidth / 2, -canvasHeight / 2);
             stageCtx.restore();
           }
@@ -2187,6 +2211,9 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
       }
     }
 
+    if (viewport) ctx.setTransform(worldTransform);
+    }
+    if(snapshot){ snapshot(canvas); return; }
     // Artwork-space overlays (Gradient guide, Symmetry, Perspective, Selection, Stabilizer, Free Transform)
     // Must apply the 2D Camera lens transform too when viewing through the Camera!
     ctx.save();
@@ -2258,7 +2285,7 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
       cameraViewMode,
       isThroughCamera,
       cameraGuides,
-      showCameraFrame,
+      showCameraFrame: !infiniteCanvas && showCameraFrame,
       activeCamLayer,
       activeCamState
     });
@@ -2300,9 +2327,19 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
       ctx.restore();
     }
     };
-    drawStageRef.current = paintStage;
+    drawStageRef.current = () => paintStage();
     paintStage();
+    if(infiniteCanvas){
+      const exportView=(event:Event)=>{
+        const receive=(event as CustomEvent<(canvas:HTMLCanvasElement)=>void>).detail;
+        if(typeof receive!=='function')return;
+        try {paintStage(receive)} finally {paintStage()}
+      };
+      window.addEventListener('celsketch:export-view',exportView);
+      return ()=>window.removeEventListener('celsketch:export-view',exportView);
+    }
   }, [
+    infiniteCanvas,
     bucketMask, bucketBehind,
     canvasRecoveryKey,
     canvasWidth,
@@ -2376,6 +2413,18 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
 
   const readColorAtClient = useCallback(
     (clientX: number, clientY: number): string | null => {
+      if (infiniteCanvas) {
+        let color:string|null=null;
+        window.dispatchEvent(new CustomEvent('celsketch:export-view',{detail:(surface:HTMLCanvasElement)=>{
+          const rect=surface.getBoundingClientRect();
+          const x=Math.floor((clientX-rect.left)*surface.width/rect.width);
+          const y=Math.floor((clientY-rect.top)*surface.height/rect.height);
+          if(x<0 || y<0 || x>=surface.width || y>=surface.height)return;
+          const rgba=surface.getContext('2d')?.getImageData(x,y,1,1).data;
+          if(rgba) color='#'+Array.from(rgba.slice(0,3),n=>n.toString(16).padStart(2,'0')).join('');
+        }}));
+        return color;
+      }
       const pt = screenToCanvas(clientX, clientY);
       const px = Math.floor(pt.x);
       const py = Math.floor(pt.y);
@@ -2405,7 +2454,7 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
       const toHex = (n: number) => n.toString(16).padStart(2, '0');
       return `#${toHex(data[0])}${toHex(data[1])}${toHex(data[2])}`;
     },
-    [screenToCanvas, layers, currentFrame, canvasWidth, canvasHeight, imageTick]
+    [infiniteCanvas, screenToCanvas, layers, currentFrame, canvasWidth, canvasHeight, imageTick]
   );
 
   const sampleColorAtClient = useCallback(
@@ -2469,6 +2518,49 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
     },
     [layers, currentFrame, canvasWidth, canvasHeight, setActiveLayer]
   );
+
+  // Keep the same unscaled offset through a zoom sequence. Recomputing it
+  // from a rounded pan on every tick loses the anchor at very small scales.
+  const zoomAnchor = useRef<{
+    mx:number; my:number; dx:number; dy:number;
+    panX:number; panY:number; zoom:number;
+  } | null>(null);
+  const zoomAtCursor = useCallback((clientX:number, clientY:number, factor:number) => {
+    const s = useHarmonyStore.getState();
+    const rect = containerRef.current?.getBoundingClientRect();
+    if (!rect || !(s.zoom > 0) || !Number.isFinite(s.zoom)) return;
+    const mx = clientX - (rect.left + rect.width / 2);
+    const my = clientY - (rect.top + rect.height / 2);
+    const requested = s.zoom * factor;
+    if (!s.infiniteCanvas) {
+      zoomAnchor.current = null;
+      const next = Math.max(0.1, Math.min(8, requested));
+      const ratio = next / s.zoom;
+      s.setPan(mx - (mx - s.panX) * ratio, my - (my - s.panY) * ratio);
+      s.setZoom(next);
+      return;
+    }
+    if (!(requested > 0) || !Number.isFinite(requested) || requested === s.zoom) return;
+    const a = zoomAnchor.current;
+    const same = a && a.mx === mx && a.my === my && a.zoom === s.zoom &&
+      a.panX === s.panX && a.panY === s.panY;
+    const dx = same ? a.dx : (mx - s.panX) / s.zoom;
+    const dy = same ? a.dy : (my - s.panY) / s.zoom;
+    const x = mx - dx * requested;
+    const y = my - dy * requested;
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+    zoomAnchor.current = {mx, my, dx, dy, panX:x, panY:y, zoom:requested};
+    // Update pan and zoom together to keep the anchor stable.
+    useHarmonyStore.setState({zoom:requested, panX:x, panY:y});
+  }, []);
+
+  function zoomPercent() {
+    if (!infiniteCanvas) return Math.round(zoom * 100);
+    if (zoom >= 0.0001 && zoom < 10000) return Number((zoom * 100).toPrecision(6));
+    // Shift the decimal exponent without overflowing zoom * 100.
+    const [mantissa, exponent] = zoom.toExponential(5).split('e');
+    return Number(mantissa) + 'e' + (Number(exponent) + 2);
+  }
 
   const activePointer = useRef<number | null>(null);
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
@@ -2538,16 +2630,7 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
     }
 
     if (activeTool === 'zoom') {
-      const rect = containerRef.current?.getBoundingClientRect();
-      const factor = e.altKey ? 0.8 : 1.25;
-      const nextZoom = Math.max(0.1, Math.min(8, zoom * factor));
-      if (rect) {
-        const mx = e.clientX - (rect.left + rect.width / 2);
-        const my = e.clientY - (rect.top + rect.height / 2);
-        const ratio = nextZoom / zoom;
-        setPan(mx - (mx - panX) * ratio, my - (my - panY) * ratio);
-      }
-      setZoom(nextZoom);
+      zoomAtCursor(e.clientX, e.clientY, e.altKey ? 0.8 : 1.25);
       return;
     }
 
@@ -3786,21 +3869,16 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
     if (!canvas) return;
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
-      const s = useHarmonyStore.getState();
-      const factor = e.deltaY < 0 ? 1.1 : 0.9;
-      const nextZoom = Math.max(0.1, Math.min(8, s.zoom * factor));
-      const rect = containerRef.current?.getBoundingClientRect();
-      if (rect) {
-        const mx = e.clientX - (rect.left + rect.width / 2);
-        const my = e.clientY - (rect.top + rect.height / 2);
-        const ratio = nextZoom / s.zoom;
-        s.setPan(mx - (mx - s.panX) * ratio, my - (my - s.panY) * ratio);
-      }
-      s.setZoom(nextZoom);
+      const infinite = useHarmonyStore.getState().infiniteCanvas;
+      if (infinite && !e.deltaY) return;
+      // Reciprocal steps for opposite deltas, including fractional touchpad input.
+      const unit = e.deltaMode === 1 ? 1 / 3 : e.deltaMode === 2 ? 1 : 1 / 100;
+      const factor = infinite ? Math.pow(1.1, -e.deltaY * unit) : e.deltaY < 0 ? 1.1 : 0.9;
+      zoomAtCursor(e.clientX, e.clientY, factor);
     };
     canvas.addEventListener('wheel', onWheel, { passive: false });
     return () => canvas.removeEventListener('wheel', onWheel);
-  }, [canvasRecoveryKey]);
+  }, [canvasRecoveryKey, zoomAtCursor]);
 
   const isEyedropperActive =
     !transformActive &&
@@ -4396,7 +4474,7 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
           gap: 10
         }}
       >
-        <span>Zoom: {Math.round(zoom * 100)}%</span>
+        <span>Zoom: {zoomPercent()}%</span>
         <span>Frame: {currentFrame}</span>
         {dHeld && <span style={{ color: '#38bdf8', fontWeight: 700 }}>PEGAR LAYER (D + Clique)</span>}
         {flipX && <span style={{ color: '#f59e0b', fontWeight: 700 }}>FLIPPED (F1)</span>}

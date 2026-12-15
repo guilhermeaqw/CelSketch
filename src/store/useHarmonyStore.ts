@@ -346,7 +346,7 @@ export const useHarmonyStore = create<HarmonyState>((set, get) => ({
 
   setZoom: (zoom) =>
     set((s) => ({
-      zoom: Number.isFinite(zoom) ? Math.max(0.1, Math.min(8, zoom)) : s.zoom
+      zoom: Number.isFinite(zoom) ? (s.infiniteCanvas ? (zoom > 0 ? zoom : s.zoom) : Math.max(0.1, Math.min(8, zoom))) : s.zoom
     })),
   setShowWelcome: (showWelcome) =>
     set((s) => ({ showWelcome, isPlaying: showWelcome ? false : s.isPlaying })),
@@ -624,8 +624,8 @@ export const useHarmonyStore = create<HarmonyState>((set, get) => ({
   },
   setPan: (panX, panY) =>
     set((s) => ({
-      panX: Number.isFinite(panX) ? Math.max(-20000, Math.min(20000, panX)) : s.panX,
-      panY: Number.isFinite(panY) ? Math.max(-20000, Math.min(20000, panY)) : s.panY
+      panX: Number.isFinite(panX) ? s.infiniteCanvas ? panX : Math.max(-20000, Math.min(20000, panX)) : s.panX,
+      panY: Number.isFinite(panY) ? s.infiniteCanvas ? panY : Math.max(-20000, Math.min(20000, panY)) : s.panY
     })),
   setRotation: (rotation) =>
     set((s) => ({
@@ -997,6 +997,22 @@ useProfileFilters(() => {
 
 let prefsSaveTimer: number | null = null;
 let lastElectronDirty = false;
+// Keep remote artwork reachable across tab switches without leaking an
+// infinite view's coordinates into a conventional document.
+const tabViews = new Map<string, Pick<HarmonyState,'zoom'|'panX'|'panY'|'rotation'|'flipX'>>();
+useHarmonyStore.subscribe((s, prev) => {
+  if (s.activeSceneId === prev.activeSceneId) return;
+  const open = new Set(s.openScenes.map(scene=>scene.id));
+  for (const id of tabViews.keys()) if (!open.has(id)) tabViews.delete(id);
+  if (prev.activeSceneId && open.has(prev.activeSceneId)) {
+    const {zoom,panX,panY,rotation,flipX}=prev;
+    tabViews.set(prev.activeSceneId,{zoom,panX,panY,rotation,flipX});
+  }
+  if (s.activeSceneId && (s.infiniteCanvas || prev.infiniteCanvas)) {
+    useHarmonyStore.setState(tabViews.get(s.activeSceneId) ?? {zoom:.55,panX:0,panY:0,rotation:0,flipX:false});
+  }
+});
+
 useHarmonyStore.subscribe((s, prev) => {
   // Keep Electron main process informed whether ANY open scene has unsaved edits (even while viewing Home screen!)
   const anyDirty =

@@ -30,30 +30,67 @@ function run(store,projectData){
   const stroke=(tool,id,x,y)=>({id,tool,artLayer:'LA',swatchId:'sw-black',
     color:'#000000',size:4,opacity:1,smoothing:0,polygonSides:5,
     points:[{x:320,y:240,pressure:1},{x,y,pressure:1}]});
-  const snapshot=()=>JSON.stringify([get().canvasWidth,get().canvasHeight,get().layers]);
+  const snapshot=()=>{
+    const s=get();
+    return JSON.stringify([s.infiniteCanvas,s.canvasWidth,s.canvasHeight,s.layers]);
+  };
+  function checkDrawing(label,expected){
+    const s=get();
+    const strokes=s.layers.find(l=>l.id===s.activeLayerId)?.frames[s.currentFrame]??[];
+    check(s.infiniteCanvas===true,label+' infiniteCanvas');
+    check(s.canvasWidth===640 && s.canvasHeight===480,
+      label+' expected 640x480, got '+s.canvasWidth+'x'+s.canvasHeight);
+    check(strokes.length===expected.length,label+' stroke count');
+    for(const {id,points} of expected){
+      const actual=strokes.find(t=>t.id===id)?.points;
+      check(actual?.length===points.length && points.every(({x,y},i)=>
+        actual[i]?.x===x && actual[i]?.y===y),label+' missing or displaced '+id);
+    }
+  }
   for(const tool of 'brush pencil line rectangle ellipse arrow polygon star'.split(' ')){
     create(true);
-    get().addStroke(stroke('brush','anchor',330,250));
-    const before=snapshot(), depth=get().undoStack.length;
-    // addStroke is the commit boundary for a completed gesture.
-    get().addStroke(stroke(tool,'outside',-90,550));
-    const s=get(), after=snapshot();
-    const dx=(s.canvasWidth-640)/2,dy=(s.canvasHeight-480)/2;
-    const strokes=s.layers.find(l=>l.id===s.activeLayerId).frames[s.currentFrame];
-    const at=(id,x,y)=>strokes.some(t=>t.id===id && t.points[1].x===x+dx && t.points[1].y===y+dy);
-    check(dx>=90 && dy>=70 && at('anchor',330,250) && at('outside',-90,550),tool+' symmetric expansion '+dx+','+dy);
-    check(s.undoStack.length===depth+1,tool+' history');
-    s.undo();
-    check(snapshot()===before,tool+' undo');
-    get().redo();
-    check(snapshot()===after,tool+' redo');
+    const outside=stroke(tool,'outside',920.5,-175.25);
+    outside.points[0]={x:710,y:-60,pressure:1};
+    const gestures=[stroke('brush','anchor',330,250),stroke(tool,'crossing',-90,550),outside];
+    const history=[snapshot()];
+    const depth=get().undoStack.length;
+    for(const [i,gesture] of gestures.entries()){
+      // Keep expected coordinates independent of any in-place store mutations.
+      get().addStroke(structuredClone(gesture));
+      checkDrawing(tool+' '+gesture.id,gestures.slice(0,i+1));
+      check(get().undoStack.length===depth+i+1,tool+' history '+gesture.id);
+      history.push(snapshot());
+    }
+    for(let i=gestures.length-1;i>=0;i--){
+      get().undo();
+      check(snapshot()===history[i],tool+' undo '+gestures[i].id);
+    }
+    for(let i=0;i<gestures.length;i++){
+      get().redo();
+      check(snapshot()===history[i+1],tool+' redo '+gestures[i].id);
+    }
   }
   create(true);
   const arrow=stroke('arrow','head',400,15);
   arrow.size=20;
   arrow.points[0]={x:100,y:15,pressure:1};
-  get().addStroke(arrow);
-  check(get().canvasHeight>480,'arrowhead crosses edge');
+  get().addStroke(structuredClone(arrow));
+  checkDrawing('arrowhead crosses edge',[arrow]);
+  const drawing=snapshot();
+  for(const zoom of [16,0.005,1]){
+    get().setZoom(zoom);
+    check(get().zoom===zoom,'expected zoom '+zoom+', got '+get().zoom);
+    check(snapshot()===drawing,'zoom '+zoom+' changed drawing');
+  }
+  const remote=get().activeSceneId;
+  get().setPan(-75000,82000);
+  get().setZoom(32);
+  const normal=create(false);
+  check(get().zoom<=8 && get().panX===0,'finite view isolated');
+  get().switchSceneTab(remote);
+  check(get().zoom===32 && get().panX===-75000 && get().panY===82000,'infinite view restored');
+  get().switchSceneTab(normal);
+  check(get().zoom<=8 && get().panX===0,'finite view restored');
   return errors;
 }
 

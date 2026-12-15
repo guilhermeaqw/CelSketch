@@ -24,6 +24,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { useHarmonyStore } from '../store/useHarmonyStore';
 import { hasActivePostProcess } from '../utils/postProcessUtils';
 import { parseExternalArtwork } from '../utils/importer';
+import { exportInfiniteView } from '../utils/exportInfiniteView';
 
 import { decodeAudioBufferTrack } from '../utils/appUtils';
 import { unpackProjectPayload } from '../utils/projectCodec';
@@ -72,6 +73,7 @@ export const TitleBar: React.FC<{
   const {
     projectName,
     projectPath,
+    infiniteCanvas,
     canvasWidth,
     canvasHeight,
     showGrid,
@@ -98,6 +100,7 @@ export const TitleBar: React.FC<{
     useShallow((s) => ({
       projectName: s.projectName,
       projectPath: s.projectPath,
+      infiniteCanvas: s.infiniteCanvas,
       canvasWidth: s.canvasWidth,
       canvasHeight: s.canvasHeight,
       showGrid: s.showGrid,
@@ -390,6 +393,15 @@ export const TitleBar: React.FC<{
             >
               <span>Exportar…</span>
             </button>
+            {infiniteCanvas && (
+              <button role="menuitem" className="dropdown-item"
+                {...bindCommand('menu:exportView', 'Exportar área visível em PNG…', () => {
+                  setOpenMenu(null);
+                  void exportInfiniteView(projectName);
+                })}>
+                <span>Exportar área visível em PNG…</span>
+              </button>
+            )}
           </TitleMenu>
 
           {/* Edit Menu */}
@@ -522,7 +534,7 @@ export const TitleBar: React.FC<{
 
         {/* Center Scene Title */}
         <div className="scene-title" style={{ fontSize: 11.5, color: '#999' }}>
-          {projectName}.celsketch — {canvasWidth}×{canvasHeight}
+          {projectName}.celsketch — {infiniteCanvas ? 'Tela infinita' : canvasWidth+'×'+canvasHeight}
         </div>
 
         <div className="no-drag" style={{display:'flex',alignItems:'center'}}>

@@ -8,6 +8,7 @@ import { smudgeRegion } from './smudgeRegion';
 import { DrawingLayer, Point, PostProcessSettings, Stroke } from '../types/harmony';
 import { getCachedImage, getEffectiveCelSourceFrame, getEffectiveFrameStrokes, getInterpolatedLayerTransform, getLayerEffectiveOpacity, isLayerEffectivelyVisible, preloadFrameImages } from './layerResolver';
 import {
+  MAX_SEGMENT_DABS,
   getBinaryCircleStamp,
   getProceduralTip,
   hash2d,
@@ -244,7 +245,7 @@ function stepDabsIncremental(
   finalize = false
 ): void {
   if (pts.length === 0) return;
-  const step = Math.max(0.65, spacing);
+  const step = Number.isFinite(spacing) ? Math.max(0.65, spacing) : 0.65;
 
   // If single point / tap on finalize, emit a clean dot at pts[0]
   if (!state.started && pts.length === 1) {
@@ -271,6 +272,10 @@ function stepDabsIncremental(
     const dy = b.y - a.y;
     const segLen = Math.hypot(dx, dy);
     state.lastPtIdx = i;
+    if (!Number.isFinite(segLen)) {
+      state.carry = 0;
+      continue;
+    }
     if (segLen < 0.0001) continue;
 
     const ux = dx / segLen;
@@ -311,9 +316,11 @@ function stepDabsIncremental(
 
     const pa = a.pressure ?? 1;
     const pb = b.pressure ?? 1;
+    // Spread extreme jumps over the whole segment, including its endpoint.
+    const limited = segLen / step > MAX_SEGMENT_DABS;
     let d = step - state.carry;
-    while (d <= segLen) {
-      const f = d / segLen;
+    for (let n = 1; n <= MAX_SEGMENT_DABS && (limited || d <= segLen); n++) {
+      const f = limited ? n / MAX_SEGMENT_DABS : d / segLen;
       emit({
         x: a.x + dx * f,
         y: a.y + dy * f,
@@ -324,7 +331,7 @@ function stepDabsIncremental(
       });
       d += step;
     }
-    state.carry = segLen - (d - step);
+    state.carry = limited ? 0 : segLen - (d - step);
   }
 
   if (finalize) {
