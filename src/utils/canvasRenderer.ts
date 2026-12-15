@@ -694,6 +694,47 @@ export function renderStroke(
   paintStroke(ctx, stroke, tintColor, opacityMultiplier, false,liveInk);
 }
 
+// Reuse geometry across repaints. Live strokes can edit samples in place,
+// so array identity and length alone cannot validate a cached curve.
+type CurveEntry = { smoothing: number; samples: Point[]; curve: Point[] };
+const curveCache = new Map<Point[], CurveEntry>();
+const curveBudget = 32768;
+let cachedPoints = 0;
+
+function strokeCurve(points: Point[], smoothing: number): Point[] {
+  const cached = curveCache.get(points);
+  if (cached) {
+    curveCache.delete(points);
+    const { samples, curve } = cached;
+    if (cached.smoothing === smoothing && samples.length === points.length &&
+        samples.every((p, i) => {
+          const q = points[i];
+          return p.x === q.x && p.y === q.y && p.pressure === q.pressure && p.elapsedMs === q.elapsedMs;
+        })) {
+      curveCache.set(points, cached);
+      return curve;
+    }
+    cachedPoints -= samples.length + curve.length;
+  }
+
+  const curve = subdivideCurve(smoothPoints(points, smoothing));
+  const cost = points.length + curve.length;
+  if (points.length < 16 || cost > curveBudget || curve === points) return curve;
+  while (cachedPoints + cost > curveBudget) {
+    const oldest = curveCache.keys().next().value!;
+    const entry = curveCache.get(oldest)!;
+    cachedPoints -= entry.samples.length + entry.curve.length;
+    curveCache.delete(oldest);
+  }
+  const samples = points.map(({ x, y, pressure, elapsedMs }) => ({ x, y, pressure, elapsedMs }));
+  // Subdivision can retain the original endpoints. Isolate them from later edits.
+  curve[0] = { ...curve[0] };
+  curve[curve.length - 1] = { ...curve[curve.length - 1] };
+  curveCache.set(points, { smoothing, samples, curve });
+  cachedPoints += cost;
+  return curve;
+}
+
 function paintStroke(
   ctx: CanvasRenderingContext2D,
   stroke: Stroke,
@@ -804,7 +845,10 @@ function paintStroke(
       return;
     }
 
-    const curvePts = exactPath ? pts : subdivideCurve(smoothPoints(pts, stroke.smoothing ?? 35));
+    const smoothing = stroke.smoothing ?? 35;
+    const curvePts = exactPath ? pts : liveInk
+      ? subdivideCurve(smoothPoints(pts, smoothing))
+      : strokeCurve(pts, smoothing);
 
     const calcRadius = (pressure: number, _idx: number, _total: number, point=curvePts[_idx]) => {
       // Uniform single size when pen pressure is disabled (minRatio >= 0.99)

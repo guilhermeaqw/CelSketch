@@ -43,6 +43,8 @@ function check() {
   scene('ordinary layer',[base],[[24,gray(128)]]);
   scene('ordinary effects',[{...base,effects:effects(88)}],[[24,gray(88)]]);
   scene('identity',[adjust({effects:effects()}),base],[[24,gray(128)]]);
+  scene('neutral between clip and base',[{...paint('dark','#000000'),clippingMask:true},adjust({effects:effects()}),left],
+    [[24,gray(0)],[72,gray(0,0)]]);
   scene('curve',[adjust(),base],[[24,gray(208)]]);
   scene('half opacity',[adjust({opacity:.5}),base],[[24,gray(168)]]);
   scene('zero opacity',[adjust({opacity:0}),base],[[24,gray(128)]]);

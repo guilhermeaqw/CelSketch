@@ -19,14 +19,16 @@ export function visibleRuns(
   });
   const inside = (x: number, y: number) =>
     x >= -pad && y >= -pad && x <= width+pad && y <= height+pad;
+  // Read native DOMMatrix getters once per run scan.
+  const {a:xx, c:xy, e:tx, b:yx, d:yy, f:ty} = m;
   let a = points[0];
-  let x = m.a*a.x + m.c*a.y + m.e;
-  let y = m.b*a.x + m.d*a.y + m.f;
+  let x = xx*a.x + xy*a.y + tx;
+  let y = yx*a.x + yy*a.y + ty;
   if (inside(x,y)) run.push(scaled(a));
   for (let i=1; i<points.length; i++) {
     const b = points[i];
-    const bx = m.a*b.x + m.c*b.y + m.e;
-    const by = m.b*b.x + m.d*b.y + m.f;
+    const bx = xx*b.x + xy*b.y + tx;
+    const by = yx*b.x + yy*b.y + ty;
     const endInside = inside(bx,by);
     if (!run.length || !endInside) {
       const dx = bx-x, dy = by-y;

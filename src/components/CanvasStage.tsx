@@ -334,6 +334,7 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
 
   // Lasso & Polygonal Lasso state (supports multi-contour Shift=Add & Alt=Subtract!)
   const [selectionPolys, setSelectionPolys] = useState<Point[][]>([]);
+  const freeLasso = useRef<Point[] | null>(null);
   const [lassoPoints, setLassoPoints] = useState<Point[]>([]);
   const [lassoClosed, setLassoClosed] = useState(false);
   const [lassoInverted, setLassoInverted] = useState(false);
@@ -569,6 +570,7 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
       entry.canvas.height = 0;
     }
     liveComposition.clear();
+    freeLasso.current = null;
     layerBitmapCacheRef.current.clear();
     clearPlaybackCache();
     ellipseRuler.append.current = null;
@@ -1460,6 +1462,7 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
         deleteSelection();
       } else if (e.key === 'Escape' || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'd')) {
         if (lassoPoints.length > 0 || selectionPolys.length > 0) {
+          freeLasso.current = null;
           e.preventDefault();
           setSelectionPolys([]);
           setLassoPoints([]);
@@ -1810,7 +1813,7 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
     const getCachedLayerBitmap = (key: string, strokes: Stroke[], tint?: string, view?: ReturnType<typeof viewportLayer>) =>
       cachedLayer(
         layerBitmapCacheRef.current, view ? key+view.key : key, strokes, canvasWidth, canvasHeight, imageTick, capacity,
-        !isPlaying && !tint && key.startsWith(activeLayerId + ':'),
+        !isPlaying && !(viewport && isPanning) && !tint && key.startsWith(activeLayerId + ':'),
         (target, stroke) => view ? view.paintCommitted(target,stroke,tint) : renderStroke(target, stroke, tint, 1)
       );
 
@@ -2024,7 +2027,7 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
               lctx.drawImage(baseBmp, 0, 0);
             }
             if (view || symmetryMode !== 'none' || !previewRoundEraser(lctx, effectiveDraft)) {
-              if(view)paint(lctx,effectiveDraft);
+              if(view)view.paintLive(lctx,effectiveDraft);
               else renderStroke(lctx,effectiveDraft,undefined,1,true);
             }
             if (symmetryMode !== 'none') {
@@ -2391,7 +2394,7 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
       lassoClosed,
       selectionPolys,
       lassoInverted,
-      lassoPoints,
+      lassoPoints: freeLasso.current ?? lassoPoints,
       lassoCursor,
       activeTool,
       brushOpacity,
@@ -2495,6 +2498,7 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
     onionNext,
     brushSmoothing,
     isDrawing,
+    isPanning,
     lassoPoints,
     lassoClosed,
     lassoInverted,
@@ -3061,6 +3065,7 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
         setLassoInverted(false);
         setSelectedStrokeIds([]);
       }
+      freeLasso.current = [pt];
       setLassoPoints([pt]);
       setIsDrawing(true);
       return;
@@ -3612,7 +3617,15 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
 
     // Freehand lasso / Lasso Fill drawing (supports Shift=Add & Alt=Subtract even while an existing selection is closed!)
     if ((activeTool === 'lasso' || activeTool === 'lassofill') && isDrawing) {
-      setLassoPoints((prev) => [...prev, pt]);
+      // Accumulate tablet samples without cloning the polygon or rendering React per event.
+      const polygon = freeLasso.current;
+      if (polygon) {
+        const samples = e.nativeEvent.getCoalescedEvents?.();
+        if (samples?.length) {
+          for (const sample of samples) polygon.push(screenToCanvas(sample.clientX, sample.clientY));
+        } else polygon.push(pt);
+        scheduleLivePaint();
+      }
       return;
     }
 
@@ -3866,8 +3879,10 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
       return;
     }
     if (activeTool === 'lassofill' && isDrawing) {
+      const polygon = freeLasso.current ?? [];
+      freeLasso.current = null;
       setIsDrawing(false);
-      if (lassoPoints.length >= 3) {
+      if (polygon.length >= 3) {
         pushRecentColor(activeColor);
         addStroke({
           id: `st-lfill-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -3878,7 +3893,7 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
           size: 1,
           opacity: brushOpacity,
           smoothing: 0,
-          points: lassoPoints.map((p) => ({ x: p.x, y: p.y })),
+          points: polygon.map((p) => ({ x: p.x, y: p.y })),
           filled: true
         });
         captureTimelapseStep();
@@ -3895,7 +3910,9 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
       setSelectShapeStart(null);
       const opMode = selectionOpModeRef.current;
       selectionOpModeRef.current = 'replace';
-      closeLassoAndSelect(lassoPoints, false, opMode);
+      const polygon = freeLasso.current ?? lassoPoints;
+      freeLasso.current = null;
+      closeLassoAndSelect(polygon, false, opMode);
       return;
     }
     const activeDraft = draftStrokeRef.current;
@@ -3962,6 +3979,7 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
 
   const abortPointer = useCallback(() => {
     activePointer.current = null;
+    if (freeLasso.current) { freeLasso.current = null; setLassoPoints([]); }
     cameraDragRef.current = null;
     setDraggingVpIndex(null);
     setIsRotating(false);

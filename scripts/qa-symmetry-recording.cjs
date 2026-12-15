@@ -89,6 +89,24 @@ app.whenReady().then(async()=>{
  assert.equal(strokes[1].length,2);
  assert.equal(strokes[0].at(-1).x,strokes[1][0].x);
  assert.ok(Math.abs(strokes[1][1].x-strokes[1][0].x)>40);
+ w.showInactive();
+ await js("s().setTool('lassofill')");
+ await wait();
+ const beforeFill=await js(count);
+ await pen('mousePressed',x-90,y-55,1);
+ await wait();
+ for(let i=1;i<=80;i++){
+   const angle=i*Math.PI/40;
+   await pen('mouseMoved',x-145+55*Math.cos(angle),y-55+55*Math.sin(angle),1);
+ }
+ await pen('mouseReleased',x-90,y-55,0);
+ await wait();
+ assert.equal(await js(count),beforeFill+1);
+ const fill=await js("s().layers.find(l=>l.id===s().activeLayerId).frames[1].at(-1)");
+ assert.equal(fill.tool,'fill');
+ assert.ok(fill.points.length>=75,'Missing lasso samples: '+fill.points.length);
+ await js("s().setTool('brush')");
+ await wait();
  await js("window.dispatchEvent(new CustomEvent('celsketch:toggle-ellipse-ruler'))");
  await wait();
  assert.ok(await js("!!document.querySelector('fieldset[aria-label=\"Régua de elipse\"]')"));

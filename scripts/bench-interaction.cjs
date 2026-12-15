@@ -112,6 +112,7 @@ app.whenReady().then(async()=>{
       return {release:pct(releases),frames:pct(frames),events:pct(events),moves,stalls:pct(stalls),counts};
     })()`);
     const block={name,ms:Math.round(end-start),cpu:Math.round((after[0]-before[0])*1000),gpuProcessCpu:Math.round((after[1]-before[1])*1000),MiB:after[2],...d};
+    if(process.argv.includes('--memory'))block.heapMiB=await js('Math.round(performance.memory.usedJSHeapSize/1048576)');
     report.blocks.push(block);save();console.log(JSON.stringify(block));
   }
   async function navigate(){
@@ -159,6 +160,9 @@ app.whenReady().then(async()=>{
     await run('short',300,15);
     await run('long',650,650);
     await run('short',300,15);
+    if(process.argv.includes('--memory')){
+      for(let i=0;i<4;i++)await run('idle',0);
+    }
     app.exit(0);return;
   }
   if(process.argv.includes('--compare')){

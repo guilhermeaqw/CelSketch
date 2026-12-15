@@ -7,6 +7,7 @@ const rootDir = path.resolve(__dirname, '..');
 const isolated = spawnSync(process.execPath, [
   '--test',
   'scripts/updateResume.test.cjs',
+  'scripts/infiniteView.test.cjs',
   'scripts/layer-cache.test.cjs',
   'scripts/ref-layout.test.cjs',
   'scripts/clip.test.cjs',

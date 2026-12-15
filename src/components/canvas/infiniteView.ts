@@ -5,7 +5,8 @@ import { visibleRuns, visualStroke } from './visualStroke';
 type Transform = { x:number; y:number; rotation:number; scale:number };
 
 // Only committed strokes are immutable. Never cache the growing draft.
-const extents = new WeakMap<Stroke, {x:number;y:number;rx:number;ry:number}>();
+const maxSpan = 16384;
+const extents = new WeakMap<Stroke, {x:number;y:number;rx:number;ry:number;long:boolean}>();
 function bounds(stroke:Stroke) {
   const hit=extents.get(stroke);
   if(hit) return hit;
@@ -14,7 +15,10 @@ function bounds(stroke:Stroke) {
     left=Math.min(x,left);right=Math.max(x,right);
     top=Math.min(y,top);bottom=Math.max(y,bottom);
   }
-  const box={x:(left+right)/2,y:(top+bottom)/2,rx:(right-left)/2,ry:(bottom-top)/2};
+  // Test the same first-point distances as draft replay, using existing extrema.
+  const first=stroke.points[0];
+  const long=Math.max(right-first.x,first.x-left,bottom-first.y,first.y-top)>maxSpan;
+  const box={x:(left+right)/2,y:(top+bottom)/2,rx:(right-left)/2,ry:(bottom-top)/2,long};
   extents.set(stroke,box);
   return box;
 }
@@ -31,7 +35,7 @@ export function viewportLayer(view:DOMMatrix,width:number,height:number,k:Transf
   const factor = scale < .2 ? scale*2 : 1;
   const raster = factor > 0 && factor < 1 ? matrix.scale(1/factor) : matrix;
 
-  function paint(ctx:CanvasRenderingContext2D, stroke:Stroke, tint?:string) {
+  function paint(ctx:CanvasRenderingContext2D, stroke:Stroke, tint?:string, knownLong?:boolean, live=false) {
     if (!(scale > 0) || !Number.isFinite(scale)) return;
     ctx.save();
     try {
@@ -39,10 +43,10 @@ export function viewportLayer(view:DOMMatrix,width:number,height:number,k:Transf
       // A long stroke created at extreme zoom-out can also stall replay
       // after zooming back in. Clip those runs without reducing detail.
       const first = stroke.points[0];
-      if (!freehand || !first || (factor === 1 && !stroke.points.some(p =>
-          Math.abs(p.x-first.x) > 16384 || Math.abs(p.y-first.y) > 16384))) {
+      if (!freehand || !first || (factor === 1 && !(knownLong ?? stroke.points.some(p =>
+          Math.abs(p.x-first.x) > maxSpan || Math.abs(p.y-first.y) > maxSpan)))) {
         ctx.setTransform(matrix);
-        renderStroke(ctx,stroke,tint,1);
+        renderStroke(ctx,stroke,tint,1,live);
         return;
       }
       const pad = 32 + scale*stroke.size*(stroke.pressureMapping?.stamp ? 8 : 3);
@@ -50,22 +54,26 @@ export function viewportLayer(view:DOMMatrix,width:number,height:number,k:Transf
       if (!runs.length) return;
       const proxy = visualStroke(stroke,factor);
       ctx.setTransform(raster);
-      for (const points of runs) renderStroke(ctx,{...proxy,points},tint,1);
+      for (const points of runs) renderStroke(ctx,{...proxy,points},tint,1,live);
     } finally {
       ctx.restore();
     }
   }
   function paintCommitted(ctx:CanvasRenderingContext2D,stroke:Stroke,tint?:string){
     if(stroke.points.length && ['brush','pencil','eraser'].includes(stroke.tool)){
-      const {x,y,rx,ry}=bounds(stroke);
+      const {x,y,rx,ry,long}=bounds(stroke);
       const {a,b,c,d,e,f}=matrix;
       const pad=32+scale*stroke.size*(stroke.pressureMapping?.stamp ? 8 : 3);
       const dx=Math.abs(a*x+c*y+e-ctx.canvas.width/2);
       const dy=Math.abs(b*x+d*y+f-ctx.canvas.height/2);
       if(dx>ctx.canvas.width/2+Math.abs(a)*rx+Math.abs(c)*ry+pad ||
          dy>ctx.canvas.height/2+Math.abs(b)*rx+Math.abs(d)*ry+pad) return;
+      return paint(ctx,stroke,tint,long);
     }
     paint(ctx,stroke,tint);
   }
-  return { matrix, key, paint, paintCommitted };
+  function paintLive(ctx:CanvasRenderingContext2D, stroke:Stroke) {
+    paint(ctx,stroke,undefined,undefined,true);
+  }
+  return { matrix, key, paint, paintCommitted, paintLive };
 }

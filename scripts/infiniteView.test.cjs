@@ -1,0 +1,52 @@
+const {test} = require('node:test');
+const assert = require('node:assert/strict');
+const {registerHooks} = require('node:module');
+const hook = registerHooks({
+  resolve(spec, context, next) {
+    if (spec === '../../utils/canvasRenderer') return next('data:text/javascript,export function renderStroke(ctx,s){ctx.drawn.push(s)}', context);
+    if (['./visualStroke','../../utils/brushGeometry'].includes(spec)) return next(spec+'.ts',context);
+    return next(spec,context);
+  }
+});
+const {viewportLayer} = require('../src/components/canvas/infiniteView.ts');
+const {visibleRuns} = require('../src/components/canvas/visualStroke.ts');
+hook.deregister();
+
+function layer(e=0) {
+  const matrix={a:1,b:0,c:0,d:1,e,f:0,translate(){return this},rotate(){return this},scale(){return this}};
+  return viewportLayer(matrix,100,100,{x:0,y:0,rotation:0,scale:1});
+}
+function context(){
+  return {canvas:{width:100,height:100},drawn:[],save(){},restore(){},setTransform(){}};
+}
+test('warm replay avoids rescanning 10000 points before rendering',()=>{
+  let reads=0;
+  const stroke={tool:'brush',size:1,points:Array.from({length:10000},(_,i)=>({get x(){reads++;return i%100},y:50}))};
+  const ctx=context();
+  layer().paintCommitted(ctx,stroke);
+  reads=0;
+  layer(2).paintCommitted(ctx,stroke);
+  assert.equal(ctx.drawn.length,2);
+  assert.equal(reads,0);
+  layer(200).paintCommitted(ctx,stroke);
+  assert.equal(ctx.drawn.length,2);
+});
+test('committed clipping matches draft at and beyond threshold in all directions',()=>{
+  for(const axis of ['x','y']) for(const sign of [-1,1]) for(const span of [16384,16385]){
+    const stroke={tool:'eraser',size:2,points:[{x:10,y:10},{x:10,y:10,[axis]:10+sign*span}]};
+    const ctx=context(), view=layer();
+    view.paint(ctx,stroke);
+    view.paintCommitted(ctx,stroke);
+    assert.deepEqual(ctx.drawn[1],ctx.drawn[0]);
+    assert.equal(ctx.drawn[1]===stroke,span===16384);
+  }
+});
+test('rotated reflected clipping preserves pressure and timing at reduced scale',()=>{
+  let reads=0;
+  const matrix=new Proxy({a:0,b:1,c:1,d:0,e:0,f:0},{get(m,k){reads++;return m[k]}});
+  const points=Array.from({length:10001},(_,i)=>({x:4,y:i-50,pressure:i/10000,elapsedMs:i}));
+  const [run]=visibleRuns(points,matrix,100,100,0,.25);
+  assert.equal(reads,6);
+  assert.deepEqual(run[0],{x:1,y:0,pressure:.005,elapsedMs:50});
+  assert.deepEqual(run.at(-1),{x:1,y:25,pressure:.015,elapsedMs:150});
+});
