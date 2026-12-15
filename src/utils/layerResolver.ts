@@ -161,9 +161,9 @@ export function isLayerEffectivelyVisible(layer: DrawingLayer, allLayers: Drawin
   return true;
 }
 
-export function getLayerEffectiveOpacity(layer: DrawingLayer, allLayers: DrawingLayer[], frame: number): number {
-  const kf = getInterpolatedLayerTransform(layer, frame);
-  let opacity = kf.opacity;
+export function getLayerEffectiveOpacity(layer: DrawingLayer, allLayers: DrawingLayer[], frame: number,
+  baseOpacity = getInterpolatedLayerTransform(layer, frame).opacity): number {
+  let opacity = baseOpacity;
   for (const parent of ancestors(layer, allLayers)) {
     opacity *= parent.opacity;
   }

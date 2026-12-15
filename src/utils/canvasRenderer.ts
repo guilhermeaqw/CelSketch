@@ -1468,7 +1468,7 @@ export function renderFrameToCanvas(
     }
     const kf = getInterpolatedLayerTransform(layer, frame);
     targetCtx.save();
-    targetCtx.globalAlpha = getLayerEffectiveOpacity(layer, layers, frame);
+    targetCtx.globalAlpha = getLayerEffectiveOpacity(layer, layers, frame, kf.opacity);
     targetCtx.globalCompositeOperation = compositeOp;
     if (layer.effects) {
       const filters: string[] = [];

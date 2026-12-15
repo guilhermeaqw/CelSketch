@@ -2042,7 +2042,7 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
           sourceCanvas = base();
         }
 
-        const effOpacity = getLayerEffectiveOpacity(layer, layers, currentFrame);
+        const effOpacity = getLayerEffectiveOpacity(layer, layers, currentFrame, kf.opacity);
         sourceCanvas=applyTonalCurve(sourceCanvas,layer.effects?.curveMid,layer.effects?.curvePoints);
         const lightTableDim = !snapshot && !asMask && lightTable && !isCurrent ? 0.3 : 1;
 
@@ -2618,8 +2618,16 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
         pctx.rotate((kf.rotation * Math.PI) / 180);
         pctx.scale(kf.scale, kf.scale);
         pctx.translate(-canvasWidth / 2, -canvasHeight / 2);
-        for (const st of strokes) {
-          renderStroke(pctx, st);
+        // A layer pick only needs the pixels under the pointer. Reuse the
+        // original cel, never a viewport crop, tinted onion skin or stale frame.
+        const frame = getEffectiveCelSourceFrame(layer, currentFrame);
+        const cached = !infiniteCanvas && layerBitmapCacheRef.current.get(layer.id + ':' + frame + ':base');
+        if (cached && cached.strokesRef === strokes && cached.imgTick === imageTick &&
+            cached.width === canvasWidth && cached.height === canvasHeight &&
+            !cached.canvas.getContext('2d')?.isContextLost?.()) {
+          pctx.drawImage(cached.canvas, 0, 0);
+        } else {
+          for (const st of strokes) renderStroke(pctx, st);
         }
         pctx.restore();
 
@@ -2643,7 +2651,7 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
         }
       }
     },
-    [layers, currentFrame, canvasWidth, canvasHeight, setActiveLayer]
+    [layers, currentFrame, canvasWidth, canvasHeight, setActiveLayer, infiniteCanvas, imageTick]
   );
 
   // Keep the same unscaled offset through a zoom sequence. Recomputing it

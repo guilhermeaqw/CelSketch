@@ -95,6 +95,10 @@ export function getDefaultShortcuts(): ShortcutMap {
   return map;
 }
 
+export function isLayerPickShortcut(combo:string) {
+  return /^(shift\+)?d$/i.test(combo.trim());
+}
+
 export function loadCustomShortcuts(): ShortcutMap {
   const defaults = getDefaultShortcuts();
   try {
@@ -111,7 +115,7 @@ export function loadCustomShortcuts(): ShortcutMap {
       if(!('mixer_sample' in parsed)&&Object.values(parsed).includes(defaults.mixer_sample))defaults.mixer_sample='';
       for (const def of SHORTCUT_DEFINITIONS) {
         if (typeof parsed[def.id] === 'string' && (parsed[def.id].trim()||def.id==='tool_smudge'||def.id==='mixer_sample')) {
-          defaults[def.id] = parsed[def.id].trim();
+          if (!isLayerPickShortcut(parsed[def.id])) defaults[def.id] = parsed[def.id].trim();
         }
       }
     }

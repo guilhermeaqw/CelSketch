@@ -43,10 +43,10 @@ test('live bands retain only unchanged media and respect active solo, clipping a
     const out=create().getContext();
     const layer=id=>({id,type:'drawing'});
     let stack=['a','b','c','d'].map(layer);
-    const render=()=>{
+    const render=(active=stack.at(-1).id)=>{
       const calls=[];
       out.clearRect();
-      comp.draw(out,stack,stack.at(-1).id,true,false,[],(ctx,start,end)=>{
+      comp.draw(out,stack,active,true,false,[],(ctx,start,end)=>{
         for(let i=start;i<end;i++){
           calls.push(i);
           if(!stack.at(-1).solo || i===stack.length-1)ctx.canvas.keys.push(stack[i].id);
@@ -69,6 +69,9 @@ test('live bands retain only unchanged media and respect active solo, clipping a
     render();
     stack=stack.slice(0,-1);
     render();
+    // Picking a layer changes the split without mutating the stack.
+    stack=['a','b','c','d','e','f','g'].map(layer);
+    for(const id of ['d','f','c','a','g','e'])render(id);
     comp.clear();
   } finally{global.document=prev}
 });

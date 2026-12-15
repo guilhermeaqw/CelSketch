@@ -8,6 +8,7 @@ type Band = { context: CanvasRenderingContext2D; ready: boolean };
 export class LiveComposition {
   private bands: (Band | undefined)[] = [];
   private signature: unknown[] = [];
+  private activeId?: string;
   private belowEnd=0;
   private belowStart=0;
   private previous:DrawingLayer[]=[];
@@ -67,7 +68,7 @@ export class LiveComposition {
       this.belowEnd===index-1 && !layers[index].solo && !layers[index].clippingMask &&
       previous.every((l,i)=>layers[i]===l);
     const unchanged=sameView && previous.length===layers.length &&
-      previous[index]?.id===activeId && layers.every((l,i)=>i===index || l===previous[i]);
+      this.activeId===activeId && previous[index]?.id===activeId && layers.every((l,i)=>i===index || l===previous[i]);
     if(!unchanged && !live){
       this.clear();
       paint(target,0,layers.length);
@@ -76,6 +77,7 @@ export class LiveComposition {
     const appendFrom=canAppend && this.bands[0]?.ready ? this.belowEnd : null;
     if(!unchanged)for(const band of this.bands)if(band)band.ready=false;
     this.signature=signature;
+    this.activeId=activeId;
     this.previous=layers;
     this.belowStart=below.from;
     this.belowEnd=belowEnd;

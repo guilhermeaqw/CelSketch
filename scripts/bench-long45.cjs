@@ -54,14 +54,15 @@ app.whenReady().then(async()=>{
   })()`);
   const memory=()=>Math.round(app.getAppMetrics().find(m=>m.pid===wc.getOSProcessId()).memory.workingSetSize/1024);
   const start=performance.now();
-  for(let layer=1;layer<=20;layer++){
+  const pick=process.argv.includes('--pick');
+  for(let layer=1;layer<=(pick?9:20);layer++){
     if(layer>1)await click('.panel-layers button[title="Nova camada"]');
     await wait(rows+'==='+layer);
     const times=[];
-    for(let k=0;k<30;k++){
+    for(let k=0;k<(pick?60:30);k++){
       await js(`window.done=new Promise(resolve=>document.querySelector('[data-drawing-canvas]').addEventListener('pointerup',()=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(true))),{once:true,capture:true}));void 0`);
       const send=(type,i)=>wc.sendInputEvent({type,button:'left',clickCount:1,
-        x:x-300+((k*31+layer*7)%180)+i*7,y:y+(process.argv.includes('--burst')?-150+k*10:-120+k*8)+Math.round(24*Math.sin(i/7+k+layer)),
+        x:x-300+((k*31+layer*7)%180)+i*7,y:pick?y+(layer-5)*31+(k%5)-2:y+(process.argv.includes('--burst')?-150+k*10:-120+k*8)+Math.round(24*Math.sin(i/7+k+layer)),
         modifiers:type==='mouseUp'?[]:['leftButtonDown']});
       const t=performance.now();
       send('mouseDown',0);
@@ -86,6 +87,29 @@ app.whenReady().then(async()=>{
     report.blocks.push(block);save();
     console.log(layer,Math.round(times.reduce((a,b)=>a+b)/times.length),Math.max(...times),block.MiB,stats.moves);
     if(times.length<30 || performance.now()-start>38000)break;
+  }
+  if(pick){
+    await pause(200);
+    await js("window.readPixels=()=>{const c=document.querySelector('[data-drawing-canvas]');return c.getContext('2d').getImageData(0,0,c.width,c.height).data};window.initial=readPixels();void 0");
+    const samples=[];
+    wc.sendInputEvent({type:'keyDown',keyCode:'D'});
+    await pause(100);
+    for(const id of [5,7,4,8,3,6,2,9,5,7,4,8,3,6,2,9]){
+      await js("window.clicked=new Promise(res=>document.querySelector('[data-drawing-canvas]').addEventListener('pointerdown',()=>requestAnimationFrame(()=>requestAnimationFrame(()=>res(true))),{capture:true,once:true}));void 0");
+      const t=performance.now();
+      for(const type of ['mouseDown','mouseUp'])wc.sendInputEvent({type,button:'left',clickCount:1,x,y:y+(id-5)*31});
+      await js('window.clicked');
+      const ms=Math.round(performance.now()-t);
+      await pause(120);
+      const active=await js("Array.from(document.querySelectorAll('.panel-layers .layer-entry')).findIndex(e=>e.matches('[data-active=true]')||e.querySelector('[data-active=true]'))");
+      // Compositing a cached band can round by one channel value.
+      const delta=await js("(()=>{const b=readPixels();let d=0;for(let i=0;i<b.length;i++)d=Math.max(d,Math.abs(initial[i]-b[i]));return d})()");
+      console.log('pick',id,active,ms,delta);
+      samples.push({id,active,ms,delta});
+    }
+    wc.sendInputEvent({type:'keyUp',keyCode:'D'});
+    report.samples=samples;save();
+    if(samples.some(s=>s.delta>1||s.active!==9-s.id))throw Error('D: selected wrong layer or changed pixels');
   }
   const summarize=blocks=>{
     const t=blocks.flatMap(b=>b.times).sort((a,b)=>a-b);
