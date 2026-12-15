@@ -114,6 +114,27 @@ app.whenReady().then(async()=>{
     const block={name,ms:Math.round(end-start),cpu:Math.round((after[0]-before[0])*1000),gpuProcessCpu:Math.round((after[1]-before[1])*1000),MiB:after[2],...d};
     report.blocks.push(block);save();console.log(JSON.stringify(block));
   }
+  async function navigate(){
+    console.log('navigation',await js(rows),app.getAppMetrics().find(m=>m.type==='GPU')?.pid);
+    for(const pan of [false,true]){
+      await js('frames=[];events=[];counts={};stalls=[];void 0');
+      const start=performance.now(),before=metrics();
+      if(pan)wc.sendInputEvent({type:'mouseDown',button:'middle',clickCount:1,x,y});
+      for(let i=0;i<(pan?150:40);i++){
+        wc.sendInputEvent(pan?{type:'mouseMove',button:'middle',modifiers:['middleButtonDown'],x:x+Math.round(220*Math.sin(i/18)),y:y+Math.round(75*Math.sin(i/7))}:
+          {type:'mouseWheel',x,y,deltaX:0,deltaY:i%20<10?100:-100});
+        await pause(pan?12:45);
+      }
+      if(pan)wc.sendInputEvent({type:'mouseUp',button:'middle',clickCount:1,x,y});
+      await js('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(true))))');
+      const after=metrics();
+      console.log(pan?'pan':'zoom',Math.round(performance.now()-start),Math.round((after[0]-before[0])*1000),after[2],
+        await js("JSON.stringify([frames.length,frames.sort((a,b)=>a-b)[Math.floor(frames.length*.95)],Math.max(...frames),counts])"));
+      await pause(400);
+    }
+    app.exit(0);
+  }
+  if(process.argv.includes('--nav')&&!process.argv.includes('--layers'))return navigate();
   if(process.argv.includes('--layers')){
     const count=await js(rows);
     for(let i=0;i<40;i++){
@@ -134,6 +155,7 @@ app.whenReady().then(async()=>{
     console.log('layers',await js(rows));
     if(process.argv.includes('--adjust') && await js(rows)!==count+41)throw Error('Missing adjustment');
     await pause(1500);
+    if(process.argv.includes("--nav"))return navigate();
     await run('short',300,15);
     await run('long',650,650);
     await run('short',300,15);
@@ -141,6 +163,16 @@ app.whenReady().then(async()=>{
   }
   if(process.argv.includes('--compare')){
     await js("window.read=()=>{const c=document.querySelector('[data-drawing-canvas]');return c.getContext('2d').getImageData(0,0,c.width,c.height).data};window.original=read();void 0");
+    if(process.argv.includes('--roundtrip')){
+      for(const deltaY of [100,100,100,-100,-100,-100]){
+        wc.sendInputEvent({type:'mouseWheel',x:x+72,y:y-96,deltaX:0,deltaY});
+        await pause(100);
+      }
+      await pause(350);
+      const changed=await js("(()=>{const b=read();let n=0;for(let i=0;i<b.length;i++)if(Math.abs(original[i]-b[i])>2)n++;return n})()");
+      console.log('channels differing by >2 after zoom roundtrip',changed);
+      if(changed)throw Error('Zoom changed image');
+    }
     await run('mark',20,20);
     await pause(400);
     wc.sendInputEvent({type:'keyDown',keyCode:'Z',modifiers:['control']});

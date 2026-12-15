@@ -43,7 +43,7 @@ test('live bands retain only unchanged media and respect active solo, clipping a
     const out=create().getContext();
     const layer=id=>({id,type:'drawing'});
     let stack=['a','b','c','d'].map(layer);
-    const render=(active=stack.at(-1).id, isolated=false)=>{
+    const render=(active=stack.at(-1).id, isolated=false, paper)=>{
       const calls=[];
       out.clearRect();
       comp.draw(out,stack,active,true,false,[],(ctx,start,end)=>{
@@ -51,7 +51,7 @@ test('live bands retain only unchanged media and respect active solo, clipping a
           calls.push(i);
           if(!stack.at(-1).solo || i===stack.length-1)ctx.canvas.keys.push(stack[i].id);
         }
-      },isolated);
+      },isolated,paper);
       assert.deepEqual(out.canvas.keys,stack.at(-1).solo?[stack.at(-1).id]:stack.map(l=>l.id));
       return calls;
     };
@@ -92,6 +92,16 @@ test('live bands retain only unchanged media and respect active solo, clipping a
     stack=stack.map(l=>l.adjustment?{...l,maskLayerId:'g'}:l);
     render('g',true);
     assert.ok(render('g',true).includes(3));
+    const paper={width:924,height:1013};
+    stack=['a','b','c','d'].map(layer);
+    render('d',false,paper);
+    out.getTransform=()=>({a:2,b:0,c:0,d:2,e:200,f:-80});
+    out.imageSmoothingQuality='low';
+    assert.deepEqual(render('d',false,paper),[3]);
+    stack=stack.map((l,i)=>i===1?{...l,frames:{1:[{}]}}:l);
+    assert.deepEqual(render('d',false,paper),[0,1,2,3]);
+    assert.deepEqual(render('d',false,{...paper,width:1200}),[0,1,2,3]);
+    assert.deepEqual(render('d'),[0,1,2,3]);
     comp.clear();
   } finally{global.document=prev}
 });

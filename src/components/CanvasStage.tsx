@@ -2278,10 +2278,13 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
       if (snapshot || isPlaying || destination !== ctx || useOffscreenStage) {
         paintRange(stageCtx, 0, ordered.length);
       } else {
-        liveComposition.draw(stageCtx, ordered, activeLayerId, !!draftStroke || transformActive || ordered.length > capacity, isEcoMode,
+        const nativeBands = !viewport && !isThroughCamera && stageCtx === destination &&
+          ordered.length >= 3;
+        liveComposition.draw(stageCtx, ordered, activeLayerId, nativeBands || !!draftStroke || transformActive || ordered.length > capacity, isEcoMode,
           [canvasWidth, canvasHeight, worldWidth, worldHeight, currentFrame, imageTick, lightTable,
             onionSkin, onionPrev, onionNext, viewport?.a, viewport?.b, viewport?.c,
-            viewport?.d, viewport?.e, viewport?.f], paintRange, stageCtx !== destination);
+            viewport?.d, viewport?.e, viewport?.f], paintRange, stageCtx !== destination,
+          nativeBands ? {width:canvasWidth,height:canvasHeight} : undefined);
       }
       if(stageCtx!==destination)destination.drawImage(stageCtx.canvas,0,0);
       stageCtx=destination;
@@ -2675,8 +2678,9 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
       zoomAnchor.current = null;
       const next = Math.max(0.1, Math.min(8, requested));
       const ratio = next / s.zoom;
-      s.setPan(mx - (mx - s.panX) * ratio, my - (my - s.panY) * ratio);
-      s.setZoom(next);
+      if(next === s.zoom || !Number.isFinite(next))return;
+      const clampPan = (n:number) => Math.max(-20000,Math.min(20000,n));
+      useHarmonyStore.setState({zoom:next, panX:clampPan(mx-(mx-s.panX)*ratio), panY:clampPan(my-(my-s.panY)*ratio)});
       return;
     }
     if (!(requested > 0) || !Number.isFinite(requested) || requested === s.zoom) return;
@@ -4025,10 +4029,10 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
       const infinite = useHarmonyStore.getState().infiniteCanvas;
-      if (infinite && !e.deltaY) return;
+      if (!e.deltaY) return;
       // Reciprocal steps for opposite deltas, including fractional touchpad input.
       const unit = e.deltaMode === 1 ? 1 / 3 : e.deltaMode === 2 ? 1 : 1 / 100;
-      const factor = infinite ? Math.pow(1.1, -e.deltaY * unit) : e.deltaY < 0 ? 1.1 : 0.9;
+      const factor = infinite ? Math.pow(1.1, -e.deltaY * unit) : e.deltaY < 0 ? 1.1 : 1 / 1.1;
       zoomAtCursor(e.clientX, e.clientY, factor);
     };
     canvas.addEventListener('wheel', onWheel, { passive: false });
