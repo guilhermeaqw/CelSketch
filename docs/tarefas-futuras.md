@@ -15,6 +15,10 @@
 - [ ] Criar molduras e bordas desenhadas ou texturizadas, com intensidade e distribuição por trecho.
 
 ### Espaço de trabalho
+- [ ] Criar painel Navegador com miniatura da cena inteira e indicação da área visível.
+- [ ] Alinhar Referências ao estilo do editor e melhorar Organizar.
+- [ ] Restaurar Referências por projeto com posição, tamanho, monitor, zoom e disposição das imagens.
+- [ ] Usar a conversão de tons de cinza do editor em Referências, sem borrar as imagens.
 - [ ] Recolher painéis em uma faixa compacta e incluir Notas na restauração geral.
 
 ### Desempenho
@@ -46,6 +50,10 @@
 ---
 
 ## Concluídas
+
+### 1.26.42
+- [x] Integrar as ações à barra do pincel e remover a segunda barra.
+- [x] Limitar a renderização de miniaturas e traços fora de vista na tela infinita.
 
 ### 1.26.41
 - [x] Agrupar comandos por categoria e padronizar os indicadores em Exibir e Opções.

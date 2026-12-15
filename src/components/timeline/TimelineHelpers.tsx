@@ -1,3 +1,5 @@
+import { viewportLayer } from '../canvas/infiniteView';
+import { useHarmonyStore } from '../../store/useHarmonyStore';
 import React, { useEffect, useRef, useState } from 'react';
 import { getEffectiveFrameStrokes, renderStroke } from '../../utils/canvasRenderer';
 import type { DrawingLayer, PoseTag } from '../../types/harmony';
@@ -37,8 +39,11 @@ export const CelHoverPreview: React.FC<{
     ctx.translate(ox, oy);
     ctx.scale(scale, scale);
     const strokes = getEffectiveFrameStrokes(layer, frame);
+    const view = useHarmonyStore.getState().infiniteCanvas
+      ? viewportLayer(ctx.getTransform(),canvasWidth,canvasHeight,{x:0,y:0,rotation:0,scale:1}) : null;
     for (const st of strokes) {
-      renderStroke(ctx, st);
+      if (view) view.paint(ctx,st);
+      else renderStroke(ctx, st);
     }
     ctx.restore();
   }, [layer, frame, canvasWidth, canvasHeight, imgTick]);

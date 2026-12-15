@@ -149,6 +149,20 @@ async function run() {
   assert.deepEqual(hidden, initial.filter(id => id !== 'layers'));
   await select(standard.id);
   assert.deepEqual(await panelState(true, '07-default-restored-right'), initial);
+  await pause(550);
+  await capture('00-header','.scene-header');
+  const size=win.getContentSize();
+  win.setContentSize(800,560);
+  await pause(300);
+  await capture('00-small','.scene-header');
+  assert(await js("document.querySelector('.scene-header').scrollWidth <= document.querySelector('.scene-header').clientWidth+1"));
+  win.setContentSize(...size);
+  await pause(300);
+  await click('.scene-actions [aria-label="Ações da cena"]');
+  await until(()=>visible('.scene-tools'),'Ações');
+  await capture('00-tools','.scene-tools');
+  await js("window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))");
+
   await select(custom);
   assert.deepEqual(await panelState(false, '08-custom-restored-right'), hidden);
 

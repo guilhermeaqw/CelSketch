@@ -320,13 +320,22 @@ app.whenReady().then(async () => {
         if (!document.querySelector('.layer-pop:popover-open')) throw Error('Menu de camadas');
         layerOptions.click();
         originalLayer.click();
-        await workspaceMenu('Barra de ações','Painéis');
-        if(!document.querySelector('.top-toolbar')) throw Error('Mostrar barra de ações');
-        await workspaceMenu('Barra de ações','Painéis');
+        const sceneActions = async () => {
+          const button=document.querySelector('.scene-header .scene-actions [aria-label="Ações da cena"]');
+          if (!button || !document.querySelector('.scene-header .quick-brush') || document.querySelector('.top-toolbar')) throw Error('Barra da cena');
+          button.click(); await sleep(90);
+          if (!document.querySelector('.scene-tools')) throw Error('Ações da cena');
+        };
+        await sceneActions();
+        window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+        await sleep(80);
+        if(document.querySelector('.scene-tools')) throw Error('Fechar ações');
         await workspaceMenu('Animação');
         const menuTexts = Array.from(document.querySelectorAll('.menu-btn')).map(b => (b.textContent || '').trim());
-        const toolbarTexts = Array.from(document.querySelectorAll('.top-toolbar button')).map(b => (b.textContent || '').trim()).filter(Boolean);
+        await sceneActions();
+        const toolbarTexts = Array.from(document.querySelectorAll('.scene-tools button')).map(b => (b.textContent || '').trim()).filter(Boolean);
 
+        window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})); await sleep(90);
         // Test Filtros -> Lazy PostProcessModal (GPU WebGL2)
         const filtrosBtn = Array.from(document.querySelectorAll('.menu-btn')).find(b => b.textContent.trim() === 'Filtros');
         filtrosBtn && filtrosBtn.click();
@@ -398,7 +407,8 @@ app.whenReady().then(async () => {
         await sleep(100);
 
         // Test REC & Guias popovers
-        const recBtn = Array.from(document.querySelectorAll('.top-toolbar button')).find(b => /REC/i.test(b.textContent || ''));
+        await sceneActions();
+        const recBtn = Array.from(document.querySelectorAll('.scene-tools button')).find(b => /Gravação/i.test(b.textContent || ''));
         recBtn && recBtn.click();
         await sleep(120);
         const recEl = document.querySelector('[data-tb-popover]');
@@ -406,7 +416,8 @@ app.whenReady().then(async () => {
         window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
         await sleep(100);
 
-        const guiasBtn = Array.from(document.querySelectorAll('.top-toolbar button')).find(b => /Guias/i.test(b.textContent || ''));
+        await sceneActions();
+        const guiasBtn = Array.from(document.querySelectorAll('.scene-tools button')).find(b => /Guias/i.test(b.textContent || ''));
         guiasBtn && guiasBtn.click();
         await sleep(120);
         const guiasEl = document.querySelector('[data-tb-popover]');
@@ -752,9 +763,11 @@ app.whenReady().then(async () => {
         // v1.8.0 + v1.8.2 Test 1: Docked Checklist & Anotações panel + Custom Categories + Multiple Checklists (Scene + Global scopes)
         let notesChecklistWorked = false;
         let notesDockedMultiChecklistWorked = false;
+        await sceneActions();
         const notesBtn = document.querySelector('[data-notes-btn="true"]');
         if (notesBtn) {
-          notesBtn.click();
+          if (!notesBtn.isConnected) await sceneActions();
+          document.querySelector('[data-notes-btn]').click();
           await sleep(160);
           const notesPanel = document.querySelector('[data-notes-panel="true"]');
           const isDockedInWorkspace = Boolean(notesPanel && notesPanel.closest('.workspace-main'));
@@ -842,15 +855,18 @@ app.whenReady().then(async () => {
             notesChecklistWorked = Boolean(todoItem && doneItem && globalTaskVisible && sceneTaskPersisted);
           }
           // Close notes panel cleanly
-          notesBtn.click();
+          if (!notesBtn.isConnected) await sceneActions();
+          document.querySelector('[data-notes-btn]').click();
           await sleep(80);
         }
 
         // v1.8.0 Test 2: Per-Scene Reference Board isolation across scene tabs!
         let perSceneRefBoardIsolated = false;
+        await sceneActions();
         const refBtn = document.querySelector('[data-ref-btn="true"]');
         if (refBtn) {
-          refBtn.click();
+          if (!refBtn.isConnected) await sceneActions();
+          document.querySelector('[data-ref-btn]').click();
           await sleep(220);
           const addRefNoteBtn = document.querySelector('[data-ref-window] button[title="Adicionar Nota de Texto"]');
           if (addRefNoteBtn) {
@@ -878,13 +894,15 @@ app.whenReady().then(async () => {
               }
             }
           }
-          refBtn.click();
+          if (!refBtn.isConnected) await sceneActions();
+          document.querySelector('[data-ref-btn]').click();
           await sleep(80);
         }
 
         // v1.8.1 Test: GIF Export 0-100% Optimization Slider + Full-Res 256-color GIF89a export!
         let gifOptSliderWorked = false;
-        const exportBtn = Array.from(document.querySelectorAll('.top-toolbar button')).find(b => /Exportar/i.test(b.textContent || ''));
+        await sceneActions();
+        const exportBtn = Array.from(document.querySelectorAll('.scene-tools button')).find(b => /Exportar/i.test(b.textContent || ''));
         if (exportBtn) {
           exportBtn.click();
           await sleep(180);

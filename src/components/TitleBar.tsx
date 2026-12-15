@@ -1,8 +1,9 @@
+import { createPortal } from 'react-dom';
 import { LayoutDialog } from './LayoutDialog';
-import { Check,PanelTop } from 'lucide-react';
+import { Check,Ellipsis,Images,ChevronRight,RotateCcw,Video } from 'lucide-react';
 import { useMenuCommands } from './useCommandShortcuts';
 import { names, panels, useLayoutStore,type ProfileEdit } from '../store/panelLayout';
-import './TopToolbar.css';
+import './SceneActions.css';
 import { RecentProjectsDialog } from './RecentProjectsDialog';
 import { TitleMenu } from './TitleMenu';
 import { CommandPalette } from './CommandPalette';
@@ -18,7 +19,7 @@ import {
   Download,
   Camera,
   Sparkles,
-  ChevronDown,
+
   CheckSquare
 } from 'lucide-react';
 import { TitleBarPopovers } from './TitleBarPopovers';
@@ -39,9 +40,12 @@ import { formatShortcutLabel } from '../utils/shortcuts';
 export const TitleBar: React.FC<{
   onOpenWheel: () => void;
   onToggleFocus: () => void;
+  actionsHost: HTMLDivElement | null;
   commandsBlocked: boolean;
-}> = ({ onOpenWheel, onToggleFocus, commandsBlocked }) => {
-  const [supportExpanded, setSupportExpanded] = useState(true);
+}> = ({ onOpenWheel, onToggleFocus, commandsBlocked, actionsHost }) => {
+  const more = useRef<HTMLButtonElement>(null);
+  const [compact,setCompact] = useState(false);
+  const [actions,setActions] = useState<{left:number;top:number}|null>(null);
   const shortcuts = useHarmonyStore(s => s.customShortcuts);
   const hasStudy = useHarmonyStore(s => Boolean(s.study));
   const [editingLayout,setEditingLayout] = useState<ProfileEdit>();
@@ -50,11 +54,6 @@ export const TitleBar: React.FC<{
   const saveError=useLayoutStore(s=>s.saveError);
   const editLayout=(operation:ProfileEdit)=>{ setOpenMenu(null); setEditingLayout(operation) };
   const workspace = useStudio(s => s.workspace);
-  const toolbar=useLayoutStore(s=>s[workspace].toolbar ?? (workspace==='animation'));
-  const toggleToolbar=()=>{
-    useLayoutStore.getState().update(workspace,l=>({...l,toolbar:!toolbar}));
-    setOpenMenu(null);
-  };
   const [openMenu, setOpenMenu] = useState<string | null>(null);
   const [openPopover, setOpenPopover] = useState<{ kind: 'guides' | 'rec' | 'stroke'; left: number; top: number } | null>(null);
   const [recentProjects, setRecentProjects] = useState<string[]>(() => loadRecentPaths());
@@ -68,9 +67,6 @@ export const TitleBar: React.FC<{
     s[workspace].groups.some(g=>g.active==='post'));
   const showPost = (visible:boolean)=>useLayoutStore.getState().reveal(workspace,'post',!visible);
   const menuRef = useRef<HTMLDivElement>(null);
-  const guidesBtnRef = useRef<HTMLButtonElement>(null);
-  const strokeBtnRef = useRef<HTMLButtonElement>(null);
-  const recBtnRef = useRef<HTMLButtonElement>(null);
 
   const savingRef = useRef(false);
 
@@ -177,21 +173,21 @@ export const TitleBar: React.FC<{
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
       const target = e.target as HTMLElement | null;
+      if (!target?.closest('.scene-actions, .scene-tools')) setActions(null);
       if (menuRef.current && target && !menuRef.current.contains(target) && !layoutRef.current?.contains(target)) {
         setOpenMenu(null);
       }
       if (
         target &&
         !target.closest('[data-tb-popover]') &&
-        !(guidesBtnRef.current && guidesBtnRef.current.contains(target)) &&
-        !strokeBtnRef.current?.contains(target) &&
-        !(recBtnRef.current && recBtnRef.current.contains(target))
+        !target.closest('.scene-actions, .scene-tools')
       ) {
         setOpenPopover(null);
       }
     };
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        setActions(null);
         setOpenMenu(null);
         setOpenPopover(null);
       }
@@ -204,16 +200,23 @@ export const TitleBar: React.FC<{
     };
   }, []);
 
-  const toggleToolbarPopover = (kind: 'guides' | 'rec' | 'stroke', btnEl: HTMLButtonElement | null, width: number) => {
-    setOpenMenu(null);
-    if (openPopover?.kind === kind) {
-      setOpenPopover(null);
-      return;
-    }
-    const rect = btnEl?.getBoundingClientRect();
+  useEffect(() => {
+    const dismiss = () => { setActions(null); setOpenPopover(null); };
+    if (!actionsHost || commandsBlocked) dismiss();
+    const observer = new ResizeObserver(([entry])=>setCompact(entry.contentRect.width<=410));
+    if(actionsHost?.parentElement) observer.observe(actionsHost.parentElement);
+    window.addEventListener('resize',dismiss);
+    return () => { observer.disconnect(); window.removeEventListener('resize',dismiss); };
+  }, [actionsHost, commandsBlocked]);
+
+  const showActions = (kind?: 'guides'|'stroke'|'rec') => {
+    const rect = more.current?.getBoundingClientRect();
     if (!rect) return;
-    const left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8));
-    setOpenPopover({ kind, left, top: rect.bottom + 4 });
+    const width = kind === 'rec' ? 250 : 215;
+    const pos = {left:Math.max(8,Math.min(rect.right-width,window.innerWidth-width-10)),top:rect.bottom+5};
+    setOpenMenu(null);
+    setActions(!kind && !actions ? pos : null);
+    setOpenPopover(kind ? {...pos,kind} : null);
   };
 
   const handleNewScene = () => {
@@ -468,10 +471,6 @@ export const TitleBar: React.FC<{
           {/* View Menu */}
           <TitleMenu name="view" label="Exibir" openMenu={openMenu} setOpenMenu={setOpenMenu} width={254}>
             <TitleMenu label="Painéis">
-            <button className="dropdown-item" role="menuitemcheckbox" aria-checked={toolbar}
-              {...bindCommand('menu:toolbar','Barra de ações',toggleToolbar)}>
-              <span>Barra de ações</span><span aria-hidden="true">{toolbar&&'✓'}</span>
-            </button>
 
               {panels.map(id=><button key={id} data-panel-toggle={id} role="menuitemcheckbox"
                 className="dropdown-item" aria-checked={!hidden.includes(id)}
@@ -640,150 +639,41 @@ export const TitleBar: React.FC<{
         </div>
       </div>
 
-      {/* Top Quick Toolbar (clean, uncluttered) */}
-      {!toolbar&&!openMenu&&<div className="action-reveal no-drag">
-        <button onClick={toggleToolbar}><PanelTop size={14}/>Exibir barra de ações</button>
-      </div>}
-      {toolbar && <div className="top-toolbar action-strip" role="group" aria-label="Ações da área de trabalho">
-        <button className="icon-btn" onClick={() => setExportModalOpen(true)} title="Exportar Animação / Imagem">
-          <Download size={14} />
-          <span>Exportar</span>
-        </button>
-
-        <div className="action-cluster" role="group" aria-label="Histórico">
-          <button className="icon-btn" onClick={undo} disabled={!canUndo} title="Desfazer (Ctrl+Z)">
-            <Undo2 size={14} />
-          </button>
-          <button className="icon-btn" onClick={redo} disabled={!canRedo} title="Refazer (Ctrl+Shift+Z)">
-            <Redo2 size={14} />
-          </button>
-        </div>
-
-        {/* Compact Guides Dropdown (Grid, Perspective, Symmetry) */}
-        <button
-          ref={guidesBtnRef}
-          aria-expanded={openPopover?.kind === 'guides'}
-          className={`icon-btn ${showGrid || perspectiveMode > 0 || symmetryMode === 'vertical' || openPopover?.kind === 'guides' ? 'active' : ''}`}
-          onClick={() => toggleToolbarPopover('guides', guidesBtnRef.current, 215)}
-          title="Guias de Desenho (Grade 12-Field, Perspectiva, Simetria)"
-          style={{ gap: 3 }}
-        >
-          <Grid3X3 size={13} />
-          <span>Guias</span>
-          <ChevronDown size={11} style={{ opacity: 0.7 }} />
-        </button>
-
-        {workspace === 'animation' && <button
-          className={`icon-btn ${hasCameraLayer ? (cameraViewMode ? 'active' : '') : showCameraFrame ? 'active' : ''}`}
-          onClick={() => {
-            if (hasCameraLayer) toggleCameraViewMode();
-            else addCameraLayer();
+      {actionsHost && createPortal(<>
+        <button className="scene-history" onClick={undo} disabled={!canUndo} title="Desfazer (Ctrl+Z)" aria-label="Desfazer"><Undo2 size={14}/></button>
+        <button className="scene-history" onClick={redo} disabled={!canRedo} title="Refazer (Ctrl+Shift+Z)" aria-label="Refazer"><Redo2 size={14}/></button>
+        {Math.round(rotation)!==0 && <button onClick={resetRotation} title="Zerar rotação">{Math.round(rotation)}°</button>}
+        {(timelapseRecording || timelapseBusy) && <button data-live onClick={()=>showActions('rec')} title="Gravação de processo">{timelapseBusy ? recProgress+'%' : 'REC'}</button>}
+        <button ref={more} aria-label="Ações da cena" title="Ações da cena" aria-expanded={!!actions}
+          onClick={()=>showActions()}><Ellipsis size={16}/></button>
+      </>, actionsHost)}
+      {actions && createPortal(
+        <div className="scene-tools" style={actions} role="group" aria-label="Ações da cena"
+          onKeyDown={e=>{
+            if(e.key==='Escape') {setActions(null);more.current?.focus()}
+            if(e.key==='ArrowDown'||e.key==='ArrowUp'){
+              e.preventDefault();
+              const list=Array.from(e.currentTarget.querySelectorAll('button:not(:disabled)')) as HTMLButtonElement[];
+              list[(list.indexOf(e.target as HTMLButtonElement)+(e.key==='ArrowDown'?1:-1)+list.length)%list.length]?.focus();
+            }
           }}
-          aria-pressed={hasCameraLayer ? cameraViewMode : undefined}
-          title={
-            hasCameraLayer
-              ? cameraViewMode
-                ? 'Sair da Visão da Câmera'
-                : 'Ver pela Câmera 2D'
-              : 'Adicionar Câmera 2D Animável à cena'
-          }
-        >
-          <Camera size={13} />
-          <span>{hasCameraLayer ? (cameraViewMode ? 'Câmera ON' : 'Câmera') : 'Câmera'}</span>
-        </button>}
-
-        <div className="action-cluster" role="group" aria-label="Apoio à cena">
-          <button
-            className="action-disclosure"
-            aria-expanded={supportExpanded}
-            aria-controls="scene-support"
-            aria-label="Referências e notas"
-            title={supportExpanded ? 'Recolher referências e notas' : 'Mostrar referências e notas'}
-            onClick={() => setSupportExpanded(value => !value)}
-          >
-            <ChevronDown size={14} />
-          </button>
-          <div id="scene-support" className="action-fold" aria-hidden={!supportExpanded}>
-            <div>
-              <button
-                className={`icon-btn ${referenceWindowOpen ? 'active' : ''}`}
-                onClick={toggleReferenceWindow}
-                aria-pressed={referenceWindowOpen}
-                data-ref-btn="true"
-                title="Referências da cena"
-              >
-                <span>Referências</span>
-              </button>
-
-              <button
-                className={`icon-btn ${notesPanelOpen ? 'active' : ''}`}
-                onClick={toggleNotesPanel}
-                aria-pressed={notesPanelOpen}
-                data-notes-btn="true"
-                style={{ gap: 4 }}
-                title="Notas (Alt+N)"
-              >
-                <CheckSquare size={12} />
-                <span>Notas</span>
-                {pendingSceneTasks > 0 && (
-                  <span className="action-count">
-                    {pendingSceneTasks}
-                  </span>
-                )}
-              </button>
-            </div>
-          </div>
-        </div>
-
-        {postProcessActive && (
-          <button
-            className={`icon-btn ${postVisible ? 'active' : ''}`}
-            onClick={() => showPost(!postVisible)}
-            data-effect="true"
-            title="Pós-Produção ativa — clique para ajustar"
-          >
-            <Sparkles size={12} />
-            <span>Pós-produção</span>
-          </button>
-        )}
-
-        {Math.round(rotation) !== 0 && (
-          <button
-            className="icon-btn active"
-            onClick={resetRotation}
-            title="Zerar Rotação da Tela (0°)"
-          >
-            <span>{Math.round(rotation)}°</span>
-          </button>
-        )}
-
-        <div className="tb-sep" />
-
-        <button className="icon-btn" ref={strokeBtnRef} aria-expanded={openPopover?.kind === 'stroke'}
-          title="Ajustes de traço" onClick={() => toggleToolbarPopover('stroke',strokeBtnRef.current,215)}>
-          <WorkspacePen size={14}/> Traço <ChevronDown size={11}/>
-        </button>
-        <div style={{ flex: 1, minWidth: 8 }} />
-
-        {/* Unified Single REC Dropdown Button */}
-        <button
-          ref={recBtnRef}
-          aria-expanded={openPopover?.kind === 'rec'}
-          className={`icon-btn ${timelapseRecording || openPopover?.kind === 'rec' ? 'active' : ''}`}
-          onClick={() => toggleToolbarPopover('rec', recBtnRef.current, 250)}
-          data-recording={timelapseRecording}
-          title="Gravação de Processo / Timelapse (Auto-Rec)"
-        >
-          <span>{timelapseBusy ? 'MP4 ' + recProgress + '%' : timelapseRecording ? '● REC' : '○ REC'}</span>
-          {timelapseCount > 0 && (
-            <span className="action-count">
-              {timelapseCount}
-            </span>
-          )}
-          <ChevronDown size={11} style={{ opacity: 0.75 }} />
-        </button>
-      </div>}
-
+          onBlur={e=>{if(e.relatedTarget && !e.currentTarget.contains(e.relatedTarget) && e.relatedTarget!==more.current)setActions(null)}}
+          onClick={e=>{if((e.target as Element).closest('button'))setActions(null)}}>
+          {compact && <>
+          <button onClick={undo} disabled={!canUndo}><Undo2/>Desfazer</button>
+          <button onClick={redo} disabled={!canRedo}><Redo2/>Refazer</button>
+          </>}
+          <button autoFocus onClick={()=>showActions('stroke')}><WorkspacePen/>Traço<ChevronRight/></button>
+          <button data-active={showGrid || perspectiveMode>0 || symmetryMode==='vertical'} onClick={()=>showActions('guides')}><Grid3X3/>Guias<ChevronRight/></button>
+          {workspace==='animation' && <button aria-pressed={hasCameraLayer && cameraViewMode}
+            onClick={()=>hasCameraLayer ? toggleCameraViewMode() : addCameraLayer()}><Camera/>{hasCameraLayer?'Visão da câmera':'Adicionar câmera'}</button>}
+          <button data-ref-btn aria-pressed={referenceWindowOpen} onClick={toggleReferenceWindow}><Images/>Referências</button>
+          <button data-notes-btn aria-pressed={notesPanelOpen} onClick={toggleNotesPanel}><CheckSquare/>Notas{pendingSceneTasks>0 && <small>{pendingSceneTasks}</small>}</button>
+          {postProcessActive && <button aria-pressed={postVisible} onClick={()=>showPost(!postVisible)}><Sparkles/>Pós-produção</button>}
+          <hr/>
+          <button data-recording={timelapseRecording} onClick={()=>showActions('rec')}><Video/>Gravação{timelapseCount>0 && <small>{timelapseCount}</small>}<ChevronRight/></button>
+          <button onClick={()=>setExportModalOpen(true)}><Download/>Exportar…</button>
+        </div>,document.body)}
       {editingLayout&&<LayoutDialog operation={editingLayout} close={()=>setEditingLayout(undefined)}/>}
       {showRecents && <RecentProjectsDialog paths={recentProjects} onOpen={handleOpenRecent} onClose={() => setShowRecents(false)} />}
       <TitleBarPopovers

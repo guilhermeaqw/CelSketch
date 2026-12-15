@@ -129,21 +129,6 @@ textarea {
   color: #fff;
 }
 
-.top-toolbar {
-  height: 32px;
-  flex-shrink: 0;
-  background: var(--bg-toolbar);
-  border-bottom: 1px solid var(--border-dark);
-  display: flex;
-  align-items: center;
-  padding: 0 8px;
-  gap: 6px;
-  overflow-x: auto;
-  overflow-y: hidden;
-}
-.top-toolbar > * {
-  flex-shrink: 0;
-}
 
 .tb-sep {
   width: 1px;
@@ -593,7 +578,6 @@ textarea {
 
 .focus-enter { margin-left: auto; }
 [data-drawing-focus=true] [data-dock-panel],
-[data-drawing-focus=true] > .top-toolbar,
 [data-drawing-focus=true] > .status-bar,
 [data-drawing-focus=true] .center-pane > .panel-tabs,
 [data-drawing-focus=true] .stage-status { display: none !important; }

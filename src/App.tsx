@@ -138,6 +138,7 @@ export const App: React.FC = () => {
   },[]);
   const [wheelOrigin,setWheelOrigin] = useState<WheelOrigin | null>(null);
   const openWheel = () => setWheelOrigin(pointer.current ?? { x: window.innerWidth/2, y: window.innerHeight/2 });
+  const [actionsHost,setActionsHost] = React.useState<HTMLDivElement|null>(null);
   const sceneStrip = React.useRef<HTMLDivElement>(null);
   const [focused, setFocused] = useState(false);
   const [recoveries, setRecoveries] = useState<RecoveryEntry[]>([]);
@@ -770,7 +771,7 @@ export const App: React.FC = () => {
       {shortcutEditor}
       {graphOpen&&<NodeView close={()=>setGraphOpen(false)}/>}
       <EditorUpdateOffer />
-      <TitleBar commandsBlocked={closeConfirmOpen || !!wheelOrigin} onToggleFocus={()=>setFocused(value=>!value)}
+      <TitleBar actionsHost={focused ? null : actionsHost} commandsBlocked={closeConfirmOpen || !!wheelOrigin} onToggleFocus={()=>setFocused(value=>!value)}
         onOpenWheel={() => setWheelOrigin({x:window.innerWidth/2,y:window.innerHeight/2})} />
       {wheelOrigin && <ToolWheel origin={wheelOrigin} onClose={()=>setWheelOrigin(null)} />}
 
@@ -854,6 +855,7 @@ export const App: React.FC = () => {
                 <Plus size={13} />
               </button>
             </div>
+            <div className="scene-actions" ref={setActionsHost}/>
             {!focused && <QuickBrush />}
             <button className="icon-btn focus-enter" onClick={() => setFocused(true)} title="Modo de desenho focado (F8)">
               <Maximize2 size={14} />

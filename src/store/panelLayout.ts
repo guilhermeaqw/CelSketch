@@ -6,7 +6,7 @@ export type Panel = keyof typeof names;
 export const panels = Object.keys(names) as Panel[];
 export type Side = 'left' | 'right' | 'bottom' | 'float';
 export type Group = { tabs:Panel[]; active:Panel; side:Side; x:number; y:number; w:number; h:number };
-export type Layout = { toolbar?:boolean; homes?:Partial<Record<Panel,{side:Side;index:number;peer?:Panel}>>; groups:Group[]; hidden:Panel[]; left:number; right:number; bottom:number };
+export type Layout = { homes?:Partial<Record<Panel,{side:Side;index:number;peer?:Panel}>>; groups:Group[]; hidden:Panel[]; left:number; right:number; bottom:number };
 export function group(id:Panel,side:Side):Group {
   return {tabs:[id],active:id,side,x:80,y:100,w:id==='tools'?54:id==='timeline'?780:286,h:id==='recent'?148:id==='timeline'?230:400};
 }
@@ -66,7 +66,6 @@ function validate(space:Workspace,value:Layout) {
 }
 function load(space:Workspace) {
   const value=validate(space,preference('layout.v2.'+space,defaults(space,true)));
-  if(space==='illustration') value.toolbar ??= preference('illustrationToolbar',false);
   return value;
 }
 

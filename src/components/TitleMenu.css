@@ -54,3 +54,10 @@
   .title-menu > .dropdown-menu { animation:menu-reveal 115ms ease-out; }
   @keyframes menu-reveal { from { opacity:.25; } to { opacity:1; } }
 }
+
+.title-menu .filter-shortcut {
+  margin-inline-start: 12px;
+  color: var(--text-main);
+  opacity: .75;
+  white-space: nowrap;
+}

@@ -1,0 +1,21 @@
+.scene-actions { display:flex; flex:none; align-items:center; gap:1px; }
+.scene-actions button,.scene-tools button {
+  background:transparent; color:var(--text-muted); display:flex; align-items:center;
+  border:0; border-radius:5px; height:24px; padding:0 5px; cursor:pointer; font:inherit;
+}
+.scene-actions button { font-size:11px; }
+:is(.scene-actions,.scene-tools) button:disabled { opacity:.46; cursor:default; }
+.scene-actions button[data-live] { color:var(--text-main); gap:4px; }
+.scene-actions button[data-live]::before { content:''; background:#fc636b; width:5px; height:5px; border-radius:50%; }
+.scene-tools {
+  position:fixed; width:215px; max-height:calc(100vh - 85px); overflow:auto; box-sizing:border-box;
+  z-index:3000; border:1px solid var(--studio-line); border-radius:10px; padding:5px;
+  background:var(--bg-panel); box-shadow:0 10px 28px #0004;
+}
+.scene-tools button { width:100%; gap:10px; height:30px; padding:0 9px; font-size:12px; color:var(--text-main); }
+.scene-tools svg { width:14px; height:14px; color:var(--text-muted); }
+.scene-tools :is(button[aria-pressed=true],button[data-active=true],button[data-recording=true]) svg:first-child { color:var(--signal); }
+.scene-tools small,.scene-tools svg:last-child:not(:first-child) {margin-left:auto}
+.scene-tools hr {border:none; height:1px; background:var(--studio-line); margin:4px 6px}
+:is(.scene-actions,.scene-tools) button:is(:hover,:focus-visible,[aria-expanded=true]):enabled {background:var(--studio-selected);color:var(--text-main)}
+@container(max-width:410px){.scene-actions .scene-history{display:none}}

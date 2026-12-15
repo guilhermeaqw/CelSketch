@@ -1,3 +1,4 @@
+import { viewportLayer } from './canvas/infiniteView';
 import { SlidersHorizontal } from 'lucide-react';
 import './LayerThumbnail.css';
 import { memo, useEffect, useRef, useState } from 'react';
@@ -20,6 +21,7 @@ function DrawingThumbnail({ layer }: { layer: DrawingLayer }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const previous = useRef<{ strokes: Stroke[]; width: number; height: number }>();
   const [visible, setVisible] = useState(false);
+  const infinite = useHarmonyStore(s=>s.infiniteCanvas);
   const width = useHarmonyStore(s => s.canvasWidth);
   const height = useHarmonyStore(s => s.canvasHeight);
   const strokes = useHarmonyStore(s => layer.frames[getEffectiveCelSourceFrame(layer, s.currentFrame)]);
@@ -51,6 +53,7 @@ function DrawingThumbnail({ layer }: { layer: DrawingLayer }) {
       ctx.beginPath();
       ctx.rect(0, 0, width, height);
       ctx.clip();
+      const view = infinite ? viewportLayer(ctx.getTransform(),width,height,{x:0,y:0,rotation:0,scale:1}) : null;
       for (let i = append ? last.strokes.length : 0; i < strokes.length; i++) {
         const st = strokes[i];
         if (st.tool === 'image' && st.imageDataUrl) {
@@ -61,7 +64,8 @@ function DrawingThumbnail({ layer }: { layer: DrawingLayer }) {
             continue;
           }
         }
-        renderStroke(ctx, st);
+        if (view) view.paint(ctx,st);
+        else renderStroke(ctx, st);
       }
       ctx.restore();
       if (!pending.size) previous.current = { strokes, width, height };
@@ -76,7 +80,7 @@ function DrawingThumbnail({ layer }: { layer: DrawingLayer }) {
       cancelAnimationFrame(request);
       pending.forEach(img => img.removeEventListener('load', schedule));
     };
-  }, [visible, strokes, width, height]);
+  }, [visible, strokes, width, height, infinite]);
 
   return <canvas ref={canvas} width={120} height={72} className="layer-thumbnail" aria-hidden="true" />;
 }

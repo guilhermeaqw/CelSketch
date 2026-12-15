@@ -1692,7 +1692,7 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
       cachedLayer(
         layerBitmapCacheRef.current, view ? key+view.key : key, strokes, canvasWidth, canvasHeight, imageTick, capacity,
         !isPlaying && !tint && key.startsWith(activeLayerId + ':'),
-        (target, stroke) => view ? view.paint(target,stroke,tint) : renderStroke(target, stroke, tint, 1)
+        (target, stroke) => view ? view.paintCommitted(target,stroke,tint) : renderStroke(target, stroke, tint, 1)
       );
 
     // Defer expensive CPU getImageData post-processing while actively dragging a brush stroke so painting stays 60-144fps!

@@ -4,6 +4,21 @@ import { visibleRuns, visualStroke } from './visualStroke';
 
 type Transform = { x:number; y:number; rotation:number; scale:number };
 
+// Only committed strokes are immutable. Never cache the growing draft.
+const extents = new WeakMap<Stroke, {x:number;y:number;rx:number;ry:number}>();
+function bounds(stroke:Stroke) {
+  const hit=extents.get(stroke);
+  if(hit) return hit;
+  let left=Infinity, right=-Infinity, top=Infinity, bottom=-Infinity;
+  for(const {x,y} of stroke.points){
+    left=Math.min(x,left);right=Math.max(x,right);
+    top=Math.min(y,top);bottom=Math.max(y,bottom);
+  }
+  const box={x:(left+right)/2,y:(top+bottom)/2,rx:(right-left)/2,ry:(bottom-top)/2};
+  extents.set(stroke,box);
+  return box;
+}
+
 // Rasterize each stroke once in viewport coordinates, before alpha masks,
 // clipping groups and layer effects are combined in screen space.
 export function viewportLayer(view:DOMMatrix,width:number,height:number,k:Transform) {
@@ -40,5 +55,17 @@ export function viewportLayer(view:DOMMatrix,width:number,height:number,k:Transf
       ctx.restore();
     }
   }
-  return { matrix, key, paint };
+  function paintCommitted(ctx:CanvasRenderingContext2D,stroke:Stroke,tint?:string){
+    if(stroke.points.length && ['brush','pencil','eraser'].includes(stroke.tool)){
+      const {x,y,rx,ry}=bounds(stroke);
+      const {a,b,c,d,e,f}=matrix;
+      const pad=32+scale*stroke.size*(stroke.pressureMapping?.stamp ? 8 : 3);
+      const dx=Math.abs(a*x+c*y+e-ctx.canvas.width/2);
+      const dy=Math.abs(b*x+d*y+f-ctx.canvas.height/2);
+      if(dx>ctx.canvas.width/2+Math.abs(a)*rx+Math.abs(c)*ry+pad ||
+         dy>ctx.canvas.height/2+Math.abs(b)*rx+Math.abs(d)*ry+pad) return;
+    }
+    paint(ctx,stroke,tint);
+  }
+  return { matrix, key, paint, paintCommitted };
 }

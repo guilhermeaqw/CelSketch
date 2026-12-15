@@ -19,18 +19,3 @@
 .layout-dialog footer {display:flex;gap:8px;justify-content:flex-end}
 .layout-trigger .dropdown-item[aria-checked=true] svg {color:var(--signal)}
 .layout-trigger .layout-error {white-space:normal;color:var(--text-main);padding:8px;font-size:12px}
-
-/* The seam above the document tabs is the only hit area while idle. */
-.action-reveal { position:relative; height:0; flex:none; z-index:95; }
-.action-reveal::before { content:""; position:absolute; inset:-1px 0 auto; height:5px; }
-.action-reveal button {
-  position:absolute; left:50%; top:1px; display:flex; align-items:center; gap:7px;
-  font-size:12px; padding:6px 12px; transform:translate(-50%,-3px); opacity:0;
-  color:var(--text-main); background:var(--bg-panel); border:1px solid var(--studio-line);
-  border-radius:0 0 8px 8px; box-shadow:var(--control-shadow); cursor:pointer; pointer-events:none;
-  transition:opacity 120ms,transform 140ms;
-}
-.action-reveal:is(:hover,:focus-within) button { pointer-events:auto;opacity:1;transform:translate(-50%,0) }
-.action-reveal button:hover { background:var(--studio-selected) }
-.app-shell[data-drawing-focus=true] .action-reveal {display:none}
-@media(prefers-reduced-motion:reduce){.action-reveal button{transition:none}}
