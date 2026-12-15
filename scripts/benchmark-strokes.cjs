@@ -72,9 +72,7 @@ app.whenReady().then(async()=>{
     await pause(450);
   }
   if(recording){
-    await js("document.querySelector('.scene-actions [aria-label]').parentNode.querySelector('button[aria-expanded]').click()");
-    await pause(100);
-    await js("document.querySelector('.scene-tools button[data-recording]').click()");
+    await js("document.querySelector('.scene-actions button[data-recording]').click()");
     await pause(180);
     await js("document.querySelector('.rec-actions details').open=true; document.querySelector('.rec-actions details button').click()");
     await pause(90);

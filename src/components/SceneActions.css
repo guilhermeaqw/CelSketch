@@ -5,8 +5,8 @@
 }
 .scene-actions button { font-size:11px; }
 :is(.scene-actions,.scene-tools) button:disabled { opacity:.46; cursor:default; }
-.scene-actions button[data-live] { color:var(--text-main); gap:4px; }
-.scene-actions button[data-live]::before { content:''; background:#fc636b; width:5px; height:5px; border-radius:50%; }
+.scene-actions button[data-live] { position:relative; color:var(--text-main); }
+.scene-actions button[data-live]::before { content:''; position:absolute;right:1px;top:2px;background:#fc636b; width:5px; height:5px; border-radius:50%; }
 .scene-tools {
   position:fixed; width:215px; max-height:calc(100vh - 85px); overflow:auto; box-sizing:border-box;
   z-index:3000; border:1px solid var(--studio-line); border-radius:10px; padding:5px;
@@ -20,6 +20,7 @@
 :is(.scene-actions,.scene-tools) button:is(:hover,:focus-visible,[aria-expanded=true]):enabled {background:var(--studio-selected);color:var(--text-main)}
 @container(max-width:410px){.scene-actions .scene-history{display:none}}
 
-.scene-references>div{display:none;padding-left:18px;border-inline-start:1px solid var(--studio-line);margin-inline-start:15px}
-.scene-references:is(:hover,:focus-within)>div{display:block}
-.scene-references>div button{font-size:11px;color:var(--text-muted)}
+.scene-actions [aria-pressed=true] {color:var(--signal)}
+.scene-actions button[data-ref-btn] {margin-inline-start:3px}
+.scene-tools.scene-reference-options {width:170px}
+@container(max-width:360px){.scene-actions button{padding:0 3px}}

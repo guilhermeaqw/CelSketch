@@ -408,8 +408,7 @@ app.whenReady().then(async () => {
         await sleep(100);
 
         // Test REC & Guias popovers
-        await sceneActions();
-        const recBtn = Array.from(document.querySelectorAll('.scene-tools button')).find(b => /Gravação/i.test(b.textContent || ''));
+        const recBtn = document.querySelector('.scene-actions [data-recording]');
         recBtn && recBtn.click();
         await sleep(120);
         const recEl = document.querySelector('[data-tb-popover]');
@@ -417,12 +416,11 @@ app.whenReady().then(async () => {
         window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
         await sleep(100);
 
-        await sceneActions();
-        const guiasBtn = Array.from(document.querySelectorAll('.scene-tools button')).find(b => /Guias/i.test(b.textContent || ''));
-        guiasBtn && guiasBtn.click();
+        Array.from(document.querySelectorAll('.menu-btn')).find(b=>b.textContent.trim()==='Exibir').click();
         await sleep(120);
-        const guiasEl = document.querySelector('[data-tb-popover]');
-        const guiasPopoverOpen = Boolean(guiasEl) && /grade 12-field/i.test(guiasEl.innerText);
+        Array.from(document.querySelectorAll('.dropdown-item')).find(b=>b.textContent.includes('Guias e animação')).click();
+        await sleep(120);
+        const guiasPopoverOpen = Array.from(document.querySelectorAll('.dropdown-item')).some(b=>/grade 12-field/i.test(b.innerText)) && !toolbarTexts.some(t=>/Guias|Traço|Notas|Referências|Gravação/i.test(t));
         window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
         await sleep(100);
 
@@ -791,10 +789,8 @@ app.whenReady().then(async () => {
         // v1.8.0 + v1.8.2 Test 1: Docked Checklist & Anotações panel + Custom Categories + Multiple Checklists (Scene + Global scopes)
         let notesChecklistWorked = false;
         let notesDockedMultiChecklistWorked = false;
-        await sceneActions();
         const notesBtn = document.querySelector('[data-notes-btn="true"]');
         if (notesBtn) {
-          if (!notesBtn.isConnected) await sceneActions();
           document.querySelector('[data-notes-btn]').click();
           await sleep(160);
           const notesPanel = document.querySelector('[data-notes-panel="true"]');
@@ -883,17 +879,14 @@ app.whenReady().then(async () => {
             notesChecklistWorked = Boolean(todoItem && doneItem && globalTaskVisible && sceneTaskPersisted);
           }
           // Close notes panel cleanly
-          if (!notesBtn.isConnected) await sceneActions();
           document.querySelector('[data-notes-btn]').click();
           await sleep(80);
         }
 
         // v1.8.0 Test 2: Per-Scene Reference Board isolation across scene tabs!
         let perSceneRefBoardIsolated = false;
-        await sceneActions();
         const refBtn = document.querySelector('[data-ref-btn="true"]');
         if (refBtn) {
-          if (!refBtn.isConnected) await sceneActions();
           document.querySelector('[data-ref-btn]').click();
           await sleep(220);
           const addRefNoteBtn = document.querySelector('[data-ref-window] button[title="Adicionar Nota de Texto"]');
@@ -922,7 +915,6 @@ app.whenReady().then(async () => {
               }
             }
           }
-          if (!refBtn.isConnected) await sceneActions();
           document.querySelector('[data-ref-btn]').click();
           await sleep(80);
         }

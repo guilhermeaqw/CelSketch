@@ -93,13 +93,12 @@ async function run() {
   await input('[data-new-project-width]', '960');
   await input('[data-new-project-height]', '540');
   await click('[data-new-project-create]');
-  await click(".scene-actions button[aria-label='Ações da cena']");
-  await click('.scene-tools button[data-recording]');
+  await click('.scene-actions button[data-recording]');
   await click('.rec-actions button','Iniciar gravação');
   const live = '.scene-actions button[data-live]';
   const {x,y} = await until('REC active and drawing canvas ready', () => js(`(() => {
     const c = document.querySelector('[data-drawing-canvas]');
-    if (!c || document.querySelector('${live}')?.textContent.trim()!=='REC') return;
+    if (!c || document.querySelector('${live}')?.dataset.recording!=='true') return;
     const r=c.getBoundingClientRect(), x=Math.round(r.left+r.width/2), y=Math.round(r.top+r.height/2);
     if (document.elementFromPoint(x,y)===c) return {x,y};
   })()`));
@@ -116,7 +115,7 @@ async function run() {
     send('mouseUp',16);
     await js('window.qaUp');
   }
-  await click(live,'REC');
+  await click(live);
   const count = selector => js(`Number(document.querySelector('${selector}')?.textContent.match(/([0-9]+) quadros/)?.[1])`);
   await until('recorded strokes', async () => (await count('.rec-actions strong')) >= strokes);
   await click('.rec-actions button','Ver timelapse');

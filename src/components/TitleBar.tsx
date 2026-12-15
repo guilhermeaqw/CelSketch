@@ -2,14 +2,13 @@ import {deleteReel} from '../store/recordings';
 import './TimelapseStudio.css';
 import { createPortal } from 'react-dom';
 import { LayoutDialog } from './LayoutDialog';
-import { Check,Ellipsis,Images,ChevronRight,RotateCcw,Video } from 'lucide-react';
+import { Check,Ellipsis,Images,Video } from 'lucide-react';
 import { useMenuCommands } from './useCommandShortcuts';
 import { names, panels, useLayoutStore,type ProfileEdit } from '../store/panelLayout';
 import './SceneActions.css';
 import { RecentProjectsDialog } from './RecentProjectsDialog';
 import { TitleMenu } from './TitleMenu';
 import { CommandPalette } from './CommandPalette';
-import { PenTool as WorkspacePen } from 'lucide-react';
 import React, { useState, useRef, useEffect } from 'react';
 import {
   Minus,
@@ -17,7 +16,6 @@ import {
   X,
   Undo2,
   Redo2,
-  Grid3X3,
   Download,
   Camera,
   Sparkles,
@@ -47,6 +45,26 @@ export const TitleBar: React.FC<{
   commandsBlocked: boolean;
 }> = ({ onOpenWheel, onToggleFocus, commandsBlocked, actionsHost }) => {
   const more = useRef<HTMLButtonElement>(null);
+  const recordingButton=useRef<HTMLButtonElement>(null);
+  const [refMenu,setRefMenu]=useState<{left:number;top:number}|null>(null);
+  const refDelay=useRef<number>();
+  function hideRefs(){
+    clearTimeout(refDelay.current);
+    setRefMenu(null);
+  }
+  function leaveRefs(){
+    clearTimeout(refDelay.current);
+    refDelay.current=window.setTimeout(()=>setRefMenu(null),180);
+  }
+  function revealRefs(button:HTMLButtonElement,delay:number){
+    clearTimeout(refDelay.current);
+    const rect=button.getBoundingClientRect();
+    refDelay.current=window.setTimeout(()=>{
+      setActions(null);
+      setOpenPopover(null);
+      setRefMenu({left:Math.max(8,rect.right-170),top:rect.bottom+4});
+    },delay);
+  }
   const [compact,setCompact] = useState(false);
   const [actions,setActions] = useState<{left:number;top:number}|null>(null);
   const shortcuts = useHarmonyStore(s => s.customShortcuts);
@@ -175,6 +193,7 @@ export const TitleBar: React.FC<{
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
       const target = e.target as HTMLElement | null;
+      if(!target?.closest('[data-ref-btn],.scene-reference-options')) hideRefs();
       if (!target?.closest('.scene-actions, .scene-tools')) setActions(null);
       if (menuRef.current && target && !menuRef.current.contains(target) && !layoutRef.current?.contains(target)) {
         setOpenMenu(null);
@@ -189,6 +208,7 @@ export const TitleBar: React.FC<{
     };
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        hideRefs();
         setActions(null);
         setOpenMenu(null);
         setOpenPopover(null);
@@ -203,22 +223,23 @@ export const TitleBar: React.FC<{
   }, []);
 
   useEffect(() => {
-    const dismiss = () => { setActions(null); setOpenPopover(null); };
+    const dismiss = () => { hideRefs(); setActions(null); setOpenPopover(null); };
     if (!actionsHost || commandsBlocked) dismiss();
     const observer = new ResizeObserver(([entry])=>setCompact(entry.contentRect.width<=410));
     if(actionsHost?.parentElement) observer.observe(actionsHost.parentElement);
     window.addEventListener('resize',dismiss);
-    return () => { observer.disconnect(); window.removeEventListener('resize',dismiss); };
+    return () => { clearTimeout(refDelay.current); observer.disconnect(); window.removeEventListener('resize',dismiss); };
   }, [actionsHost, commandsBlocked]);
 
-  const showActions = (kind?: 'guides'|'stroke'|'rec') => {
-    const rect = more.current?.getBoundingClientRect();
+  const showActions = (kind?: 'rec') => {
+    hideRefs();
+    const rect = (kind?recordingButton:more).current?.getBoundingClientRect();
     if (!rect) return;
     const width = kind === 'rec' ? 250 : 215;
     const pos = {left:Math.max(8,Math.min(rect.right-width,window.innerWidth-width-10)),top:rect.bottom+5};
     setOpenMenu(null);
     setActions(!kind && !actions ? pos : null);
-    setOpenPopover(kind ? {...pos,kind} : null);
+    setOpenPopover(kind && openPopover?.kind!==kind ? {...pos,kind} : null);
   };
 
   const handleNewScene = () => {
@@ -627,10 +648,29 @@ export const TitleBar: React.FC<{
         <button className="scene-history" onClick={undo} disabled={!canUndo} title="Desfazer (Ctrl+Z)" aria-label="Desfazer"><Undo2 size={14}/></button>
         <button className="scene-history" onClick={redo} disabled={!canRedo} title="Refazer (Ctrl+Shift+Z)" aria-label="Refazer"><Redo2 size={14}/></button>
         {Math.round(rotation)!==0 && <button onClick={resetRotation} title="Zerar rotação">{Math.round(rotation)}°</button>}
-        {(timelapseRecording || timelapseBusy) && <button data-live onClick={()=>showActions('rec')} title="Gravação de processo">{timelapseBusy ? recProgress+'%' : 'REC'}</button>}
+        <button data-ref-btn aria-label="Referências" aria-pressed={referenceWindowOpen}
+          title="Referências" aria-haspopup="true" aria-expanded={!!refMenu}
+          onPointerEnter={e=>{if(referenceWindowOpen && !actions && !openPopover)revealRefs(e.currentTarget,420)}}
+          onPointerLeave={leaveRefs}
+          onKeyDown={e=>{if(e.key==='ArrowDown'){e.preventDefault();revealRefs(e.currentTarget,0)}}}
+          onContextMenu={e=>{e.preventDefault();revealRefs(e.currentTarget,0)}}
+          onClick={()=>{hideRefs();setActions(null);setOpenPopover(null);toggleReferenceWindow()}}><Images size={14}/></button>
+        <button data-notes-btn aria-label="Notas" aria-pressed={notesPanelOpen}
+          title={pendingSceneTasks?'Notas · '+pendingSceneTasks+' pendentes':'Notas'}
+          onClick={()=>{hideRefs();setActions(null);setOpenPopover(null);toggleNotesPanel()}}><CheckSquare size={14}/></button>
+        <button ref={recordingButton} data-recording={timelapseRecording} data-live={timelapseRecording||timelapseBusy||undefined}
+          aria-label="Gravação" aria-expanded={openPopover?.kind==='rec'} onClick={()=>showActions('rec')}
+          title={timelapseBusy?'Exportando · '+recProgress+'%':timelapseRecording?'Gravando · '+timelapseCount+' quadros':'Gravação'}>
+          <Video size={15}/></button>
         <button ref={more} aria-label="Ações da cena" title="Ações da cena" aria-expanded={!!actions}
           onClick={()=>showActions()}><Ellipsis size={16}/></button>
       </>, actionsHost)}
+      {refMenu && createPortal(<div className="scene-tools scene-reference-options" style={refMenu}
+          onPointerEnter={()=>clearTimeout(refDelay.current)} onPointerLeave={leaveRefs}
+          onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))hideRefs()}}>
+          <button autoFocus={!referenceWindowOpen} onClick={()=>{hideRefs();void window.harmonyAPI?.refOpenPopout?.()}}>Restaurar ao centro</button>
+          <button onClick={()=>{hideRefs();void window.harmonyAPI?.refClosePopout?.()}}>Fechar janela</button>
+        </div>,document.body)}
       {actions && createPortal(
         <div className="scene-tools" style={actions} role="group" aria-label="Ações da cena"
           onKeyDown={e=>{
@@ -647,22 +687,11 @@ export const TitleBar: React.FC<{
           <button onClick={undo} disabled={!canUndo}><Undo2/>Desfazer</button>
           <button onClick={redo} disabled={!canRedo}><Redo2/>Refazer</button>
           </>}
-          <button autoFocus onClick={()=>showActions('stroke')}><WorkspacePen/>Traço<ChevronRight/></button>
-          <button data-active={showGrid || perspectiveMode>0 || symmetryMode==='vertical'} onClick={()=>showActions('guides')}><Grid3X3/>Guias<ChevronRight/></button>
           {workspace==='animation' && <button aria-pressed={hasCameraLayer && cameraViewMode}
             onClick={()=>hasCameraLayer ? toggleCameraViewMode() : addCameraLayer()}><Camera/>{hasCameraLayer?'Visão da câmera':'Adicionar câmera'}</button>}
-          <div className="scene-references">
-            <button data-ref-btn aria-pressed={referenceWindowOpen} onClick={toggleReferenceWindow} title="Abrir referências"><Images/>Referências<ChevronRight/></button>
-            <div>
-              <button onClick={()=>void window.harmonyAPI?.refOpenPopout?.()}>Restaurar ao centro</button>
-              <button onClick={()=>void window.harmonyAPI?.refClosePopout?.()}>Fechar janela</button>
-            </div>
-          </div>
-          <button data-notes-btn aria-pressed={notesPanelOpen} onClick={toggleNotesPanel}><CheckSquare/>Notas{pendingSceneTasks>0 && <small>{pendingSceneTasks}</small>}</button>
           {postProcessActive && <button aria-pressed={postVisible} onClick={()=>showPost(!postVisible)}><Sparkles/>Pós-produção</button>}
           <hr/>
-          <button data-recording={timelapseRecording} onClick={()=>showActions('rec')}><Video/>Gravação{timelapseCount>0 && <small>{timelapseCount}</small>}<ChevronRight/></button>
-          <button onClick={()=>setExportModalOpen(true)}><Download/>Exportar…</button>
+          <button autoFocus onClick={()=>setExportModalOpen(true)}><Download/>Exportar…</button>
         </div>,document.body)}
       {editingLayout&&<LayoutDialog operation={editingLayout} close={()=>setEditingLayout(undefined)}/>}
       {showRecents && <RecentProjectsDialog paths={recentProjects} onOpen={handleOpenRecent} onClose={() => setShowRecents(false)} />}
