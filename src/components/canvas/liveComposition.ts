@@ -23,7 +23,7 @@ export class LiveComposition {
   }
 
   draw(target: CanvasRenderingContext2D, layers: DrawingLayer[], activeId: string,
-       live: boolean, eco: boolean, dependencies: unknown[], paint: PaintRange) {
+       live: boolean, eco: boolean, dependencies: unknown[], paint: PaintRange, isolatedStack = false) {
     const index = layers.findIndex(l => l.id === activeId);
     const { width, height } = target.canvas;
     // Only ordinary source-over layers can be grouped independently of
@@ -54,9 +54,14 @@ export class LiveComposition {
       }
       return { from, length };
     }
-    const below = longest(0, index);
+    // The adjustment canvas starts transparent. Its whole lower prefix can be
+    // replayed verbatim, including blends and global effects. A mask can read
+    // from the live layer, and a clipped active layer still needs its base.
+    const cachePrefix = isolatedStack && !layers[index].clippingMask &&
+      layers.slice(0, index).every(layer => !layer.maskLayerId);
+    const below = cachePrefix ? { from: 0, length: index } : longest(0, index);
     const above = longest(index + 1, layers.length);
-    const signature = [width, height, matrix.a, matrix.b, matrix.c, matrix.d, matrix.e, matrix.f,
+    const signature = [isolatedStack, width, height, matrix.a, matrix.b, matrix.c, matrix.d, matrix.e, matrix.f,
       target.imageSmoothingEnabled,target.imageSmoothingQuality,eco,!!layers[index].solo,
       !!layers[index].clippingMask,...dependencies];
     const sameView=signature.length===this.signature.length && signature.every((v,i)=>v===this.signature[i]);

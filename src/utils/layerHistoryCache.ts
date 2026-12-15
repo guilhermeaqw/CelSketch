@@ -1,3 +1,4 @@
+import { isDirectStrokeAppend } from '../store/historyBudget.ts';
 import type { Stroke } from '../types/harmony';
 
 interface Bitmap {
@@ -16,6 +17,7 @@ export type LayerBitmapCache = Map<string, Bitmap>;
 const accesses = new WeakMap<LayerBitmapCache, number>();
 
 function matchesPrefix(prefix: Stroke[], strokes: Stroke[]) {
+  if (isDirectStrokeAppend(prefix, strokes)) return true;
   if (prefix.length > strokes.length) return false;
   for (let i = 0; i < prefix.length; i++) {
     if (prefix[i] !== strokes[i]) return false;

@@ -74,6 +74,11 @@ app.whenReady().then(async()=>{
   console.log(report.acceleration);
   await js(`(()=>{
     const c=document.querySelector('[data-drawing-canvas]');
+    window.releases=[];
+    window.addEventListener('pointerup',e=>{
+      const end=e.timeStamp;
+      requestAnimationFrame(()=>requestAnimationFrame(()=>releases.push(performance.now()-end)));
+    },true);
     window.frames=[];window.events=[];window.counts={};
     for(const k of ['getImageData','putImageData','drawImage','clearRect','stroke','fill']){
       const proto=CanvasRenderingContext2D.prototype,fn=proto[k];
@@ -90,7 +95,7 @@ app.whenReady().then(async()=>{
     modifiers:held?['leftButtonDown']:[],x:x+Math.round(270*Math.sin(i/67)),y:y+Math.round(110*Math.sin(i/24))});
   async function run(name,n,stroke=0){
     await pause(300);
-    await js('frames=[];events=[];moves=0;stalls=[];counts={};void 0');
+    await js('frames=[];releases=[];events=[];moves=0;stalls=[];counts={};void 0');
     const before=metrics(),start=performance.now();
     if(!n)await pause(1200);
     for(let i=0;i<n;i++){
@@ -104,10 +109,35 @@ app.whenReady().then(async()=>{
     const end=performance.now(),after=metrics();
     const d=await js(`(()=>{
       function pct(a){a.sort((a,b)=>a-b);return [a.length,...[.5,.95,1].map(x=>Math.round(a[Math.ceil(a.length*x)-1]||0))]}
-      return {frames:pct(frames),events:pct(events),moves,stalls:pct(stalls),counts};
+      return {release:pct(releases),frames:pct(frames),events:pct(events),moves,stalls:pct(stalls),counts};
     })()`);
     const block={name,ms:Math.round(end-start),cpu:Math.round((after[0]-before[0])*1000),gpuProcessCpu:Math.round((after[1]-before[1])*1000),MiB:after[2],...d};
     report.blocks.push(block);save();console.log(JSON.stringify(block));
+  }
+  if(process.argv.includes('--layers')){
+    const count=await js(rows);
+    for(let i=0;i<40;i++){
+      if(i===39 && process.argv.includes('--adjust')){
+        await js("Array.from(document.querySelectorAll('#layer-options button')).find(b=>b.textContent.includes('Nova camada de ajuste')).click()");
+        await pause(200);
+        wc.sendInputEvent({type:'keyDown',keyCode:'Escape'});
+        wc.sendInputEvent({type:'keyUp',keyCode:'Escape'});
+        await pause(150);
+      }
+      await click('.panel-layers [title="Nova camada"]');
+      await wait(rows+'>'+ (count+i+(i===39 && process.argv.includes('--adjust')?1:0)));
+      send('mouseDown',i*13,true);
+      send('mouseMove',i*13+5,true);
+      send('mouseUp',i*13+5,false);
+      await pause(50);
+    }
+    console.log('layers',await js(rows));
+    if(process.argv.includes('--adjust') && await js(rows)!==count+41)throw Error('Missing adjustment');
+    await pause(1500);
+    await run('short',300,15);
+    await run('long',650,650);
+    await run('short',300,15);
+    app.exit(0);return;
   }
   if(process.argv.includes('--compare')){
     await js("window.read=()=>{const c=document.querySelector('[data-drawing-canvas]');return c.getContext('2d').getImageData(0,0,c.width,c.height).data};window.original=read();void 0");

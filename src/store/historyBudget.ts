@@ -21,6 +21,10 @@ const differences = new WeakMap<HistorySnapshot, WeakMap<HistorySnapshot, number
 // Record only the exact prefix created here. Neither end pins evicted history.
 const prefixes = new WeakMap<Stroke[], WeakSet<Stroke[]>>();
 
+export function isDirectStrokeAppend(base: Stroke[], result: Stroke[]) {
+  return prefixes.get(result)?.has(base) === true;
+}
+
 export function appendHistoryStrokes(base: Stroke[], added: Stroke[]): Stroke[] {
   const result = base.concat(added);
   let bytes = estimate(base) + added.length * 8;

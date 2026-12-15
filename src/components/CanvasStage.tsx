@@ -2275,13 +2275,13 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
           idx = look;
         }
       };
-      if (snapshot || isPlaying || stageCtx !== ctx || useOffscreenStage) {
+      if (snapshot || isPlaying || destination !== ctx || useOffscreenStage) {
         paintRange(stageCtx, 0, ordered.length);
       } else {
         liveComposition.draw(stageCtx, ordered, activeLayerId, !!draftStroke || transformActive || ordered.length > capacity, isEcoMode,
           [canvasWidth, canvasHeight, worldWidth, worldHeight, currentFrame, imageTick, lightTable,
             onionSkin, onionPrev, onionNext, viewport?.a, viewport?.b, viewport?.c,
-            viewport?.d, viewport?.e, viewport?.f], paintRange);
+            viewport?.d, viewport?.e, viewport?.f], paintRange, stageCtx !== destination);
       }
       if(stageCtx!==destination)destination.drawImage(stageCtx.canvas,0,0);
       stageCtx=destination;

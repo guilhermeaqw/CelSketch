@@ -21,15 +21,21 @@ let field:HTMLCanvasElement|undefined;
 export function ribbonInk(ctx:CanvasRenderingContext2D,points:Point[],size:number,color:string,mapping:Mapping,live=false){
   const first=points[0];
   if(!first)return;
-  let x=first.x,y=first.y,right=x,bottom=y;
-  let constant=!mapping.inkCode||points.length===1;
-  for(const p of points){
-    if(p.pressure!==first.pressure)constant=false;
-    x=Math.min(x,p.x);y=Math.min(y,p.y);right=Math.max(right,p.x);bottom=Math.max(bottom,p.y);
+  // Uniform pressure needs no texture bounds. Procedural ink can vary with position or time.
+  const code=mapping.inkCode;
+  if(!code || points.length===1){
+    const pressure=first.pressure;
+    let i=0;
+    while(i<points.length && points[i].pressure===pressure)i++;
+    if(i===points.length){
+      ctx.globalAlpha*=code?evaluate(code,pressure??1,first.x,first.y,mapping.seed??0,first.elapsedMs):response(pressure??1,mapping.opacity);
+      return;
+    }
   }
-  if(constant){
-    ctx.globalAlpha*=mapping.inkCode?evaluate(mapping.inkCode,first.pressure??1,x,y,mapping.seed??0,first.elapsedMs):response(first.pressure??1,mapping.opacity);
-    return;
+  let x=first.x,y=first.y,right=x,bottom=y;
+  for(let i=1;i<points.length;i++){
+    const p=points[i];
+    x=Math.min(x,p.x);y=Math.min(y,p.y);right=Math.max(right,p.x);bottom=Math.max(bottom,p.y);
   }
   const pad=size+5;
   x-=pad;y-=pad;
@@ -62,7 +68,7 @@ export function ribbonInk(ctx:CanvasRenderingContext2D,points:Point[],size:numbe
     c.globalAlpha=1;c.stroke();
     c.globalCompositeOperation='source-over';
     const pressure=((a.pressure??1)+(b.pressure??1))/2;
-    c.globalAlpha=mapping.inkCode?evaluate(mapping.inkCode,pressure,b.x,b.y,mapping.seed??0,b.elapsedMs):response(pressure,mapping.opacity);
+    c.globalAlpha=code?evaluate(code,pressure,b.x,b.y,mapping.seed??0,b.elapsedMs):response(pressure,mapping.opacity);
     c.stroke();
     a=b;
   }

@@ -43,7 +43,7 @@ test('live bands retain only unchanged media and respect active solo, clipping a
     const out=create().getContext();
     const layer=id=>({id,type:'drawing'});
     let stack=['a','b','c','d'].map(layer);
-    const render=(active=stack.at(-1).id)=>{
+    const render=(active=stack.at(-1).id, isolated=false)=>{
       const calls=[];
       out.clearRect();
       comp.draw(out,stack,active,true,false,[],(ctx,start,end)=>{
@@ -51,7 +51,7 @@ test('live bands retain only unchanged media and respect active solo, clipping a
           calls.push(i);
           if(!stack.at(-1).solo || i===stack.length-1)ctx.canvas.keys.push(stack[i].id);
         }
-      });
+      },isolated);
       assert.deepEqual(out.canvas.keys,stack.at(-1).solo?[stack.at(-1).id]:stack.map(l=>l.id));
       return calls;
     };
@@ -81,6 +81,17 @@ test('live bands retain only unchanged media and respect active solo, clipping a
       const calls=render(id);
       for(const i of [1,2,3])assert.ok(calls.includes(i),'must not split the live clip group');
     }
+    stack=['a','b','c','adjust','e','f','g'].map(layer);
+    stack[3].adjustment=true;
+    render('g');
+    assert.deepEqual(render('g'),[3,4,5,6]);
+    stack=stack.map((l,i)=>i===1?{...l,opacity:.5}:l);
+    assert.deepEqual(render('g'),[0,1,2,3,4,5,6]);
+    render('g',true);
+    assert.deepEqual(render('g',true),[6]);
+    stack=stack.map(l=>l.adjustment?{...l,maskLayerId:'g'}:l);
+    render('g',true);
+    assert.ok(render('g',true).includes(3));
     comp.clear();
   } finally{global.document=prev}
 });

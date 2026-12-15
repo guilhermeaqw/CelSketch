@@ -1,8 +1,8 @@
 import { viewportLayer } from './canvas/infiniteView';
 import { SlidersHorizontal } from 'lucide-react';
 import './LayerThumbnail.css';
-import { memo, useEffect, useMemo, useRef, useState } from 'react';
-import { useHarmonyStore } from '../store/useHarmonyStore';
+import { memo, useEffect, useMemo, useRef } from 'react';
+import { useHarmonyStore, type HarmonyState } from '../store/useHarmonyStore';
 import type { DrawingLayer, Stroke } from '../types/harmony';
 import { renderStroke } from '../utils/canvasRenderer';
 import { getEffectiveCelSourceFrame, indexFrames } from '../utils/frameIndex';
@@ -64,36 +64,38 @@ export const LayerThumbnail = memo(function LayerThumbnail({ layer }: { layer: D
 
 function DrawingThumbnail({ layer }: { layer: DrawingLayer }) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const previous = useRef<{ strokes: Stroke[]; width: number; height: number }>();
-  const [visible, setVisible] = useState(false);
-  const infinite = useHarmonyStore(s=>s.infiniteCanvas);
-  const width = useHarmonyStore(s => s.canvasWidth);
-  const height = useHarmonyStore(s => s.canvasHeight);
-  const strokes = useHarmonyStore(s => {
-    if (!visible) return undefined;
-    const live = currentLayer(s.layers, layer.id);
-    return live?.frames[getEffectiveCelSourceFrame(live, s.currentFrame)];
-  });
+  const id = layer.id;
 
   useEffect(() => {
-    const observer = new IntersectionObserver(([entry]) => setVisible(entry.isIntersecting));
-    observer.observe(canvas.current!);
-    return () => observer.disconnect();
-  }, []);
-
-  useEffect(() => {
-    if (!visible) return;
     const el = canvas.current!;
-    const ctx = el.getContext('2d');
-    if (!ctx) return;
+    // Only pixels change on pen-up. Subscribe while visible and paint the latest
+    // immutable stroke list once per frame, without a React render per edit.
+    let previous: { strokes: Stroke[]; width: number; height: number; infinite: boolean } | undefined;
+    let unsubscribe: (() => void) | undefined;
+    let request: number | null = null;
     const pending = new Set<HTMLImageElement>();
+    function detachImages() {
+      pending.forEach(img => img.removeEventListener('load', schedule));
+      pending.clear();
+    }
+    function strokesFor(state: HarmonyState) {
+      const live = currentLayer(state.layers, id);
+      return live?.frames[getEffectiveCelSourceFrame(live, state.currentFrame)];
+    }
     const paint = () => {
-      const last = previous.current;
+      request = null;
+      detachImages();
+      const ctx = el.getContext('2d');
+      if (!ctx) return;
+      const state = useHarmonyStore.getState();
+      const { canvasWidth: width, canvasHeight: height, infiniteCanvas: infinite } = state;
+      const strokes = strokesFor(state);
+      const last = previous;
       // Immutable stroke lists allow appending only new marks between edits.
-      const append = last && last.width === width && last.height === height && strokes &&
+      const append = last && last.width === width && last.height === height && last.infinite === infinite && strokes &&
         last.strokes.length <= strokes.length && last.strokes.every((st, i) => strokes[i] === st);
       if (!append) ctx.clearRect(0, 0, el.width, el.height);
-      previous.current = undefined;
+      previous = undefined;
       if (!strokes?.length || !width || !height) return;
       const scale = Math.min(el.width / width, el.height / height);
       ctx.save();
@@ -117,19 +119,40 @@ function DrawingThumbnail({ layer }: { layer: DrawingLayer }) {
         else renderStroke(ctx, st);
       }
       ctx.restore();
-      if (!pending.size) previous.current = { strokes, width, height };
+      if (!pending.size) previous = { strokes, width, height, infinite };
     };
-    let request = 0;
     function schedule() {
-      cancelAnimationFrame(request);
-      request = requestAnimationFrame(paint);
+      if (request === null) request = requestAnimationFrame(paint);
     }
-    schedule();
+    function stop() {
+      unsubscribe?.();
+      unsubscribe = undefined;
+      if (request !== null) cancelAnimationFrame(request);
+      request = null;
+      detachImages();
+    }
+    const observer = new IntersectionObserver(entries => {
+      if (!entries[entries.length - 1].isIntersecting) {
+        stop();
+        return;
+      }
+      if (unsubscribe) return;
+      unsubscribe = useHarmonyStore.subscribe((next, prev) => {
+        if (request !== null) return;
+        if (next.canvasWidth !== prev.canvasWidth || next.canvasHeight !== prev.canvasHeight ||
+            next.infiniteCanvas !== prev.infiniteCanvas ||
+            ((next.layers !== prev.layers || next.currentFrame !== prev.currentFrame) &&
+              strokesFor(next) !== strokesFor(prev))) schedule();
+      });
+      schedule();
+    });
+    observer.observe(el);
     return () => {
-      cancelAnimationFrame(request);
-      pending.forEach(img => img.removeEventListener('load', schedule));
+      observer.disconnect();
+      observer.takeRecords();
+      stop();
     };
-  }, [visible, strokes, width, height, infinite]);
+  }, [id]);
 
   return <canvas ref={canvas} width={120} height={72} className="layer-thumbnail" style={layer.background ? { background: "#fff" } : undefined} aria-hidden="true" />;
 }

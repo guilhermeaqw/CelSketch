@@ -66,3 +66,15 @@ for(const id of dryModule.exports.dryIds)test(id+' uses every node and reproduce
   assert.equal(positions.length,graph.nodes.length+4);
   assert.equal(new Set(graph.nodes.map(n=>n.kind)).size,6);
 });
+
+test('cached instructions preserve replay across interleaved programs and growing code',()=>{
+  const ramp=[{kind:'time',wave:'ramp',frequency:1,amount:1}];
+  const pulse=[{kind:'time',wave:'pulse',frequency:1,amount:1}];
+  for(const ms of [100,750,250,1500]){
+    const phase=(ms/1000)%1;
+    assert.equal(evaluate(ramp,0,0,0,0,ms),1-(1-phase));
+    assert.equal(evaluate(pulse,0,0,0,0,ms),phase<.5?1:0);
+  }
+  ramp.push({kind:'math',a:0,b:0,op:'multiply',weight:1});
+  assert.equal(evaluate(ramp,0,0,0,0,500),.25);
+});
