@@ -4,6 +4,7 @@ export interface NewSceneSettings {
   height: number;
   fps: number;
   frames: number;
+  infiniteCanvas?: boolean;
 }
 
 export type LibraryAction = 'new' | 'warmup' | NewSceneSettings;

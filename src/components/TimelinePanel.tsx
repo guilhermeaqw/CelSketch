@@ -762,6 +762,7 @@ export const TimelinePanel: React.FC<{ hidden?: boolean }> = ({ hidden = false }
                 <button className="icon-btn" onClick={() => addLayer()} title="Nova Layer">
                   <Plus size={13} /> Nova camada
                 </button>
+                <button className="icon-btn" onClick={()=>window.dispatchEvent(new Event('celsketch:layer-graph'))}>Nós de camadas</button>
                 <button className="icon-btn" onClick={createAdjustment}>
                   <SlidersHorizontal size={13} /> Nova camada de ajuste
                 </button>

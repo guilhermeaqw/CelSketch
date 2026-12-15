@@ -1,3 +1,4 @@
+import { useMenuCommands } from './useCommandShortcuts';
 import { names, panels, useLayoutStore } from '../store/panelLayout';
 import './TopToolbar.css';
 import { RecentProjectsDialog } from './RecentProjectsDialog';
@@ -38,7 +39,7 @@ export const TitleBar: React.FC<{
   commandsBlocked: boolean;
 }> = ({ onOpenWheel, onToggleFocus, commandsBlocked }) => {
   const [supportExpanded, setSupportExpanded] = useState(true);
-  const wheelKey = useHarmonyStore(s => s.customShortcuts.tool_wheel);
+  const shortcuts = useHarmonyStore(s => s.customShortcuts);
   const hasStudy = useHarmonyStore(s => Boolean(s.study));
   const [illustrationToolbar,setIllustrationToolbar] = useState(() => preference('illustrationToolbar', false));
   const workspace = useStudio(s => s.workspace);
@@ -46,7 +47,6 @@ export const TitleBar: React.FC<{
   const [openPopover, setOpenPopover] = useState<{ kind: 'guides' | 'rec' | 'stroke'; left: number; top: number } | null>(null);
   const [recentProjects, setRecentProjects] = useState<string[]>(() => loadRecentPaths());
   const [showRecents, setShowRecents] = useState(false);
-  const resetKey = useHarmonyStore(s => s.customShortcuts.reset_view);
   const [recProgress, setRecProgress] = useState<number | null>(null);
   const timelapseBusy = recProgress !== null;
   const layoutRef = useRef<HTMLDivElement>(null);
@@ -330,6 +330,7 @@ export const TitleBar: React.FC<{
     }
   };
 
+  const bindCommand=useMenuCommands(commandsBlocked || showRecents,()=>{setOpenMenu(null);setOpenPopover(null)});
   return (
     <>
       {/* Native-style Harmony 27.1 Title + Menu Bar */}
@@ -346,14 +347,14 @@ export const TitleBar: React.FC<{
 
           {/* File Menu */}
           <TitleMenu name="file" label="Arquivo" openMenu={openMenu} setOpenMenu={setOpenMenu}>
-            <button role="menuitem" className="dropdown-item" onClick={handleNewScene}>
+            <button role="menuitem" className="dropdown-item" {...bindCommand('menu:new', 'Novo projeto', handleNewScene)}>
               <span>Novo projeto</span><span style={{ color: '#888' }}>Ctrl+N</span>
             </button>
-            <button role="menuitem" className="dropdown-item" onClick={handleOpen}>
+            <button role="menuitem" className="dropdown-item" {...bindCommand('menu:open', 'Abrir projeto…', handleOpen)}>
               <span>Abrir projeto…</span><span style={{ color: '#888' }}>Ctrl+O</span>
             </button>
             <TitleMenu label="Projetos recentes">
-              <button role="menuitem" className="dropdown-item" onClick={() => { setOpenMenu(null); setShowRecents(true); }}>
+              <button role="menuitem" className="dropdown-item" {...bindCommand('menu:recent', 'Ver todos os projetos…', () => { setOpenMenu(null); setShowRecents(true); })}>
                 <span>Ver todos os projetos…</span>
               </button>
               {recentProjects.length > 0 && <div className="dropdown-sep" />}
@@ -365,27 +366,27 @@ export const TitleBar: React.FC<{
               ))}
             </TitleMenu>
             <TitleMenu label="Importar">
-              <button role="menuitem" className="dropdown-item" onClick={handleImportArtwork}>
+              <button role="menuitem" className="dropdown-item" {...bindCommand('menu:artwork', 'Importar desenho…', handleImportArtwork)}>
                 <span>Importar desenho…</span>
               </button>
-              <button role="menuitem" className="dropdown-item" onClick={handleImportAudio}>
+              <button role="menuitem" className="dropdown-item" {...bindCommand('menu:audio', 'Importar áudio…', handleImportAudio)}>
                 <span>Importar áudio…</span>
               </button>
             </TitleMenu>
             <div className="dropdown-sep" />
-            <button role="menuitem" className="dropdown-item" onClick={() => handleSave('save')}>
+            <button role="menuitem" className="dropdown-item" {...bindCommand('menu:save', 'Salvar', () => handleSave('save'))}>
               <span>Salvar</span><span style={{ color: '#888' }}>Ctrl+S</span>
             </button>
-            <button role="menuitem" className="dropdown-item" onClick={() => handleSave('saveAs')}>
+            <button role="menuitem" className="dropdown-item" {...bindCommand('menu:saveAs', 'Salvar como…', () => handleSave('saveAs'))}>
               <span>Salvar como…</span><span style={{ color: '#888' }}>Ctrl+Shift+S</span>
             </button>
             <div className="dropdown-sep" />
             <button role="menuitem"
               className="dropdown-item"
-              onClick={() => {
+              {...bindCommand('menu:export', 'Exportar…', () => {
                 setOpenMenu(null);
                 setExportModalOpen(true);
-              }}
+              })}
             >
               <span>Exportar…</span>
             </button>
@@ -397,7 +398,7 @@ export const TitleBar: React.FC<{
               className="dropdown-item"
               disabled={!canUndo}
               style={{ opacity: canUndo ? 1 : 0.45 }}
-              onClick={() => { undo(); setOpenMenu(null); }}
+              {...bindCommand('menu:undo', 'Desfazer', () => { undo(); setOpenMenu(null); }, !canUndo)}
             >
               <span>Desfazer</span><span style={{ color: '#888' }}>Ctrl+Z</span>
             </button>
@@ -405,15 +406,15 @@ export const TitleBar: React.FC<{
               className="dropdown-item"
               disabled={!canRedo}
               style={{ opacity: canRedo ? 1 : 0.45 }}
-              onClick={() => { redo(); setOpenMenu(null); }}
+              {...bindCommand('menu:redo', 'Refazer', () => { redo(); setOpenMenu(null); }, !canRedo)}
             >
               <span>Refazer</span><span style={{ color: '#888' }}>Ctrl+Shift+Z</span>
             </button>
             <div className="dropdown-sep" />
-            <button role="menuitem" className="dropdown-item" onClick={() => { clearCurrentFrame(); setOpenMenu(null); }}>
+            <button role="menuitem" className="dropdown-item" {...bindCommand('menu:clear', 'Limpar quadro atual', () => { clearCurrentFrame(); setOpenMenu(null); })}>
               <span>Limpar quadro atual</span>
             </button>
-            <button role="menuitem" className="dropdown-item" onClick={() => { duplicateFrameToNext(); setOpenMenu(null); }}>
+            <button role="menuitem" className="dropdown-item" {...bindCommand('menu:duplicate', 'Duplicar quadro', () => { duplicateFrameToNext(); setOpenMenu(null); })}>
               <span>Duplicar quadro</span><span style={{ color: '#888' }}>F6</span>
             </button>
           </TitleMenu>
@@ -423,30 +424,30 @@ export const TitleBar: React.FC<{
             <TitleMenu label="Painéis">
               {panels.map(id=><button key={id} data-panel-toggle={id} role="menuitemcheckbox"
                 className="dropdown-item" aria-checked={!hidden.includes(id)}
-                onClick={()=>useLayoutStore.getState().reveal(workspace,id,!hidden.includes(id))}>
+                {...bindCommand('panel:'+id, names[id], ()=>useLayoutStore.getState().reveal(workspace,id,!hidden.includes(id)))}>
                 <span>{names[id]}</span><span>{!hidden.includes(id)&&'✓'}</span>
               </button>)}
             </TitleMenu>
-            <button role="menuitem" className="dropdown-item" title="Botão direito na tela de desenho" onClick={() => { setOpenMenu(null); onOpenWheel(); }}><span>Menu radial</span><span>{formatShortcutLabel(wheelKey)}</span></button>
+            <button role="menuitem" className="dropdown-item" {...bindCommand('menu:tool_wheel', 'Menu radial', () => { setOpenMenu(null); onOpenWheel(); }, false, 'tool_wheel')}><span>Menu radial</span><span>{formatShortcutLabel(shortcuts.tool_wheel)}</span></button>
             <TitleMenu label="Guias e animação">
-              <button role="menuitem" className="dropdown-item" onClick={() => { toggleOnionSkin(); setOpenMenu(null); }}>
+              <button role="menuitem" className="dropdown-item" {...bindCommand('menu:toggle_onion', 'Onion Skin', () => { toggleOnionSkin(); setOpenMenu(null); }, false, 'toggle_onion')}>
                 <span>Onion Skin</span><span>{onionSkin ? '✓' : ''}</span>
               </button>
-              <button role="menuitem" className="dropdown-item" onClick={() => { toggleLightTable(); setOpenMenu(null); }}>
+              <button role="menuitem" className="dropdown-item" {...bindCommand('menu:toggle_light_table', 'Light Table', () => { toggleLightTable(); setOpenMenu(null); }, false, 'toggle_light_table')}>
                 <span>Light Table</span><span>{lightTable ? '✓' : ''}</span>
               </button>
-              <button role="menuitem" className="dropdown-item" onClick={() => { toggleGrid(); setOpenMenu(null); }}>
+              <button role="menuitem" className="dropdown-item" {...bindCommand('menu:grid', 'Grade 12-Field', () => { toggleGrid(); setOpenMenu(null); })}>
                 <span>Grade 12-Field</span><span>{showGrid ? '✓' : ''}</span>
               </button>
-              <button role="menuitem" className="dropdown-item" onClick={() => { toggleSymmetry(); setOpenMenu(null); }}>
+              <button role="menuitem" className="dropdown-item" {...bindCommand('menu:symmetry', 'Simetria Vertical', () => { toggleSymmetry(); setOpenMenu(null); })}>
                 <span>Simetria Vertical</span><span>{symmetryMode === 'vertical' ? '✓' : ''}</span>
               </button>
               <button role="menuitem"
                 className="dropdown-item"
-                onClick={() => {
+                {...bindCommand('menu:perspective', 'Régua de Perspectiva', () => {
                   setPerspectiveMode(((perspectiveMode + 1) % 5) as 0 | 1 | 2 | 3 | 4);
                   setOpenMenu(null);
-                }}
+                })}
               >
                 <span>Régua de Perspectiva</span>
                 <span style={{ color: perspectiveMode > 0 ? '#60a5fa' : '#888' }}>
@@ -454,52 +455,52 @@ export const TitleBar: React.FC<{
                 </span>
               </button>
               <div className="dropdown-sep" />
-              <button role="menuitem" className="dropdown-item" onClick={() => { toggleCameraFrame(); setOpenMenu(null); }}>
+              <button role="menuitem" className="dropdown-item" {...bindCommand('menu:cameraFrame', 'Moldura de Câmera', () => { toggleCameraFrame(); setOpenMenu(null); })}>
                 <span>Moldura de Câmera</span><span>{showCameraFrame ? '✓' : ''}</span>
               </button>
             </TitleMenu>
             <TitleMenu label="Referências e notas">
-              <button role="menuitem" className="dropdown-item" data-action="reference" onClick={() => { window.dispatchEvent(new Event('celsketch:edit-study')); setOpenMenu(null); }}>{hasStudy ? 'Editar referência 3D…' : 'Adicionar referência 3D…'}</button>
-              <button role="menuitem" className="dropdown-item" onClick={() => { toggleReferenceWindow(); setOpenMenu(null); }}>
+              <button role="menuitem" className="dropdown-item" data-action="reference" {...bindCommand('menu:study', 'Referência 3D', () => { window.dispatchEvent(new Event('celsketch:edit-study')); setOpenMenu(null); })}>{hasStudy ? 'Editar referência 3D…' : 'Adicionar referência 3D…'}</button>
+              <button role="menuitem" className="dropdown-item" {...bindCommand('menu:toggle_ref', 'Janela de Referência (Cena)', () => { toggleReferenceWindow(); setOpenMenu(null); }, false, 'toggle_ref')}>
                 <span>Janela de Referência (Cena)</span><span>{referenceWindowOpen ? '✓' : ''}</span>
               </button>
-              <button role="menuitem" className="dropdown-item" onClick={() => { toggleNotesPanel(); setOpenMenu(null); }}>
+              <button role="menuitem" className="dropdown-item" {...bindCommand('menu:toggle_notes', 'Notas ({formatShortcutLabel(shortcuts.toggle_notes)})', () => { toggleNotesPanel(); setOpenMenu(null); }, false, 'toggle_notes')}>
                 <span>Notas (Alt+N)</span><span>{notesPanelOpen ? '✓' : ''}</span>
               </button>
             </TitleMenu>
             <div className="dropdown-sep" />
-            <button role="menuitem" className="dropdown-item" onClick={() => { resetView(); setOpenMenu(null); }}>
-              <span>Restaurar visualização</span><span style={{ color: '#888' }}>{formatShortcutLabel(resetKey)}</span>
+            <button role="menuitem" className="dropdown-item" {...bindCommand('menu:reset_view', 'Restaurar visualização', () => { resetView(); setOpenMenu(null); }, false, 'reset_view')}>
+              <span>Restaurar visualização</span><span style={{ color: '#888' }}>{formatShortcutLabel(shortcuts.reset_view)}</span>
             </button>
           </TitleMenu>
 
           {/* Insert / Scene Menu */}
           <TitleMenu name="insert" label="Inserir" openMenu={openMenu} setOpenMenu={setOpenMenu} width={215}>
-            <button role="menuitem" className="dropdown-item" onClick={() => { addLayer(); setOpenMenu(null); }}>
+            <button role="menuitem" className="dropdown-item" {...bindCommand('menu:layer', 'Nova Camada de Desenho', () => { addLayer(); setOpenMenu(null); })}>
               <span>Nova Camada de Desenho</span><span style={{ color: '#888' }}>Ctrl+R</span>
             </button>
-            <button role="menuitem" className="dropdown-item" onClick={() => { addCameraLayer(); setOpenMenu(null); }}>
+            <button role="menuitem" className="dropdown-item" {...bindCommand('menu:camera', 'Câmera 2D Animável', () => { addCameraLayer(); setOpenMenu(null); })}>
               <span>Câmera 2D Animável</span><span style={{ color: '#888' }}>{hasCameraLayer ? 'Selecionar' : '+'}</span>
             </button>
             <div className="dropdown-sep" />
-            <button role="menuitem" className="dropdown-item" onClick={() => { togglePlay(); setOpenMenu(null); }}>
-              <span>Reproduzir / parar</span><span style={{ color: '#888' }}>Shift+Space</span>
+            <button role="menuitem" className="dropdown-item" {...bindCommand('menu:toggle_play', 'Reproduzir / parar', () => { togglePlay(); setOpenMenu(null); }, false, 'toggle_play')}>
+              <span>Reproduzir / parar</span><span style={{ color: '#888' }}>{formatShortcutLabel(shortcuts.toggle_play)}</span>
             </button>
           </TitleMenu>
 
           {/* Filtros & Efeitos Menu */}
           <TitleMenu name="filters" label="Filtros" openMenu={openMenu} setOpenMenu={setOpenMenu} width={260}>
-            <button role="menuitem" className="dropdown-item" onClick={() => { setHsvModalOpen(true); setOpenMenu(null); }}>
+            <button role="menuitem" className="dropdown-item" {...bindCommand('menu:hsv', 'Matiz e saturação…', () => { setHsvModalOpen(true); setOpenMenu(null); })}>
               <span>Matiz e saturação…</span><span className="filter-shortcut">Ctrl+U</span>
             </button>
-            <button role="menuitem" className="dropdown-item" onClick={() => { setLevelsModalOpen(true); setOpenMenu(null); }}>
+            <button role="menuitem" className="dropdown-item" {...bindCommand('menu:levels', 'Níveis…', () => { setLevelsModalOpen(true); setOpenMenu(null); })}>
               <span>Níveis…</span><span className="filter-shortcut">Ctrl+L</span>
             </button>
-            <button role="menuitem" className="dropdown-item" onClick={() => { setBlurModalOpen(true); setOpenMenu(null); }}>
+            <button role="menuitem" className="dropdown-item" {...bindCommand('menu:blur', 'Desfoque…', () => { setBlurModalOpen(true); setOpenMenu(null); })}>
               <span>Desfoque…</span><span className="filter-shortcut">Ctrl+Shift+B</span>
             </button>
             <div className="dropdown-sep" />
-            <button role="menuitem" className="dropdown-item" onClick={() => { showPost(true); setOpenMenu(null); }}>
+            <button role="menuitem" className="dropdown-item" {...bindCommand('menu:post', 'Pós-produção', () => { showPost(true); setOpenMenu(null); })}>
               <span>Pós-produção</span>
               <span style={{ color: postProcessActive ? '#60a5fa' : '#888', fontWeight: postProcessActive ? 600 : 400 }}>
                 {postProcessActive ? 'Ativa' : ''}
@@ -508,11 +509,11 @@ export const TitleBar: React.FC<{
           </TitleMenu>
 
           <TitleMenu name="options" label="Opções" openMenu={openMenu} setOpenMenu={setOpenMenu} width={260}>
-            <button role="menuitem" className="dropdown-item" onClick={() => { setSettingsModalOpen(true); setOpenMenu(null); }}>
+            <button role="menuitem" className="dropdown-item" {...bindCommand('menu:settings', 'Configurações e atalhos…', () => { setSettingsModalOpen(true); setOpenMenu(null); })}>
               <span>Configurações e atalhos…</span>
             </button>
             <button role="menuitemcheckbox" aria-checked={autoSaveEnabled} className="dropdown-item"
-              onClick={() => { setAutoSaveEnabled(!autoSaveEnabled); setOpenMenu(null); }}>
+              {...bindCommand('menu:autoSave', 'Salvamento automático', () => { setAutoSaveEnabled(!autoSaveEnabled); setOpenMenu(null); })}>
               <span>Salvamento automático ({autoSaveIntervalSec} s)</span>
               <span aria-hidden="true">{autoSaveEnabled && '✓'}</span>
             </button>
@@ -540,16 +541,16 @@ export const TitleBar: React.FC<{
             ]}/>
           <div ref={layoutRef} className="layout-trigger">
             <TitleMenu name="layout" label="Layout" openMenu={openMenu} setOpenMenu={setOpenMenu} width={224}>
-              {(['animation','illustration'] as const).map(space => <button role="menuitem" key={space} className="dropdown-item" onClick={() => { useStudio.getState().switchWorkspace(space); setOpenMenu(null); }}>
+              {(['animation','illustration'] as const).map(space => <button role="menuitem" key={space} className="dropdown-item" {...bindCommand('menu:'+space, space==='animation'?'Animação':'Ilustração', () => { useStudio.getState().switchWorkspace(space); setOpenMenu(null); })}>
                 <span>{space === 'animation' ? 'Animação' : 'Ilustração'}</span><span>{workspace === space && '✓'}</span>
               </button>)}
-              {workspace === 'illustration' && <button className="dropdown-item" role="menuitemcheckbox" aria-checked={illustrationToolbar} onClick={()=>{
+              {workspace === 'illustration' && <button className="dropdown-item" role="menuitemcheckbox" aria-checked={illustrationToolbar} {...bindCommand('menu:toolbar', 'Barra de ações', ()=>{
                 remember('illustrationToolbar', !illustrationToolbar);
                 setIllustrationToolbar(!illustrationToolbar); setOpenMenu(null);
-              }}><span>Barra de ações</span><span>{illustrationToolbar && '✓'}</span></button>}
+              })}><span>Barra de ações</span><span>{illustrationToolbar && '✓'}</span></button>}
 
               <div className="dropdown-sep" />
-              <button role="menuitem" className="dropdown-item" onClick={()=>{useLayoutStore.getState().reset(workspace);setOpenMenu(null)}}>Restaurar layout</button>
+              <button role="menuitem" className="dropdown-item" {...bindCommand('menu:resetLayout', 'Restaurar layout', ()=>{useLayoutStore.getState().reset(workspace);setOpenMenu(null)})}>Restaurar layout</button>
             </TitleMenu>
           </div>
           <button className="win-ctrl-btn" onClick={() => window.harmonyAPI?.minimize()} title="Minimize">

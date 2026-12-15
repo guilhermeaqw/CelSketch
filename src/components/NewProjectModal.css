@@ -1,0 +1,19 @@
+.project-form .project-expandable {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.project-form .project-expandable input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--accent);
+  cursor: inherit;
+}
+
+.project-form #project-expandable-hint {
+  line-height: 1.5;
+}

@@ -177,6 +177,19 @@ app.whenReady().then(async()=>{
     await expect("document.querySelector('.layer-adjustments input').value==='5'");
     console.log('PASS tool shortcut and editable adjustment layer');w.destroy();app.exit(0);return;
   }
+  if(process.argv.includes('--graph-check')){
+    const act=async s=>{await js(s);await pause(210)};
+    const expect=async s=>{if(!await js(s))throw Error(s)};
+    await act("document.querySelector('[aria-controls=layer-options]').click()");
+    await act("[...document.querySelectorAll('#layer-options button')].find(b=>b.innerText.includes('Nós de camadas')).click()");
+    await expect("document.querySelectorAll('dialog.nv[open] .nv-node').length===3");
+    await act("document.querySelector('.nv header button').click()");
+    await expect("document.querySelectorAll('.nv-node').length===4");
+    await act("document.querySelector('.nv aside select:last-of-type') && document.querySelector('.nv [aria-label=Fechar]').click()");
+    await act("document.querySelector('.panel-handle').dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true}))");
+    await expect("!!document.querySelector('.tool-shortcut-dialog[open]')");
+    console.log('PASS graph, create layer, panel shortcut');w.destroy();app.exit(0);return;
+  }
   if(process.argv.includes('--ui-check')){
     const click=async (selector,label='')=>{
       await js("Array.from(document.querySelectorAll("+JSON.stringify(selector)+")).find(b=>b.textContent.includes("+JSON.stringify(label)+")).click()");

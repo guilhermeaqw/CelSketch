@@ -37,6 +37,7 @@ export function LayerMenu({adjust, active, selected, size, resize}: {
     <div ref={el=>{panel.current=el;if(el)el.ontoggle=()=>setOpen(el.matches(':popover-open'));}}
       {...{popover:'auto'}} id="layer-options" className="layer-pop" role="group" aria-label="Opções da camada"
       onKeyDown={e=>e.stopPropagation()}>
+      <button onClick={()=>run(()=>window.dispatchEvent(new Event('celsketch:layer-graph')))}>Nós de camadas</button>
       <strong>{multi ? ids.length+' camadas' : active.name}</strong>
       <button onClick={()=>run(()=>{
         const id = actions.addAdjustmentLayer();

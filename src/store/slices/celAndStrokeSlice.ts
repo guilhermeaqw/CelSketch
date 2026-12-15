@@ -1,3 +1,4 @@
+import {fitDrawing} from '../expandCanvas';
 import type { DrawingLayer, LayerTransformKeyframe, PoseTag, Stroke } from '../../types/harmony';
 import type { HarmonyGet, HarmonySet, HarmonyState } from '../types';
 import { renderStroke } from '../../utils/canvasRenderer';
@@ -406,7 +407,7 @@ export const createCelAndStrokeSlice = (set: HarmonySet, _get: HarmonyGet) => ({
       isDirty: true
     })),
   toggleSymmetry: () =>
-    set((s) => ({ symmetryMode: s.symmetryMode === 'none' ? 'vertical' : 'none' })),
+    set((s) => ({ isDirty: true, symmetryMode: s.symmetryMode === 'none' ? 'vertical' : 'none' })),
   setClipboardStrokes: (clipboardStrokes) => set({ clipboardStrokes }),
   copyCurrentFrame: () =>
     set((s) => {
@@ -664,7 +665,7 @@ export const createCelAndStrokeSlice = (set: HarmonySet, _get: HarmonyGet) => ({
       return {
         undoStack: [...s.undoStack.slice(-39), snapshot],
         redoStack: [],
-        layers,
+        ...fitDrawing(s,layers,[finalStroke]),
         isDirty: true
       };
     }),
@@ -702,7 +703,7 @@ export const createCelAndStrokeSlice = (set: HarmonySet, _get: HarmonyGet) => ({
       return {
         undoStack: [...s.undoStack.slice(-39), snapshot],
         redoStack: [],
-        layers,
+        ...fitDrawing(s,layers,newStrokes),
         isDirty: true
       };
     }),

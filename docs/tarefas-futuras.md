@@ -3,14 +3,13 @@
 ## Pendentes
 
 ### Acesso e cores
-- [ ] Definir atalhos pelo botão direito em comandos e painéis, avisando sobre conflitos.
 - [ ] Revisar com UI/UX como forma, cursor e resposta visual indicam o que dá para clicar e arrastar.
 
 ### Próximo passo · Camadas e composição
-- [ ] Alternar entre lista e grafo de camadas, combinando ajustes, texturas e efeitos animados.
+- [ ] Adicionar texturas e efeitos animados ao grafo de camadas.
 
 ### Tela e padrões
-- [ ] Criar tela infinita sem resolução inicial e definir a região de exportação.
+- [ ] Expandir a tela por blocos além de 8.192 px e escolher a região de exportação sem recortar o projeto.
 - [ ] Personalizar dimensões e contornos da tela, incluindo círculo, ondas e formas livres.
 - [ ] Repetir padrões sem emendas no eixo X, Y ou em ambos.
 - [ ] Criar molduras e bordas desenhadas ou texturizadas, com intensidade e distribuição por trecho.
@@ -47,6 +46,12 @@
 ---
 
 ## Concluídas
+
+### 1.26.37
+- [x] Editar camadas, ajustes e conexões de máscara em nós.
+- [x] Atribuir atalhos pelo botão direito em comandos e painéis com aviso de conflito.
+- [x] Destacar áreas de encaixe ao mover painéis.
+- [x] Criar tela expansível até 8.192 px por eixo, com desfazer e refazer.
 
 ### 1.26.36
 

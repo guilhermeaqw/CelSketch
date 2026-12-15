@@ -1,3 +1,4 @@
+import { commandOwner } from './commandKeys';
 import { SHORTCUT_DEFINITIONS, type ShortcutActionId, type ShortcutMap } from '../utils/shortcuts';
 
 // App and CanvasStage also handle keys outside the customizable shortcut map.
@@ -17,10 +18,12 @@ const control:Record<string,string>={
   '=':'Aumentar zoom','-':'Diminuir zoom'
 };
 
-export function toolShortcutConflict(action:ShortcutActionId,combo:string,map:ShortcutMap){
+export function toolShortcutConflict(action:ShortcutActionId|null,combo:string,map:ShortcutMap){
+  if(action && commandOwner(combo))return "Já usado por um comando de menu ou painel.";
   const key=combo.toLowerCase();
   const duplicate=SHORTCUT_DEFINITIONS.find(d=>d.id!==action&&map[d.id]?.toLowerCase()===key);
   if(duplicate)return 'Já usado por '+duplicate.label+'.';
+  if(action==='toggle_ref' && key==='alt+r')return '';
   const parts=key.split('+');
   const base=parts[parts.length-1];
   if(!base||['dead','unidentified','process','altgraph','capslock','numlock','scrolllock','contextmenu',

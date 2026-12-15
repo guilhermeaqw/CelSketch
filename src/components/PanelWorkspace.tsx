@@ -1,3 +1,4 @@
+import { assignCommand } from './useCommandShortcuts';
 import { useEffect, useState, type ReactNode, type PointerEvent as ReactPointer } from 'react';
 import { GripHorizontal, X, Undo2 } from 'lucide-react';
 import { useLayoutStore, names, redock, movePanel, type Group, type Side, type Panel } from '../store/panelLayout';
@@ -147,10 +148,10 @@ export function PanelWorkspace({workspace,focused,contents,children,notes}:{
           className={'panel-unit'+(big?' expanded':'')+(compact?' compact':'')}
           onPointerDownCapture={()=>{if(floating)raise(id)}}
           style={big?{}:floating?{width:w,height:h,left:clamp(g.x,innerWidth-w),top:clamp(g.y,innerHeight-h,60),zIndex:front===id?49:48}:{flex:(bottom?g.w:g.h)+' 1 0%'}}>
-          <div className="panel-handle" onPointerDown={e=>gesture(e,g,id,'move')}
+          <div className="panel-handle" onContextMenu={assignCommand('panel:'+id)} onPointerDown={e=>gesture(e,g,id,'move')}
             onDoubleClick={()=>maximize(big?undefined:id)}>
-            {tabs.map(t=><button key={t} aria-pressed={t===id} aria-label={names[t]}
-              title={names[t]+' · Arraste para mover · Clique duas vezes para '+(big?'restaurar':'ampliar')}
+            {tabs.map(t=><button key={t} onContextMenu={assignCommand('panel:'+t)} aria-pressed={t===id} aria-label={names[t]}
+              title={names[t]+' · Clique direito para atribuir atalho · Arraste para mover · Clique duas vezes para '+(big?'restaurar':'ampliar')}
               onPointerDown={e=>{e.stopPropagation();gesture(e,g,t,'move')}}
               onClick={e=>{if(!e.detail)reveal(workspace,t)}}>
               {compact?<GripHorizontal size={14}/>:names[t]}</button>)}

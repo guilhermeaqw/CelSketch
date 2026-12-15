@@ -252,6 +252,8 @@ export interface RefBoardData {
 }
 
 export interface HarmonyProjectData {
+  symmetryMode?:'vertical'|'none';
+  infiniteCanvas?: boolean;
   version: string;
   name: string;
   width: number;

@@ -1,3 +1,5 @@
+import {NodeView} from './components/NodeView';
+import {useCommandShortcuts} from './components/useCommandShortcuts';
 import { switchBrush } from './store/useHarmonyStore';
 import { RecentColors } from './components/RecentColors';
 import { QuickBrush } from './components/QuickBrush';
@@ -127,6 +129,13 @@ export const App: React.FC = () => {
   const warmup = useHarmonyStore(isWarmup);
   const workspace = useStudio(s => s.workspace);
   const pointer = React.useRef<{ x: number; y: number } | null>(null);
+  const shortcutEditor=useCommandShortcuts();
+  const [graphOpen,setGraphOpen]=useState(false);
+  useEffect(()=>{
+    const show=()=>setGraphOpen(true);
+    window.addEventListener('celsketch:layer-graph',show);
+    return ()=>window.removeEventListener('celsketch:layer-graph',show);
+  },[]);
   const [wheelOrigin,setWheelOrigin] = useState<WheelOrigin | null>(null);
   const openWheel = () => setWheelOrigin(pointer.current ?? { x: window.innerWidth/2, y: window.innerHeight/2 });
   const sceneStrip = React.useRef<HTMLDivElement>(null);
@@ -281,7 +290,7 @@ export const App: React.FC = () => {
 
     const performAction = (action: LibraryAction|null) => {
       const state = useHarmonyStore.getState();
-      if (action && typeof action === 'object') state.createNewScene(action.name, action.width, action.height, action.fps, action.frames);
+      if (action && typeof action === 'object') state.createNewScene(action.name, action.width, action.height, action.fps, action.frames,action.infiniteCanvas);
       if (action === 'new') state.setNewProjectModalOpen(true);
       if (action === 'warmup') state.createWarmupScene();
     };
@@ -753,6 +762,8 @@ export const App: React.FC = () => {
 
   return (
     <div className="app-shell" data-workspace={workspace} data-drawing-focus={focused}>
+      {shortcutEditor}
+      {graphOpen&&<NodeView close={()=>setGraphOpen(false)}/>}
       <EditorUpdateOffer />
       <TitleBar commandsBlocked={closeConfirmOpen || !!wheelOrigin} onToggleFocus={()=>setFocused(value=>!value)}
         onOpenWheel={() => setWheelOrigin({x:window.innerWidth/2,y:window.innerHeight/2})} />

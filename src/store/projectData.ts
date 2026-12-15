@@ -8,6 +8,7 @@ export function projectData(s: HarmonyState) {
   return {
     version: '27.2.0',
     name: s.projectName,
+    symmetryMode:s.symmetryMode,infiniteCanvas:s.infiniteCanvas,
     width: s.canvasWidth,
     height: s.canvasHeight,
     fps: s.fps,

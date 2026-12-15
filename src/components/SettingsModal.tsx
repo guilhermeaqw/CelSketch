@@ -1,3 +1,4 @@
+import { commandOwner } from './commandKeys';
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { colors, defaultTheme, getTheme, setTheme, styles, subscribeTheme, type Theme } from '../theme';
 import { Palette, Keyboard, RotateCcw, Search, Brush, Cpu, Save, X, AlertTriangle } from 'lucide-react';
@@ -65,9 +66,11 @@ export const SettingsModal: React.FC = () => {
     return () => node.close();
   }, [open]);
   const [query, setQuery] = useState('');
+  const [occupied,setOccupied]=useState(false);
   const [recordingId, setRecordingId] = useState<ShortcutActionId | null>(null);
 
   useEffect(() => {
+    setOccupied(false);
     if (!open) {
       setRecordingId(null);
       return;
@@ -82,6 +85,7 @@ export const SettingsModal: React.FC = () => {
         }
         const combo = keyboardEventToCombo(e);
         if (combo) {
+          if(commandOwner(combo)){setOccupied(true);return}
           setCustomShortcut(recordingId, combo);
           setRecordingId(null);
         }
@@ -184,7 +188,7 @@ export const SettingsModal: React.FC = () => {
                   <RotateCcw size={13} aria-hidden />Restaurar padrões
                 </button>
               </div>
-              <p role="status">{recordingId ? 'Pressione a nova combinação ou Esc para cancelar.'
+              <p role="status">{recordingId && occupied ? 'Atalho em uso por um menu ou painel. Escolha outra combinação.' : recordingId ? 'Pressione a nova combinação ou Esc para cancelar.'
                 : filteredDefs.length ? 'Selecione um atalho e pressione a nova combinação.' : 'Nenhum atalho encontrado.'}</p>
               <div className="cs-keys" key={query}>
                 {categories.map(category => {

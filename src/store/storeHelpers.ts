@@ -212,6 +212,7 @@ export function syncActiveTabInList(s: HarmonyState): SceneTab[] {
           name: s.projectName,
           path: s.projectPath,
           isDirty: s.isDirty,
+          symmetryMode:s.symmetryMode,infiniteCanvas:s.infiniteCanvas,
           width: s.canvasWidth,
           height: s.canvasHeight,
           fps: s.fps,

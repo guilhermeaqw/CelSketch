@@ -2,6 +2,8 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowLeftRight } from 'lucide-react';
 import { useHarmonyStore } from '../store/useHarmonyStore';
 
+import './NewProjectModal.css';
+
 import type { NewSceneSettings } from '../../electron/libraryAction';
 
 type PresetCategory = 'animation' | 'social' | 'illustration';
@@ -59,6 +61,7 @@ export const NewProjectModal: React.FC<{ onCreate?: (settings: NewSceneSettings)
   const openScenes = useHarmonyStore((s) => s.openScenes);
 
   const [sceneName, setSceneName] = useState('Cena_01');
+  const [infiniteCanvas, setInfiniteCanvas] = useState(false);
   const [widthStr, setWidthStr] = useState('1920');
   const [heightStr, setHeightStr] = useState('1080');
   const [fpsStr, setFpsStr] = useState('24');
@@ -123,8 +126,16 @@ export const NewProjectModal: React.FC<{ onCreate?: (settings: NewSceneSettings)
   const handleSubmit = (e?: React.FormEvent) => {
     e?.preventDefault();
     const name = sceneName.trim() || suggestSceneName(openScenes.map((sc) => sc.name));
-    if (onCreate) onCreate({name, width: parsedWidth, height: parsedHeight, fps: parsedFps, frames: parsedFrames});
-    else createNewScene(name, parsedWidth, parsedHeight, parsedFps, parsedFrames);
+    const settings = {
+      name,
+      width: infiniteCanvas ? 1920 : parsedWidth,
+      height: infiniteCanvas ? 1080 : parsedHeight,
+      fps: parsedFps,
+      frames: parsedFrames,
+      infiniteCanvas
+    };
+    if (onCreate) onCreate(settings);
+    else createNewScene(name, settings.width, settings.height, parsedFps, parsedFrames, infiniteCanvas);
     setNewProjectModalOpen(false);
   };
 
@@ -135,27 +146,45 @@ export const NewProjectModal: React.FC<{ onCreate?: (settings: NewSceneSettings)
         <label>Nome
           <input autoFocus data-new-project-name="true" value={sceneName} onFocus={e => e.target.select()} onChange={e => setSceneName(e.target.value)} />
         </label>
-        <label>Formato
-          <select value={selected?.id || ''} onChange={e => {
-            const preset = presets.find(p => p.id === e.target.value);
-            if (preset) handleApplyPreset(preset);
-          }}>
-            {!selected && <option value="">Personalizado</option>}
-            {Object.entries(PRESETS_BY_CATEGORY).map(([key, group]) => (
-              <optgroup key={key} label={{ animation: 'Animação', social: 'Redes sociais', illustration: 'Ilustração' }[key]}>
-                {group.map(p => <option key={p.id} value={p.id}>{p.label} · {p.w} × {p.h}</option>)}
-              </optgroup>
-            ))}
-          </select>
+        <label className="project-expandable">
+          <input type="checkbox" checked={infiniteCanvas} data-new-project-infinite="true"
+            onChange={e => setInfiniteCanvas(e.target.checked)}
+            aria-describedby={infiniteCanvas ? 'project-expandable-hint' : undefined} />
+          Tela expansível
         </label>
-        <div className="project-preview" aria-hidden="true"><i style={{width: Math.min(82, 46 * parsedWidth / parsedHeight),height: Math.min(46, 82 * parsedHeight / parsedWidth)}} /></div>
-        <p>{parsedWidth} × {parsedHeight} px · {parsedFps} fps · {parsedFrames} quadros ({durationSec} s)</p>
+        {infiniteCanvas ? (
+          <p id="project-expandable-hint" role="status">
+            A tela se expande automaticamente até 8192 px por eixo. Para exportar, defina a área de recorte.
+          </p>
+        ) : (
+          <>
+            <label>Formato
+              <select value={selected?.id || ''} onChange={e => {
+                const preset = presets.find(p => p.id === e.target.value);
+                if (preset) handleApplyPreset(preset);
+              }}>
+                {!selected && <option value="">Personalizado</option>}
+                {Object.entries(PRESETS_BY_CATEGORY).map(([key, group]) => (
+                  <optgroup key={key} label={{ animation: 'Animação', social: 'Redes sociais', illustration: 'Ilustração' }[key]}>
+                    {group.map(p => <option key={p.id} value={p.id}>{p.label} · {p.w} × {p.h}</option>)}
+                  </optgroup>
+                ))}
+              </select>
+            </label>
+            <div className="project-preview" aria-hidden="true"><i style={{width: Math.min(82, 46 * parsedWidth / parsedHeight),height: Math.min(46, 82 * parsedHeight / parsedWidth)}} /></div>
+          </>
+        )}
+        <p>{!infiniteCanvas && <>{parsedWidth} × {parsedHeight} px · </>}{parsedFps} fps · {parsedFrames} quadros ({durationSec} s)</p>
         <details>
           <summary>Personalizar</summary>
           <div className="project-fields">
-            <label>Largura (px)<input required type="number" min="64" max="8192" data-new-project-width="true" value={widthStr} onChange={e => setWidthStr(e.target.value)} /></label>
-            <label>Altura (px)<input required type="number" min="64" max="8192" data-new-project-height="true" value={heightStr} onChange={e => setHeightStr(e.target.value)} /></label>
-            <button className="icon-btn" type="button" onClick={handleSwapOrientation} title="Trocar largura e altura"><ArrowLeftRight size={15} /></button>
+            {!infiniteCanvas && (
+              <>
+                <label>Largura (px)<input required type="number" min="64" max="8192" data-new-project-width="true" value={widthStr} onChange={e => setWidthStr(e.target.value)} /></label>
+                <label>Altura (px)<input required type="number" min="64" max="8192" data-new-project-height="true" value={heightStr} onChange={e => setHeightStr(e.target.value)} /></label>
+                <button className="icon-btn" type="button" onClick={handleSwapOrientation} title="Trocar largura e altura"><ArrowLeftRight size={15} /></button>
+              </>
+            )}
             <label>FPS<input required type="number" min="1" max="120" data-new-project-fps="true" value={fpsStr} onChange={e => setFpsStr(e.target.value)} /></label>
             <label>Quadros<input required type="number" min="1" max="1000" data-new-project-frames="true" value={framesStr} onChange={e => setFramesStr(e.target.value)} /></label>
           </div>

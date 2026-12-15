@@ -1,3 +1,4 @@
+import {shiftArtwork} from './expandCanvas';
 import { isBlurBrush } from '../utils/brushCatalog';
 import { resolveGraphics, loadGraphics } from '../utils/graphicsProfiles';
 import { getGraphicsPreference, useProfileFilters } from '../utils/graphicsPreference';
@@ -67,6 +68,7 @@ export const useHarmonyStore = create<HarmonyState>((set, get) => ({
   autoSaveEnabled: typeof savedPrefs.autoSaveEnabled === 'boolean' ? savedPrefs.autoSaveEnabled : true,
   autoSaveIntervalSec: typeof savedPrefs.autoSaveIntervalSec === 'number' ? savedPrefs.autoSaveIntervalSec : 60,
   lastAutoSaveTime: null,
+  infiniteCanvas:false,
   canvasWidth: 1920,
   canvasHeight: 1080,
   fps: 24,
@@ -362,7 +364,7 @@ export const useHarmonyStore = create<HarmonyState>((set, get) => ({
     saveCustomShortcuts(defaults);
     set({ customShortcuts: defaults });
   },
-  createNewScene: (name, width, height, fps, totalFrames = 60) =>
+  createNewScene: (name, width, height, fps, totalFrames = 60, infiniteCanvas=false) =>
     set((s) => {
       const id = `scene-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`;
       const newLayers = createDefaultLayers();
@@ -378,6 +380,7 @@ export const useHarmonyStore = create<HarmonyState>((set, get) => ({
         name: sceneName,
         path: null,
         isDirty: false,
+        infiniteCanvas,
         width: w,
         height: h,
         fps: f,
@@ -406,6 +409,7 @@ export const useHarmonyStore = create<HarmonyState>((set, get) => ({
         projectName: sceneName,
         projectPath: null,
         isDirty: false,
+        symmetryMode:'none',infiniteCanvas,
         canvasWidth: w,
         canvasHeight: h,
         fps: f,
@@ -473,6 +477,7 @@ export const useHarmonyStore = create<HarmonyState>((set, get) => ({
         projectName: 'Aquecimento',
         projectPath: null,
         isDirty: false,
+        symmetryMode:'none',infiniteCanvas:false,
         canvasWidth: 1920,
         canvasHeight: 1080,
         fps: 24,
@@ -520,6 +525,7 @@ export const useHarmonyStore = create<HarmonyState>((set, get) => ({
         projectName: target.name,
         projectPath: target.path,
         isDirty: target.isDirty,
+        symmetryMode:target.symmetryMode??'none',infiniteCanvas:!!target.infiniteCanvas,
         canvasWidth: target.width,
         canvasHeight: target.height,
         fps: target.fps,
@@ -561,6 +567,7 @@ export const useHarmonyStore = create<HarmonyState>((set, get) => ({
       }
       if (remaining.length === 0) {
         return {
+          infiniteCanvas:false,
           openScenes: [],
           activeSceneId: '',
           projectPath: null,
@@ -587,6 +594,7 @@ export const useHarmonyStore = create<HarmonyState>((set, get) => ({
         projectName: next.name,
         projectPath: next.path,
         isDirty: next.isDirty,
+        symmetryMode:next.symmetryMode??'none',infiniteCanvas:!!next.infiniteCanvas,
         canvasWidth: next.width,
         canvasHeight: next.height,
         fps: next.fps,
@@ -636,49 +644,7 @@ export const useHarmonyStore = create<HarmonyState>((set, get) => ({
       const w = Math.max(64, Math.min(8192, Math.round(newWidth)));
       const h = Math.max(64, Math.min(8192, Math.round(newHeight)));
       const snapshot = makeSnapshot(s);
-      const layers = s.layers.map((l) => {
-        const updatedFrames: Record<number, Stroke[]> = {};
-        for (const [fKey, strokes] of Object.entries(l.frames)) {
-          updatedFrames[Number(fKey)] = strokes.map((st) => {
-            const shifted: Stroke = {
-              ...st,
-              points: st.points.map((pt) => ({
-                ...pt,
-                x: pt.x - offsetX,
-                y: pt.y - offsetY
-              })),
-              ...(st.clipPolys
-                ? {
-                    clipPolys: st.clipPolys.map((poly) =>
-                      poly.map((pt) => ({ ...pt, x: pt.x - offsetX, y: pt.y - offsetY }))
-                    )
-                  }
-                : {}),
-              ...(st.extraPolys
-                ? {
-                    extraPolys: st.extraPolys.map((poly) =>
-                      poly.map((pt) => ({ ...pt, x: pt.x - offsetX, y: pt.y - offsetY }))
-                    )
-                  }
-                : {})
-            };
-            if (st.tool === 'image') {
-              if (typeof st.imageX === 'number') shifted.imageX = st.imageX - offsetX;
-              if (typeof st.imageY === 'number') shifted.imageY = st.imageY - offsetY;
-              if (st.imageQuad) {
-                shifted.imageQuad = {
-                  tl: { x: st.imageQuad.tl.x - offsetX, y: st.imageQuad.tl.y - offsetY },
-                  tr: { x: st.imageQuad.tr.x - offsetX, y: st.imageQuad.tr.y - offsetY },
-                  br: { x: st.imageQuad.br.x - offsetX, y: st.imageQuad.br.y - offsetY },
-                  bl: { x: st.imageQuad.bl.x - offsetX, y: st.imageQuad.bl.y - offsetY }
-                };
-              }
-            }
-            return shifted;
-          });
-        }
-        return { ...l, frames: updatedFrames };
-      });
+      const layers=shiftArtwork(s.layers,offsetX,offsetY,(s.canvasWidth-w)/2-offsetX,(s.canvasHeight-h)/2-offsetY);
       return {
         undoStack: [...s.undoStack.slice(-39), snapshot],
         redoStack: [],
