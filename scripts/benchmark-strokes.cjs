@@ -698,9 +698,7 @@ app.whenReady().then(async()=>{
     await js('window.alert=msg=>{window.err=msg};void 0');
     async function exportRec(){
       await pause(300);
-      await js("document.querySelector('.scene-actions [aria-label]').parentNode.querySelector('button[aria-expanded]').click()");
-    await pause(100);
-    await js("document.querySelector('.scene-tools button[data-recording]').click()");
+      await js("document.querySelector('.scene-actions button[data-recording]').click()");
       await pause(180);
       const prev=saved;
       await js("Array.from(document.querySelectorAll('.rec-actions button')).find(b=>b.textContent.includes('Exportar timelapse')).click()");

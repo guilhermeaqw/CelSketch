@@ -321,20 +321,18 @@ app.whenReady().then(async () => {
         if (!document.querySelector('.layer-pop:popover-open')) throw Error('Menu de camadas');
         layerOptions.click();
         originalLayer.click();
-        const sceneActions = async () => {
-          const button=document.querySelector('.scene-header .scene-actions [aria-label="Ações da cena"]');
-          if (!button || !document.querySelector('.scene-header .quick-brush') || document.querySelector('.top-toolbar')) throw Error('Barra da cena');
-          button.click(); await sleep(90);
-          if (!document.querySelector('.scene-tools')) throw Error('Ações da cena');
+        const fileMenu = async (category) => {
+          Array.from(document.querySelectorAll('.menu-btn')).find(b=>b.textContent.trim()==='Arquivo').click();
+          await sleep(120);
+          Array.from(document.querySelectorAll('.dropdown-item')).find(b=>b.textContent.includes(category)).click();
+          await sleep(100);
         };
-        await sceneActions();
-        window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
-        await sleep(80);
-        if(document.querySelector('.scene-tools')) throw Error('Fechar ações');
+        if(document.querySelector('.scene-actions [aria-label="Ações da cena"]')||!document.querySelector('.scene-header .quick-brush'))throw Error('Barra da cena');
         await workspaceMenu('Animação');
         const menuTexts = Array.from(document.querySelectorAll('.menu-btn')).map(b => (b.textContent || '').trim());
-        await sceneActions();
-        const toolbarTexts = Array.from(document.querySelectorAll('.scene-tools button')).map(b => (b.textContent || '').trim()).filter(Boolean);
+        await fileMenu('Importar');
+        const toolbarTexts=Array.from(document.querySelectorAll('.dropdown-item')).map(b=>b.innerText.trim());
+        for(const label of ['Abrir imagem','Inserir imagem como camada'])if(!toolbarTexts.some(t=>t.startsWith(label)))throw Error(label);
 
         window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})); await sleep(90);
         // Test Filtros -> Lazy PostProcessModal (GPU WebGL2)
@@ -921,8 +919,8 @@ app.whenReady().then(async () => {
 
         // v1.8.1 Test: GIF Export 0-100% Optimization Slider + Full-Res 256-color GIF89a export!
         let gifOptSliderWorked = false;
-        await sceneActions();
-        const exportBtn = Array.from(document.querySelectorAll('.scene-tools button')).find(b => /Exportar/i.test(b.textContent || ''));
+        await fileMenu('Salvar e exportar');
+        const exportBtn = Array.from(document.querySelectorAll('.dropdown-item')).find(b => b.textContent.trim()==='Exportar…');
         if (exportBtn) {
           exportBtn.click();
           await sleep(180);

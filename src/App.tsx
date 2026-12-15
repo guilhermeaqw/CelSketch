@@ -1,3 +1,4 @@
+import {watchImages} from './components/canvasImages';
 import {copyLayer,pasteLayer,watchCopies} from './components/editorClipboard';
 import {watchRecordings,recordingDefault} from './store/recordings';
 import {NodeView} from './components/NodeView';
@@ -141,6 +142,7 @@ export const App: React.FC = () => {
   const [startingFromLibrary, setStartingFromLibrary] = useState(() => new URLSearchParams(location.search).has('libraryAction'));
   useActivityClock();
   useEffect(watchCopies,[]);
+  useEffect(watchImages,[]);
   React.useEffect(watchRecordings,[]);
   const warmup = useHarmonyStore(isWarmup);
   const workspace = useStudio(s => s.workspace);

@@ -1,3 +1,5 @@
+import {imageURL,imageSize,viewCenter} from './canvasImages';
+import {canEditStrokes} from '../store/slices/celAndStrokeSlice';
 import {useHarmonyStore as store} from '../store/useHarmonyStore';
 import {getCachedImage} from '../utils/layerResolver';
 import type { DrawingLayer, Stroke } from '../types/harmony';
@@ -29,13 +31,7 @@ async function readImage(){
     const type=item.types.find(t=>t.startsWith('image/'));
     if(!type)continue;
     const blob=await item.getType(type);
-    if(blob.size>64*1024*1024)throw new RangeError('Imagem maior que 64 MB');
-    return new Promise<string>((resolve,reject)=>{
-      const reader=new FileReader();
-      reader.onload=()=>resolve(String(reader.result));
-      reader.onerror=()=>reject(reader.error);
-      reader.readAsDataURL(blob);
-    });
+    return imageURL(blob);
   }
 }
 
@@ -46,16 +42,18 @@ export async function pasteLayer(){
     let url;
     try{url=await readImage()}catch(error){if(error instanceof RangeError)throw error}
     if(url){
-      const image=getCachedImage(url);
-      await image.decode();
-      const w=image.naturalWidth,h=image.naturalHeight;
-      if(w*h>33554432)throw new RangeError('Imagem grande demais');
-      const point=new DOMMatrix().translate(s.panX,s.panY).rotate(s.rotation)
-        .scale(s.flipX?-s.zoom:s.zoom,s.zoom).inverse().transformPoint({x:0,y:0});
-      const x=Math.round((s.canvasWidth-w)/2+(s.infiniteCanvas?point.x:0));
-      const y=Math.round((s.canvasHeight-h)/2+(s.infiniteCanvas?point.y:0));
-      strokes=[{id:'paste',tool:'image',artLayer:'LA',swatchId:'sw-black',color:'#fff',size:1,
-        opacity:1,smoothing:0,points:[{x,y}],imageDataUrl:url,imageX:x,imageY:y,imageW:w,imageH:h}];
+      const {w,h}=await imageSize(url);
+      const now=store.getState();
+      if(now.activeSceneId!==s.activeSceneId||now.currentFrame!==s.currentFrame||now.activeLayerId!==s.activeLayerId)return;
+      if(!canEditStrokes(now.layers.find(l=>l.id===now.activeLayerId))){
+        window.alert('Selecione uma camada de desenho desbloqueada para colar.');
+        return;
+      }
+      const p=viewCenter(s);
+      const x=Math.round(p.x-w/2),y=Math.round(p.y-h/2);
+      now.addStroke({id:crypto.randomUUID(),tool:'image',artLayer:'LA',swatchId:'sw-black',color:'#fff',size:1,
+        opacity:1,smoothing:0,points:[{x,y}],imageDataUrl:url,imageX:x,imageY:y,imageW:w,imageH:h});
+      return;
     }else strokes=s.clipboardStrokes;
   }
   for(const stroke of strokes){

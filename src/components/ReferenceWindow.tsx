@@ -1,3 +1,5 @@
+import {Checklist,Connections,InkSurface} from './reference/BoardTools';
+import {droppedImageSources} from './droppedImageSources';
 import { arrange, bounds } from './reference/layout';
 import './reference/Reference.css';
 import React, { useState, useRef, useEffect, useCallback } from 'react';
@@ -17,19 +19,6 @@ import { RefGifCard } from './reference/RefGifCard';
 import { RefVideoCard } from './reference/RefVideoCard';
 import { RefToolbar } from './reference/RefToolbar';
 import { RefGroupFrame } from './reference/RefGroupFrame';
-
-function droppedImageSources(data: DataTransfer) {
-  // A linked thumbnail's URI list often contains the page, not the image.
-  const template = document.createElement('template');
-  template.innerHTML = data.getData('text/html');
-  const img = template.content.querySelector('img');
-  const link = data.getData('text/uri-list').split(/\r?\n/).find(line => line && !line.startsWith('#'));
-  const sources = [img?.getAttribute('src'), img?.getAttribute('data-src'), link,
-    data.getData('text/x-moz-url').split('\n')[0], data.getData('text/plain')];
-  return [...new Set(sources.map(value => value?.trim() || '').map(url => url.startsWith('//') ? 'https:' + url : url)
-    .filter(url => /^https?:\/\//i.test(url) ||
-      (url.length <= 16 * 1024 * 1024 + 64 && /^data:image\/(png|jpeg|gif|webp|avif);base64,/i.test(url))))].slice(0, 3);
-}
 
 export const ReferenceWindow: React.FC<{ standalone?: boolean }> = ({ standalone = false }) => {
   const [embedded, setEmbedded] = useState(() => !window.harmonyAPI?.refOpenPopout);
@@ -84,6 +73,16 @@ const ReferenceBoard: React.FC<{ standalone: boolean }> = ({ standalone }) => {
 
   const [boardZoom, setBoardZoom] = useState(1);
   const [boardPan, setBoardPan] = useState({ x: 0, y: 0 });
+  const [boardTool,setBoardTool]=useState<'select'|'draw'|'connect'>('select');
+  const [linkFrom,setLinkFrom]=useState<string|null>(null);
+  function chooseTool(t:typeof boardTool){
+    setEditingNoteId(null);setDropperMode(false);setLinkFrom(null);setBoardTool(t);
+    if(t==='connect')showToast('Clique na origem e no destino. Repita para remover a seta.');
+    if(t==='draw')showToast('Arraste para desenhar · Esc para selecionar');
+  }
+  function removeItems(items:RefItem[],ids:Set<string>){
+    return items.filter(it=>!ids.has(it.id)).map(it=>it.links?{...it,links:it.links.filter(id=>!ids.has(id))}:it);
+  }
   const [items, setItems] = useState<RefItem[]>([]);
   const [groups, setGroups] = useState<RefGroup[]>([]);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -155,6 +154,7 @@ const ReferenceBoard: React.FC<{ standalone: boolean }> = ({ standalone }) => {
   // Apply an incoming per-scene board snapshot without echoing back as a user edit
   const applyIncomingBoard = useCallback((parsed: PersistedBoardState | null) => {
     activeCleanupRef.current?.();
+    setLinkFrom(null);setBoardTool("select");
     boardVersion.current++;
     pendingSaveRef.current = null;
     const nextItems = Array.isArray(parsed?.items)
@@ -541,6 +541,7 @@ const ReferenceBoard: React.FC<{ standalone: boolean }> = ({ standalone }) => {
             reader.readAsDataURL(file);
           } else {
             addVideoSrc(URL.createObjectURL(file), file.name);
+            showToast('Vídeo acima de 14 MB · disponível apenas nesta sessão');
           }
         } else if (isGif) {
           const reader = new FileReader();
@@ -613,6 +614,8 @@ const ReferenceBoard: React.FC<{ standalone: boolean }> = ({ standalone }) => {
       y: Math.round(it.y + 26),
       groupId: it.groupId ? groupIdMap.get(it.groupId) || null : null
     }));
+    const ids=new Map(clip.items.map((it,i)=>[it.id,clonedItems[i].id]));
+    for(const it of clonedItems)if(it.links)it.links=it.links.map(id=>ids.get(id)).filter((id):id is string=>!!id);
     internalClipboardRef.current = {
       items: clonedItems.map((it) => ({ ...it })),
       groups: clonedGroups.map((g) => ({ ...g }))
@@ -747,6 +750,7 @@ const ReferenceBoard: React.FC<{ standalone: boolean }> = ({ standalone }) => {
       }
       // Require focus (or standalone) BEFORE handling board shortcuts so passing cursor over Ref never hijacks canvas H/F1/Shift+R!
       if (!standalone && !isDomFocused) return;
+      if(e.key==='Escape'){setBoardTool('select');setLinkFrom(null);setDropperMode(false);return}
       const ctrl = e.ctrlKey || e.metaKey;
       const key = e.key.toLowerCase();
 
@@ -852,7 +856,7 @@ const ReferenceBoard: React.FC<{ standalone: boolean }> = ({ standalone }) => {
         e.preventDefault();
         e.stopPropagation();
         const delSet = new Set(selectedIdsRef.current);
-        const nextItems = itemsRef.current.filter((it) => !delSet.has(it.id));
+        const nextItems = removeItems(itemsRef.current,delSet);
         const remGroups = new Set(nextItems.map((it) => it.groupId).filter(Boolean));
         setItems(nextItems);
         setGroups((prev) => prev.filter((g) => remGroups.has(g.id)));
@@ -1288,6 +1292,14 @@ const ReferenceBoard: React.FC<{ standalone: boolean }> = ({ standalone }) => {
       }}
     >
       <RefToolbar
+        boardTool={boardTool}
+        onBoardTool={chooseTool}
+        onChecklist={()=>{
+          chooseTool('select');
+          const id=crypto.randomUUID();
+          setItems(prev=>[...prev,{id,kind:'checklist',...getSpawnPos(prev.length),w:230,h:155,tasks:[{text:'',done:false}]}]);
+          setSelectedIds([id]);
+        }}
         standalone={standalone}
         sceneName={standalone ? undefined : projectName}
         selectedCount={selectedIds.length}
@@ -1301,8 +1313,8 @@ const ReferenceBoard: React.FC<{ standalone: boolean }> = ({ standalone }) => {
         fileInputRef={fileInputRef}
         onStartWindowDrag={startWindowDrag}
         onReadFiles={readFiles}
-        onAddTextNote={() => addTextNote()}
-        onToggleDropper={() => setDropperMode((d) => !d)}
+        onAddTextNote={() => {chooseTool("select");addTextNote()}}
+        onToggleDropper={() => {setBoardTool("select");setLinkFrom(null);setDropperMode(d=>!d)}}
         onToggleGrayscale={() => setGrayscaleBoard((g) => !g)}
         onGroupSelected={groupSelected}
         onUngroupSelected={ungroupSelected}
@@ -1311,7 +1323,7 @@ const ReferenceBoard: React.FC<{ standalone: boolean }> = ({ standalone }) => {
         onResetRotationSelected={resetRotationSelected}
         onDeleteSelected={() => {
           const del = new Set(selectedIds);
-          const next = items.filter((it) => !del.has(it.id));
+          const next = removeItems(items,del);
           const remGroups = new Set(next.map((it) => it.groupId).filter(Boolean));
           setItems(next);
           setGroups((prev) => prev.filter((g) => remGroups.has(g.id)));
@@ -1341,6 +1353,14 @@ const ReferenceBoard: React.FC<{ standalone: boolean }> = ({ standalone }) => {
         className="ref-board"
         data-grayscale={grayscaleBoard}
         onPointerDownCapture={e => {
+          if(e.button===0&&boardTool==='connect'&&!spaceHeld){
+            e.preventDefault();e.stopPropagation();
+            const id=(e.target as Element).closest<HTMLElement>('[data-ref-item]')?.dataset.refItem;
+            if(!id||linkFrom===id){setLinkFrom(null);setSelectedIds([]);return}
+            if(!linkFrom){setLinkFrom(id);setSelectedIds([id]);return}
+            setItems(prev=>prev.map(it=>it.id!==linkFrom?it:{...it,links:it.links?.includes(id)?it.links.filter(t=>t!==id):[...(it.links||[]),id]}));
+            setLinkFrom(null);setSelectedIds([]);return;
+          }
           if (e.button !== 1) return;
           e.stopPropagation();
           if (e.isTrusted) e.currentTarget.setPointerCapture(e.pointerId);
@@ -1356,6 +1376,8 @@ const ReferenceBoard: React.FC<{ standalone: boolean }> = ({ standalone }) => {
           touchAction: 'none'
         }}
       >
+        {boardTool==='draw'&&!spaceHeld&&<InkSurface key={boardVersion.current} pan={boardPan} zoom={boardZoom}
+          finish={it=>{setItems(p=>[...p,it]);setSelectedIds([])}}/>}
         {items.length === 0 && (
           <div className="ref-empty">
             <ImagePlus size={26} strokeWidth={1.5} />
@@ -1373,6 +1395,7 @@ const ReferenceBoard: React.FC<{ standalone: boolean }> = ({ standalone }) => {
             transformOrigin: '0 0'
           }}
         >
+          <Connections items={items}/>
           {groups.map((grp) => {
             const members = items.filter((it) => it.groupId === grp.id);
             const allSelected = members.length > 0 && members.every((m) => selectedSet.has(m.id));
@@ -1465,6 +1488,10 @@ const ReferenceBoard: React.FC<{ standalone: boolean }> = ({ standalone }) => {
                   userSelect: isEditingText ? 'text' : 'none'
                 }}
               >
+                {item.kind==='checklist'&&<Checklist item={item} change={next=>setItems(p=>p.map(it=>it.id===item.id?next:it))}/>}
+                {item.kind==='drawing'&&<svg width="100%" height="100%" viewBox="0 0 1000 1000" preserveAspectRatio="none" style={{transform:item.flipX?'scaleX(-1)':undefined}}>
+                  <path d={item.ink} fill="none" stroke="#ff8368" strokeWidth={3*boardZoom} vectorEffect="non-scaling-stroke" strokeLinecap="round" strokeLinejoin="round"/>
+                </svg>}
                 {item.kind === 'image' && (
                   <img
                     src={item.src}

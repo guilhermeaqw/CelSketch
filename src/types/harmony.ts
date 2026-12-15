@@ -244,7 +244,7 @@ export interface RefBoardData {
   view?: { zoom: number; pan: { x: number; y: number } };
   items: Array<{
     id: string;
-    kind: 'image' | 'gif' | 'video' | 'text';
+    kind: 'image' | 'gif' | 'video' | 'text' | 'checklist' | 'drawing';
     src?: string;
     name?: string;
     x: number;
@@ -255,6 +255,9 @@ export interface RefBoardData {
     rotation?: number;
     groupId?: string | null;
     text?: string;
+    links?: string[];
+    tasks?: {text:string; done:boolean}[];
+    ink?: string;
     noteColor?: string;
     fontSize?: number;
   }>;

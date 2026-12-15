@@ -209,10 +209,12 @@ async function run() {
     await ctrl('z');
     await until('desfazer duplicação',async()=>(await layers()).length===1);
     console.log('PASS duplicar camada inteira');
+    await ctrl('z');
+    await until('limpar traço',async()=>await ink()===0);
     // A focus change makes the editor consult the simulated system clipboard.
     await evaluate(() => { window.dispatchEvent(new Event('blur')); window.dispatchEvent(new Event('focus')); });
     await ctrl('v');
-    await pasted(initial[0]);
+    assert.deepEqual(await layers(),initial);
     assert.ok(await evaluate(() => window.qaPaste.reads > 0), 'PNG simulado não foi lido');
     await until('PNG magenta no centro da tela', () => evaluate(selector => {
       const c = document.querySelector(selector);
@@ -236,6 +238,33 @@ async function run() {
     });
     assert.equal(await evaluate(() => window.qaPaste.writes), 0, 'Escrita inesperada no clipboard simulado');
     await snapshot('expanded');
+    await ctrl('d');
+    await evaluate(async selector=>{
+      const c=document.querySelector(selector),r=c.getBoundingClientRect(),dt=new DataTransfer();
+      const png=await (await navigator.clipboard.read())[0].getType('image/png');
+      dt.items.add(new File([png],'Brilho.png',{type:'image/png'}));
+      c.dispatchEvent(new DragEvent('drop',{bubbles:true,dataTransfer:dt,clientX:r.left+r.width/2,clientY:r.top+r.height/2}));
+    },stage);
+    await until('imagem em camada própria',async()=>{const l=await layers();return l.length===2&&l[0].name==='Brilho'&&l[0].active});
+    console.log('PASS drop');
+    await evaluate(async()=>{
+      const png=await (await navigator.clipboard.read())[0].getType('image/png');
+      const original=HTMLInputElement.prototype.click;
+      HTMLInputElement.prototype.click=function(){
+        if(this.type!=='file')return original.call(this);
+        HTMLInputElement.prototype.click=original;
+        const dt=new DataTransfer();
+        dt.items.add(new File([png],'Aberta.png',{type:'image/png'}));
+        this.files=dt.files;
+        this.dispatchEvent(new Event('change'));
+      };
+    });
+    await click('.menu-btn','Arquivo');
+    await click('.dropdown-item','Importar›');
+    await click('.dropdown-item','Abrir imagem…');
+    await until('abrir em nova cena',()=>evaluate(()=>document.querySelector('.scene-title').textContent.includes('Aberta.celsketch — 128×96')));
+    await until('camada da imagem aberta',async()=>(await layers())[0]?.name==='Aberta');
+    console.log('PASS abrir imagem');
     console.log('PASS Ctrl+clique na miniatura e expansão de 128×96 para 130×98');
   }
 

@@ -158,9 +158,7 @@ async function run() {
   assert(await js("document.querySelector('.scene-header').scrollWidth <= document.querySelector('.scene-header').clientWidth+1"));
   win.setContentSize(...size);
   await pause(300);
-  await click('.scene-actions [aria-label="Ações da cena"]');
-  await until(()=>visible('.scene-tools'),'Ações');
-  await capture('00-tools','.scene-tools');
+  await capture('00-tools','.scene-actions');
   await js("window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))");
 
   await select(custom);

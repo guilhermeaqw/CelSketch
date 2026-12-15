@@ -1,3 +1,4 @@
+import {importImages} from './canvasImages';
 import { LiveComposition } from './canvas/liveComposition';
 import {useLayerSelectionTarget} from './useLayerSelection';
 import { smoothPoints, subdivideCurve } from '../utils/brushGeometry';
@@ -4321,6 +4322,12 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
       <canvas
         key={canvasRecoveryKey}
         ref={canvasRef} data-drawing-canvas
+        onDragOver={e=>{e.preventDefault();e.dataTransfer.dropEffect='copy'}}
+        onDrop={e=>{
+          e.preventDefault();
+          e.stopPropagation();
+          importImages(e.dataTransfer,false,screenToCanvas(e.clientX,e.clientY));
+        }}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
