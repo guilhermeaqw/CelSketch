@@ -7,7 +7,7 @@ contextBridge.exposeInMainWorld('harmonyAPI', {
   close: () => ipcRenderer.invoke('window:close'),
   isMaximized: () => ipcRenderer.invoke('window:isMaximized'),
   setDirty: (dirty: boolean) => ipcRenderer.invoke('window:setDirty', dirty),
-  confirmClose: (discardRecovery = true) => ipcRenderer.invoke('window:confirmClose', discardRecovery),
+  confirmClose: (discardRecovery = true, resumeProject?: string) => ipcRenderer.invoke('window:confirmClose', discardRecovery, resumeProject),
   onRequestClose: (callback: () => void) => {
     const listener = () => callback();
     ipcRenderer.on('window:requestClose', listener);

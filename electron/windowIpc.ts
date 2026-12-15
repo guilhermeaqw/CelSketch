@@ -59,7 +59,7 @@ interface WindowServices {
   recovery: Pick<RecoveryStore, 'run' | 'discardSession'>;
   setDirty: (dirty: boolean) => void;
   closing: () => boolean;
-  closeEditor: (win: BrowserWindow) => void;
+  closeEditor: (win: BrowserWindow, resumeProject?: unknown) => void;
   openReference: () => void;
   selectReferenceProject: (id: string, file: string | null) => void;
 }
@@ -123,14 +123,14 @@ export function registerWindowIpc(ipc: Pick<IpcMain, 'handle'>, services: Window
   ipc.handle('window:setDirty', (event, dirty: unknown) => {
     if (typeof dirty === 'boolean' && sender(event, ['editor'])) services.setDirty(dirty);
   });
-  ipc.handle('window:confirmClose', async (event, discard: unknown) => {
+  ipc.handle('window:confirmClose', async (event, discard: unknown, resumeProject?: unknown) => {
     const win = sender(event, ['editor']);
     if (!win || services.closing() || (discard !== undefined && typeof discard !== 'boolean')) return;
     const current = () => !services.closing() && sender(event, ['editor']) === win;
     await services.recovery.run(async () => {
       if (!current()) return;
       if (discard === true) await services.recovery.discardSession();
-      if (current()) services.closeEditor(win);
+      if (current()) services.closeEditor(win, discard === false ? resumeProject : undefined);
     });
   });
 

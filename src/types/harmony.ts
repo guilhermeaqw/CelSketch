@@ -333,7 +333,7 @@ declare global {
       close: () => Promise<void>;
       isMaximized: () => Promise<boolean>;
       setDirty: (dirty: boolean) => Promise<void>;
-      confirmClose?: (discardRecovery?: boolean) => Promise<void>;
+      confirmClose?: (discardRecovery?: boolean, resumeProject?: string) => Promise<void>;
       onRequestClose?: (callback: () => void) => () => void;
       getLaunchFile: () => Promise<string | null>;
       onOpenExternalFile: (callback: (filePath: string) => void) => () => void;

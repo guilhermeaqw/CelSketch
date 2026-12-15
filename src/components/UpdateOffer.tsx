@@ -112,6 +112,7 @@ export function EditorUpdateOffer() {
     setBusy(true);
     setError('');
     try {
+      const originalId = useHarmonyStore.getState().activeSceneId;
       dialog.current?.showModal();
       if(!discard && !await saveOpenScenes()){setError('Atualização pausada. Confira os projetos e tente novamente.');return;}
       await flushRecording();
@@ -120,7 +121,9 @@ export function EditorUpdateOffer() {
       if(!result.ok || (!discard && (state.isDirty || state.openScenes.some(s=>s.id!==state.activeSceneId&&s.isDirty)))){
         throw Error('O editor continua aberto. Confira as alterações antes de atualizar.');
       }
-      await api.confirmClose(discard);
+      const file = state.activeSceneId === originalId ? state.projectPath :
+        state.openScenes.find(scene => scene.id === originalId)?.path;
+      await api.confirmClose(discard, discard ? undefined : file ?? undefined);
     }catch(e){
       setError(e instanceof Error?e.message:'Não foi possível salvar os projetos.');
     }finally{

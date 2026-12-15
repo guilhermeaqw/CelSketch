@@ -1,3 +1,4 @@
+import { consumeResume, PROJECT_EXTS, resumeFile } from './updateResume';
 import { launcherPlacement, rememberLauncher } from './launcherPlacement';
 import { editorPlacement, rememberEditor } from './editorPlacement';
 import { referenceBounds, referencePlacements } from './referencePlacement';
@@ -75,7 +76,9 @@ async function writeLauncherPrefs(prefs: Partial<LauncherPrefs>): Promise<Launch
   return next;
 }
 
-const PROJECT_EXTS = new Set(['.celsketch', '.nexo', '.hrm']);
+const resumeMarker = path.join(app.getPath('userData'), 'resume-after-update.json');
+let updateVersion: string | undefined;
+let resume: {version: string; file: string} | undefined;
 
 function extractProjectPathFromArgv(argv: string[]): string | null {
   for (const arg of argv.slice(1)) {
@@ -207,6 +210,8 @@ function createLauncherWindow() {
 }
 
 function createEditorWindow(initialFile?: string | null) {
+  resume = undefined;
+  updateVersion = undefined;
   if (initialFile) {
     pendingLaunchFile = initialFile;
   }
@@ -410,6 +415,7 @@ function createReferenceWindow() {
 
 app.whenReady().then(() => {
   if (!gotTheLock) return;
+  pendingLaunchFile = consumeResume(resumeMarker, app.getVersion(), pendingLaunchFile);
   if (pendingLaunchFile) {
     createEditorWindow(pendingLaunchFile);
   } else {
@@ -433,7 +439,9 @@ registerWindowIpc(ipcMain, {
   recovery,
   setDirty: dirty => { hasUnsavedChanges = dirty; },
   closing: () => forceClosing,
-  closeEditor: win => {
+  closeEditor: (win, file) => {
+    resume = updateVersion && resumeFile(file) ? {version: updateVersion, file} : undefined;
+    updateVersion = undefined;
     forceClosing = true;
     win.close();
   },
@@ -477,7 +485,8 @@ ipcMain.handle('launcher:launchEditor', (_event, opts?: { projectPath?: string |
 
 let approvedUpdate: {version:string; expires:number} | undefined;
 ipcMain.handle('launcher:openLauncher', (event, version?:string) => {
-  if(version && event.sender===mainWindow?.webContents && lastUpdateCheck?.updateAvailable && version===lastUpdateCheck.latestVersion){
+  if(version && isEditor(event) && lastUpdateCheck?.updateAvailable && version===lastUpdateCheck.latestVersion){
+    updateVersion = version;
     if(launcherWindow) launcherWindow.webContents.send('updater:statusChanged',{...lastUpdateCheck,approvedByEditor:true});
     else approvedUpdate = {version,expires:Date.now()+60000};
   }
@@ -550,7 +559,19 @@ ipcMain.handle(
     if (!resolvedTarget.toLowerCase().startsWith((updatesRoot + path.sep).toLowerCase())) {
       return { ok: false, error: 'Caminho de atualização inválido.' };
     }
-    const res = await installDownloadedUpdate(resolvedTarget, installMode);
+    if (resume) {
+      await writeFileAtomic(resumeMarker, JSON.stringify({...resume, created: Date.now()}));
+      if (mainWindow || !resume) {
+        await fsp.rm(resumeMarker, {force:true});
+        return {ok:false, needsSave:true, error:'O editor foi reaberto.'};
+      }
+    }
+    let res;
+    try {
+      res = await installDownloadedUpdate(resolvedTarget, installMode);
+    } finally {
+      if (!res?.ok) await fsp.rm(resumeMarker, {force:true}).catch(() => {});
+    }
     if (res.ok) {
       forceClosing = true;
       setTimeout(() => {
