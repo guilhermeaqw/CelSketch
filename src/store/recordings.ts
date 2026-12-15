@@ -28,9 +28,18 @@ function fail(){
   window.alert('Falha ao acessar a gravação local. Verifique o espaço disponível.');
 }
 function save(path:string|null,reel:Reel) {
-  if(path) try {localStorage.setItem(key(path),JSON.stringify(reel))} catch {fail()}
+  if(path) try {localStorage.setItem(key(path),JSON.stringify(reel))} catch {fail();return false}
+  return true;
 }
-function remove(id:string) {
+async function remove(id:string) {
+  // Older Save As operations left several projects pointing at one reel.
+  for(const reel of reels.values()) if(reel.id===id)return;
+  for(let i=0;i<localStorage.length;i++){
+    const name=localStorage.key(i);
+    if(!name?.startsWith(key('')))continue;
+    const raw=localStorage.getItem(name);
+    if(raw && JSON.parse(raw)?.id===id)return;
+  }
   return transaction('readwrite',os=>{
     const req=os.index('reel').openKeyCursor(id);
     req.onsuccess=()=>{const c=req.result;if(c){os.delete(c.primaryKey);c.continue()}};
@@ -63,9 +72,9 @@ export async function deleteReel(){
   const reel=reels.get(s.activeSceneId);
   if(!reel)return;
   const old=reel.id;
-  reel.id=crypto.randomUUID();
-  reel.enabled=false;
-  save(s.projectPath,reel);
+  const empty={id:crypto.randomUUID(),enabled:false};
+  if(!save(s.projectPath,empty))return;
+  reels.set(s.activeSceneId,empty);
   store.setState({timelapseRecording:false,timelapseCount:0});
   try { await remove(old) } catch { fail() }
 }
@@ -94,9 +103,41 @@ export function watchRecordings(){
         if(!(scene===p.activeSceneId?p.projectPath:p.openScenes.find(sc=>sc.id===scene)?.path))void remove(reel.id).catch(fail);
       }
     }
+    if(s.openScenes!==p.openScenes || s.projectPath!==p.projectPath){
+      for(const tab of s.openScenes){
+        const target=reels.get(tab.id);
+        if(!target)continue;
+        const previous=p.openScenes.find(sc=>sc.id===tab.id);
+        if(!previous)continue;
+        const from=tab.id===p.activeSceneId?p.projectPath:previous.path;
+        const to=tab.id===s.activeSceneId?s.projectPath:tab.path;
+        if(!to || from===to)continue;
+        if(from){
+          // Queue the snapshot before later writes. Copy one JPEG at a time.
+          const source=target.id;
+          const id=crypto.randomUUID();
+          void transaction('readwrite',os=>{
+            const req=os.index('reel').openCursor(source);
+            req.onsuccess=()=>{
+              const cursor=req.result;
+              if(cursor){
+                os.add({id,blob:cursor.value.blob});
+                cursor.continue();
+              }
+            };
+            return req;
+          }).catch(()=>{
+            if(currentReel()===id)activate();
+            fail();
+          });
+          target.id=id;
+        }
+        save(to,target);
+      }
+    }
     if(s.activeSceneId!==p.activeSceneId){activate();return}
     const reel=reels.get(s.activeSceneId);
-    if(reel && (s.timelapseRecording!==p.timelapseRecording || s.projectPath!==p.projectPath)){
+    if(reel && s.timelapseRecording!==p.timelapseRecording){
       reel.enabled=s.timelapseRecording;
       save(s.projectPath,reel);
     }

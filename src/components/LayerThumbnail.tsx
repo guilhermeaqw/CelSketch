@@ -82,5 +82,5 @@ function DrawingThumbnail({ layer }: { layer: DrawingLayer }) {
     };
   }, [visible, strokes, width, height, infinite]);
 
-  return <canvas ref={canvas} width={120} height={72} className="layer-thumbnail" aria-hidden="true" />;
+  return <canvas ref={canvas} width={120} height={72} className="layer-thumbnail" style={layer.background ? { background: "#fff" } : undefined} aria-hidden="true" />;
 }

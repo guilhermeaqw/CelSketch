@@ -1,4 +1,3 @@
-import { hasAnyBlockingModal } from '../store/storeHelpers';
 import { layerTree } from '../store/layerMove';
 import { LayerAdjustments } from './LayerAdjustments';
 import { useLayerDrag } from './useLayerDrag';
@@ -7,7 +6,7 @@ import { editLayers } from '../store/editLayers';
 import './PanelContents.css';
 import './LayerPanel.css';
 import { LayerThumbnail } from './LayerThumbnail';
-import { useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { useMemo, useState, type CSSProperties } from 'react';
 import { Eye, EyeOff, Plus, Folder, FolderOpen, Layers, Camera, Lock, Unlock, Blend, Shield, Trash2, CornerDownRight } from 'lucide-react';
 import { useHarmonyStore } from '../store/useHarmonyStore';
 
@@ -31,22 +30,7 @@ export function IllustrationShelf() {
   const select = (id:string,e:React.MouseEvent)=>actions.toggleSelectLayer(id,e.ctrlKey||e.metaKey,e.shiftKey);
   const rows = useMemo(()=>layerTree(layers).filter(row=>!row.hidden),[layers]);
   const activeIndex = rows.findIndex(row => row.layer.id === activeId);
-  useEffect(()=>{
-    function group(event: KeyboardEvent) {
-      if (event.defaultPrevented || event.isComposing || event.altKey || event.shiftKey ||
-          !(event.ctrlKey || event.metaKey) || event.key.toLowerCase()!=='g') return;
-      if (event.target instanceof HTMLElement && (event.target.isContentEditable ||
-          event.target.closest('input:not([type=range]),textarea,select,[role=textbox]'))) return;
-      const state = useHarmonyStore.getState();
-      if (editing || adjustId || state.showWelcome || hasAnyBlockingModal(state) ||
-          document.querySelector('dialog[open],[aria-modal=true],[role=dialog],.modal-overlay,[data-layer-dragging]')) return;
-      event.preventDefault();
-      if (event.repeat) return;
-      editLayers([...state.selectedLayerIds,state.activeLayerId],{group:'new'});
-    }
-    window.addEventListener('keydown',group);
-    return ()=>window.removeEventListener('keydown',group);
-  },[editing,adjustId]);
+
   const drawing = selected.every(l=>l.type==='drawing');
   function rename(id:string,name:string) {
     if (name.trim()) actions.renameLayer(id,name.trim());

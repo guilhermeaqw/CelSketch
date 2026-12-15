@@ -33,7 +33,7 @@ export async function exportPngSequence(
   height: number,
   projectName: string,
   onProgress?: (msg: string) => void,
-  transparentBg = false,
+  transparentBg:boolean | ((frame:number)=>string|null) = false,
   postProcess?: PostProcessSettings | null,
   dpi = 96
 ): Promise<{ canceled?: boolean; dirPath?: string; count?: number; error?: string }> {
@@ -54,7 +54,7 @@ export async function exportPngSequence(
     await images.preload(layers,sFrame,eFrame);
     for (let f = sFrame; f <= eFrame; f++) {
       onProgress?.(`Exportando PNG ${f}/${eFrame}...`);
-      renderFrameToCanvas(offscreen, layers, f, width, height, transparentBg ? null : '#ffffff', true, postProcess);
+      renderFrameToCanvas(offscreen, layers, f, width, height, typeof transparentBg==='function' ? transparentBg(f) : transparentBg ? null : '#ffffff', true, postProcess);
       const dataUrl = withPngDensity(offscreen.toDataURL('image/png'), dpi);
       const pad = String(f).padStart(4, '0');
       const writeRes = await window.harmonyAPI.writeFrameToDir(pick.dirPath, `${safeName}_${pad}.png`, dataUrl);

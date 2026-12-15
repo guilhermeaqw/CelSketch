@@ -4,7 +4,7 @@ import { magicStrokeUpdates } from './canvas/magicStroke';
 import { useCommandKeys } from './commandKeys';
 import { shapeKeys } from './toolShortcutConflict';
 import { ToolShortcutDialog } from './ToolShortcutDialog';
-import { useMenuBounds } from './useMenuBounds';
+import { useToolFlyout } from './useToolFlyout';
 import { ToolRail } from './ToolRail';
 import { DrawingGuides } from './DrawingGuides';
 import React, { useEffect, useRef, useState } from 'react';
@@ -142,23 +142,10 @@ const ToolGroupButton: React.FC<ToolGroupButtonProps> = ({
   onAssign,
   getToolShortcut
 }) => {
-  const flyoutRef = useMenuBounds(flyoutPos?.left, flyoutPos?.top);
-  const triggerRef = useRef<HTMLDivElement>(null);
+  const { triggerRef, flyoutRef, triggerOpen, onTriggerKeyDown, onFlyoutKeyDown } =
+    useToolFlyout(flyoutPos, rect => onOpen(groupId, rect), onClose);
   const isGroupActive = tools.some((t) => t.id === activeTool);
   const currentObj = tools.find((t) => t.id === (isGroupActive ? activeTool : lastTool)) || tools[0];
-
-  const focusOnOpen = useRef(false);
-  React.useLayoutEffect(() => {
-    if (isOpen && focusOnOpen.current) {
-      focusOnOpen.current = false;
-      flyoutRef.current?.querySelector<HTMLButtonElement>('button[data-current]')?.focus();
-    }
-  }, [isOpen, flyoutRef]);
-
-  const triggerOpen = () => {
-    const rect = triggerRef.current?.getBoundingClientRect();
-    if (rect) onOpen(groupId, rect);
-  };
 
   return (
     <div
@@ -171,16 +158,7 @@ const ToolGroupButton: React.FC<ToolGroupButtonProps> = ({
         aria-pressed={isGroupActive}
         aria-expanded={isOpen}
         aria-controls={isOpen ? 'tools-' + groupId : undefined}
-        onKeyDown={(event) => {
-          if (event.key !== 'ArrowRight' && event.key !== 'ArrowDown') return;
-          event.preventDefault();
-          event.stopPropagation();
-          if (isOpen) flyoutRef.current?.querySelector<HTMLButtonElement>('button[data-current]')?.focus();
-          else {
-            focusOnOpen.current = true;
-            triggerOpen();
-          }
-        }}
+        onKeyDown={onTriggerKeyDown}
         className={`tool-btn ${isGroupActive ? 'active' : ''}`}
         onClick={() => {
           if (isGroupActive && !isOpen) {
@@ -211,20 +189,7 @@ const ToolGroupButton: React.FC<ToolGroupButtonProps> = ({
             role="group"
             aria-label={groupTitle}
             style={{ left: flyoutPos.left, top: flyoutPos.top }}
-            onKeyDown={(event) => {
-              if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'Tab', 'Escape'].includes(event.key)) return;
-              event.stopPropagation();
-              if (event.key !== 'Tab') event.preventDefault();
-              if (event.key === 'ArrowLeft' || event.key === 'Tab' || event.key === 'Escape') {
-                triggerRef.current?.querySelector('button')?.focus();
-                onClose();
-                return;
-              }
-              const items = Array.from(event.currentTarget.querySelectorAll('button'));
-              const index = items.indexOf(event.target as HTMLButtonElement);
-              const step = event.key === 'ArrowDown' ? 1 : -1;
-              items[(index + step + items.length) % items.length].focus();
-            }}
+            onKeyDown={onFlyoutKeyDown}
           >
             <div className="tools-flyout-title">{groupTitle}</div>
             {tools.map((st) => {

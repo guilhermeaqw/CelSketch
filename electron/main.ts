@@ -281,11 +281,12 @@ function createEditorWindow(initialFile?: string | null) {
   }
 
   mainWindow.on('close', (event) => {
-    if (forceClosing || !hasUnsavedChanges || !mainWindow) return;
+    if (forceClosing || !mainWindow || mainWindow.webContents.isCrashed()) return;
+    // Once the renderer is ready, even saved scenes can have pending captures.
+    if (!editorReady && !hasUnsavedChanges) return;
     event.preventDefault();
     if (mainWindow.isMinimized()) mainWindow.restore();
     mainWindow.focus();
-    // Show our custom CelSketch UnsavedCloseModal instead of the ugly native OS dialog!
     mainWindow.webContents.send('window:requestClose');
   });
 

@@ -99,3 +99,21 @@
   .timeline-pane button,
   .timeline-pane button svg { transition: none; }
 }
+
+.timeline-pane[data-compact-tracks=true] .timeline-layer-label[data-visible=false] > span {
+  opacity: .6;
+}
+
+.timeline-pane[data-compact-tracks=true] .track-toggle {
+  display: grid;
+  place-items: center;
+  flex: 0 0 18px;
+  min-height: 18px;
+  padding: 0;
+  border-radius: 4px;
+}
+
+.timeline-pane[data-compact-tracks=true] .track-toggle:is(:hover, :focus-visible) {
+  outline: 1px solid var(--accent-blue);
+  outline-offset: 1px;
+}

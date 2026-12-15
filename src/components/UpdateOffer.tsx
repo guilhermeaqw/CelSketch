@@ -1,3 +1,4 @@
+import { flushRecording } from './canvas/useTimelapseCapture';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AlertTriangle, Download, X } from 'lucide-react';
 import type { UpdateCheckResult } from '../types/harmony';
@@ -113,6 +114,7 @@ export function EditorUpdateOffer() {
     try {
       dialog.current?.showModal();
       if(!discard && !await saveOpenScenes()){setError('Atualização pausada. Confira os projetos e tente novamente.');return;}
+      await flushRecording();
       const result=await api.openLauncher(offer.latestVersion);
       const state=useHarmonyStore.getState();
       if(!result.ok || (!discard && (state.isDirty || state.openScenes.some(s=>s.id!==state.activeSceneId&&s.isDirty)))){

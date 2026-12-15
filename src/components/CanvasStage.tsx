@@ -1,4 +1,4 @@
-import {hasTransparentPaper,drawTransparency} from '../utils/canvasPaper';
+import {paperOpacity,drawTransparency} from '../utils/canvasPaper';
 import { viewportLayer } from './canvas/infiniteView';
 import { applyAdjustment,beginAdjustmentStack,compositionOrder } from '../utils/adjustmentStack';
 import { MixerBrush } from './MixerBrush';
@@ -207,7 +207,8 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
   const draftStrokeRef = useRef<Stroke | null>(null);
   const stabilizerCursorRef = useRef<Point | null>(null);
   const stabilizerTipRef = useRef<Point | null>(null);
-  const transparentPaper = useHarmonyStore(hasTransparentPaper);
+  const paperAlpha = useHarmonyStore(paperOpacity);
+  const transparentPaper = paperAlpha < 1;
   const infiniteCanvas = useHarmonyStore(s=>s.infiniteCanvas);
   const drawStageRef = useRef<(() => void) | null>(null);
   const liveRafRef = useRef<number | null>(null);
@@ -1649,9 +1650,11 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
     ctx.filter = 'none';
 
     // Outer dark workspace backdrop
-    ctx.fillStyle = infiniteCanvas ? '#f8f8f8' : '#141417';
+    ctx.fillStyle = infiniteCanvas ? '#ffffff' : '#141417';
     if (infiniteCanvas && transparentPaper) {
       if (!snapshot) drawTransparency(ctx,rect.width,rect.height);
+      ctx.fillStyle='rgba(255,255,255,'+paperAlpha+')';
+      ctx.fillRect(0,0,rect.width,rect.height);
     } else ctx.fillRect(0, 0, rect.width, rect.height);
 
     // Transform into camera stage space
@@ -1665,9 +1668,10 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
     const shadowOffset = Math.max(2, 6 / zoom);
     ctx.fillStyle = 'rgba(0, 0, 0, 0.38)';
     ctx.fillRect(shadowOffset, shadowOffset, canvasWidth, canvasHeight);
-    ctx.fillStyle = '#f8f8f8';
+    ctx.fillStyle = '#ffffff';
     if (transparentPaper) drawTransparency(ctx,canvasWidth,canvasHeight);
-    else ctx.fillRect(0, 0, canvasWidth, canvasHeight);
+    ctx.fillStyle='rgba(255,255,255,'+paperAlpha+')';
+    ctx.fillRect(0, 0, canvasWidth, canvasHeight);
 
     }
     // 12-Field Animation Grid
@@ -1802,7 +1806,7 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
         if (ppCtx) {
           ppCtx.setTransform(1, 0, 0, 1, 0, 0);
           ppCtx.clearRect(0, 0, canvasWidth, canvasHeight);
-          ppCtx.fillStyle = '#f8f8f8';
+          ppCtx.fillStyle = '#ffffff';
           if (!transparentPaper) ppCtx.fillRect(0, 0, canvasWidth, canvasHeight);
           stageCtx = ppCtx;
         }
@@ -2385,7 +2389,7 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
     }
   }, [
     ellipseRuler.guide,
-    infiniteCanvas, transparentPaper,
+    infiniteCanvas, transparentPaper, paperAlpha,
     bucketMask, bucketBehind,
     canvasRecoveryKey,
     canvasWidth,
@@ -4061,7 +4065,7 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
               targetF,
               canvasWidth,
               canvasHeight,
-              '#f8f8f8',
+              '#ffffff',
               cameraViewMode,
               hasActivePostProcess(postProcess) ? postProcess : null
             );
@@ -4075,7 +4079,7 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
               targetF,
               canvasWidth,
               canvasHeight,
-              '#f8f8f8',
+              '#ffffff',
               cameraViewMode,
               hasActivePostProcess(postProcess) ? postProcess : null
             );

@@ -1,3 +1,5 @@
+import { hasAnyBlockingModal } from '../store/storeHelpers';
+import { editLayers } from '../store/editLayers';
 import { assignCommand } from './useCommandShortcuts';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type PointerEvent as ReactPointer } from 'react';
 import { GripHorizontal, X, Undo2 } from 'lucide-react';
@@ -41,6 +43,22 @@ export function PanelWorkspace({workspace,focused,contents,children,notes}:{
   workspace:Workspace;focused:boolean;contents:Record<Panel,ReactNode>;children:ReactNode;notes:ReactNode;
 }){
   const layout=useLayoutStore(s=>s[workspace]);
+  useEffect(()=>{
+    function group(event: KeyboardEvent) {
+      if (event.defaultPrevented || event.isComposing || event.altKey || event.shiftKey ||
+          !(event.ctrlKey || event.metaKey) || event.key.toLowerCase()!=='g') return;
+      if (event.target instanceof HTMLElement && (event.target.isContentEditable ||
+          event.target.closest('input:not([type=range]),textarea,select,[role=textbox]'))) return;
+      const state = useHarmonyStore.getState();
+      if (state.showWelcome || hasAnyBlockingModal(state) ||
+          document.querySelector('dialog[open],[aria-modal=true],[role=dialog],.modal-overlay,[data-layer-dragging]')) return;
+      event.preventDefault();
+      if (event.repeat) return;
+      editLayers([...state.selectedLayerIds,state.activeLayerId],{group:'new'});
+    }
+    window.addEventListener('keydown',group);
+    return ()=>window.removeEventListener('keydown',group);
+  },[]);
   const {update,reveal}=useLayoutStore.getState();
   const [preview,setPreview]=useState<Drop>();
   const [large,maximize]=useState<Panel>();

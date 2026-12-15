@@ -2,6 +2,11 @@
 
 ## Pendentes
 
+### Segunda rodada
+- [ ] Girar a orientação de formas na simetria radial.
+- [ ] Validar formas, hachura, ajustes dos pincéis e arraste com caneta física.
+- [ ] Rever a transformação em perspectiva e testar gravações longas em disco lento.
+
 ### Acesso e cores
 - [ ] Revisar com UI/UX como forma, cursor e resposta visual indicam o que dá para clicar e arrastar.
 
@@ -60,6 +65,12 @@
 ---
 
 ## Concluídas
+
+### 1.26.44
+- [x] Mostrar o papel branco nas miniaturas e respeitar a opacidade do fundo na tela e nos PNGs.
+- [x] Abrir Camadas com a timeline compacta em Animação e manter Ctrl+G disponível com o painel oculto.
+- [x] Usar o menu do editor ao clicar em Perspectiva.
+- [x] Separar gravações ao salvar como e aguardar capturas ao fechar ou atualizar.
 
 ### 1.26.43
 - [x] Uniformizar os cartões de projetos recentes com miniaturas reais.

@@ -18,7 +18,7 @@ function defaults(space:Workspace, migrate=false):Layout {
   const read=(key:string)=>migrate?preference<{dockedSize?:number;isFloating?:boolean;floatPos?:{x:number;y:number};floatSize?:{w:number;h:number}}>(space+'.'+key,{}):{};
   const tools=group('tools','left'), inspector=group('color','right'), timeline=group('timeline','bottom');
   inspector.tabs.push('properties','brushes');
-  inspector.h=490;
+  inspector.h=space==='animation'?410:490;
   const animation=space==='animation';
   inspector.active=animation?'properties':'color';
   const legacy=read('Colour & Brushes');
@@ -29,11 +29,11 @@ function defaults(space:Workspace, migrate=false):Layout {
     }
   }
   groups.push(postGroup());
-  return {groups,hidden:animation?['layers','post']:['timeline','post'],left:read('Tools').dockedSize||46,right:legacy.dockedSize||285,bottom:read('Timeline').dockedSize||225};
+  return {groups,hidden:animation?['post']:['timeline','post'],left:read('Tools').dockedSize||46,right:legacy.dockedSize||285,bottom:read('Timeline').dockedSize||225};
 }
 function withRecent(space:Workspace){
   const l=defaults(space);
-  l.groups[1].h=390;
+  l.groups[1].h-=100;
   l.groups.splice(2,0,group("recent","right"));
   if(space==="animation")l.hidden.push("recent");
   return l;
@@ -73,6 +73,14 @@ function validate(space:Workspace,value:Layout) {
 }
 function load(space:Workspace) {
   const value=validate(space,preference('layout.v2.'+space,defaults(space,true)));
+  // Migrate only the old factory arrangement. Named profiles bypass load().
+  if(space==='animation'){
+    const original=withRecent(space);
+    original.groups[1].h=390;
+    original.hidden.unshift('layers');
+    const normalize=(l:Layout)=>JSON.stringify({...l,groups:l.groups.map(g=>g.tabs.includes('post')?{...g,x:0}:g)});
+    if(normalize(value)===normalize(original))return withRecent(space);
+  }
   return value;
 }
 

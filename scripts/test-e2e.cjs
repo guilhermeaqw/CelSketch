@@ -435,6 +435,33 @@ app.whenReady().then(async () => {
         window.dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true, bubbles: true }));
         await sleep(300);
 
+        const perspective = document.querySelector('[data-tool-group="perspective"] button');
+        const guideMenu = () => document.querySelector('[data-tools-flyout="perspective"]');
+        if (!perspective || document.querySelector('.drawing-guides select')) throw Error('Perspective trigger');
+        perspective.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+        await sleep(80);
+        const hoveredMenu = guideMenu();
+        perspective.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+        await sleep(80);
+        if (!hoveredMenu || guideMenu() !== hoveredMenu) throw Error('Perspective hover and click');
+        const originalMode = hoveredMenu.querySelector('[data-current]').textContent;
+        const nextMode = hoveredMenu.querySelector('button:not([data-current])');
+        nextMode.click();
+        await sleep(80);
+        if (guideMenu()) throw Error('Perspective selection did not close');
+        perspective.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+        await sleep(80);
+        if (guideMenu()?.querySelector('[data-current]')?.textContent !== nextMode.textContent) throw Error('Perspective selection');
+        Array.from(guideMenu().querySelectorAll('button')).find(item => item.textContent === originalMode).click();
+        await sleep(80);
+        perspective.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+        await sleep(80);
+        if (!guideMenu() || document.activeElement !== guideMenu().querySelector('[data-current]')) throw Error('Perspective focus');
+        document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        await sleep(80);
+        if (guideMenu() || document.activeElement !== perspective) throw Error('Perspective Escape');
+        perspective.blur();
+
         // v1.6.0: Grouped Shapes & Fill tool flyouts + Polygon/Star/Arrow!
         const shapesGroupBtn = document.querySelector('[data-tool-group="shapes"] button');
         const fillGroupBtn = document.querySelector('[data-tool-group="fill"] button');

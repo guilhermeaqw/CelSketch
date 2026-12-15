@@ -269,7 +269,7 @@ export function applyPostProcessToCanvas(
     grad.addColorStop(0.65, `rgba(0,0,0,${(strength * 0.35).toFixed(3)})`);
     grad.addColorStop(1, `rgba(0,0,0,${strength.toFixed(3)})`);
     ctx.save();
-    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalCompositeOperation = 'source-atop';
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, w, h);
     ctx.restore();
@@ -277,13 +277,19 @@ export function applyPostProcessToCanvas(
 
   // 5. Analog Film Grain
   if (pp.filmGrain > 0) {
-    const pat = ctx.createPattern(getGrainTile(), 'repeat');
-    if (pat) {
+    // Overlay changes coverage. Blend at full strength offscreen, then
+    // mix the result into the existing artwork without changing its alpha.
+    const grain = ensureScratch('A', w, h);
+    const pat = grain?.ctx.createPattern(getGrainTile(), 'repeat');
+    if (grain && pat) {
+      grain.ctx.drawImage(canvas, 0, 0);
+      grain.ctx.globalCompositeOperation = 'overlay';
+      grain.ctx.fillStyle = pat;
+      grain.ctx.fillRect(0, 0, w, h);
       ctx.save();
-      ctx.globalCompositeOperation = 'overlay';
+      ctx.globalCompositeOperation = 'source-atop';
       ctx.globalAlpha = Math.max(0, Math.min(0.45, (pp.filmGrain / 100) * 0.55));
-      ctx.fillStyle = pat;
-      ctx.fillRect(0, 0, w, h);
+      ctx.drawImage(grain.canvas, 0, 0);
       ctx.restore();
     }
   }

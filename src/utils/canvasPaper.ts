@@ -2,10 +2,17 @@ import type { HarmonyState } from '../store/types';
 import { getLayerEffectiveOpacity, isLayerEffectivelyVisible } from './layerResolver';
 
 // Documents written before layer-backed paper keep their original backdrop.
-export function hasTransparentPaper(s:HarmonyState) {
-  if (!s.openScenes.find(scene => scene.id === s.activeSceneId)?.layerPaper) return false;
-  return !s.layers.some(layer => layer.background && isLayerEffectivelyVisible(layer,s.layers)
-    && getLayerEffectiveOpacity(layer,s.layers,s.currentFrame)>0);
+export function paperOpacity(s:HarmonyState, frame=s.currentFrame) {
+  if (!s.openScenes.find(scene => scene.id === s.activeSceneId)?.layerPaper) return 1;
+  const paper=s.layers.find(layer=>layer.background && isLayerEffectivelyVisible(layer,s.layers));
+  return paper ? getLayerEffectiveOpacity(paper,s.layers,frame) : 0;
+}
+
+export const hasTransparentPaper=(s:HarmonyState)=>paperOpacity(s)<1;
+
+export function paperColor(s:HarmonyState,frame=s.currentFrame) {
+  const opacity=paperOpacity(s,frame);
+  return opacity===0 ? null : 'rgba(255,255,255,'+opacity+')';
 }
 
 let checks:HTMLCanvasElement|undefined;

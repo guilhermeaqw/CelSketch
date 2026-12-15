@@ -83,8 +83,9 @@ function createRecorder() {
           );
           nextSteps.set(key, step + 1);
           const fileName = safeScene + '/step_' + String(step).padStart(4, '0') + '.jpg';
-          await api.writeFrameToDir(dir, fileName, dataUrl);
-        })().catch(()=>{useHarmonyStore.setState({timelapseRootDir:null});console.warn('Falha ao copiar os quadros. A gravação local continua.')});
+          const result=await api.writeFrameToDir(dir, fileName, dataUrl);
+          if(!result.ok) throw Error(result.error);
+        })().catch(()=>{if(useHarmonyStore.getState().timelapseRootDir!==dir)return;useHarmonyStore.setState({timelapseRootDir:null});window.alert('Falha ao copiar os quadros. A gravação local continua.')});
       }
     }
   }

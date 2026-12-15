@@ -1,5 +1,5 @@
 import { withPngDensity } from '../utils/pngDensity';
-import {hasTransparentPaper} from '../utils/canvasPaper';
+import {paperColor, paperOpacity} from '../utils/canvasPaper';
 import { exportImages } from '../utils/layerResolver';
 import React, { useState, useEffect, useMemo } from 'react';
 import { X, Download } from 'lucide-react';
@@ -52,7 +52,7 @@ export const ExportModal: React.FC = () => {
   const [endFrame, setEndFrame] = useState(playEnd);
   const [startFrameStr, setStartFrameStr] = useState(String(playStart));
   const [endFrameStr, setEndFrameStr] = useState(String(playEnd));
-  const [transparentBg, setTransparentBg] = useState(false);
+  const [transparentBg, setTransparentBg] = useState<boolean | null>(null);
   const [gifOptimization, setGifOptimization] = useState<number>(() => {
     try {
       const saved = Number(localStorage.getItem('celsketch_gif_opt'));
@@ -83,7 +83,7 @@ export const ExportModal: React.FC = () => {
 
   useEffect(() => {
     if (exportModalOpen) {
-      setTransparentBg(hasTransparentPaper(useHarmonyStore.getState()));
+      setTransparentBg(null);
       setStartFrame(playStart);
       setEndFrame(playEnd);
       setStartFrameStr(String(playStart));
@@ -127,7 +127,7 @@ export const ExportModal: React.FC = () => {
           currentFrame,
           canvasWidth,
           canvasHeight,
-          transparentBg ? null : '#ffffff',
+          transparentBg===null ? paperColor(state) : transparentBg ? null : '#ffffff',
           true,
           postProcess
         );
@@ -150,7 +150,7 @@ export const ExportModal: React.FC = () => {
           canvasHeight,
           projectName,
           setStatus,
-          transparentBg,
+          transparentBg ?? ((frame:number)=>paperColor(state,frame)),
           postProcess,
           dpi
         );
@@ -350,7 +350,7 @@ export const ExportModal: React.FC = () => {
               <input
                 type="checkbox"
                 disabled={busy}
-                checked={transparentBg}
+                checked={transparentBg ?? (paperOpacity(useHarmonyStore.getState())<1)}
                 onChange={(e) => setTransparentBg(e.target.checked)}
               />
               <span>Fundo Transparente (Alpha)</span>

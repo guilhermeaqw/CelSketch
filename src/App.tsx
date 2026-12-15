@@ -153,8 +153,30 @@ export const App: React.FC = () => {
   const lastAutoSavedRef = React.useRef<SaveSnapshot | null>(null);
 
   useEffect(() => {
-    const unsub = window.harmonyAPI?.onRequestClose?.(() => {
-      setCloseConfirmOpen(true);
+    let closing = false;
+    const hasEdits = () => {
+      const s = useHarmonyStore.getState();
+      return s.isDirty || s.openScenes.some(sc => sc.id !== s.activeSceneId && sc.isDirty);
+    };
+    const unsub = window.harmonyAPI?.onRequestClose?.(async () => {
+      if (closing || closeConfirmOpenRef.current) return;
+      if (hasEdits()) {
+        setCloseConfirmOpen(true);
+        return;
+      }
+      closing = true;
+      try {
+        const { flushRecording } = await import('./components/canvas/useTimelapseCapture');
+        await flushRecording();
+        // A scene may have changed while the queued frames were being written.
+        if (hasEdits()) setCloseConfirmOpen(true);
+        else await window.harmonyAPI?.confirmClose?.(false);
+      } catch (error) {
+        console.error(error);
+        window.alert('Não foi possível concluir o fechamento. O editor continuará aberto.');
+      } finally {
+        closing = false;
+      }
     });
     const unsubRefColor = window.harmonyAPI?.onRefColorPicked?.((hex) => {
       if (!hex) return;

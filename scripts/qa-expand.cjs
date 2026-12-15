@@ -2,7 +2,7 @@ const {app,BrowserWindow}=require('electron');
 const {buildSync}=require('esbuild');
 const root=require('node:path').resolve(__dirname,'..');
 
-function run(store,projectData,hasTransparentPaper){
+async function run(store,projectData,hasTransparentPaper,paperColor,renderFrameToCanvas,rec){
   const get=store.getState;
   const errors=[];
   function check(ok,msg){if(!ok) errors.push(msg)}
@@ -92,6 +92,13 @@ function run(store,projectData,hasTransparentPaper){
   get().switchSceneTab(normal);
   check(get().zoom<=8 && get().panX===0,'finite view restored');
   check(get().layers.length===1 && get().layers[0].background && !hasTransparentPaper(get()),'new background');
+  const output=document.createElement('canvas');
+  for(const opacity of [1,0.5,0]){
+    const state={...get(),layers:get().layers.map(l=>({...l,opacity}))};
+    renderFrameToCanvas(output,state.layers,state.currentFrame,32,32,paperColor(state),false);
+    const pixel=output.getContext('2d').getImageData(2,2,1,1).data;
+    check(Math.abs(pixel[3]-opacity*255)<=1 && (!opacity || pixel[0]===255),'paper alpha '+opacity);
+  }
   get().deleteLayer(get().activeLayerId);
   check(hasTransparentPaper(get()),'delete background');
   get().undo();
@@ -103,6 +110,20 @@ function run(store,projectData,hasTransparentPaper){
   delete clear.layerPaper;
   get().loadProjectData(clear,null);
   check(!hasTransparentPaper(get()),'legacy paper');
+  const stop = rec.watchRecordings();
+  store.setState({projectPath:'A.celsketch',timelapseRecording:true});
+  const original=rec.currentReel();
+  await rec.appendFrame(original,new Blob(['test']));
+  store.setState({projectPath:'B.celsketch'});
+  check(original!==rec.currentReel(),'Save As gets independent reel');
+  check((await rec.openReel()).length===1,'copied frame');
+  await rec.deleteReel();
+  check((await rec.openReel()).length===0,'deleted copy');
+  stop();
+  store.setState({activeSceneId:'reopen',projectPath:'A.celsketch'});
+  const stopAgain=rec.watchRecordings();
+  check((await rec.openReel()).length===1,'original survives delete');
+  stopAgain();
   return errors;
 }
 
@@ -111,10 +132,12 @@ app.whenReady().then(async()=>{
   const win=new BrowserWindow({show:false,webPreferences:{partition:'qa-expand'}});
   await win.loadFile(require('node:path').join(root,'index.html'));
   const code=buildSync({stdin:{resolveDir:root,contents:`
+    import * as rec from './src/store/recordings';
     import {useHarmonyStore} from './src/store/useHarmonyStore';
     import {projectData} from './src/store/projectData';
-    import {hasTransparentPaper} from './src/utils/canvasPaper';
-    export const test=()=>(${run})(useHarmonyStore,projectData,hasTransparentPaper);
+    import { renderFrameToCanvas } from './src/utils/canvasRenderer';
+    import {hasTransparentPaper,paperColor} from './src/utils/canvasPaper';
+    export const test=()=>(${run})(useHarmonyStore,projectData,hasTransparentPaper,paperColor,renderFrameToCanvas,rec);
   `},bundle:true,write:false,globalName:'qaExpand',define:{'process.env.NODE_ENV':'"production"'}}).outputFiles[0].text;
   const errors=await win.webContents.executeJavaScript(code+'\n(()=>{try{return qaExpand.test()}catch(e){return [String(e),e.stack]}})()');
   console.log(errors.length?errors.join('\n'):'PASS qa-expand');
