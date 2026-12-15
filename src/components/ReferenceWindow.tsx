@@ -1238,7 +1238,7 @@ const ReferenceBoard: React.FC<{ standalone: boolean }> = ({ standalone }) => {
       tabIndex={0}
       data-ref-window={isFocused ? 'active' : 'idle'}
       onPointerDownCapture={e => {
-        if (e.button !== 2) return;
+        if (e.button !== 2 || (e.target as Element).closest('.no-drag')) return;
         e.stopPropagation();
         startWindowDrag(e);
       }}

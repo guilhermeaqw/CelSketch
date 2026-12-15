@@ -38,61 +38,70 @@
 .ref-window-actions { margin-left: auto; }
 .ref-window-actions input { width: 54px; accent-color: var(--accent-blue); }
 
-/* Leave a narrow hit area at the board edge. Opening never resizes the canvas. */
+/* Overlay the board so revealing tools never moves the artwork. */
 .ref-rail {
   position: absolute;
-  inset: var(--ref-heading-height) auto 0 0;
-  width: 10px;
+  inset: var(--ref-heading-height) 0 auto;
   z-index: 100;
+  height: 6px;
   user-select: none;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
 }
 .ref-rail::before {
   content: '';
   position: absolute;
-  top: 50%;
-  left: 2px;
-  width: 3px;
-  height: 36px;
+  top: 2px;
+  width: 38px;
+  height: 3px;
   border-radius: 3px;
   background: var(--text-muted);
-  opacity: .6;
-  transform: translateY(-50%);
+  opacity: .55;
 }
 .ref-rail-scroll {
   box-sizing: border-box;
-  width: 46px;
-  height: 100%;
-  padding: 6px 4px;
-  overflow: hidden auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  max-width: calc(100% - 12px);
+  max-height: min(240px, 55vh);
+  overflow: auto;
   scrollbar-width: thin;
-  scrollbar-color: var(--studio-line) transparent;
   overscroll-behavior: contain;
+  padding: 4px;
+  border: 1px solid var(--studio-line);
+  border-radius: 11px;
   background: var(--bg-toolbar, var(--bg-panel));
-  border-right: 1px solid var(--studio-line);
-  box-shadow: 3px 0 10px #0002;
+  box-shadow: inset 0 1px #ffffff0a, 0 4px 12px #0002;
   opacity: 0;
-  transform: translateX(-100%);
+  transform: translateY(-5px);
   pointer-events: none;
 }
-.ref-rail:is(:hover, :has(:focus-visible), :has(input:focus)) { width: 46px; }
-.ref-rail:is(:hover, :has(:focus-visible), :has(input:focus)) .ref-rail-scroll {
+.ref-rail:is(:hover, :has(:focus-visible)) .ref-rail-scroll {
   transform: none;
   opacity: 1;
   pointer-events: auto;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .ref-rail-scroll { transition: opacity 110ms ease, transform 140ms ease-out; }
+  .ref-rail-scroll { transition: opacity 120ms ease, transform 150ms ease-out; }
 }
 .ref-tools {
-  flex-direction: column;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 2px;
   color: var(--text-muted);
   font-size: 10px;
   font-variant-numeric: tabular-nums;
 }
-.ref-tools + .ref-tools {
-  margin-top: 6px;
-  padding-top: 6px;
-  border-top: 1px solid var(--studio-line);
+.ref-tools + .ref-tools::before {
+  content: '';
+  width: 1px;
+  height: 15px;
+  background: var(--studio-line);
+  margin-inline: 1px 3px;
 }
 .ref-tools .icon-btn, .ref-window-actions .icon-btn {
   display: inline-flex;
@@ -108,18 +117,18 @@
 }
 .ref-window-actions .icon-btn { color: var(--text-muted); }
 .ref-tools .icon-btn {
-  width: 30px;
-  height: 30px;
+  min-width: 27px;
+  height: 27px;
   padding: 0;
-  border-radius: 8px;
+  border-radius: 6px;
   color: var(--text-muted);
   font-size: 10px;
 }
-.ref-tools .icon-btn svg { width: 16px; height: 16px; }
+.ref-tools .icon-btn svg { width: 15px; height: 15px; }
 .ref-tools .icon-btn[aria-pressed=true] {
   color: var(--signal);
   background: var(--selection-wash);
-  box-shadow: inset 2px 0 var(--signal);
+  box-shadow: none;
 }
 .ref-note button[aria-pressed=true] { outline: 2px solid var(--signal); }
 .ref-note { gap: 6px; }
