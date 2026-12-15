@@ -1,5 +1,6 @@
 import { paintPerspectiveImage } from './perspectiveImage';
 import { shapePaths } from './shapePaths';
+import { pointRotation } from './symmetry';
 import { applyAdjustment,beginAdjustmentStack,compositionOrder } from './adjustmentStack';
 import { applyTonalCurve } from './tonalCurve';
 import { visitStamp } from './stampGeometry';
@@ -1191,7 +1192,14 @@ function paintStroke(
     stroke.tool === 'line' || stroke.tool === 'rectangle' || stroke.tool === 'ellipse' ||
     stroke.tool === 'polygon' || stroke.tool === 'star' || stroke.tool === 'arrow'
   )) {
-    const { outlines, fill } = shapePaths(stroke);
+    let { outlines, fill } = shapePaths(stroke);
+    if (stroke.shapeRotationRad && Number.isFinite(stroke.shapeRotationRad)) {
+      // Rotate geometry in artwork space so clipping and brush sampling stay aligned.
+      const a = pts[0], b = pts[pts.length - 1];
+      const rotate = pointRotation((a.x + b.x) / 2, (a.y + b.y) / 2, stroke.shapeRotationRad);
+      outlines = outlines.map(path => path.map(rotate));
+      fill = fill?.map(rotate);
+    }
     for (const points of outlines) {
       // Selection clipping is already active. Paint with the stored preset so a
       // later brush change cannot change replay, onion skin or exported frames.
@@ -1329,7 +1337,7 @@ function paintStroke(
 }
 
 // Module-level reusable scratch canvases for renderFrameToCanvas (eliminates 300-600 VRAM canvas leaks per export!)
-type ScratchSlot = 'layer' | 'group' | 'blend' | 'content' | 'mask';
+type ScratchSlot = 'navigator' | 'layer' | 'group' | 'blend' | 'content' | 'mask';
 const scratchCanvases: Partial<Record<ScratchSlot, HTMLCanvasElement>> = {};
 
 function ensureRfScratch(
@@ -1396,7 +1404,11 @@ export function renderFrameToCanvas(
   bgColor: string | null = '#ffffff',
   useCamera = true,
   postProcess?: PostProcessSettings | null,
-  captureRaster?: CaptureRaster
+  captureRaster?: CaptureRaster,
+  preview?: {
+    scale:number;
+    painter:(layer:DrawingLayer)=>(ctx:CanvasRenderingContext2D,stroke:Stroke)=>void;
+  }
 ) {
   if (canvas.width !== width || canvas.height !== height) {
     canvas.width = width;
@@ -1422,10 +1434,10 @@ export function renderFrameToCanvas(
 
   // Group clipping masks with their base layer BEFORE visibility filtering so hiding a base hides its clipped children cleanly!
   const drawingStack = compositionOrder([...layers].reverse().filter((l) => l.type === 'drawing'));
-  if (scratchCanvases.layer?.width !== width || scratchCanvases.layer.height !== height) {
+  if (!preview && (scratchCanvases.layer?.width !== width || scratchCanvases.layer.height !== height)) {
     scratchOwner = undefined;
   }
-  const layerScratch = ensureRfScratch('layer', width, height);
+  const layerScratch = ensureRfScratch(preview ? 'navigator' : 'layer', width, height);
   if (!layerScratch) return;
   const { canvas: layerCanvas, ctx: lctx } = layerScratch;
 
@@ -1438,14 +1450,15 @@ export function renderFrameToCanvas(
     if (strokes.length === 0) return false;
     const previous = captureRaster && scratchOwner === captureRaster && captureRaster.eco === globalEcoMode
       ? captureRaster.strokes : undefined;
-    scratchOwner = undefined;
+    if (!preview) scratchOwner = undefined;
     // Only extend an immutable prefix. Undo, replacements, loaded images,
     // font changes and other consumers of the scratch surface force a repaint.
     const append = previous && strokes.length > previous.length &&
       previous.every((stroke, index) => strokes[index] === stroke);
     if (!append) lctx.clearRect(0, 0, width, height);
+    const paint = preview?.painter(layer) ?? renderStroke;
     for (let i = append ? previous.length : 0; i < strokes.length; i++) {
-      renderStroke(lctx, strokes[i]);
+      paint(lctx, strokes[i]);
     }
     if (captureRaster && lineSutImg.complete && sketchSutImg.complete && sketchPaperImg.complete &&
         strokes.every(st => st.tool === 'brush' || st.tool === 'eraser' || st.tool === 'pencil')) {
@@ -1459,7 +1472,7 @@ export function renderFrameToCanvas(
     targetCtx.globalCompositeOperation = compositeOp;
     if (layer.effects) {
       const filters: string[] = [];
-      if (layer.effects.blur > 0) filters.push(`blur(${layer.effects.blur}px)`);
+      if (layer.effects.blur > 0) filters.push(`blur(${layer.effects.blur * (preview?.scale ?? 1)}px)`);
       if (layer.effects.glow > 0) {
         filters.push(`drop-shadow(0 0 ${layer.effects.glow}px ${layer.effects.glowColor})`);
       }
@@ -1468,9 +1481,13 @@ export function renderFrameToCanvas(
       }
       if (filters.length > 0) targetCtx.filter = filters.join(' ');
     }
-    targetCtx.translate(width / 2 + kf.x, height / 2 + kf.y);
-    targetCtx.rotate((kf.rotation * Math.PI) / 180);
-    targetCtx.scale(kf.scale, kf.scale);
+    // Preview painters already apply the layer transform in thumbnail space.
+    targetCtx.translate(width / 2, height / 2);
+    if (!preview) {
+      targetCtx.translate(kf.x,kf.y);
+      targetCtx.rotate((kf.rotation * Math.PI) / 180);
+      targetCtx.scale(kf.scale, kf.scale);
+    }
     targetCtx.drawImage(applyTonalCurve(layerCanvas,layer.effects?.curveMid,layer.effects?.curvePoints), -width / 2, -height / 2);
     targetCtx.restore();
     return true;

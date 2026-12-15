@@ -1,3 +1,7 @@
+import { LiveComposition } from './canvas/liveComposition';
+import {useLayerSelectionTarget} from './useLayerSelection';
+import { smoothPoints, subdivideCurve } from '../utils/brushGeometry';
+import { dragPerspective, nearestQuadHandle, sameQuad, validQuad } from './canvas/perspectiveTransform';
 import {paperOpacity,drawTransparency} from '../utils/canvasPaper';
 import { viewportLayer } from './canvas/infiniteView';
 import { applyAdjustment,beginAdjustmentStack,compositionOrder } from '../utils/adjustmentStack';
@@ -37,7 +41,6 @@ import {
   cloneQuad,
   getCropCursor,
   getTransformCursor,
-  hitTestTransformHandlePure,
   isDarkHexColor,
   isPointInPolygon,
   mapStrokesToQuadPure,
@@ -111,6 +114,52 @@ const ART_LAYERS: { id: ArtLayerId; label: string }[] = [
 import { newStudy } from '../types/study';
 const StudyEditor = React.lazy(() => import('./canvas/StudyEditor'));
 
+// For a constant-radius round eraser the capsule envelope is a round-joined
+// polyline. Only use this cheaper rasterization during the live preview.
+function previewRoundEraser(ctx: CanvasRenderingContext2D, stroke: Stroke) {
+  if (stroke.tool !== 'eraser' || stroke.preset !== 'sai_pen' || !stroke.smoothEdges ||
+      stroke.pressureMapping || stroke.clipPolys?.length || stroke.points.length < 32 ||
+      !((stroke.minSizeRatio ?? 0) >= 0.99 || stroke.points.every(p => (p.pressure ?? 1) === 1))) return false;
+  const curve = subdivideCurve(smoothPoints(stroke.points, stroke.smoothing ?? 35));
+  if (curve.length < 2) return false;
+  const path = new Path2D();
+  let last = curve[0];
+  path.moveTo(last.x, last.y);
+  for (let i = 1; i < curve.length; i++) {
+    const p = curve[i];
+    if (i < curve.length - 1 && Math.hypot(p.x-last.x, p.y-last.y) < 0.35) continue;
+    path.lineTo(p.x, p.y);
+    last = p;
+  }
+  ctx.save();
+  ctx.globalCompositeOperation = 'destination-out';
+  ctx.globalAlpha = stroke.opacity;
+  ctx.strokeStyle = '#000';
+  ctx.lineJoin = ctx.lineCap = 'round';
+  ctx.lineWidth = Math.max((stroke.minSizeRatio ?? 0) >= 0.99 ? 0.8 : 0.7, stroke.size);
+  ctx.stroke(path);
+  ctx.restore();
+  return true;
+}
+
+// Each mirrored stroke receives opacity separately on commit. Keep the original
+// incremental and reuse renderStroke's bounded scratch for each copy in order.
+export function compositeScratchSymmetry(
+  target: CanvasRenderingContext2D, scratch: HTMLCanvasElement, draft: Stroke,
+  settings: Parameters<typeof symmetryCopies>[1] | null, width: number, height: number,
+  layerAlphaLock: boolean | undefined
+) {
+  target.save();
+  target.globalAlpha = draft.opacity;
+  target.globalCompositeOperation = layerAlphaLock ? 'source-atop' : 'source-over';
+  if (draft.preset === 'sai_binary') target.imageSmoothingEnabled = false;
+  target.drawImage(scratch, 0, 0);
+  target.restore();
+  if (settings) {
+    for (const copy of symmetryCopies(draft, settings, width, height)) renderStroke(target, copy);
+  }
+}
+
 export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;pointerId:number})=>void}> = ({onOpenWheel}) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const containerRectRef = useRef<DOMRect | null>(null);
@@ -138,6 +187,7 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
   const liveDabStateRef = useRef<LiveDabState>(createLiveDabState());
   const symmetryDabs = useRef<LiveDabState[]>([]);
   const liveStrokeRenderedCountRef = useRef<number>(0);
+  const [liveComposition] = useState(() => new LiveComposition());
   const layerBitmapCacheRef = useRef<LayerBitmapCache>(new Map());
   const transformSavedLassoRef = useRef<Point[][] | null>(null);
   const transformSavedLassoInvertedRef = useRef<boolean>(false);
@@ -229,6 +279,7 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
         entry.canvas.width = 0;
         entry.canvas.height = 0;
       }
+      liveComposition.clear();
       layerBitmapCacheRef.current.clear();
       if (layerBufferRef.current) {
         layerBufferRef.current.width = 0;
@@ -305,6 +356,7 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
 
   // Free Transform / Perspective Tool (Ctrl+T)
   const [transformActive, setTransformActive] = useState(false);
+  useLayerSelectionTarget({setSelectionPolys,setLassoPoints,setLassoCursor,setLassoClosed,setLassoInverted,setSelectedStrokeIds},transformActive);
   const [transformSubMode, setTransformSubMode] = useState<'scale' | 'perspective'>('scale');
   const [transformOrigStrokes, setTransformOrigStrokes] = useState<Stroke[]>([]);
   const [transformCutEraseMask, setTransformCutEraseMask] = useState<Stroke | null>(null);
@@ -513,6 +565,7 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
       entry.canvas.width = 0;
       entry.canvas.height = 0;
     }
+    liveComposition.clear();
     layerBitmapCacheRef.current.clear();
     clearPlaybackCache();
     ellipseRuler.append.current = null;
@@ -527,6 +580,9 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
     setLassoInverted(false);
     setTransformActive(false);
     setTransformQuad(null);
+    setActiveTransformHandle(null);
+    setTransformDragStart(null);
+    setHoverTransformHandle(null);
     if (liquifySessionRef.current) {
       liquifySessionRef.current.canvas.width = 0;
       liquifySessionRef.current.canvas.height = 0;
@@ -548,6 +604,7 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
         entry.canvas.width = 0;
         entry.canvas.height = 0;
       }
+      liveComposition.clear();
       layerBitmapCacheRef.current.clear();
       liveStrokeIdRef.current = null;
       liveStrokeRenderedCountRef.current = 0;
@@ -616,6 +673,7 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
     for (const entry of layerBitmapCacheRef.current.values()) {
       entry.canvas.width = entry.canvas.height = 0;
     }
+    liveComposition.clear();
     layerBitmapCacheRef.current.clear();
   }, [isEcoMode]);
   useEffect(() => { clearPlaybackCache(); }, [clearPlaybackCache, graphics.playbackCache, isEcoMode]);
@@ -1111,7 +1169,7 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
         }
       }
     }
-    if (!isFinite(minX)) return;
+    if (![minX, minY, maxX, maxY].every(Number.isFinite)) return;
     if (maxX - minX < 10) { minX -= 5; maxX += 5; }
     if (maxY - minY < 10) { minY -= 5; maxY += 5; }
 
@@ -1134,29 +1192,6 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
     setTransformActive(true);
   }, [layers, activeLayerId, currentFrame, cropMode, setCropMode, lassoClosed, selectionPolys, lassoInverted, activeArtLayer, activeSwatch.id, canvasWidth, canvasHeight]);
 
-  const commitTransform = useCallback(() => {
-    if (!transformActive || !transformOrigBounds || !transformQuad) return;
-    const mapped = mapStrokesToQuad(transformOrigStrokes, transformOrigBounds, transformQuad);
-    if (transformCutEraseMask) {
-      addStrokesBatch([transformCutEraseMask, ...mapped], true, true);
-    } else {
-      replaceStrokes(mapped);
-    }
-    transformSavedLassoRef.current = null;
-    transformSavedLassoInvertedRef.current = false;
-    setTransformActive(false);
-    setTransformQuad(null);
-    setTransformQuadHistory([]);
-    setTransformQuadRedo([]);
-    setTransformOrigBounds(null);
-    setTransformOrigStrokes([]);
-    setTransformCutEraseMask(null);
-    setTransformMenuPos(null);
-    setActiveTransformHandle(null);
-    setTransformDragStart(null);
-    captureTimelapseStep();
-  }, [transformActive, transformOrigBounds, transformQuad, transformOrigStrokes, transformCutEraseMask, mapStrokesToQuad, addStrokesBatch, replaceStrokes, captureTimelapseStep]);
-
   const cancelTransform = useCallback(() => {
     if (transformSavedLassoRef.current && transformSavedLassoRef.current.length > 0) {
       setSelectionPolys(transformSavedLassoRef.current);
@@ -1178,6 +1213,37 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
     setTransformDragStart(null);
   }, []);
 
+  const commitTransform = useCallback(() => {
+    if (!transformActive || !transformOrigBounds || !transformQuad) return;
+    const { minX, minY, maxX, maxY } = transformOrigBounds;
+    if (!validQuad(transformQuad) || sameQuad(transformQuad, {
+      tl: { x: minX, y: minY }, tr: { x: maxX, y: minY },
+      br: { x: maxX, y: maxY }, bl: { x: minX, y: maxY }
+    })) {
+      cancelTransform();
+      return;
+    }
+    const mapped = mapStrokesToQuad(transformOrigStrokes, transformOrigBounds, transformQuad);
+    if (transformCutEraseMask) {
+      addStrokesBatch([transformCutEraseMask, ...mapped], true, true);
+    } else {
+      replaceStrokes(mapped);
+    }
+    transformSavedLassoRef.current = null;
+    transformSavedLassoInvertedRef.current = false;
+    setTransformActive(false);
+    setTransformQuad(null);
+    setTransformQuadHistory([]);
+    setTransformQuadRedo([]);
+    setTransformOrigBounds(null);
+    setTransformOrigStrokes([]);
+    setTransformCutEraseMask(null);
+    setTransformMenuPos(null);
+    setActiveTransformHandle(null);
+    setTransformDragStart(null);
+    captureTimelapseStep();
+  }, [cancelTransform, transformActive, transformOrigBounds, transformQuad, transformOrigStrokes, transformCutEraseMask, mapStrokesToQuad, addStrokesBatch, replaceStrokes, captureTimelapseStep]);
+
   // Automatically cancel transform if user switches layer or frame
   useEffect(() => {
     if (transformActive) cancelTransform();
@@ -1185,15 +1251,12 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
 
   const undoTransformStep = useCallback(() => {
     if (!transformActive || !transformQuad) return;
-    if (transformQuadHistory.length === 0) {
-      cancelTransform();
-      return;
-    }
+    if (transformQuadHistory.length === 0) return;
     const prevQuad = transformQuadHistory[transformQuadHistory.length - 1];
     setTransformQuadHistory((h) => h.slice(0, -1));
     setTransformQuadRedo((r) => [...r, cloneQuad(transformQuad)]);
     setTransformQuad(prevQuad);
-  }, [transformActive, transformQuad, transformQuadHistory, cancelTransform]);
+  }, [transformActive, transformQuad, transformQuadHistory]);
 
   const redoTransformStep = useCallback(() => {
     if (!transformActive || !transformQuad || transformQuadRedo.length === 0) return;
@@ -1238,7 +1301,7 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
   );
 
   const hitTestTransformHandle = useCallback(
-    (pt: Point, q: Quad): TransformHandle | null => hitTestTransformHandlePure(pt, q, zoom),
+    (pt: Point, q: Quad): TransformHandle | null => nearestQuadHandle(pt, q, zoom) ?? (isPointInPolygon(pt, [q.tl, q.tr, q.br, q.bl]) ? 'move' : 'rot'),
     [zoom]
   );
 
@@ -1258,6 +1321,12 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
         e.preventDefault();
         e.stopPropagation();
         e.stopImmediatePropagation();
+        if (transformDragStart) {
+          setTransformQuad(transformDragStart.quad);
+          setActiveTransformHandle(null);
+          setTransformDragStart(null);
+          return;
+        }
         if (e.shiftKey) redoTransformStep();
         else undoTransformStep();
       } else if (transformActive && e.key === 'Enter') {
@@ -1294,7 +1363,7 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
     };
     window.addEventListener('keydown', onKeyDown, { capture: true });
     return () => window.removeEventListener('keydown', onKeyDown, { capture: true });
-  }, [transformActive, transformQuad, openTransform, commitTransform, cancelTransform, undoTransformStep, redoTransformStep]);
+  }, [transformActive, transformQuad, transformDragStart, openTransform, commitTransform, cancelTransform, undoTransformStep, redoTransformStep]);
 
   // Selection keyboard controls: Ctrl+A (Select All), Alt+Backspace (Fill), Delete/Backspace, Enter, Esc/Ctrl+D
   useEffect(() => {
@@ -1315,20 +1384,15 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
 
         const bounds = getSelectionBounds(selectionPolys, lassoInverted, canvasWidth, canvasHeight);
         if (!bounds) return;
-        const bx = Math.max(0, Math.floor(bounds.minX));
-        const by = Math.max(0, Math.floor(bounds.minY));
-        const bw = Math.max(2, Math.min(canvasWidth - bx, Math.ceil(bounds.maxX - bx)));
-        const bh = Math.max(2, Math.min(canvasHeight - by, Math.ceil(bounds.maxY - by)));
-
-        const full = document.createElement('canvas');
-        full.width = canvasWidth;
-        full.height = canvasHeight;
-        const fctx = full.getContext('2d');
-        if (!fctx) return;
-        for (const st of strokes) {
-          renderStroke(fctx, st);
+        const bx = infiniteCanvas ? Math.floor(bounds.minX) : Math.max(0, Math.floor(bounds.minX));
+        const by = infiniteCanvas ? Math.floor(bounds.minY) : Math.max(0, Math.floor(bounds.minY));
+        const bw = Math.min(infiniteCanvas ? Infinity : canvasWidth - bx, Math.ceil(bounds.maxX - bx));
+        const bh = Math.min(infiniteCanvas ? Infinity : canvasHeight - by, Math.ceil(bounds.maxY - by));
+        if(bw<=0||bh<=0)return;
+        if(bw*bh>33554432||Math.max(bw,bh)>16384){
+          window.alert('Seleção muito grande para copiar. Reduza a área selecionada.');
+          return;
         }
-
         const cropCanvas = document.createElement('canvas');
         cropCanvas.width = bw;
         cropCanvas.height = bh;
@@ -1336,7 +1400,14 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
         if (!cctx) return;
         traceSelectionPath(cctx, selectionPolys, lassoInverted, canvasWidth, canvasHeight, bx, by);
         cctx.clip('evenodd');
-        cctx.drawImage(full, bx, by, bw, bh, 0, 0, bw, bh);
+        const transform=getInterpolatedLayerTransform(activeLayer,currentFrame);
+        cctx.translate(canvasWidth/2 + transform.x - bx,canvasHeight/2 + transform.y - by);
+        cctx.rotate(transform.rotation*Math.PI/180);
+        cctx.scale(transform.scale,transform.scale);
+        cctx.translate(-canvasWidth/2,-canvasHeight/2);
+        for(const stroke of strokes)renderStroke(cctx,stroke);
+        const png=cropCanvas.toDataURL('image/png');
+        if(!png.startsWith('data:image/png'))return;
 
         const croppedStroke: Stroke = {
           id: `st-clip-${Date.now()}`,
@@ -1348,7 +1419,7 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
           opacity: 1,
           smoothing: 0,
           points: [{ x: bx, y: by }],
-          imageDataUrl: cropCanvas.toDataURL('image/png'),
+          imageDataUrl: png,
           imageX: bx,
           imageY: by,
           imageW: bw,
@@ -1423,7 +1494,7 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
     currentFrame,
     activeArtLayer,
     activeSwatch.id,
-    setClipboardStrokes
+    setClipboardStrokes, infiniteCanvas
   ]);
 
   // Hold Space to pan, Hold R to rotate canvas
@@ -1741,7 +1812,7 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
       );
 
     // Defer expensive CPU getImageData post-processing while actively dragging a brush stroke so painting stays 60-144fps!
-    const useLivePostProcess = !comparingPost && hasActivePostProcess(postProcess) && !draftStroke;
+    const useLivePostProcess = !comparingPost && hasActivePostProcess(postProcess) && !draftStroke && !activeTransformHandle;
 
     // O(1) Playback RAM Preview Cache check: invalidates automatically on any edit/setting change!
     const canUsePlaybackCache = !viewport && !transparentPaper &&
@@ -1854,12 +1925,11 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
           sourceCanvas = liquifySessionRef.current.canvas;
         } else if (isCurrent && transformActive) {
           lctx.clearRect(0, 0, canvasWidth, canvasHeight);
-          const transformingIds = new Set(transformOrigStrokes.map((s) => s.id));
-          for (const st of strokes) {
-            if (transformingIds.has(st.id)) continue;
-            paint(lctx, st);
-          }
+          // Selection transforms float a new image over the unchanged cel.
+          // Reuse its committed bitmap, including the viewport and image revision.
+          // Whole-cel transforms replace every stroke, so no background is needed.
           if (transformCutEraseMask) {
+            lctx.drawImage(base(), 0, 0);
             paint(lctx, transformCutEraseMask);
           }
           if (transformOrigBounds && transformQuad) {
@@ -1906,11 +1976,6 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
                 }
                 if (effectiveDraft.points.length > liveStrokeRenderedCountRef.current) {
                   renderLiveStrokeIncremental(lsCtx, effectiveDraft, liveDabStateRef.current, true);
-                  if (symmetryMode !== 'none') {
-                    symmetryCopies(effectiveDraft,symmetrySettings,worldWidth,worldHeight).forEach((copy,i)=>{
-                      renderLiveStrokeIncremental(lsCtx,copy,symmetryDabs.current[i] ??= createLiveDabState(),true);
-                    });
-                  }
                   liveStrokeRenderedCountRef.current = effectiveDraft.points.length;
                 }
               }
@@ -1920,12 +1985,8 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
                 const baseBmp = base();
                 lctx.drawImage(baseBmp, 0, 0);
               }
-              lctx.save();
-              lctx.globalAlpha = effectiveDraft.opacity;
-              lctx.globalCompositeOperation = layer.alphaLock ? 'source-atop' : 'source-over';
-              if (effectiveDraft.preset === 'sai_binary') lctx.imageSmoothingEnabled = false;
-              lctx.drawImage(lsCanvas, 0, 0);
-              lctx.restore();
+              compositeScratchSymmetry(lctx, lsCanvas, effectiveDraft,
+                symmetryMode === 'none' ? null : symmetrySettings, worldWidth, worldHeight, layer.alphaLock);
             } else {
               // Direct O(1) incremental stamping onto layerBuffer (ZERO per-frame clear/base-copy, 100% pixel-identical!)
               if (isNewStroke) {
@@ -1959,7 +2020,9 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
               const baseBmp = base();
               lctx.drawImage(baseBmp, 0, 0);
             }
-            paint(lctx, effectiveDraft);
+            if (view || symmetryMode !== 'none' || !previewRoundEraser(lctx, effectiveDraft)) {
+              paint(lctx, effectiveDraft);
+            }
             if (symmetryMode !== 'none') {
               for (const copy of symmetryCopies(effectiveDraft,symmetrySettings,worldWidth,worldHeight)) paint(lctx,copy);
             }
@@ -2078,133 +2141,143 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
       };
 
       const renderLayerInto = withLayerMasks(ordered, canvasWidth, canvasHeight, drawRawLayer);
-      let idx = 0;
-      while (idx < ordered.length) {
-        const layer = ordered[idx];
-        // Orphan clippingMask at very bottom has no base -> skip (consistent with export!)
-        if (layer.clippingMask) {
-          idx++;
-          continue;
-        }
-        // Group consecutive clippingMask layers with their base BEFORE visibility skip (hiding base hides its clipped children!)
-        let look = idx + 1;
-        while (look < ordered.length && ordered[look].clippingMask) look++;
+      const paintRange = (stageCtx: CanvasRenderingContext2D, start: number, end: number) => {
+        let idx = start;
+        while (idx < end) {
+          const layer = ordered[idx];
+          // Orphan clippingMask at very bottom has no base -> skip (consistent with export!)
+          if (layer.clippingMask) {
+            idx++;
+            continue;
+          }
+          // Group consecutive clippingMask layers with their base BEFORE visibility skip (hiding base hides its clipped children!)
+          let look = idx + 1;
+          while (look < end && ordered[look].clippingMask) look++;
 
-        if (!isLayerEffectivelyVisible(layer, layers)) {
-          idx = look;
-          continue;
-        }
+          if (!isLayerEffectivelyVisible(layer, layers)) {
+            idx = look;
+            continue;
+          }
 
-        if(layer.adjustment){
-          applyAdjustment(stageCtx,layer,layers,currentFrame,drawRawLayer);
-          idx=look;
-          continue;
-        }
-        if (!snapshot && onionSkin && !isPlaying && !layer.holdFrames) {
-          // Drawing-aware Onion Skin: step through distinct drawn cels (works cleanly on 2s/3s & celDurations!)
-          const { drawn } = indexFrames(layer.frames);
-          const start = getEffectiveCelSourceFrame(layer, currentFrame) || currentFrame;
-          const pos = lowerBound(drawn, start);
-          const next = drawn[pos] === start ? pos + 1 : pos;
-          const prevSlice = drawn.slice(Math.max(0, pos - onionPrev), pos);
-          for (let i = 0; i < prevSlice.length; i++) {
-            const f = prevSlice[i];
-            const stepDist = prevSlice.length - i;
-            const prevStrokes = layer.frames[f];
-            if (!prevStrokes || prevStrokes.length === 0) continue;
-            const okf = getInterpolatedLayerTransform(layer, f);
-            const bmp = getCachedLayerBitmap(`${layer.id}:${f}:prev`, prevStrokes, '#e04848',viewport ? viewportLayer(viewport,worldWidth,worldHeight,okf) : undefined);
-            stageCtx.save();
-            stageCtx.globalAlpha = 0.45 / stepDist;
-            if(viewport) stageCtx.translate(canvasWidth/2,canvasHeight/2);
-            else { stageCtx.translate(canvasWidth / 2 + okf.x, canvasHeight / 2 + okf.y);
-            stageCtx.rotate((okf.rotation * Math.PI) / 180);
-            stageCtx.scale(okf.scale, okf.scale); }
-            stageCtx.drawImage(bmp, -canvasWidth / 2, -canvasHeight / 2);
-            stageCtx.restore();
+          if(layer.adjustment){
+            applyAdjustment(stageCtx,layer,layers,currentFrame,drawRawLayer);
+            idx=look;
+            continue;
           }
-          const nextSlice = drawn.slice(next, next + onionNext);
-          for (let i = 0; i < nextSlice.length; i++) {
-            const f = nextSlice[i];
-            const stepDist = i + 1;
-            const nextStrokes = layer.frames[f];
-            if (!nextStrokes || nextStrokes.length === 0) continue;
-            const okf = getInterpolatedLayerTransform(layer, f);
-            const bmp = getCachedLayerBitmap(`${layer.id}:${f}:next`, nextStrokes, '#32b85c',viewport ? viewportLayer(viewport,worldWidth,worldHeight,okf) : undefined);
-            stageCtx.save();
-            stageCtx.globalAlpha = 0.45 / stepDist;
-            if(viewport) stageCtx.translate(canvasWidth/2,canvasHeight/2);
-            else { stageCtx.translate(canvasWidth / 2 + okf.x, canvasHeight / 2 + okf.y);
-            stageCtx.rotate((okf.rotation * Math.PI) / 180);
-            stageCtx.scale(okf.scale, okf.scale); }
-            stageCtx.drawImage(bmp, -canvasWidth / 2, -canvasHeight / 2);
-            stageCtx.restore();
+          if (!snapshot && onionSkin && !isPlaying && !layer.holdFrames) {
+            // Drawing-aware Onion Skin: step through distinct drawn cels (works cleanly on 2s/3s & celDurations!)
+            const { drawn } = indexFrames(layer.frames);
+            const start = getEffectiveCelSourceFrame(layer, currentFrame) || currentFrame;
+            const pos = lowerBound(drawn, start);
+            const next = drawn[pos] === start ? pos + 1 : pos;
+            const prevSlice = drawn.slice(Math.max(0, pos - onionPrev), pos);
+            for (let i = 0; i < prevSlice.length; i++) {
+              const f = prevSlice[i];
+              const stepDist = prevSlice.length - i;
+              const prevStrokes = layer.frames[f];
+              if (!prevStrokes || prevStrokes.length === 0) continue;
+              const okf = getInterpolatedLayerTransform(layer, f);
+              const bmp = getCachedLayerBitmap(`${layer.id}:${f}:prev`, prevStrokes, '#e04848',viewport ? viewportLayer(viewport,worldWidth,worldHeight,okf) : undefined);
+              stageCtx.save();
+              stageCtx.globalAlpha = 0.45 / stepDist;
+              if(viewport) stageCtx.translate(canvasWidth/2,canvasHeight/2);
+              else { stageCtx.translate(canvasWidth / 2 + okf.x, canvasHeight / 2 + okf.y);
+              stageCtx.rotate((okf.rotation * Math.PI) / 180);
+              stageCtx.scale(okf.scale, okf.scale); }
+              stageCtx.drawImage(bmp, -canvasWidth / 2, -canvasHeight / 2);
+              stageCtx.restore();
+            }
+            const nextSlice = drawn.slice(next, next + onionNext);
+            for (let i = 0; i < nextSlice.length; i++) {
+              const f = nextSlice[i];
+              const stepDist = i + 1;
+              const nextStrokes = layer.frames[f];
+              if (!nextStrokes || nextStrokes.length === 0) continue;
+              const okf = getInterpolatedLayerTransform(layer, f);
+              const bmp = getCachedLayerBitmap(`${layer.id}:${f}:next`, nextStrokes, '#32b85c',viewport ? viewportLayer(viewport,worldWidth,worldHeight,okf) : undefined);
+              stageCtx.save();
+              stageCtx.globalAlpha = 0.45 / stepDist;
+              if(viewport) stageCtx.translate(canvasWidth/2,canvasHeight/2);
+              else { stageCtx.translate(canvasWidth / 2 + okf.x, canvasHeight / 2 + okf.y);
+              stageCtx.rotate((okf.rotation * Math.PI) / 180);
+              stageCtx.scale(okf.scale, okf.scale); }
+              stageCtx.drawImage(bmp, -canvasWidth / 2, -canvasHeight / 2);
+              stageCtx.restore();
+            }
           }
-        }
 
-        // Collect visible consecutive clippingMask layers directly above this base layer (WYSIWYG with export!)
-        const clippedChildren: typeof ordered = [];
-        for (let k = idx + 1; k < look; k++) {
-          if (isLayerEffectivelyVisible(ordered[k], layers)) {
-            clippedChildren.push(ordered[k]);
+          // Collect visible consecutive clippingMask layers directly above this base layer (WYSIWYG with export!)
+          const clippedChildren: typeof ordered = [];
+          for (let k = idx + 1; k < look; k++) {
+            if (isLayerEffectivelyVisible(ordered[k], layers)) {
+              clippedChildren.push(ordered[k]);
+            }
           }
-        }
 
-        if (clippedChildren.length > 0 && !layer.clippingMask) {
-          if (!clipGroupCanvasRef.current) {
-            clipGroupCanvasRef.current = document.createElement('canvas');
-          }
-          const gCanvas = clipGroupCanvasRef.current;
-          if (gCanvas.width !== canvasWidth || gCanvas.height !== canvasHeight) {
-            gCanvas.width = canvasWidth;
-            gCanvas.height = canvasHeight;
-          }
-          const gctx = gCanvas.getContext('2d');
-          if (gctx) {
-            gctx.clearRect(0, 0, canvasWidth, canvasHeight);
-            renderLayerInto(gctx, layer, 'source-over');
-            for (const clipChild of clippedChildren) {
-              if(clipChild.adjustment){applyAdjustment(gctx,clipChild,layers,currentFrame,drawRawLayer);continue}
-              const childBlend = clipChild.blendMode || 'source-over';
-              if (childBlend === 'source-over') {
-                renderLayerInto(gctx, clipChild, 'source-atop');
-              } else {
-                // Preserve Multiply/Screen/Overlay blend modes clipped strictly to base alpha (reusing persistent scratch canvas!)
-                if (!clipBlendScratchRef.current) {
-                  clipBlendScratchRef.current = document.createElement('canvas');
-                }
-                const blendScratch = clipBlendScratchRef.current;
-                if (blendScratch.width !== canvasWidth || blendScratch.height !== canvasHeight) {
-                  blendScratch.width = canvasWidth;
-                  blendScratch.height = canvasHeight;
-                }
-                const bctx = blendScratch.getContext('2d');
-                if (bctx) {
-                  bctx.clearRect(0, 0, canvasWidth, canvasHeight);
-                  bctx.globalCompositeOperation = 'source-over';
-                  bctx.drawImage(gCanvas, 0, 0);
-                  renderLayerInto(bctx, clipChild, childBlend);
-                  bctx.globalCompositeOperation = 'destination-in';
-                  bctx.drawImage(gCanvas, 0, 0);
-                  bctx.globalCompositeOperation = 'source-over';
-                  gctx.clearRect(0, 0, canvasWidth, canvasHeight);
-                  gctx.drawImage(blendScratch, 0, 0);
-                } else {
+          if (clippedChildren.length > 0 && !layer.clippingMask) {
+            if (!clipGroupCanvasRef.current) {
+              clipGroupCanvasRef.current = document.createElement('canvas');
+            }
+            const gCanvas = clipGroupCanvasRef.current;
+            if (gCanvas.width !== canvasWidth || gCanvas.height !== canvasHeight) {
+              gCanvas.width = canvasWidth;
+              gCanvas.height = canvasHeight;
+            }
+            const gctx = gCanvas.getContext('2d');
+            if (gctx) {
+              gctx.clearRect(0, 0, canvasWidth, canvasHeight);
+              renderLayerInto(gctx, layer, 'source-over');
+              for (const clipChild of clippedChildren) {
+                if(clipChild.adjustment){applyAdjustment(gctx,clipChild,layers,currentFrame,drawRawLayer);continue}
+                const childBlend = clipChild.blendMode || 'source-over';
+                if (childBlend === 'source-over') {
                   renderLayerInto(gctx, clipChild, 'source-atop');
+                } else {
+                  // Preserve Multiply/Screen/Overlay blend modes clipped strictly to base alpha (reusing persistent scratch canvas!)
+                  if (!clipBlendScratchRef.current) {
+                    clipBlendScratchRef.current = document.createElement('canvas');
+                  }
+                  const blendScratch = clipBlendScratchRef.current;
+                  if (blendScratch.width !== canvasWidth || blendScratch.height !== canvasHeight) {
+                    blendScratch.width = canvasWidth;
+                    blendScratch.height = canvasHeight;
+                  }
+                  const bctx = blendScratch.getContext('2d');
+                  if (bctx) {
+                    bctx.clearRect(0, 0, canvasWidth, canvasHeight);
+                    bctx.globalCompositeOperation = 'source-over';
+                    bctx.drawImage(gCanvas, 0, 0);
+                    renderLayerInto(bctx, clipChild, childBlend);
+                    bctx.globalCompositeOperation = 'destination-in';
+                    bctx.drawImage(gCanvas, 0, 0);
+                    bctx.globalCompositeOperation = 'source-over';
+                    gctx.clearRect(0, 0, canvasWidth, canvasHeight);
+                    gctx.drawImage(blendScratch, 0, 0);
+                  } else {
+                    renderLayerInto(gctx, clipChild, 'source-atop');
+                  }
                 }
               }
+              stageCtx.save();
+              stageCtx.globalCompositeOperation = layer.blendMode || 'source-over';
+              stageCtx.drawImage(gCanvas, 0, 0);
+              stageCtx.restore();
             }
-            stageCtx.save();
-            stageCtx.globalCompositeOperation = layer.blendMode || 'source-over';
-            stageCtx.drawImage(gCanvas, 0, 0);
-            stageCtx.restore();
+            idx = look;
+            continue;
           }
-          idx = look;
-          continue;
-        }
 
-        renderLayerInto(stageCtx, layer, layer.blendMode || 'source-over');
-        idx = look;
+          renderLayerInto(stageCtx, layer, layer.blendMode || 'source-over');
+          idx = look;
+        }
+      };
+      if (snapshot || isPlaying || stageCtx !== ctx || useOffscreenStage) {
+        paintRange(stageCtx, 0, ordered.length);
+      } else {
+        liveComposition.draw(stageCtx, ordered, activeLayerId, !!draftStroke || transformActive || ordered.length > capacity, isEcoMode,
+          [canvasWidth, canvasHeight, worldWidth, worldHeight, currentFrame, imageTick, lightTable,
+            onionSkin, onionPrev, onionNext, viewport?.a, viewport?.b, viewport?.c,
+            viewport?.d, viewport?.e, viewport?.f], paintRange);
       }
       if(stageCtx!==destination)destination.drawImage(stageCtx.canvas,0,0);
       stageCtx=destination;
@@ -2425,6 +2498,7 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
     cropRect,
     transformActive,
     transformQuad,
+    activeTransformHandle,
     transformSubMode,
     transformOrigStrokes,
     transformCutEraseMask,
@@ -2676,13 +2750,13 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
       return;
     }
 
-    if (activeTool === 'hand' || spaceHeld) {
+    if ((!transformActive && activeTool === 'hand') || spaceHeld) {
       setIsPanning(true);
       setPanStart({ x: e.clientX - panX, y: e.clientY - panY });
       return;
     }
 
-    if (activeTool === 'zoom') {
+    if (!transformActive && activeTool === 'zoom') {
       zoomAtCursor(e.clientX, e.clientY, e.altKey ? 0.8 : 1.25);
       return;
     }
@@ -2691,7 +2765,7 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
     setPenStatus({ type: e.pointerType || 'mouse', pressure: pt.pressure ?? 1 });
 
     // Draggable Perspective Vanishing Points
-    if (perspectiveMode > 0) {
+    if (!transformActive && perspectiveMode > 0) {
       const vpCount = perspectiveMode === 4 ? 1 : perspectiveMode;
       const tol = 16 / zoom;
       for (let i = 0; i < vpCount; i++) {
@@ -2708,7 +2782,7 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
       const hit = hitTestTransformHandle(pt, transformQuad);
       if (hit) {
         setActiveTransformHandle(hit);
-        setTransformDragStart({ pt, quad: JSON.parse(JSON.stringify(transformQuad)) });
+        setTransformDragStart({ pt, quad: cloneQuad(transformQuad) });
       }
       return;
     }
@@ -3291,7 +3365,7 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
       }
       const dx = pt.x - transformDragStart.pt.x;
       const dy = pt.y - transformDragStart.pt.y;
-      const q = JSON.parse(JSON.stringify(transformDragStart.quad)) as Quad;
+      const q = cloneQuad(transformDragStart.quad);
 
       if (activeTransformHandle === 'move') {
         // Hold Shift while moving -> lock strictly to horizontal or vertical axis!
@@ -3326,13 +3400,10 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
         q.tr = rotPt(q.tr);
         q.br = rotPt(q.br);
         q.bl = rotPt(q.bl);
-      } else if (
-        (transformSubMode === 'perspective' || e.ctrlKey) &&
-        (activeTransformHandle === 'tl' || activeTransformHandle === 'tr' || activeTransformHandle === 'br' || activeTransformHandle === 'bl')
-      ) {
-        // Free 4-corner distort/perspective (Perspective mode OR holding Ctrl on any corner!)
-        q[activeTransformHandle].x += dx;
-        q[activeTransformHandle].y += dy;
+      } else if (transformSubMode === 'perspective' || e.ctrlKey) {
+        const next = dragPerspective(q, activeTransformHandle, dx, dy, e.shiftKey, e.altKey);
+        if (!sameQuad(next, transformQuad)) setTransformQuad(next);
+        return;
       } else if (activeTransformHandle === 'tl' || activeTransformHandle === 'tr' || activeTransformHandle === 'br' || activeTransformHandle === 'bl') {
         // Local-basis Corner Scale (works cleanly at ANY rotation angle — zero division-by-zero explosion!)
         // Proportional by default; Shift = free stretch; Alt = scale from center
@@ -3358,10 +3429,14 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
         const origRel = { x: origCorner.x - anchor.x, y: origCorner.y - anchor.y };
         const newRel = { x: origRel.x + dx, y: origRel.y + dy };
 
-        const origU = origRel.x * uHat.x + origRel.y * uHat.y;
-        const origV = origRel.x * vHat.x + origRel.y * vHat.y;
-        const newU = newRel.x * uHat.x + newRel.y * uHat.y;
-        const newV = newRel.x * vHat.x + newRel.y * vHat.y;
+        // A perspective quad has oblique axes. Resolve along the dual basis
+        // so switching back to scale does not shear the image on first movement.
+        const det = uHat.x * vHat.y - uHat.y * vHat.x;
+        if (Math.abs(det) < 1e-8) return;
+        const localU = (x: number, y: number) => (x * vHat.y - y * vHat.x) / det;
+        const localV = (x: number, y: number) => (y * uHat.x - x * uHat.y) / det;
+        const origU = localU(origRel.x, origRel.y), origV = localV(origRel.x, origRel.y);
+        const newU = localU(newRel.x, newRel.y), newV = localV(newRel.x, newRel.y);
 
         let su = Math.abs(origU) > 1 ? newU / origU : 1;
         let sv = Math.abs(origV) > 1 ? newV / origV : 1;
@@ -3379,8 +3454,8 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
         const scalePt = (p: Point): Point => {
           const rx = p.x - anchor.x;
           const ry = p.y - anchor.y;
-          const pu = rx * uHat.x + ry * uHat.y;
-          const pv = rx * vHat.x + ry * vHat.y;
+          const pu = localU(rx, ry);
+          const pv = localV(rx, ry);
           return {
             x: anchor.x + uHat.x * (pu * su) + vHat.x * (pv * sv),
             y: anchor.y + uHat.y * (pu * su) + vHat.y * (pv * sv)
@@ -3421,7 +3496,7 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
           if (e.altKey) { q.tl.x -= du.x; q.tl.y -= du.y; q.bl.x -= du.x; q.bl.y -= du.y; }
         }
       }
-      setTransformQuad(q);
+      if (validQuad(q) && !sameQuad(q, transformQuad)) setTransformQuad(q);
       return;
     }
 
@@ -3648,16 +3723,7 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
     if (transformActive) {
       if (transformDragStart && transformQuad) {
         const s = transformDragStart.quad;
-        const moved =
-          Math.abs(s.tl.x - transformQuad.tl.x) > 0.2 ||
-          Math.abs(s.tl.y - transformQuad.tl.y) > 0.2 ||
-          Math.abs(s.tr.x - transformQuad.tr.x) > 0.2 ||
-          Math.abs(s.tr.y - transformQuad.tr.y) > 0.2 ||
-          Math.abs(s.br.x - transformQuad.br.x) > 0.2 ||
-          Math.abs(s.br.y - transformQuad.br.y) > 0.2 ||
-          Math.abs(s.bl.x - transformQuad.bl.x) > 0.2 ||
-          Math.abs(s.bl.y - transformQuad.bl.y) > 0.2;
-        if (moved) {
+        if (!sameQuad(s, transformQuad)) {
           setTransformQuadHistory((h) => [...h.slice(-29), cloneQuad(s)]);
           setTransformQuadRedo([]);
         }
@@ -3884,6 +3950,7 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
     setDraggingVpIndex(null);
     setIsRotating(false);
     setIsPanning(false);
+    if (transformDragStart) setTransformQuad(transformDragStart.quad);
     setActiveTransformHandle(null);
     setTransformDragStart(null);
     setActiveCropHandle(null);
@@ -3906,7 +3973,7 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
     liveStrokeRenderedCountRef.current = 0;
     setIsDrawing(false);
     scheduleLivePaint();
-  }, [scheduleLivePaint]);
+  }, [scheduleLivePaint, transformDragStart]);
 
   useEffect(() => {
     const onBlur = () => {

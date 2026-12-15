@@ -1,3 +1,4 @@
+import { bounds, groupHeader as headerH, groupPadding as pad } from './layout';
 import React from 'react';
 import type { RefGroup, RefItem } from './types';
 
@@ -25,12 +26,11 @@ export const RefGroupFrame: React.FC<RefGroupFrameProps> = ({
   onFinishEdit
 }) => {
   if (members.length === 0) return null;
-  const pad = 12;
-  const headerH = 22;
-  const minX = Math.min(...members.map((m) => m.x)) - pad;
-  const minY = Math.min(...members.map((m) => m.y)) - pad - headerH;
-  const maxX = Math.max(...members.map((m) => m.x + m.w)) + pad;
-  const maxY = Math.max(...members.map((m) => m.y + m.h)) + pad;
+  const box = bounds(members, false);
+  const minX = box.minX - pad;
+  const minY = box.minY - pad - headerH;
+  const maxX = box.maxX + pad;
+  const maxY = box.maxY + pad;
   const memberIds = members.map((m) => m.id);
 
   return (

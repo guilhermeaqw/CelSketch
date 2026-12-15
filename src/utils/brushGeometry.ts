@@ -97,20 +97,19 @@ export function smoothPoints(pts: Point[], strength: number, maxPassesOverride?:
   // Gentle micro-smoothing (1-2 passes max) preserving endpoints and sharp intentional corners
   const rawPasses = strength > 50 ? 2 : 1;
   const passes = maxPassesOverride !== undefined ? Math.min(rawPasses, maxPassesOverride) : rawPasses;
-  let cur = spaced.map((p) => ({
-    x: p.x, y: p.y, pressure: p.pressure ?? 1,
-    ...(p.elapsedMs !== undefined && { elapsedMs: p.elapsedMs })
-  }));
-  let next = cur.map((p) => ({ ...p }));
+  // Never mutate the input. The first pass reads the original samples directly.
+  const copyPoint = (p: Point) => {
+    const copy: Point & { pressure: number } = { x: p.x, y: p.y, pressure: p.pressure ?? 1 };
+    if (p.elapsedMs !== undefined) copy.elapsedMs = p.elapsedMs;
+    return copy;
+  };
+  if (passes <= 0) return spaced.map(copyPoint);
+  let cur: Point[] = spaced;
 
   for (let pass = 0; pass < passes; pass++) {
-    next[0].x = cur[0].x;
-    next[0].y = cur[0].y;
-    next[0].pressure = cur[0].pressure;
+    const next = cur.map(copyPoint);
     const last = cur.length - 1;
-    next[last].x = cur[last].x;
-    next[last].y = cur[last].y;
-    next[last].pressure = cur[last].pressure;
+    let previousLength = Math.hypot(cur[1].x-cur[0].x, cur[1].y-cur[0].y);
 
     for (let i = 1; i < last; i++) {
       // Preserve sharp intentional V-corners (like anime hair / fold creases) instead of rounding them away
@@ -118,8 +117,9 @@ export function smoothPoints(pts: Point[], strength: number, maxPassesOverride?:
       const v1y = cur[i].y - cur[i - 1].y;
       const v2x = cur[i + 1].x - cur[i].x;
       const v2y = cur[i + 1].y - cur[i].y;
-      const l1 = Math.hypot(v1x, v1y);
+      const l1 = previousLength;
       const l2 = Math.hypot(v2x, v2y);
+      previousLength = l2;
       const cosAng = l1 > 0.01 && l2 > 0.01 ? (v1x * v2x + v1y * v2y) / (l1 * l2) : 1;
       const w = cosAng < 0.15 ? 0.06 : 0.25;
       const centerW = 1 - w * 2;
@@ -131,11 +131,9 @@ export function smoothPoints(pts: Point[], strength: number, maxPassesOverride?:
       if (before !== undefined && current !== undefined && after !== undefined) {
         next[i].elapsedMs = before * w + current * centerW + after * w;
       }
-      next[i].pressure = cur[i - 1].pressure * 0.22 + cur[i].pressure * 0.56 + cur[i + 1].pressure * 0.22;
+      next[i].pressure = (cur[i - 1].pressure ?? 1) * 0.22 + (cur[i].pressure ?? 1) * 0.56 + (cur[i + 1].pressure ?? 1) * 0.22;
     }
-    const tmp = cur;
     cur = next;
-    next = tmp;
   }
   return cur;
 }
@@ -155,10 +153,10 @@ function midpoint(a: Point, b: Point): Point {
 export function subdivideCurve(pts: Point[]): Point[] {
   if (pts.length < 3) return pts;
   const result: Point[] = [pts[0]];
+  let p0 = pts[0];
 
   for (let i = 1; i < pts.length - 1; i++) {
     const p1 = pts[i];
-    const p0 = i === 1 ? pts[0] : midpoint(pts[i - 1], p1);
     const p2 = i === pts.length - 2 ? pts[i + 1] : midpoint(p1, pts[i + 1]);
 
     const dist = Math.hypot(p2.x - p0.x, p2.y - p0.y);
@@ -181,6 +179,7 @@ export function subdivideCurve(pts: Point[]): Point[] {
       }
       result.push(point);
     }
+    p0 = p2;
   }
   return result;
 }

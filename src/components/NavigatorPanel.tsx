@@ -1,0 +1,166 @@
+import { useEffect, useRef, useState, type PointerEvent } from 'react';
+import { Minus, Plus, Scan } from 'lucide-react';
+import { useShallow } from 'zustand/react/shallow';
+import { useHarmonyStore as store } from '../store/useHarmonyStore';
+import { getEffectiveFrameStrokes, getInterpolatedLayerTransform, renderFrameToCanvas } from '../utils/canvasRenderer';
+import { getActiveCameraLayer, getInterpolatedCamera } from '../utils/cameraUtils';
+import { exportImages, getCachedImage } from '../utils/layerResolver';
+import { paperColor } from '../utils/canvasPaper';
+import { viewportLayer } from './canvas/infiniteView';
+import './NavigatorPanel.css';
+
+type Box = { x:number; y:number; w:number; h:number };
+function bounds() {
+  const s=store.getState();
+  const w=s.canvasWidth, h=s.canvasHeight;
+  if (!s.infiniteCanvas) return {x:0,y:0,w,h};
+  let x=0,y=0,right=w,bottom=h;
+  for(const layer of s.layers){
+    if(layer.type!=='drawing')continue;
+    const k=getInterpolatedLayerTransform(layer,s.currentFrame);
+    const m=new DOMMatrix().translate(w/2+k.x,h/2+k.y).rotate(k.rotation).scale(k.scale).translate(-w/2,-h/2);
+    const include=(u:number,v:number,pad:number)=>{
+      const a=m.a*u+m.c*v+m.e,b=m.b*u+m.d*v+m.f;
+      x=Math.min(x,a-pad);y=Math.min(y,b-pad);
+      right=Math.max(right,a+pad);bottom=Math.max(bottom,b+pad);
+    };
+    for(const st of getEffectiveFrameStrokes(layer,s.currentFrame)){
+      for(const p of st.points) include(p.x,p.y,st.size*k.scale);
+      if(st.imageX!=null && st.imageY!=null)include(st.imageX+(st.imageW||0),st.imageY+(st.imageH||0),0);
+    }
+  }
+  return {x,y,w:right-x,h:bottom-y};
+}
+
+function viewMatrix(){
+  const {canvasWidth:w,canvasHeight:h,rotation,zoom,panX,panY,flipX}=store.getState();
+  return new DOMMatrix().translate(panX,panY).rotate(rotation).scale(flipX?-zoom:zoom,zoom).translate(-w/2,-h/2);
+}
+
+export default function NavigatorPanel(){
+  const canvas=useRef<HTMLCanvasElement>(null);
+  const [box,setBox]=useState<Box>(bounds);
+  const [size,setSize]=useState({w:0,h:0,vw:0,vh:0});
+  const {w,h,vw,vh}=size;
+  const {zoom,rotation,flipX,panX,panY}=store(useShallow(s=>({
+    zoom:s.zoom,rotation:s.rotation,flipX:s.flipX,panX:s.panX,panY:s.panY
+  })));
+  useEffect(()=>{
+    const host=canvas.current!.parentElement!.parentElement!;
+    const stage=document.querySelector('canvas[data-drawing-canvas]');
+    const resize=()=>{
+      const rect=stage?.getBoundingClientRect();
+      setSize({w:host.clientWidth,h:host.clientHeight,vw:rect?.width||0,vh:rect?.height||0});
+    };
+    const observer=new ResizeObserver(resize);
+    observer.observe(host);
+    if(stage)observer.observe(stage);
+    resize();
+    return ()=>observer.disconnect();
+  },[]);
+  useEffect(()=>{
+    if(!w||!h)return;
+    const el=canvas.current!;
+    let timer=0;
+    let retry=false;
+    let loading:ReturnType<typeof exportImages>|undefined;
+    function paint(){
+      timer=0;
+      const s=store.getState(), area=bounds();
+      let missing=false;
+      const scale=Math.min(640/area.w,480/area.h,w*devicePixelRatio/area.w,h*devicePixelRatio/area.h);
+      let view=new DOMMatrix().scale(scale).translate(-area.x,-area.y);
+      const camera=s.cameraViewMode && getActiveCameraLayer(s.layers);
+      if(camera){
+        const cam=getInterpolatedCamera(camera,s.currentFrame);
+        view=view.translate(s.canvasWidth/2,s.canvasHeight/2)
+          .scale(Math.min(8,Math.max(.2,cam.zoom||1))).rotate(-cam.rotation)
+          .translate(-s.canvasWidth/2-cam.x,-s.canvasHeight/2-cam.y);
+      }
+      renderFrameToCanvas(el,s.layers,s.currentFrame,Math.max(1,Math.round(area.w*scale)),Math.max(1,Math.round(area.h*scale)),
+        paperColor(s),false,s.postProcess,undefined,{scale,painter:layer=>{
+          const k=getInterpolatedLayerTransform(layer,s.currentFrame);
+          const raster=viewportLayer(view,s.canvasWidth,s.canvasHeight,k);
+          return (ctx,stroke)=>{
+            if(stroke.imageDataUrl){
+              const image=getCachedImage(stroke.imageDataUrl);
+              if(!image.complete){missing=true;return}
+            }
+            raster.paintCommitted(ctx,stroke);
+          };
+        }});
+      setBox(area);
+      loading?.release();
+      loading=undefined;
+      if(missing && !retry && !s.isPlaying){
+        // Keep only this frame's assets alive until a single repaint, even above the LRU limit.
+        const held=loading=exportImages();
+        const frame=s.currentFrame;
+        const visible=s.layers.map(l=>({...l,frames:{[frame]:getEffectiveFrameStrokes(l,frame)}}));
+        void held.preload(visible,frame,frame).then(()=>{
+          if(held!==loading)return;
+          retry=true;
+          schedule();
+        });
+      }
+    }
+    function schedule(){if(!timer)timer=window.setTimeout(paint,store.getState().isPlaying?250:120)}
+    const unsub=store.subscribe((s,p)=>{
+      if(s.isPlaying!==p.isPlaying||s.layers!==p.layers||s.currentFrame!==p.currentFrame||s.activeSceneId!==p.activeSceneId||
+        s.postProcess!==p.postProcess||s.cameraViewMode!==p.cameraViewMode||
+        s.canvasWidth!==p.canvasWidth||s.canvasHeight!==p.canvasHeight){
+          retry=false;
+          loading?.release();
+          loading=undefined;
+          schedule();
+        }
+    });
+    paint();
+    return ()=>{unsub();clearTimeout(timer);loading?.release();loading=undefined};
+  },[w,h]);
+  const ratio=Math.min(w/box.w,h/box.h);
+  const inverse=viewMatrix().inverse();
+  const polygon=[[-1,-1],[1,-1],[1,1],[-1,1]].map(([x,y])=>{
+    const p=inverse.transformPoint({x:x*vw/2,y:y*vh/2});
+    return [(p.x-box.x)*ratio,(p.y-box.y)*ratio].join(',');
+  }).join(' ');
+  function move(e:PointerEvent<HTMLCanvasElement>){
+    const r=e.currentTarget.getBoundingClientRect();
+    const p=viewMatrix().transformPoint({x:box.x+(e.clientX-r.left)*box.w/r.width,y:box.y+(e.clientY-r.top)*box.h/r.height});
+    const s=store.getState();
+    s.setPan(s.panX-p.x,s.panY-p.y);
+  }
+  function magnify(factor:number){
+    const s=store.getState();
+    s.setZoom(zoom*factor);
+    const actual=store.getState().zoom/zoom;
+    s.setPan(panX*actual,panY*actual);
+  }
+  function fit(){
+    const s=store.getState();
+    const a=rotation*Math.PI/180,c=Math.abs(Math.cos(a)),d=Math.abs(Math.sin(a));
+    s.setZoom(.94*Math.min(vw/(box.w*c+box.h*d),vh/(box.h*c+box.w*d)));
+    const p=viewMatrix().transformPoint({x:box.x+box.w/2,y:box.y+box.h/2});
+    s.setPan(panX-p.x,panY-p.y);
+  }
+  return <div className="panel-navigator" data-flipped={flipX}>
+    <div className="navigator-area">
+      <div style={{position:'relative',width:box.w*ratio,height:box.h*ratio}}>
+        <canvas ref={canvas} aria-label="Visão geral da cena" title="Arraste para navegar · Roda para aproximar ou afastar"
+          onPointerDown={e=>{if(e.button===0){e.currentTarget.setPointerCapture(e.pointerId);move(e)}}}
+          onPointerMove={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId))move(e)}}
+          onWheel={e=>{e.stopPropagation();magnify(e.deltaY<0?1.15:1/1.15)}}/>
+        <svg width="100%" height="100%" aria-hidden="true">
+          <polygon points={polygon} fill="none" stroke="#15172c99" strokeWidth="3"/>
+          <polygon points={polygon} fill="#739dff12" stroke="var(--signal)" strokeWidth="1.5"/>
+        </svg>
+      </div>
+    </div>
+    <footer>
+      <button title="Afastar" onClick={()=>magnify(.8)}><Minus size={14}/></button>
+      <button title="Zoom de 100%" onClick={()=>magnify(1/zoom)}>{Number((zoom*100).toPrecision(4))}%</button>
+      <button title="Aproximar" onClick={()=>magnify(1.25)}><Plus size={14}/></button>
+      <button title="Enquadrar cena" onClick={fit}><Scan size={15}/></button>
+    </footer>
+  </div>;
+}

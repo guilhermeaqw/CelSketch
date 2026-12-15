@@ -1,4 +1,6 @@
 import { launcherPlacement, rememberLauncher } from './launcherPlacement';
+import { editorPlacement, rememberEditor } from './editorPlacement';
+import { referenceBounds, referencePlacements } from './referencePlacement';
 import { pathToFileURL } from 'node:url';
 import { registerWindowIpc } from './windowIpc';
 import { writeFileAtomic } from './atomicFileWriter';
@@ -224,11 +226,15 @@ function createEditorWindow(initialFile?: string | null) {
     return;
   }
 
+  const editorFile = path.join(app.getPath('userData'), 'editor-window.json');
+  const fallback = launcherWindow && !launcherWindow.isDestroyed()
+    ? screen.getDisplayMatching(launcherWindow.getBounds())
+    : screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
+  const initial = editorPlacement(editorFile, screen.getAllDisplays(), fallback);
   mainWindow = new BrowserWindow({
-    width: 1440,
-    height: 900,
-    minWidth: 1024,
-    minHeight: 680,
+    ...initial.bounds,
+    minWidth: Math.min(1024, initial.bounds.width),
+    minHeight: Math.min(680, initial.bounds.height),
     show: false,
     title: 'CelSketch',
     icon: path.join(__dirname, '../dist/icon.png'),
@@ -259,12 +265,14 @@ function createEditorWindow(initialFile?: string | null) {
     return { action: 'deny' };
   });
 
+  const editor = mainWindow;
   let shown = false;
   const revealEditor = () => {
-    if (shown || !mainWindow) return;
+    if (shown || mainWindow !== editor || editor.isDestroyed()) return;
     shown = true;
-    mainWindow.maximize();
-    mainWindow.show();
+    if (initial.maximized) editor.maximize();
+    if (initial.fullscreen) editor.setFullScreen(true);
+    editor.show();
     if (launcherWindow) {
       launcherWindow.close();
     }
@@ -289,6 +297,7 @@ function createEditorWindow(initialFile?: string | null) {
     mainWindow.focus();
     mainWindow.webContents.send('window:requestClose');
   });
+  rememberEditor(editor, editorFile, initial, bounds => screen.getDisplayMatching(bounds).id);
 
   mainWindow.on('closed', () => {
     mainWindow = null;
@@ -303,25 +312,27 @@ function createEditorWindow(initialFile?: string | null) {
   });
 }
 
-function centerReferenceWindow(win: BrowserWindow) {
-  const area = mainWindow && !mainWindow.isDestroyed()
-    ? screen.getDisplayMatching(mainWindow.getBounds()).workArea
-    : screen.getPrimaryDisplay().workArea;
+const placements = referencePlacements(path.join(app.getPath('userData'), 'reference-windows.json'));
+function rememberReference() {
+  if (refWindow && !refWindow.isDestroyed()) {
+    placements.remember(refWindow, screen.getDisplayMatching(refWindow.getNormalBounds()).id);
+  }
+}
+
+function restoreReference(win: BrowserWindow, center = false) {
+  const fallback = mainWindow && !mainWindow.isDestroyed()
+    ? screen.getDisplayMatching(mainWindow.getBounds()) : screen.getPrimaryDisplay();
   const normal = win.getNormalBounds();
-  const width = Math.min(normal.width, area.width);
-  const height = Math.min(normal.height, area.height);
+  const saved = center ? { ...normal, monitor: fallback.id, maximized: false } : placements.current();
   if (win.isMinimized()) win.restore();
   if (win.isMaximized()) win.unmaximize();
-  win.setBounds({
-    x: area.x + Math.floor((area.width - width) / 2),
-    y: area.y + Math.floor((area.height - height) / 2),
-    width, height
-  });
+  win.setBounds(referenceBounds(saved, screen.getAllDisplays(), fallback, center));
+  if (saved?.maximized === true) win.maximize();
 }
 
 function createReferenceWindow() {
   if (refWindow && !refWindow.isDestroyed()) {
-    centerReferenceWindow(refWindow);
+    restoreReference(refWindow, true);
     refWindow.show();
     refWindow.focus();
     return;
@@ -368,14 +379,15 @@ function createReferenceWindow() {
       y >= a.y && y + 30 <= a.y + a.height &&
       Math.min(x + width, a.x + a.width) - Math.max(x, a.x) >= 80
     );
-    if (!reachable) centerReferenceWindow(win);
+    if (!reachable) restoreReference(win, true);
   };
   screen.on('display-removed', recoverPosition);
   screen.on('display-metrics-changed', recoverPosition);
   win.once('ready-to-show', () => {
-    centerReferenceWindow(win);
+    restoreReference(win);
     win.show();
   });
+  win.on('close', rememberReference);
 
   const isDev = !app.isPackaged;
   if (isDev) {
@@ -425,7 +437,12 @@ registerWindowIpc(ipcMain, {
     forceClosing = true;
     win.close();
   },
-  openReference: createReferenceWindow
+  openReference: createReferenceWindow,
+  selectReferenceProject(id, file) {
+    if (placements.select(id, file, rememberReference) && refWindow && !refWindow.isDestroyed()) {
+      restoreReference(refWindow);
+    }
+  }
 });
 
 // App metadata, Launcher navigation & Auto-Updater IPCs

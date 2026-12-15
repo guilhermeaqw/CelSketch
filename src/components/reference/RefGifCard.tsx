@@ -175,8 +175,7 @@ export const RefGifCard: React.FC<GifCardProps> = ({
             padding: '4px 6px',
             display: 'flex',
             flexDirection: 'column',
-            gap: 3,
-            backdropFilter: 'blur(4px)'
+            gap: 3
           }}
         >
           <input

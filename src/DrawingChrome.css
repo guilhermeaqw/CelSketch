@@ -119,9 +119,3 @@
   flex: none;
   font-variant-numeric: tabular-nums;
 }
-.drawing-context [data-status-clipping] {
-  border-left: 2px solid var(--accent-blue);
-  padding-left: 6px;
-  color: var(--text-main);
-}
-.drawing-context [data-missing-base=true] { border-color: orange; }

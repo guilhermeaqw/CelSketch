@@ -1,3 +1,5 @@
+import { arrange, bounds } from './reference/layout';
+import './reference/Reference.css';
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { ImagePlus, RotateCw } from 'lucide-react';
 import { useHarmonyStore } from '../store/useHarmonyStore';
@@ -52,6 +54,13 @@ export const ReferenceWindow: React.FC<{ standalone?: boolean }> = ({ standalone
   return standalone || embedded ? <ReferenceBoard standalone={standalone} /> : null;
 };
 
+function boardView(view?: PersistedBoardState['view']) {
+  if (!view || !Number.isFinite(view.zoom) || !Number.isFinite(view.pan?.x) || !Number.isFinite(view.pan?.y)) {
+    return { zoom: 1, pan: { x: 0, y: 0 } };
+  }
+  return { zoom: Math.max(.15, Math.min(6, view.zoom)), pan: { x: view.pan.x, y: view.pan.y } };
+}
+
 const ReferenceBoard: React.FC<{ standalone: boolean }> = ({ standalone }) => {
   const referenceWindowOpen = useHarmonyStore((s) => s.referenceWindowOpen);
   const toggleReferenceWindow = useHarmonyStore((s) => s.toggleReferenceWindow);
@@ -103,11 +112,13 @@ const ReferenceBoard: React.FC<{ standalone: boolean }> = ({ standalone }) => {
   const activeCleanupRef = useRef<(() => void) | null>(null);
   const internalClipboardRef = useRef<{ items: RefItem[]; groups: RefGroup[] } | null>(null);
   const hydratedRef = useRef(false);
-  const suppressSyncRef = useRef(false);
+  const incomingRef = useRef<PersistedBoardState | null>(null);
   const lastPushedJsonRef = useRef<string>('');
   const lastSceneIdRef = useRef<string>(activeSceneId);
   const boardVersion = useRef(0);
-  const pendingSaveRef = useRef<{ sceneId: string; payload: PersistedBoardState; json: string } | null>(null);
+  const remoteScene = useRef<string | undefined>(undefined);
+  const renderVersion = boardVersion.current;
+  const pendingSaveRef = useRef<{ sceneId: string; payload: PersistedBoardState; saveView: () => void } | null>(null);
   const boardZoomRef = useRef<number>(boardZoom);
   const boardPanRef = useRef(boardPan);
   boardZoomRef.current = boardZoom;
@@ -143,24 +154,28 @@ const ReferenceBoard: React.FC<{ standalone: boolean }> = ({ standalone }) => {
 
   // Apply an incoming per-scene board snapshot without echoing back as a user edit
   const applyIncomingBoard = useCallback((parsed: PersistedBoardState | null) => {
+    activeCleanupRef.current?.();
     boardVersion.current++;
-    suppressSyncRef.current = true;
+    pendingSaveRef.current = null;
     const nextItems = Array.isArray(parsed?.items)
       ? parsed!.items.filter((it) => !it.src || !it.src.startsWith('blob:'))
       : [];
     const nextGroups = Array.isArray(parsed?.groups) ? parsed!.groups : [];
     const nextGray = Boolean(parsed?.grayscale);
+    const view = boardView(parsed?.view);
+    boardZoomRef.current = view.zoom;
+    boardPanRef.current = view.pan;
+    setBoardZoom(view.zoom);
+    setBoardPan(view.pan);
     setItems(nextItems);
     setGroups(nextGroups);
     setGrayscaleBoard(nextGray);
     setSelectedIds([]);
     setEditingNoteId(null);
     setEditingGroupId(null);
-    lastPushedJsonRef.current = JSON.stringify({ items: nextItems, groups: nextGroups, grayscale: nextGray });
+    incomingRef.current = { items: nextItems, groups: nextGroups, grayscale: nextGray, view };
+    lastPushedJsonRef.current = JSON.stringify(incomingRef.current);
     hydratedRef.current = true;
-    window.setTimeout(() => {
-      suppressSyncRef.current = false;
-    }, 0);
   }, []);
 
   // Embedded mode: bind 1:1 with the active scene's `referenceBoard` in Zustand (each .celsketch file has its own board!)
@@ -171,6 +186,7 @@ const ReferenceBoard: React.FC<{ standalone: boolean }> = ({ standalone }) => {
     if (sceneChanged) {
       const pending = pendingSaveRef.current;
       if (pending && pending.sceneId === lastSceneIdRef.current) {
+        pending.saveView();
         pendingSaveRef.current = null;
         useHarmonyStore.setState((s) => ({
           openScenes: s.openScenes.map((tab) =>
@@ -180,14 +196,22 @@ const ReferenceBoard: React.FC<{ standalone: boolean }> = ({ standalone }) => {
       }
       lastSceneIdRef.current = activeSceneId;
     }
+    // Embedded mode bypasses App's IPC listener. Share its per-file viewport cache.
+    const path = useHarmonyStore.getState().projectPath;
+    let view = sceneReferenceBoard?.view;
+    if (!view && path) {
+      try { view = JSON.parse(localStorage.getItem('celsketch.reference.view:' + path) || 'null'); }
+      catch { /* Use the default viewport for unreadable preferences. */ }
+    }
     const incomingJson = JSON.stringify({
       items: sceneReferenceBoard?.items || [],
       groups: sceneReferenceBoard?.groups || [],
-      grayscale: Boolean(sceneReferenceBoard?.grayscale)
+      grayscale: Boolean(sceneReferenceBoard?.grayscale),
+      view: boardView(view)
     });
     // Always apply incoming board on scene switch so un-flushed local items from previous scene never leak into the new scene!
     if (!sceneChanged && incomingJson === lastPushedJsonRef.current && hydratedRef.current) return;
-    applyIncomingBoard(sceneReferenceBoard);
+    applyIncomingBoard({ ...sceneReferenceBoard, view });
   }, [standalone, activeSceneId, sceneReferenceBoard, applyIncomingBoard]);
 
   // Standalone multi-monitor mode: hydrate from active scene via IPC & follow live scene switches!
@@ -200,7 +224,8 @@ const ReferenceBoard: React.FC<{ standalone: boolean }> = ({ standalone }) => {
         if (cancelled) return;
         if (raw) {
           try {
-            applyIncomingBoard(JSON.parse(raw));
+            remoteScene.current = typeof raw === 'string' ? undefined : raw.scene;
+            applyIncomingBoard(JSON.parse(typeof raw === 'string' ? raw : raw.json));
             return;
           } catch {
             // ignore corrupted JSON
@@ -212,9 +237,21 @@ const ReferenceBoard: React.FC<{ standalone: boolean }> = ({ standalone }) => {
         if (!cancelled) applyIncomingBoard({ items: [], groups: [], grayscale: false });
       });
 
-    const unsub = window.harmonyAPI?.onRefBoardUpdated?.((json) => {
-      if (json === lastPushedJsonRef.current) return;
+    const unsub = window.harmonyAPI?.onRefBoardUpdated?.((json, scene) => {
+      // A live scene switch supersedes the initial asynchronous snapshot.
+      cancelled = true;
+      const pending = pendingSaveRef.current;
+      if (pending && pending.sceneId === scene) return;
       try {
+        if (pending) {
+          const outgoing = JSON.stringify(pending.payload);
+          pendingSaveRef.current = null;
+          if (outgoing !== lastPushedJsonRef.current) {
+            void window.harmonyAPI?.refSetBoardState?.(outgoing, pending.sceneId).catch(console.error);
+          }
+        }
+        if (scene === remoteScene.current && json === lastPushedJsonRef.current) return;
+        remoteScene.current = scene;
         applyIncomingBoard(JSON.parse(json));
       } catch {
         // ignore
@@ -228,24 +265,36 @@ const ReferenceBoard: React.FC<{ standalone: boolean }> = ({ standalone }) => {
 
   // Persist user edits back to the active scene's referenceBoard (deferring multi-MB JSON.stringify into the debounce so 60-120fps drag stays silky!)
   useEffect(() => {
-    if (!hydratedRef.current || suppressSyncRef.current) return;
-    const payload: PersistedBoardState = { items, groups, grayscale: grayscaleBoard };
-    const targetSceneId = activeSceneId;
-    pendingSaveRef.current = { sceneId: targetSceneId, payload, json: '' };
-
+    if (!hydratedRef.current || renderVersion !== boardVersion.current) return;
+    const incoming = incomingRef.current;
+    incomingRef.current = null;
+    if (incoming && incoming.items === items && incoming.groups === groups &&
+        incoming.grayscale === grayscaleBoard && incoming.view?.zoom === boardZoom &&
+        incoming.view.pan === boardPan) return;
+    const payload: PersistedBoardState = {
+      items, groups, grayscale: grayscaleBoard, view: { zoom: boardZoom, pan: boardPan }
+    };
+    const targetSceneId = standalone ? remoteScene.current ?? '' : activeSceneId;
+    const path = !standalone && useHarmonyStore.getState().projectPath;
+    const saveView = () => {
+      if (!path) return;
+      try { localStorage.setItem('celsketch.reference.view:' + path, JSON.stringify(payload.view)); }
+      catch { /* The tab still retains its viewport. */ }
+    };
+    pendingSaveRef.current = { sceneId: targetSceneId, payload, saveView };
     const t = window.setTimeout(() => {
+      if (pendingSaveRef.current?.payload !== payload) return;
+      pendingSaveRef.current = null;
+      saveView();
       const json = JSON.stringify(payload);
-      if (pendingSaveRef.current?.payload === payload) {
-        pendingSaveRef.current = null;
-      }
       if (json === lastPushedJsonRef.current) return;
       lastPushedJsonRef.current = json;
       if (standalone) {
-        window.harmonyAPI?.refSetBoardState?.(json).catch(() => {});
+        window.harmonyAPI?.refSetBoardState?.(json, targetSceneId || undefined).catch(() => {});
       } else {
         if (useHarmonyStore.getState().activeSceneId === targetSceneId) {
           setReferenceBoard(payload, true);
-          window.harmonyAPI?.refSetBoardState?.(json).catch(() => {});
+          window.harmonyAPI?.refSetBoardState?.(json, targetSceneId).catch(() => {});
         } else {
           useHarmonyStore.setState((s) => ({
             openScenes: s.openScenes.map((tab) =>
@@ -256,7 +305,7 @@ const ReferenceBoard: React.FC<{ standalone: boolean }> = ({ standalone }) => {
       }
     }, 140);
     return () => window.clearTimeout(t);
-  }, [standalone, activeSceneId, items, groups, grayscaleBoard, setReferenceBoard]);
+  }, [standalone, activeSceneId, items, groups, grayscaleBoard, boardZoom, boardPan, renderVersion, setReferenceBoard]);
 
   useEffect(() => {
     if (standalone || !isVisible || !isDomFocused) return;
@@ -282,7 +331,7 @@ const ReferenceBoard: React.FC<{ standalone: boolean }> = ({ standalone }) => {
       if (!pending) return;
       const json = JSON.stringify(pending.payload);
       if (json !== lastPushedJsonRef.current) {
-        void window.harmonyAPI?.refSetBoardState?.(json).catch(() => {});
+        void window.harmonyAPI?.refSetBoardState?.(json, pending.sceneId || undefined).catch(() => {});
       }
     };
     if (standalone) window.addEventListener('beforeunload', flushBeforeClose);
@@ -310,14 +359,15 @@ const ReferenceBoard: React.FC<{ standalone: boolean }> = ({ standalone }) => {
       const pending = pendingSaveRef.current;
       if (pending) {
         pendingSaveRef.current = null;
-        const json = pending.json || JSON.stringify(pending.payload);
+        pending.saveView();
+        const json = JSON.stringify(pending.payload);
         if (json !== lastPushedJsonRef.current) {
           lastPushedJsonRef.current = json;
           if (standalone) {
-            window.harmonyAPI?.refSetBoardState?.(json).catch(() => {});
+            window.harmonyAPI?.refSetBoardState?.(json, pending.sceneId || undefined).catch(() => {});
           } else if (useHarmonyStore.getState().activeSceneId === pending.sceneId) {
             useHarmonyStore.getState().setReferenceBoard(pending.payload, true);
-            window.harmonyAPI?.refSetBoardState?.(json).catch(() => {});
+            window.harmonyAPI?.refSetBoardState?.(json, pending.sceneId).catch(() => {});
           } else {
             useHarmonyStore.setState((s) => ({
               openScenes: s.openScenes.map((tab) =>
@@ -574,24 +624,14 @@ const ReferenceBoard: React.FC<{ standalone: boolean }> = ({ standalone }) => {
     return true;
   }, [showToast]);
 
-  const fitAllItems = useCallback(() => {
-    const cur = itemsRef.current;
+  const fitItems = useCallback((cur: RefItem[]) => {
     const board = boardRef.current;
     if (!board || cur.length === 0) {
       setBoardZoom(1);
       setBoardPan({ x: 0, y: 0 });
       return;
     }
-    let minX = Infinity,
-      minY = Infinity,
-      maxX = -Infinity,
-      maxY = -Infinity;
-    for (const it of cur) {
-      minX = Math.min(minX, it.x);
-      minY = Math.min(minY, it.y);
-      maxX = Math.max(maxX, it.x + it.w);
-      maxY = Math.max(maxY, it.y + it.h);
-    }
+    const { minX, minY, maxX, maxY } = bounds(cur);
     const rect = board.getBoundingClientRect();
     const pad = 32;
     const bw = Math.max(1, maxX - minX);
@@ -605,39 +645,18 @@ const ReferenceBoard: React.FC<{ standalone: boolean }> = ({ standalone }) => {
     });
   }, []);
 
+  const fitAllItems = useCallback(() => fitItems(itemsRef.current), [fitItems]);
+
   const autoPackGrid = useCallback(() => {
-    const cur = itemsRef.current;
-    if (cur.length === 0) return;
-    const selSet = new Set(selectedIdsRef.current);
-    const targets = selSet.size > 1 ? cur.filter((it) => selSet.has(it.id)) : cur;
-    const cols = Math.max(1, Math.ceil(Math.sqrt(targets.length)));
-    const gap = 16;
-    const startX = Math.min(...targets.map((t) => t.x));
-    const startY = Math.min(...targets.map((t) => t.y));
-    const colHeights = new Array(cols).fill(startY);
-    const colWidth = Math.max(180, Math.round(targets.reduce((a, b) => a + b.w, 0) / targets.length));
-    const placement = new Map<string, { x: number; y: number }>();
-
-    for (const it of targets) {
-      let bestCol = 0;
-      for (let c = 1; c < cols; c++) {
-        if (colHeights[c] < colHeights[bestCol]) bestCol = c;
-      }
-      placement.set(it.id, {
-        x: Math.round(startX + bestCol * (colWidth + gap)),
-        y: Math.round(colHeights[bestCol])
-      });
-      colHeights[bestCol] += it.h + gap;
-    }
-
-    setItems((prev) =>
-      prev.map((it) => {
-        const p = placement.get(it.id);
-        return p ? { ...it, x: p.x, y: p.y } : it;
-      })
-    );
-    showToast('Referências organizadas em grade');
-  }, [showToast]);
+    const board = boardRef.current;
+    if (!board || !itemsRef.current.length) return;
+    const ids = selectedIdsRef.current;
+    const next = arrange(itemsRef.current, ids, board.clientWidth / Math.max(1, board.clientHeight));
+    setItems(next);
+    const selection = new Set(ids);
+    fitItems(ids.length > 1 ? next.filter(item => selection.has(item.id)) : next);
+    showToast(ids.length > 1 ? 'Seleção organizada' : 'Referências organizadas');
+  }, [fitItems, showToast]);
 
   useEffect(() => {
     if (!isVisible) return;
@@ -903,13 +922,15 @@ const ReferenceBoard: React.FC<{ standalone: boolean }> = ({ standalone }) => {
   };
 
   const handlePopOutToMonitor = async () => {
-    const payload: PersistedBoardState = { items, groups, grayscale: grayscaleBoard };
+    const payload: PersistedBoardState = {
+      items, groups, grayscale: grayscaleBoard, view: { zoom: boardZoom, pan: boardPan }
+    };
     const json = JSON.stringify(payload);
     lastPushedJsonRef.current = json;
     if (!standalone) {
       setReferenceBoard(payload, false);
     }
-    await window.harmonyAPI?.refSetBoardState?.(json);
+    await window.harmonyAPI?.refSetBoardState?.(json, standalone ? remoteScene.current : activeSceneId);
     await window.harmonyAPI?.refOpenPopout?.();
     if (!standalone && referenceWindowOpen) toggleReferenceWindow();
   };
@@ -1317,6 +1338,8 @@ const ReferenceBoard: React.FC<{ standalone: boolean }> = ({ standalone }) => {
       {/* PureRef Infinite Canvas Board */}
       <div
         ref={boardRef}
+        className="ref-board"
+        data-grayscale={grayscaleBoard}
         onPointerDownCapture={e => {
           if (e.button !== 1) return;
           e.stopPropagation();
@@ -1329,42 +1352,16 @@ const ReferenceBoard: React.FC<{ standalone: boolean }> = ({ standalone }) => {
           position: 'relative',
           overflow: 'hidden',
           background: 'var(--bg-panel)',
-          backgroundImage: 'radial-gradient(rgba(255,255,255,0.045) 1px, transparent 1px)',
-          backgroundSize: '20px 20px',
-          // Composite at viewport resolution after zooming the board.
-          filter: grayscaleBoard ? 'grayscale(100%)' : 'none',
           cursor: dropperMode ? 'crosshair' : rHeld ? 'alias' : spaceHeld ? 'grab' : 'default',
           touchAction: 'none'
         }}
       >
         {items.length === 0 && (
-          <div
-            style={{
-              position: 'absolute',
-              inset: 0,
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
-              justifyContent: 'center',
-              color: '#7e8799',
-              fontSize: 11.5,
-              textAlign: 'center',
-              padding: 24,
-              pointerEvents: 'none',
-              gap: 8
-            }}
-          >
-            <ImagePlus size={28} style={{ opacity: 0.4 }} />
-            <div style={{ fontWeight: 600, color: '#cbd5e1', fontSize: 12.5 }}>
-              Arraste imagens da web, GIFs ou vídeos MP4 ou use Ctrl+V
-            </div>
-            <div style={{ fontSize: 10.5, lineHeight: 1.5, maxWidth: 340 }}>
-              Botão direito move a janela • Botão do meio ou Espaço + arrastar move o quadro
-              <br />
-              F1: Espelhar • R+Arrastar: Rotacionar • 5: Centralizar
-              <br />
-              I ou Alt+Clique: Conta-gotas • Ctrl+G: Agrupar • Vídeos/GIFs: , e . quadro a quadro
-            </div>
+          <div className="ref-empty">
+            <ImagePlus size={26} strokeWidth={1.5} />
+            <strong>Arraste imagens, GIFs ou vídeos</strong>
+            <span>Use Ctrl+V para colar ou clique em Adicionar.</span>
+            <small>Espaço + arrastar para mover · F para enquadrar</small>
           </div>
         )}
 

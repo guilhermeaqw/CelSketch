@@ -1,10 +1,19 @@
-import React, { useEffect, useState, useRef, useCallback } from 'react';
+import './HsvModal.css';
+import React, { useLayoutEffect, useEffect, useState, useRef, useCallback } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { Sliders, X, Check, RotateCcw, Eye, EyeOff, Lock } from 'lucide-react';
 import { useHarmonyStore } from '../store/useHarmonyStore';
 import { getEffectiveFrameStrokes, renderStroke } from '../utils/canvasRenderer';
 import { applyHslToCanvas, isNoopHsv } from '../utils/hsvUtils';
 import { getSelectionBounds, traceSelectionPath } from '../utils/selectionUtils';
+
+function panelPosition(panel: HTMLElement, x: number, y: number) {
+  const { offsetWidth: width, offsetHeight: height } = panel;
+  return {
+    x: Math.max(8, Math.min(x, window.innerWidth - width - 8)),
+    y: Math.max(40, Math.min(y, window.innerHeight - height - 8))
+  };
+}
 
 export const HsvModal: React.FC = () => {
   const {
@@ -45,11 +54,11 @@ export const HsvModal: React.FC = () => {
   const [previewEnabled, setPreviewEnabled] = useState(true);
   const [allFrames, setAllFrames] = useState(false);
   const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
-  const dragRef = useRef<{ startX: number; startY: number; origX: number; origY: number } | null>(null);
+  const dragRef = useRef<{ pointer: number; startX: number; startY: number; origX: number; origY: number } | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
 
   const activeLayer = layers.find((l) => l.id === activeLayerId);
-  const isBlocked = !activeLayer || activeLayer.locked || activeLayer.type === 'folder' || activeLayer.type === 'camera';
+  const isBlocked = !activeLayer || activeLayer.locked || activeLayer.type !== 'drawing' || Boolean(activeLayer.adjustment);
   const hasSelection = Boolean(activeSelectionPoly && activeSelectionPoly.length >= 3 && !allFrames);
   const isNoop = isNoopHsv({ h: hue, s: sat, v: val });
 
@@ -208,7 +217,7 @@ export const HsvModal: React.FC = () => {
         e.preventDefault();
         e.stopPropagation();
         handleClose();
-      } else if (e.key === 'Enter') {
+      } else if (e.key === 'Enter' && !e.isComposing && !e.repeat && !(e.target instanceof HTMLButtonElement)) {
         e.preventDefault();
         e.stopPropagation();
         handleApply();
@@ -218,12 +227,37 @@ export const HsvModal: React.FC = () => {
     return () => window.removeEventListener('keydown', onKeyDown, true);
   }, [hsvModalOpen, handleClose, handleApply]);
 
+  useLayoutEffect(() => {
+    const panel = panelRef.current;
+    if (!hsvModalOpen || !panel) return;
+    const previous = document.activeElement;
+    panel.querySelector<HTMLInputElement>('input[type="range"]')?.focus({ preventScroll: true });
+    const reposition = () => {
+      const rect = panel.getBoundingClientRect();
+      const next = panelPosition(panel, rect.left, rect.top);
+      if (next.x !== rect.left || next.y !== rect.top) setPos(next);
+    };
+    reposition();
+    const observer = new ResizeObserver(reposition);
+    observer.observe(panel);
+    window.addEventListener('resize', reposition);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', reposition);
+      if (previous instanceof HTMLElement && previous.isConnected &&
+          (panel.contains(document.activeElement) || document.activeElement === document.body)) {
+        previous.focus({ preventScroll: true });
+      }
+    };
+  }, [hsvModalOpen]);
+
   // Draggable header pointer handlers
   const handleHeaderPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if ((e.target as HTMLElement).closest('button')) return;
+    if (e.button !== 0 || dragRef.current || (e.target as Element).closest('button')) return;
     const rect = panelRef.current?.getBoundingClientRect();
     if (!rect) return;
     dragRef.current = {
+      pointer: e.pointerId,
       startX: e.clientX,
       startY: e.clientY,
       origX: rect.left,
@@ -233,16 +267,15 @@ export const HsvModal: React.FC = () => {
   };
 
   const handleHeaderPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!dragRef.current) return;
+    const panel = panelRef.current;
+    if (!panel || dragRef.current?.pointer !== e.pointerId) return;
     const dx = e.clientX - dragRef.current.startX;
     const dy = e.clientY - dragRef.current.startY;
-    const nextX = Math.max(8, Math.min(window.innerWidth - 332, dragRef.current.origX + dx));
-    const nextY = Math.max(40, Math.min(window.innerHeight - 120, dragRef.current.origY + dy));
-    setPos({ x: nextX, y: nextY });
+    setPos(panelPosition(panel, dragRef.current.origX + dx, dragRef.current.origY + dy));
   };
 
-  const handleHeaderPointerUp = () => {
-    dragRef.current = null;
+  const handleHeaderPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (dragRef.current?.pointer === e.pointerId) dragRef.current = null;
   };
 
   if (!hsvModalOpen) return null;
@@ -252,51 +285,36 @@ export const HsvModal: React.FC = () => {
 
   return (
     <div
-      className="studio-dialog"
+      className="studio-dialog hsv-panel"
       ref={panelRef}
-      style={{
-        position: 'fixed',
-        ...(pos ? { left: pos.x, top: pos.y } : { top: 74, right: 300 }),
-        width: 324,
-        background: '#222428',
-        border: '1px solid #484c56',
-        borderRadius: 10,
-        boxShadow: '0 16px 42px rgba(0,0,0,0.65)',
-        zIndex: 9999,
-        color: '#e5e7eb',
-        fontSize: 12,
-        userSelect: 'none',
-        overflow: 'hidden'
-      }}
+      role="dialog"
+      aria-label="Matiz, saturação e luminosidade"
+      style={pos ? { left: pos.x, top: pos.y, right: 'auto' } : undefined}
     >
       {/* Draggable Header */}
       <div
+        className="hsv-heading"
         onPointerDown={handleHeaderPointerDown}
         onPointerMove={handleHeaderPointerMove}
         onPointerUp={handleHeaderPointerUp}
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          padding: '10px 12px',
-          background: '#1b1d21',
-          borderBottom: '1px solid #353840',
-          cursor: 'grab'
-        }}
+        onPointerCancel={handleHeaderPointerUp}
+        onLostPointerCapture={handleHeaderPointerUp}
+
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: 7, fontWeight: 600 }}>
-          <Sliders size={14} color="#60a5fa" />
+          <Sliders size={14} color="var(--signal)" />
           <span>Matiz / Saturação / Luminosidade</span>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
           <button
             onClick={() => setPreviewEnabled((p) => !p)}
+            aria-pressed={previewEnabled}
             title={previewEnabled ? 'Ocultar prévia (ver original)' : 'Mostrar prévia'}
             style={{
-              background: previewEnabled ? 'rgba(96,165,250,0.18)' : 'transparent',
-              border: '1px solid ' + (previewEnabled ? '#3b82f6' : '#3d4048'),
+              background: previewEnabled ? 'var(--selection-wash)' : 'transparent',
+              border: '1px solid ' + (previewEnabled ? 'var(--accent-blue)' : 'var(--studio-line)'),
               borderRadius: 5,
-              color: previewEnabled ? '#93c5fd' : '#9ca3af',
+              color: previewEnabled ? 'var(--signal)' : 'var(--text-muted)',
               cursor: 'pointer',
               padding: '2px 6px',
               display: 'inline-flex',
@@ -314,7 +332,7 @@ export const HsvModal: React.FC = () => {
             style={{
               background: 'transparent',
               border: 'none',
-              color: '#9ca3af',
+              color: 'var(--text-muted)',
               cursor: 'pointer',
               padding: 3,
               display: 'inline-flex'
@@ -331,9 +349,9 @@ export const HsvModal: React.FC = () => {
         <div
           style={{
             fontSize: 11,
-            color: isBlocked ? '#fca5a5' : '#9ca3af',
-            background: isBlocked ? 'rgba(239,68,68,0.12)' : '#1a1c20',
-            border: '1px solid ' + (isBlocked ? 'rgba(239,68,68,0.35)' : '#2e3138'),
+            color: isBlocked ? 'var(--hsv-warning)' : 'var(--text-muted)',
+            background: isBlocked ? 'color-mix(in srgb, var(--hsv-warning) 10%, transparent)' : 'var(--bg-input)',
+            border: '1px solid ' + (isBlocked ? 'color-mix(in srgb, var(--hsv-warning) 40%, transparent)' : 'var(--studio-line)'),
             borderRadius: 6,
             padding: '5px 8px',
             display: 'flex',
@@ -345,13 +363,13 @@ export const HsvModal: React.FC = () => {
           <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
             {isBlocked && <Lock size={11} />}
             {isBlocked
-              ? activeLayer?.type === 'folder'
-                ? 'Selecione uma camada de desenho (não pasta)'
+              ? activeLayer?.type !== 'drawing' || activeLayer.adjustment
+                ? 'Selecione uma camada de desenho'
                 : 'Camada bloqueada — desbloqueie para editar'
               : `Camada: ${activeLayer?.name || '—'}`}
           </span>
           {!isBlocked && (
-            <span style={{ color: hasSelection ? '#60a5fa' : '#a1a1aa', fontWeight: 600, flexShrink: 0 }}>
+            <span style={{ color: hasSelection ? 'var(--signal)' : 'var(--text-muted)', fontWeight: 600, flexShrink: 0 }}>
               {hasSelection
                 ? activeSelectionInverted
                   ? 'Seleção Inv.'
@@ -372,6 +390,7 @@ export const HsvModal: React.FC = () => {
                 type="number"
                 min={-180}
                 max={180}
+                aria-label="Matiz"
                 value={hue}
                 onChange={(e) => {
                   const n = Number(e.target.value);
@@ -379,17 +398,17 @@ export const HsvModal: React.FC = () => {
                 }}
                 style={{
                   width: 52,
-                  background: '#16181c',
-                  border: '1px solid #3c4049',
+                  background: 'var(--bg-input)',
+                  border: '1px solid var(--studio-line)',
                   borderRadius: 4,
-                  color: '#93c5fd',
+                  color: 'var(--signal)',
                   fontFamily: 'monospace',
                   fontSize: 11,
                   textAlign: 'right',
                   padding: '2px 4px'
                 }}
               />
-              <span style={{ color: '#9ca3af', fontSize: 11 }}>°</span>
+              <span style={{ color: 'var(--text-muted)', fontSize: 11 }}>°</span>
             </div>
           </div>
           <div
@@ -406,11 +425,12 @@ export const HsvModal: React.FC = () => {
             min={-180}
             max={180}
             step={1}
+            aria-label="Matiz"
             value={hue}
             onChange={(e) => setHue(Number(e.target.value))}
             onDoubleClick={() => setHue(0)}
             title="Duplo clique para zerar"
-            style={{ width: '100%', accentColor: '#3b82f6', margin: 0 }}
+            style={{ width: '100%', accentColor: 'var(--accent-blue)', margin: 0 }}
           />
         </div>
 
@@ -423,6 +443,7 @@ export const HsvModal: React.FC = () => {
                 type="number"
                 min={-100}
                 max={100}
+                aria-label="Saturação"
                 value={sat}
                 onChange={(e) => {
                   const n = Number(e.target.value);
@@ -430,17 +451,17 @@ export const HsvModal: React.FC = () => {
                 }}
                 style={{
                   width: 52,
-                  background: '#16181c',
-                  border: '1px solid #3c4049',
+                  background: 'var(--bg-input)',
+                  border: '1px solid var(--studio-line)',
                   borderRadius: 4,
-                  color: '#93c5fd',
+                  color: 'var(--signal)',
                   fontFamily: 'monospace',
                   fontSize: 11,
                   textAlign: 'right',
                   padding: '2px 4px'
                 }}
               />
-              <span style={{ color: '#9ca3af', fontSize: 11 }}>%</span>
+              <span style={{ color: 'var(--text-muted)', fontSize: 11 }}>%</span>
             </div>
           </div>
           <div
@@ -456,11 +477,12 @@ export const HsvModal: React.FC = () => {
             min={-100}
             max={100}
             step={1}
+            aria-label="Saturação"
             value={sat}
             onChange={(e) => setSat(Number(e.target.value))}
             onDoubleClick={() => setSat(0)}
             title="Duplo clique para zerar"
-            style={{ width: '100%', accentColor: '#3b82f6', margin: 0 }}
+            style={{ width: '100%', accentColor: 'var(--accent-blue)', margin: 0 }}
           />
         </div>
 
@@ -473,6 +495,7 @@ export const HsvModal: React.FC = () => {
                 type="number"
                 min={-100}
                 max={100}
+                aria-label="Luminosidade"
                 value={val}
                 onChange={(e) => {
                   const n = Number(e.target.value);
@@ -480,17 +503,17 @@ export const HsvModal: React.FC = () => {
                 }}
                 style={{
                   width: 52,
-                  background: '#16181c',
-                  border: '1px solid #3c4049',
+                  background: 'var(--bg-input)',
+                  border: '1px solid var(--studio-line)',
                   borderRadius: 4,
-                  color: '#93c5fd',
+                  color: 'var(--signal)',
                   fontFamily: 'monospace',
                   fontSize: 11,
                   textAlign: 'right',
                   padding: '2px 4px'
                 }}
               />
-              <span style={{ color: '#9ca3af', fontSize: 11 }}>%</span>
+              <span style={{ color: 'var(--text-muted)', fontSize: 11 }}>%</span>
             </div>
           </div>
           <div
@@ -506,17 +529,18 @@ export const HsvModal: React.FC = () => {
             min={-100}
             max={100}
             step={1}
+            aria-label="Luminosidade"
             value={val}
             onChange={(e) => setVal(Number(e.target.value))}
             onDoubleClick={() => setVal(0)}
             title="Duplo clique para zerar"
-            style={{ width: '100%', accentColor: '#3b82f6', margin: 0 }}
+            style={{ width: '100%', accentColor: 'var(--accent-blue)', margin: 0 }}
           />
         </div>
 
         {/* Options */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6, paddingTop: 2 }}>
-          <label style={{ display: 'flex', alignItems: 'center', gap: 7, cursor: 'pointer', color: '#d1d5db' }}>
+          <label style={{ display: 'flex', alignItems: 'center', gap: 7, cursor: 'pointer', color: 'var(--text-main)' }}>
             <input
               type="checkbox"
               checked={allFrames}
@@ -527,7 +551,7 @@ export const HsvModal: React.FC = () => {
         </div>
 
         {/* Actions */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginTop: 4 }}>
+        <div className="hsv-actions">
           <button
             onClick={handleReset}
             disabled={isNoop}
@@ -535,9 +559,9 @@ export const HsvModal: React.FC = () => {
             style={{
               padding: '6px 9px',
               borderRadius: 6,
-              border: '1px solid #3c4049',
-              background: '#2a2d34',
-              color: isNoop ? '#6b7280' : '#d1d5db',
+              border: '1px solid var(--studio-line)',
+              background: 'var(--bg-panel-header)',
+              color: isNoop ? 'var(--text-muted)' : 'var(--text-main)',
               cursor: isNoop ? 'default' : 'pointer',
               display: 'inline-flex',
               alignItems: 'center',
@@ -555,9 +579,9 @@ export const HsvModal: React.FC = () => {
               style={{
                 padding: '6px 11px',
                 borderRadius: 6,
-                border: '1px solid #454954',
-                background: '#2b2e35',
-                color: '#d1d5db',
+                border: '1px solid var(--studio-line)',
+                background: 'var(--bg-panel-header)',
+                color: 'var(--text-main)',
                 cursor: 'pointer'
               }}
             >
@@ -570,8 +594,8 @@ export const HsvModal: React.FC = () => {
                 padding: '6px 13px',
                 borderRadius: 6,
                 border: 'none',
-                background: isBlocked || isNoop ? '#374151' : '#2563eb',
-                color: isBlocked || isNoop ? '#9ca3af' : '#fff',
+                background: isBlocked || isNoop ? 'var(--bg-panel-header)' : 'var(--accent-blue)',
+                color: isBlocked || isNoop ? 'var(--text-muted)' : 'var(--on-accent)',
                 fontWeight: 600,
                 cursor: isBlocked || isNoop ? 'default' : 'pointer',
                 display: 'inline-flex',

@@ -34,7 +34,7 @@ export const createDefaultLayers = (): DrawingLayer[] => [
   { ...createEmptyDrawing('layer-1', 'Background'), background: true }
 ];
 
-// Structural-sharing snapshot: shares immutable Stroke[] arrays across all 40 Undo steps (~20-50x less RAM & instant!)
+// Share immutable stroke arrays between snapshots. Copy mutable layer metadata.
 export const cloneLayers = (layers: DrawingLayer[], shareFrames = false): DrawingLayer[] =>
   layers.map((l) => ({
     ...l,
@@ -121,10 +121,11 @@ export function cloneStrokesWithNewIds(strokes: Stroke[], prefix = 'st-copy'): S
 export function makeSnapshot(s: HarmonyState): HistorySnapshot {
   return {
     study: s.study,
-    // Frame maps are replaced on edit. Keep their WeakMap indexes across undo/redo.
-    // Merge operations still need cloneLayers' default writable copy.
-    layers: cloneLayers(s.layers, true),
+    // Store edits replace layers and their metadata. Share the immutable version
+    // across history; merge operations still use cloneLayers for writable copies.
+    layers: s.layers,
     activeLayerId: s.activeLayerId,
+    selectedLayerIds: [...s.selectedLayerIds],
     canvasWidth: s.canvasWidth,
     canvasHeight: s.canvasHeight,
     totalFrames: s.totalFrames,

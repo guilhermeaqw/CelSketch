@@ -1,3 +1,4 @@
+import { pushHistory } from '../store/historyBudget';
 import { useEffect, useRef, type PointerEvent as ReactPointer } from 'react';
 import { layerBlock, layerDestination, planLayerMove } from '../store/layerMove';
 import { makeSnapshot } from '../store/storeHelpers';
@@ -108,7 +109,7 @@ export function useLayerDrag() {
           useHarmonyStore.setState(s=>{
             if(s.layers!==layers || s.activeSceneId!==activeSceneId)return s;
             return {layers:result.layers,activeLayerId:ids.includes(activeLayerId)?activeLayerId:id,
-              selectedLayerIds:ids,undoStack:[...s.undoStack.slice(-39),makeSnapshot(s)],redoStack:[],isDirty:true};
+              selectedLayerIds:ids,undoStack:pushHistory(s.undoStack, makeSnapshot(s)),redoStack:[],isDirty:true};
           });
         }
       }

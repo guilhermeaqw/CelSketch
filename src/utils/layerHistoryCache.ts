@@ -7,9 +7,13 @@ interface Bitmap {
   imgTick: number;
   canvas: HTMLCanvasElement;
   checkpoint?: boolean;
+  lastUse?: number;
+  reused?: boolean;
 }
 
 export type LayerBitmapCache = Map<string, Bitmap>;
+
+const accesses = new WeakMap<LayerBitmapCache, number>();
 
 function matchesPrefix(prefix: Stroke[], strokes: Stroke[]) {
   if (prefix.length > strokes.length) return false;
@@ -26,11 +30,15 @@ export function cachedLayer(
   imgTick: number, capacity: number, allowCheckpoint: boolean,
   paint: (ctx: CanvasRenderingContext2D, stroke: Stroke) => void
 ): HTMLCanvasElement {
+  const tick=(accesses.get(cache) ?? 0)+1;
+  accesses.set(cache,tick);
   const current = cache.get(key);
   const valid = (entry: Bitmap | undefined): entry is Bitmap =>
     !!entry && entry.width === width && entry.height === height && entry.imgTick === imgTick;
   if (current) cache.delete(key);
   if (valid(current) && current.strokesRef === strokes) {
+    current.lastUse=tick;
+    current.reused=true;
     cache.set(key, current);
     return current.canvas;
   }
@@ -43,10 +51,21 @@ export function cachedLayer(
       }
     }
     if (onlyCheckpoint) return;
-    const oldest = cache.keys().next().value;
-    if (oldest === undefined) return;
-    const canvas = cache.get(oldest)!.canvas;
-    cache.delete(oldest);
+    // A sequential stack larger than the budget wipes a pure LRU on every
+    // redraw. Recycle one cold slot instead of evicting each next visible cel.
+    // Age entries out quickly after a tab, frame or infinite viewport change.
+    let victim: string | undefined;
+    for (const [id,entry] of cache) {
+      victim ??= id;
+      if(!valid(entry) || tick-(entry.lastUse ?? 0)>Math.max(64,capacity*4)){
+        victim=id;
+        break;
+      }
+      if(!entry.reused)victim=id;
+    }
+    if(victim===undefined)return;
+    const canvas=cache.get(victim)!.canvas;
+    cache.delete(victim);
     return canvas;
   }
 
@@ -95,6 +114,6 @@ export function cachedLayer(
     }
     paint(ctx, strokes[i]);
   }
-  cache.set(key, { canvas, strokesRef: strokes, width, height, imgTick });
+  cache.set(key, { canvas, strokesRef: strokes, width, height, imgTick, lastUse:tick, reused:allowCheckpoint || !!current });
   return canvas;
 }

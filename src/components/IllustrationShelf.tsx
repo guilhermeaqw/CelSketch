@@ -1,12 +1,13 @@
 import { layerTree } from '../store/layerMove';
 import { LayerAdjustments } from './LayerAdjustments';
 import { useLayerDrag } from './useLayerDrag';
+import { selectPixels, useLayerSelectionReady } from './useLayerSelection';
 import { LayerMenu, sizeKey } from './LayerMenu';
 import { editLayers } from '../store/editLayers';
 import './PanelContents.css';
 import './LayerPanel.css';
-import { LayerThumbnail } from './LayerThumbnail';
-import { useMemo, useState, type CSSProperties } from 'react';
+import { LayerThumbnail, usePanelLayers } from './LayerThumbnail';
+import { memo, useMemo, useState, type CSSProperties } from 'react';
 import { Eye, EyeOff, Plus, Folder, FolderOpen, Layers, Camera, Lock, Unlock, Blend, Shield, Trash2, CornerDownRight } from 'lucide-react';
 import { useHarmonyStore } from '../store/useHarmonyStore';
 
@@ -16,12 +17,15 @@ const blendModes = {
   'color-burn':'Superexposição de cor', 'hard-light':'Luz intensa', 'soft-light':'Luz suave', difference:'Diferença', exclusion:'Exclusão', hue:'Matiz', saturation:'Saturação', color:'Cor', luminosity:'Luminosidade'
 };
 
-export function IllustrationShelf() {
-  const layers = useHarmonyStore(s => s.layers);
+export const IllustrationShelf = memo(function IllustrationShelf() {
+  const layers = usePanelLayers('layers');
   const activeId = useHarmonyStore(s => s.activeLayerId);
   const active = layers.find(layer => layer.id === activeId);
   const actions = useHarmonyStore.getState();
   const beginMove = useLayerDrag();
+  const ready = useLayerSelectionReady();
+  const canSelect = useHarmonyStore(s => !s.isPlaying && !s.cropMode) && ready;
+  const hasSelection = useHarmonyStore(s => !!s.activeSelectionPolys?.length);
   const [adjustId, setAdjustId] = useState<string | null>(null);
   const [editing,setEditing] = useState<string | null>(null);
   const selectedIds = useHarmonyStore(s=>s.selectedLayerIds);
@@ -56,6 +60,11 @@ export function IllustrationShelf() {
         <output>{selected.every(l=>l.opacity===active.opacity)?Math.round(active.opacity*100)+'%':'—'}</output>
       </label>
     </div>}
+    {canSelect && hasSelection && <div role="group" aria-label="Tamanho da seleção" style={{display:'flex',alignItems:'center',gap:6,fontSize:12}}>
+      <span>Seleção</span>
+      <button className="icon-btn" title="Contrair seleção em 1 px" aria-label="Contrair seleção em 1 px" onClick={()=>void selectPixels({expand:false})}>−1 px</button>
+      <button className="icon-btn" title="Expandir seleção em 1 px" aria-label="Expandir seleção em 1 px" onClick={()=>void selectPixels({expand:true})}>+1 px</button>
+    </div>}
     <div className="illustration-layers" data-layer-list><div className="layer-stack" style={{'--active-index':activeIndex} as CSSProperties}>
       {activeIndex >= 0 && <i className="layer-highlight" aria-hidden="true"/>}
       {rows.map(({layer,depth}) => <div style={{'--layer-depth':depth} as CSSProperties} className="layer-entry" key={layer.id} data-selected={selectedIds.includes(layer.id)} data-folder={layer.type==='folder'} data-visible={layer.visible} data-active={layer.id===activeId}
@@ -66,8 +75,14 @@ export function IllustrationShelf() {
         {depth>0 && <i className="layer-indent" aria-hidden="true"/>}
         {layer.type==='folder'?<button className="icon-btn" title={layer.collapsed?'Expandir pasta':'Recolher pasta'} aria-expanded={!layer.collapsed} onClick={()=>actions.toggleFolderCollapse(layer.id)}>{layer.collapsed?<Folder size={14}/>:<FolderOpen size={14}/>}</button>
           : layer.type==='camera'?<Camera size={14}/>:layer.type==='drawing'?<>
-            <button className="layer-preview" title={layer.adjustment ? 'Camada de ajuste · Duplo clique para editar' : layer.locked ? layer.name : 'Duplo clique para ajustar a camada'}
-              onDoubleClick={()=>{if(!layer.locked)setAdjustId(layer.id);}} aria-label={'Selecionar '+layer.name} onClick={e=>select(layer.id,e)}><LayerThumbnail layer={layer}/></button>
+            <button className="layer-preview" title={layer.adjustment ? 'Camada de ajuste · Duplo clique para editar' :
+              (layer.locked ? layer.name : 'Duplo clique para ajustar a camada') + (canSelect ? ' · Ctrl+clique para selecionar a silhueta' : '')}
+              onPointerDown={e=>{if(canSelect && !layer.adjustment && (e.ctrlKey || e.metaKey)) e.stopPropagation();}}
+              onDoubleClick={e=>{if(!layer.locked && !e.ctrlKey && !e.metaKey)setAdjustId(layer.id);}}
+              aria-label={'Selecionar '+layer.name} onClick={e=>{
+                if(canSelect && !layer.adjustment && (e.ctrlKey || e.metaKey)) void selectPixels({layerId:layer.id});
+                else select(layer.id,e);
+              }}><LayerThumbnail layer={layer}/></button>
           </>:<Layers size={14}/>}
         {layer.maskLayerId && layers.some(l=>l.id===layer.maskLayerId) && <span title={'Máscara · '+layers.find(l=>l.id===layer.maskLayerId)?.name}><Blend size={12}/></span>}
         {layer.type==='drawing' && <>
@@ -90,4 +105,4 @@ export function IllustrationShelf() {
     </div></div>
   {adjustId && <LayerAdjustments key={adjustId} id={adjustId} close={() => setAdjustId(null)} />}
   </section>;
-}
+});

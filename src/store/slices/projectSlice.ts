@@ -1,3 +1,4 @@
+import { pushHistory, releaseActiveHistory } from '../historyBudget';
 import { readSymmetry } from '../../utils/symmetry';
 import { projectData } from '../projectData';
 import { DEFAULT_POST_PROCESS } from '../../utils/postProcessUtils';
@@ -21,20 +22,19 @@ function stepHistory(s: HarmonyState, undo: boolean): Partial<HarmonyState> {
   const validActive =
     (prev.activeLayerId && layerIds.has(prev.activeLayerId) ? prev.activeLayerId : null) ||
     (layerIds.has(s.activeLayerId) ? s.activeLayerId : fallbackActive);
-  const validSelected = s.selectedLayerIds.every(id => layerIds.has(id))
-    ? s.selectedLayerIds
-    : s.selectedLayerIds.filter(id => layerIds.has(id));
+  // Never carry a selection across history steps. Legacy snapshots only stored the active layer.
+  const validSelected = prev.selectedLayerIds?.filter(id => layerIds.has(id)) ?? [];
   const nextW = prev.canvasWidth ?? s.canvasWidth;
   const nextH = prev.canvasHeight ?? s.canvasHeight;
   const dimsChanged = nextW !== s.canvasWidth || nextH !== s.canvasHeight;
   const nextTotal = prev.totalFrames ?? s.totalFrames;
   return {
-    undoStack: undo ? s.undoStack.slice(0, -1) : [...s.undoStack, makeSnapshot(s)],
-    redoStack: undo ? [...s.redoStack, makeSnapshot(s)] : s.redoStack.slice(0, -1),
+    undoStack: undo ? s.undoStack.slice(0, -1) : pushHistory(s.undoStack, makeSnapshot(s)),
+    redoStack: undo ? pushHistory(s.redoStack, makeSnapshot(s)) : s.redoStack.slice(0, -1),
     study: prev.study,
     layers: prev.layers,
     activeLayerId: validActive,
-    selectedLayerIds: validSelected.length > 0 ? validSelected : validActive ? [validActive] : [],
+    selectedLayerIds: validSelected.includes(validActive) ? validSelected : validActive ? [validActive] : [],
     canvasWidth: nextW,
     canvasHeight: nextH,
     totalFrames: nextTotal,
@@ -55,7 +55,7 @@ export const createProjectSlice = (set: HarmonySet, get: HarmonyGet) => ({
       if (s.activeSceneId !== sceneId || s.study === study) return s;
       return {
         study,
-        undoStack: [...s.undoStack.slice(-39), makeSnapshot(s)],
+        undoStack: pushHistory(s.undoStack, makeSnapshot(s)),
         redoStack: [],
         isDirty: true
       };
@@ -137,7 +137,7 @@ export const createProjectSlice = (set: HarmonySet, get: HarmonyGet) => ({
         if (existing) {
           result = { sceneId: existing.id, wasAlreadyOpen: true };
           return {
-            openScenes: synced,
+            openScenes: releaseActiveHistory(synced, existing.id),
             activeSceneId: existing.id,
             projectName: existing.name,
             projectPath: existing.path,

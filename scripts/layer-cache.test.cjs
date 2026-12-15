@@ -1,0 +1,74 @@
+const {test} = require('node:test');
+const assert = require('node:assert/strict');
+const {cachedLayer} = require('../src/utils/layerHistoryCache.ts');
+test('a stack over budget keeps hot cels, refreshes changed images and bounds storage',()=>{
+  const prev=global.document;
+  global.document={createElement:()=>({getContext:()=>({clearRect(){},drawImage(){}})})};
+  try{
+    const cache=new Map();
+    const layers=Array.from({length:13},()=>[{}]);
+    let painted=0;
+    function draw(n,epoch=0){
+      painted=0;
+      for(let i=0;i<n;i++){
+        cachedLayer(cache,String(i),layers[i],1920,1080,epoch,12,i===n-1,()=>painted++);
+        assert.ok(cache.size<=12);
+      }
+      return painted;
+    }
+    assert.equal(draw(12),12);
+    assert.equal(draw(12),0);
+    draw(13);
+    assert.ok(draw(13)<=3);
+    layers[12]=[...layers[12],{}];
+    assert.ok(draw(13)<=4);
+    assert.equal(draw(13,1),14);
+  } finally{global.document=prev}
+});
+
+const {LiveComposition}=require('../src/components/canvas/liveComposition.ts');
+test('live bands retain only unchanged media and respect active solo, clipping and undo',()=>{
+  const prev=global.document;
+  function create(){
+    const canvas={width:700,height:400,addEventListener(){}};
+    const ctx={canvas,getTransform:()=>({a:1,b:0,c:0,d:1,e:0,f:0}),
+      resetTransform(){},setTransform(){},save(){},restore(){},clearRect(){canvas.keys=[]},
+      drawImage(other){canvas.keys.push(...other.keys)}};
+    canvas.getContext=()=>ctx;
+    return canvas;
+  }
+  global.document={createElement:create};
+  try{
+    const comp=new LiveComposition();
+    const out=create().getContext();
+    const layer=id=>({id,type:'drawing'});
+    let stack=['a','b','c','d'].map(layer);
+    const render=()=>{
+      const calls=[];
+      out.clearRect();
+      comp.draw(out,stack,stack.at(-1).id,true,false,[],(ctx,start,end)=>{
+        for(let i=start;i<end;i++){
+          calls.push(i);
+          if(!stack.at(-1).solo || i===stack.length-1)ctx.canvas.keys.push(stack[i].id);
+        }
+      });
+      assert.deepEqual(out.canvas.keys,stack.at(-1).solo?[stack.at(-1).id]:stack.map(l=>l.id));
+      return calls;
+    };
+    assert.deepEqual(render(),[0,1,2,3]);
+    stack[3]={...stack[3],frames:{1:[]}};
+    stack=stack.slice();
+    assert.deepEqual(render(),[3]);
+    stack=[...stack,layer('e')];
+    assert.deepEqual(render(),[3,4]);
+    stack=[...stack.slice(0,-1),{...layer('e'),solo:true}];
+    render();
+    stack=[...stack.slice(0,-1),layer('e')];
+    render();
+    stack=[...stack.slice(0,-1),{...layer('e'),clippingMask:true}];
+    render();
+    stack=stack.slice(0,-1);
+    render();
+    comp.clear();
+  } finally{global.document=prev}
+});

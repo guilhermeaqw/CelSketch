@@ -1,3 +1,4 @@
+import { pushHistory } from '../store/historyBudget';
 import { useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { Eye, EyeOff, Layers, Maximize, Minus, Plus, SlidersHorizontal, X } from 'lucide-react';
@@ -132,7 +133,7 @@ export function NodeView({close}:{close:()=>void}) {
     useHarmonyStore.setState(s=>{
       const plan=planLayerMove(s.layers,[activeId],{id:target.id,edge:delta<0?'before':'after'});
       return plan ? {layers:plan.layers,selectedLayerIds:[activeId],isDirty:true,
-        undoStack:[...s.undoStack.slice(-39),makeSnapshot(s)],redoStack:[]} : s;
+        undoStack:pushHistory(s.undoStack, makeSnapshot(s)),redoStack:[]} : s;
     });
   }
   function wire(from:Point,to:Point) {

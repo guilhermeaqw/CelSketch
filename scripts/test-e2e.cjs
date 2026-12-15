@@ -263,7 +263,7 @@ app.whenReady().then(async () => {
         menuLayout.click(); await sleep(100);
         Array.from(document.querySelectorAll('.dropdown-item')).find(el=>el.textContent.includes('Painéis')).click();
         await sleep(100);
-        for (const id of ['tools','color','recent','properties','brushes','layers','timeline','post']) {
+        for (const id of ['tools','color','recent','properties','brushes','layers','timeline','post','navigator']) {
           if (!document.querySelector('[data-panel-toggle='+id+']')) throw Error('Painel ausente '+id);
         }
         document.querySelector('[data-panel-toggle=layers]').click(); await sleep(100);
@@ -511,7 +511,7 @@ app.whenReady().then(async () => {
         const clipMaskToggled = Boolean(document.querySelector('[data-layer-row][data-clipping="true"]'));
         const clipMaskVisualFeedback = Boolean(
           document.querySelector('[data-clipping-badge="true"]') &&
-          document.querySelector('[data-status-clipping="true"]') &&
+          !document.querySelector('[data-status-clipping="true"]') &&
           !document.querySelector('[data-clipping-toast="true"]') &&
           /Clip ON/i.test(document.querySelector('[data-clipping-toolbar-btn="true"]')?.textContent || '')
         );

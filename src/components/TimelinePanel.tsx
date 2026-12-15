@@ -2,7 +2,7 @@ import { useStudio } from '../store/illustration';
 import { useLayoutStore } from '../store/panelLayout';
 import { LayerAdjustments } from './LayerAdjustments';
 import { useLayerDrag } from './useLayerDrag';
-import { LayerThumbnail } from './LayerThumbnail';
+import { LayerThumbnail, usePanelLayers } from './LayerThumbnail';
 import './TimelinePanel.css';
 import { TimelineRuler, RULER_HEIGHT } from './timeline/TimelineRuler';
 import { visibleCelBlocks, mapExposureCells } from './timeline/exposures';
@@ -87,7 +87,7 @@ function TimelinePopover({ label, children }: { label: string; children: React.R
   );
 }
 
-export const TimelinePanel: React.FC<{ hidden?: boolean }> = ({ hidden = false }) => {
+export const TimelinePanel = React.memo(function TimelinePanel({ hidden = false }: { hidden?: boolean }) {
   const animation = useStudio(s => s.workspace === 'animation');
   const layersVisible = useLayoutStore(({ animation: layout }) => {
     if (!animation || hidden || layout.hidden.includes('layers')) return false;
@@ -142,10 +142,13 @@ export const TimelinePanel: React.FC<{ hidden?: boolean }> = ({ hidden = false }
   const [visRange, setVisRange] = useState<{ start: number; end: number }>({ start: 1, end: 80 });
   const scrollRafRef = useRef<number | null>(null);
 
+  const layers = usePanelLayers('timeline');
+  const previewLayer = useHarmonyStore(s => hoverPreview
+    ? s.layers.find(layer => layer.id === hoverPreview.layerId)
+    : undefined);
   const {
     canvasWidth,
     canvasHeight,
-    layers,
     activeLayerId,
     selectedLayerIds,
     audioTrack,
@@ -165,7 +168,6 @@ export const TimelinePanel: React.FC<{ hidden?: boolean }> = ({ hidden = false }
     useShallow((s) => ({
       canvasWidth: s.canvasWidth,
       canvasHeight: s.canvasHeight,
-      layers: s.layers,
       activeLayerId: s.activeLayerId,
       selectedLayerIds: s.selectedLayerIds,
       audioTrack: s.audioTrack,
@@ -2022,7 +2024,6 @@ export const TimelinePanel: React.FC<{ hidden?: boolean }> = ({ hidden = false }
 
       {/* Floating Cel Hover Thumbnail Preview */}
       {hoverPreview && !isScrubbing && !draggingOnion && !resizingCel && !movingCel && (() => {
-        const previewLayer = layers.find((l) => l.id === hoverPreview.layerId);
         if (!previewLayer) return null;
         return (
           <CelHoverPreview
@@ -2037,4 +2038,4 @@ export const TimelinePanel: React.FC<{ hidden?: boolean }> = ({ hidden = false }
       })()}
     </div>
   );
-};
+});

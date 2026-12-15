@@ -11,6 +11,10 @@ import { getCachedImage } from './layerResolver';
 export function visitStamp(stroke:Stroke, stamp:Stamp, visit:(
   img:HTMLImageElement, pt:Point, x:number, y:number, w:number, h:number, angle:number, weight:number
 )=>void) {
+  // Overlays frequently share spacing. Keep just the last path for this visit,
+  // never across edits to the live point array.
+  let spacing: number | undefined;
+  let samples: ReturnType<typeof resampleByDistance> | undefined;
   draw(stamp);
   for(const layer of stamp.overlays??[])draw(layer);
 
@@ -19,8 +23,14 @@ export function visitStamp(stroke:Stroke, stamp:Stamp, visit:(
     const min=stroke.minSizeRatio??.05;
     const mirror=stroke.mirroredStampWidth;
     const seed=stroke.pressureMapping?.seed??0;
-    const dabs=resampleByDistance(stroke.points,Math.max(1,stroke.size*stamp.spacing/100));
-    for(const dab of dabs){
+    const step=Math.max(1,stroke.size*stamp.spacing/100);
+    if(!samples || spacing!==step){
+      samples=resampleByDistance(stroke.points,step);
+      spacing=step;
+    }
+    let img: HTMLImageElement | undefined;
+    let previousFrame = -1;
+    for(const dab of samples){
       const pt=mirror ? {...dab,x:mirror-dab.x} : dab;
       const ms=pt.elapsedMs??0;
 
@@ -28,7 +38,12 @@ export function visitStamp(stroke:Stroke, stamp:Stamp, visit:(
       const signal=stamp.weightCode?.length?evaluate(stamp.weightCode,p,pt.x,pt.y,seed,ms):1;
       const weight=Math.min(1,(stamp.weight??1)*signal);
       if(!(weight>0))continue;
-      const img=getCachedImage(stamp.frames[frameAt(stamp,ms)]);
+      // A cache hit updates the global LRU. Do it once per frame change.
+      const frame=frameAt(stamp,ms);
+      if(!img || frame!==previousFrame){
+        img=getCachedImage(stamp.frames[frame]);
+        previousFrame=frame;
+      }
       const diameter=Math.max(1,stroke.size*(min+(1-min)*sizePressure(stroke,p,pt)));
       const scale=diameter/Math.max(1,img.naturalWidth,img.naturalHeight);
       const w=img.naturalWidth*scale||diameter,h=img.naturalHeight*scale||diameter;

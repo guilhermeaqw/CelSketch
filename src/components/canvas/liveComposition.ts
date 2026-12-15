@@ -1,0 +1,130 @@
+import type { DrawingLayer } from '../../types/harmony';
+
+type PaintRange = (ctx: CanvasRenderingContext2D, start: number, end: number) => void;
+type Band = { context: CanvasRenderingContext2D; ready: boolean };
+
+// Cache in screen coordinates so the static layers keep the same sampling
+// and camera transform. The destination owns the paper and document clip.
+export class LiveComposition {
+  private bands: (Band | undefined)[] = [];
+  private signature: unknown[] = [];
+  private belowEnd=0;
+  private belowStart=0;
+  private previous:DrawingLayer[]=[];
+
+  clear() {
+    for (const band of this.bands) {
+      if (band) band.context.canvas.width = band.context.canvas.height = 0;
+    }
+    this.bands = [];
+    this.signature = [];
+    this.previous=[];
+  }
+
+  draw(target: CanvasRenderingContext2D, layers: DrawingLayer[], activeId: string,
+       live: boolean, eco: boolean, dependencies: unknown[], paint: PaintRange) {
+    const index = layers.findIndex(l => l.id === activeId);
+    const { width, height } = target.canvas;
+    // Only ordinary source-over layers can be grouped independently of
+    // the backdrop. Masks can reference the live layer from either side.
+    if (layers.length < 3 || index < 0 || layers[index].type !== 'drawing' ||
+        (!live && !this.signature.length)) {
+      this.clear();
+      paint(target, 0, layers.length);
+      return;
+    }
+    const matrix = target.getTransform();
+    // Keep at most one contiguous run per side. Leave the complete clipping
+    // group (including its base) in the ordinary pass, even if it spans active.
+    function longest(start: number, end: number) {
+      let from = start, length = 0, run = 0;
+      for (let i = start; i < end; i++) {
+        const layer = layers[i];
+        if (layer.adjustment || layer.maskLayerId || layer.clippingMask ||
+            layers[i + 1]?.clippingMask || (layer.blendMode && layer.blendMode !== 'source-over')) {
+          run = 0;
+          continue;
+        }
+        if (++run > length) {
+          length = run;
+          from = i + 1 - run;
+        }
+      }
+      return { from, length };
+    }
+    const below = longest(0, index);
+    const above = longest(index + 1, layers.length);
+    const signature = [width, height, matrix.a, matrix.b, matrix.c, matrix.d, matrix.e, matrix.f,
+      target.imageSmoothingEnabled,target.imageSmoothingQuality,eco,!!layers[index].solo,
+      !!layers[index].clippingMask,...dependencies];
+    const sameView=signature.length===this.signature.length && signature.every((v,i)=>v===this.signature[i]);
+    const belowEnd=below.from+below.length;
+    // When a layer is added on top, append only the old active cel to the
+    // existing band. Reuse requires identical lower layers and all ancestors.
+    const previous=this.previous;
+    const canAppend=sameView && below.from===this.belowStart &&
+      belowEnd===index && index===layers.length-1 && previous.length===index &&
+      this.belowEnd===index-1 && !layers[index].solo && !layers[index].clippingMask &&
+      previous.every((l,i)=>layers[i]===l);
+    const unchanged=sameView && previous.length===layers.length &&
+      previous[index]?.id===activeId && layers.every((l,i)=>i===index || l===previous[i]);
+    if(!unchanged && !live){
+      this.clear();
+      paint(target,0,layers.length);
+      return;
+    }
+    const appendFrom=canAppend && this.bands[0]?.ready ? this.belowEnd : null;
+    if(!unchanged)for(const band of this.bands)if(band)band.ready=false;
+    this.signature=signature;
+    this.previous=layers;
+    this.belowStart=below.from;
+    this.belowEnd=belowEnd;
+    // Spend a bounded amount of VRAM, prioritizing the larger side at 4K.
+    const slots = Math.floor((eco ? 16 : 64) * 1024 * 1024 / (width * height * 4));
+    const larger = below.length >= above.length ? 0 : 1;
+    let cursor = 0;
+    const drawBand = (slot: number, start: number, end: number) => {
+      if (end - start < 2 || slots < 1 || (slots === 1 && slot !== larger)) {
+        const old = this.bands[slot];
+        if (old) old.context.canvas.width = old.context.canvas.height = 0;
+        this.bands[slot] = undefined;
+        return;
+      }
+      if (cursor < start) paint(target, cursor, start);
+      cursor = end;
+      let band = this.bands[slot];
+      if (!band) {
+        const context = document.createElement('canvas').getContext('2d');
+        if (!context) return paint(target, start, end);
+        const entry = { context, ready: false };
+        context.canvas.addEventListener('contextrestored', () => { entry.ready = false; });
+        this.bands[slot] = band = entry;
+      }
+      const ctx = band.context;
+      const canvas = ctx.canvas;
+      if (ctx.isContextLost?.()) {
+        band.ready = false;
+        return paint(target, start, end);
+      }
+      if (!band.ready) {
+        if (canvas.width !== width) canvas.width = width;
+        if (canvas.height !== height) canvas.height = height;
+        ctx.resetTransform();
+        const offset=slot===0 && appendFrom!==null ? appendFrom : start;
+        if(offset===start)ctx.clearRect(0, 0, width, height);
+        ctx.setTransform(matrix);
+        ctx.imageSmoothingEnabled=target.imageSmoothingEnabled;
+        ctx.imageSmoothingQuality = target.imageSmoothingQuality;
+        if(offset<end)paint(ctx, offset, end);
+        band.ready = true;
+      }
+      target.save();
+      target.resetTransform();
+      target.drawImage(canvas, 0, 0);
+      target.restore();
+    };
+    drawBand(0, below.from, below.from + below.length);
+    drawBand(1, above.from, above.from + above.length);
+    if (cursor < layers.length) paint(target, cursor, layers.length);
+  }
+}

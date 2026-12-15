@@ -96,7 +96,7 @@ input[type=range],input[type=checkbox] { accent-color:var(--accent-blue); }
 .tools-rail { overflow-x:hidden; }
 .studio-nav-marker::after { content:''; position:absolute; left:calc(50% - 8px); bottom:0; height:2px; width:16px; border-radius:2px; background:#5ba2ff; }
 
-[data-workspace=illustration] .status-bar:not(:has([data-status-clipping])),
+[data-workspace=illustration] .status-bar,
 [data-workspace=illustration] .stage-status[data-active-hint=false] { display:none !important; }
 .layer-stack { position:relative; isolation:isolate; --row-height:28px; }
 .layer-highlight { position:absolute; z-index:-1; pointer-events:none; inset:0 0 auto; height:var(--row-height);

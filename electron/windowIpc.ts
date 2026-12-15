@@ -61,10 +61,13 @@ interface WindowServices {
   closing: () => boolean;
   closeEditor: (win: BrowserWindow) => void;
   openReference: () => void;
+  selectReferenceProject: (id: string, file: string | null) => void;
 }
 
 export function registerWindowIpc(ipc: Pick<IpcMain, 'handle'>, services: WindowServices) {
   let board: string | null = null;
+  let boardScene: string | undefined;
+  const knownScenes = new Set<string>();
   const live = (role: Role) => {
     const win = services.window(role);
     return win && !win.isDestroyed() ? win : null;
@@ -156,7 +159,7 @@ export function registerWindowIpc(ipc: Pick<IpcMain, 'handle'>, services: Window
     live('editor')?.webContents.send('ref:colorPicked', hex);
     return { ok: true };
   });
-  ipc.handle('ref:setBoardState', (event, json: unknown) => {
+  ipc.handle('ref:setBoardState', (event, json: unknown, scene?: unknown, file?: unknown) => {
     const win = sender(event, boards);
     if (!win || typeof json !== 'string') return { ok: false };
     try {
@@ -166,9 +169,26 @@ export function registerWindowIpc(ipc: Pick<IpcMain, 'handle'>, services: Window
     } catch {
       return { ok: false };
     }
-    board = json;
-    live(win === live('editor') ? 'reference' : 'editor')?.webContents.send('ref:boardUpdated', json);
+    const editor = win === live('editor');
+    if (scene !== undefined && (typeof scene !== 'string' || !scene || scene.length > 512)) return { ok: false };
+    if (editor && typeof scene === 'string' && file !== undefined) {
+      if (!(file === null || (typeof file === 'string' && file.length <= 32768))) return { ok: false };
+      services.selectReferenceProject(scene, file);
+      boardScene = scene;
+      knownScenes.add(scene);
+    } else if (file !== undefined || (editor && scene !== undefined && scene !== boardScene) ||
+        (!editor && (scene === undefined ? boardScene !== undefined : !knownScenes.has(scene)))) {
+      return { ok: false };
+    }
+    const origin = typeof scene === 'string' ? scene : boardScene;
+    // Late writes belong to the old tab and must never replace the active snapshot.
+    if (origin === boardScene) board = json;
+    const target = live(editor ? 'reference' : 'editor');
+    if (origin) target?.webContents.send('ref:boardUpdated', json, origin);
+    else target?.webContents.send('ref:boardUpdated', json);
     return { ok: true };
   });
-  ipc.handle('ref:getBoardState', event => sender(event, boards) ? board : null);
+  ipc.handle('ref:getBoardState', event => sender(event, boards)
+    ? boardScene && board ? { json: board, scene: boardScene } : board
+    : null);
 }

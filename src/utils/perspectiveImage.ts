@@ -9,8 +9,10 @@ let scratch: CanvasRenderingContext2D | null = null;
 export function paintPerspectiveImage(
   target: CanvasRenderingContext2D, source: CanvasImageSource, sw: number, sh: number, quad: Quad
 ) {
+  if (!Number.isSafeInteger(sw) || !Number.isSafeInteger(sh) || sw <= 0 || sh <= 0) return;
   const matrix = target.getTransform();
   const corners = [quad.tl, quad.tr, quad.br, quad.bl].map(p => matrix.transformPoint(p));
+  if (corners.some(p => !Number.isFinite(p.x) || !Number.isFinite(p.y))) return;
   const xs = corners.map(p => p.x), ys = corners.map(p => p.y);
   const x = Math.max(0, Math.floor(Math.min(...xs))), y = Math.max(0, Math.floor(Math.min(...ys)));
   const width = Math.min(target.canvas.width, Math.ceil(Math.max(...xs))) - x;
@@ -29,7 +31,18 @@ export function paintPerspectiveImage(
   const [tl, tr, br, bl] = corners.map(p => ({ x: p.x - x, y: p.y - y }));
   const error = Math.hypot(tl.x + br.x - tr.x - bl.x, tl.y + br.y - tr.y - bl.y);
   const local = { tl, tr, br, bl };
-  if (!inverseWarp(ctx, source, sw, sh, local)) drawMesh(ctx, source, sw, sh, local, error);
+  if (!inverseWarp(ctx, source, sw, sh, local)) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(tl.x, tl.y);
+    ctx.lineTo(tr.x, tr.y);
+    ctx.lineTo(br.x, br.y);
+    ctx.lineTo(bl.x, bl.y);
+    ctx.closePath();
+    ctx.clip();
+    drawMesh(ctx, source, sw, sh, local, error);
+    ctx.restore();
+  }
   target.save();
   target.resetTransform();
   target.drawImage(canvas, x, y);
@@ -40,7 +53,7 @@ export function paintPerspectiveImage(
 // Filtered and tinted canvases may change in place and must always be reread.
 let lastSource: { image: HTMLImageElement; pixels: ImageData } | undefined;
 function readSource(source: CanvasImageSource, sw: number, sh: number) {
-  if (lastSource?.image === source) return lastSource.pixels;
+  if (lastSource?.image === source && lastSource.pixels.width === sw && lastSource.pixels.height === sh) return lastSource.pixels;
   const buffer = document.createElement('canvas');
   buffer.width = sw;
   buffer.height = sh;

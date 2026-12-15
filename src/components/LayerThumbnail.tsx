@@ -1,12 +1,57 @@
 import { viewportLayer } from './canvas/infiniteView';
 import { SlidersHorizontal } from 'lucide-react';
 import './LayerThumbnail.css';
-import { memo, useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { useHarmonyStore } from '../store/useHarmonyStore';
 import type { DrawingLayer, Stroke } from '../types/harmony';
 import { renderStroke } from '../utils/canvasRenderer';
-import { getEffectiveCelSourceFrame } from '../utils/frameIndex';
+import { getEffectiveCelSourceFrame, indexFrames } from '../utils/frameIndex';
 import { getCachedImage } from '../utils/layerResolver';
+
+function sameRow(a: DrawingLayer, b: DrawingLayer, timeline: boolean) {
+  if (a === b) return true;
+  const keys = Object.keys(a) as (keyof DrawingLayer)[];
+  if (keys.length !== Object.keys(b).length ||
+      keys.some(key => key !== 'frames' && (!(key in b) || !Object.is(a[key], b[key])))) return false;
+  if (!timeline || a.frames === b.frames) return true;
+
+  // Exposures distinguish absent, blank and drawn cels, never individual marks.
+  const before = indexFrames(a.frames);
+  const after = indexFrames(b.frames);
+  return before.starts.length === after.starts.length && before.drawn.length === after.drawn.length &&
+    before.starts.every((frame, i) => frame === after.starts[i]) &&
+    before.drawn.every((frame, i) => frame === after.drawn[i]);
+}
+
+// Row snapshots are for panel controls only. Pixel consumers subscribe independently.
+export function usePanelLayers(panel: 'layers' | 'timeline') {
+  const select = useMemo(() => {
+    let seen: DrawingLayer[] | undefined;
+    let rows: DrawingLayer[] = [];
+    return ({ layers }: { layers: DrawingLayer[] }) => {
+      if (layers === seen) return rows;
+      const previous = seen;
+      if (!previous || previous.length !== layers.length ||
+          layers.some((layer, i) => !sameRow(layer, previous[i], panel === 'timeline'))) {
+        rows = layers;
+      }
+      seen = layers;
+      return rows;
+    };
+  }, [panel]);
+  return useHarmonyStore(select);
+}
+
+// One lookup table per immutable stack, shared by the visible thumbnails.
+const byId = new WeakMap<DrawingLayer[], Map<string, DrawingLayer>>();
+function currentLayer(layers: DrawingLayer[], id: string) {
+  let index = byId.get(layers);
+  if (!index) {
+    index = new Map(layers.map(layer => [layer.id, layer]));
+    byId.set(layers, index);
+  }
+  return index.get(id);
+}
 
 export const LayerThumbnail = memo(function LayerThumbnail({ layer }: { layer: DrawingLayer }) {
   if (layer.adjustment) {
@@ -24,7 +69,11 @@ function DrawingThumbnail({ layer }: { layer: DrawingLayer }) {
   const infinite = useHarmonyStore(s=>s.infiniteCanvas);
   const width = useHarmonyStore(s => s.canvasWidth);
   const height = useHarmonyStore(s => s.canvasHeight);
-  const strokes = useHarmonyStore(s => layer.frames[getEffectiveCelSourceFrame(layer, s.currentFrame)]);
+  const strokes = useHarmonyStore(s => {
+    if (!visible) return undefined;
+    const live = currentLayer(s.layers, layer.id);
+    return live?.frames[getEffectiveCelSourceFrame(live, s.currentFrame)];
+  });
 
   useEffect(() => {
     const observer = new IntersectionObserver(([entry]) => setVisible(entry.isIntersecting));

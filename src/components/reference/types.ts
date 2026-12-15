@@ -72,6 +72,7 @@ export function mapClientToMediaUV(
 }
 
 export interface PersistedBoardState {
+  view?: import('../../types/harmony').RefBoardData['view'];
   items: RefItem[];
   groups: RefGroup[];
   grayscale?: boolean;

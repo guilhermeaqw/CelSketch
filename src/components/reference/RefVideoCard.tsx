@@ -169,8 +169,7 @@ export const RefVideoCard: React.FC<VideoCardProps> = ({
             padding: '4px 6px',
             display: 'flex',
             flexDirection: 'column',
-            gap: 3,
-            backdropFilter: 'blur(4px)'
+            gap: 3
           }}
         >
           <input

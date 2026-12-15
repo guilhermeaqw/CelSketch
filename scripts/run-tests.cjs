@@ -6,6 +6,11 @@ const os = require('os');
 const rootDir = path.resolve(__dirname, '..');
 const isolated = spawnSync(process.execPath, [
   '--test',
+  'scripts/layer-cache.test.cjs',
+  'scripts/clip.test.cjs',
+  'scripts/history-budget.test.cjs',
+  'scripts/radial-shapes.test.cjs',
+  'scripts/perspectiveTransform.test.cjs',
   'scripts/activity.test.cjs',
   'scripts/brushProgram.test.cjs',
   'scripts/colorChannels.test.cjs',

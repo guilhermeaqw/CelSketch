@@ -88,6 +88,8 @@ export interface Stroke {
   clipInverted?: boolean;
   filled?: boolean;
   polygonSides?: number;
+  /** Radians around the center of the unrotated shape box. */
+  shapeRotationRad?: number;
   inverted?: boolean;
   text?: string;
   fontFamily?: string;
@@ -239,6 +241,7 @@ export interface SceneNotesData {
 }
 
 export interface RefBoardData {
+  view?: { zoom: number; pan: { x: number; y: number } };
   items: Array<{
     id: string;
     kind: 'image' | 'gif' | 'video' | 'text';
@@ -415,10 +418,10 @@ declare global {
       refImportImage?: (url: string) => Promise<string | null>;
       refMove?: (x: number, y: number) => Promise<void>;
       refPickColor?: (hex: string) => Promise<{ ok: boolean }>;
-      refSetBoardState?: (json: string) => Promise<{ ok: boolean }>;
-      refGetBoardState?: () => Promise<string | null>;
+      refSetBoardState?: (json: string, scene?: string, file?: string | null) => Promise<{ ok: boolean }>;
+      refGetBoardState?: () => Promise<string | { json: string; scene: string } | null>;
       onRefColorPicked?: (callback: (hex: string) => void) => () => void;
-      onRefBoardUpdated?: (callback: (json: string) => void) => () => void;
+      onRefBoardUpdated?: (callback: (json: string, scene?: string) => void) => () => void;
       onRefPopoutClosed?: (callback: () => void) => () => void;
     };
   }

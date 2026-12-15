@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { preference, remember, useStudio, type Workspace } from './illustration';
 
-export const names = {tools:'Ferramentas', color:'Cor', recent:'Cores recentes', properties:'Propriedades', brushes:'Pincéis', layers:'Camadas', timeline:'Timeline', post:'Pós-produção'};
+export const names = {tools:'Ferramentas', color:'Cor', recent:'Cores recentes', properties:'Propriedades', brushes:'Pincéis', layers:'Camadas', timeline:'Timeline', post:'Pós-produção', navigator:'Navegador'};
 export type Panel = keyof typeof names;
 export const panels = Object.keys(names) as Panel[];
 export type Side = 'left' | 'right' | 'bottom' | 'float';
@@ -9,6 +9,10 @@ export type Group = { tabs:Panel[]; active:Panel; side:Side; x:number; y:number;
 export type Layout = { homes?:Partial<Record<Panel,{side:Side;index:number;peer?:Panel}>>; groups:Group[]; hidden:Panel[]; left:number; right:number; bottom:number };
 export function group(id:Panel,side:Side):Group {
   return {tabs:[id],active:id,side,x:80,y:100,w:id==='tools'?54:id==='timeline'?780:286,h:id==='recent'?148:id==='timeline'?230:400};
+}
+function navigatorGroup():Group {
+  const width=typeof window==='undefined'?1200:window.innerWidth;
+  return {...group('navigator','float'),x:Math.max(10,width-605),y:96,w:280,h:230};
 }
 function postGroup():Group {
   const width=typeof window==='undefined'?1200:window.innerWidth;
@@ -28,8 +32,8 @@ function defaults(space:Workspace, migrate=false):Layout {
       Object.assign(g,data.floatPos,data.floatSize,{side:'float'});
     }
   }
-  groups.push(postGroup());
-  return {groups,hidden:animation?['post']:['timeline','post'],left:read('Tools').dockedSize||46,right:legacy.dockedSize||285,bottom:read('Timeline').dockedSize||225};
+  groups.push(postGroup(),navigatorGroup());
+  return {groups,hidden:animation?['post','navigator']:['timeline','post','navigator'],left:read('Tools').dockedSize||46,right:legacy.dockedSize||285,bottom:read('Timeline').dockedSize||225};
 }
 function withRecent(space:Workspace){
   const l=defaults(space);
@@ -65,6 +69,11 @@ function validate(space:Workspace,value:Layout) {
       value.hidden.push('post');
       ids.push('post');
     }
+    if(!ids.includes('navigator')){
+      value.groups.push(navigatorGroup());
+      value.hidden.push('navigator');
+      ids.push('navigator');
+    }
     if(ids.length===panels.length && panels.every(id=>ids.includes(id)) && Array.isArray(value.hidden) &&
       [value.left,value.right,value.bottom].every(Number.isFinite) &&
       value.groups.every(g=>g.tabs.includes(g.active)&&['left','right','bottom','float'].includes(g.side)&&[g.x,g.y,g.w,g.h].every(Number.isFinite)))return value;
@@ -78,7 +87,7 @@ function load(space:Workspace) {
     const original=withRecent(space);
     original.groups[1].h=390;
     original.hidden.unshift('layers');
-    const normalize=(l:Layout)=>JSON.stringify({...l,groups:l.groups.map(g=>g.tabs.includes('post')?{...g,x:0}:g)});
+    const normalize=(l:Layout)=>JSON.stringify({...l,groups:l.groups.map(g=>g.tabs.some(t=>t==='post'||t==='navigator')?{...g,x:0}:g)});
     if(normalize(value)===normalize(original))return withRecent(space);
   }
   return value;

@@ -33,6 +33,7 @@ function fixture(entryUrl = 'http://localhost:5173/') {
     handlers.set(channel, fn);
   } }, {
     entryUrl, window: role => windows[role], recovery,
+    selectReferenceProject: () => {},
     closing: () => closing, closeEditor: win => { closing = true; win.close(); },
     setDirty: flag => log.push(['dirty', flag]), openReference: () => log.push('open')
   });
@@ -130,6 +131,21 @@ test('board relay, popout and color capabilities respect roles and parameters', 
   call('reference', 'ref:closePopout');
   assert.deepEqual(log, ['open', ['reference','ref:boardUpdated',json], ['editor','ref:boardUpdated',json],
     ['editor','ref:colorPicked','#ffAB23'], ['reference',0.2], ['reference',true], ['reference','close']]);
+});
+
+test('late reference edits reach the origin without replacing the next board', () => {
+  const {call, log} = fixture();
+  const send = (role, ...args) => call(role, 'ref:setBoardState', ...args).ok;
+  const a = '{"items":[]}', b = '{"items":[{"id":"b"}]}';
+  assert.equal(send('editor', a, 'A', null), true);
+  assert.equal(send('editor', b, 'B', 'b.celsketch'), true);
+  assert.deepEqual(log.at(-1), ['reference','ref:boardUpdated',b,'B']);
+  assert.equal(send('reference', a, 'A'), true);
+  assert.deepEqual(log.at(-1), ['editor','ref:boardUpdated',a,'A']);
+  assert.equal(send('reference', a), false);
+  assert.equal(send('reference', a, 'unknown'), false);
+  assert.equal(send('reference', a, 'A', null), false);
+  assert.deepEqual(call('reference','ref:getBoardState'), {json:b, scene:'B'});
 });
 
 test('all window and reference preload invokes have registered handlers', () => {

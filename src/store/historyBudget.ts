@@ -1,0 +1,98 @@
+import type { HistorySnapshot, SceneTab } from './types';
+import type { Stroke } from '../types/harmony';
+
+// The live store owns the active stacks. syncActiveTabInList saves them on
+// departure. Keeping the old arrays here would pin already evicted snapshots.
+export function releaseActiveHistory(tabs: SceneTab[], activeId: string): SceneTab[] {
+  return tabs.map(tab => tab.id === activeId && (tab.undoStack.length || tab.redoStack.length)
+    ? { ...tab, undoStack: [], redoStack: [] }
+    : tab);
+}
+
+// Per scene and direction. Undo/redo move entries, edits discard redo.
+// Always retain the latest action, even for a single oversized document.
+export const HISTORY_LIMIT = 256;
+export const HISTORY_BYTES = 128 * 1024 * 1024;
+
+// Snapshots contain plain immutable project data. Cache estimates weakly so
+// pruning the last reference also releases the cached accounting information.
+const sizes = new WeakMap<object, number>();
+const differences = new WeakMap<HistorySnapshot, WeakMap<HistorySnapshot, number>>();
+// Record only the exact prefix created here. Neither end pins evicted history.
+const prefixes = new WeakMap<Stroke[], WeakSet<Stroke[]>>();
+
+export function appendHistoryStrokes(base: Stroke[], added: Stroke[]): Stroke[] {
+  const result = base.concat(added);
+  let bytes = estimate(base) + added.length * 8;
+  for (const stroke of added) {
+    bytes += estimate(stroke);
+  }
+  sizes.set(result, bytes);
+  prefixes.set(result, new WeakSet([base]));
+  return result;
+}
+
+function estimate(value: unknown, adjacent?: unknown): number {
+  if (value === null || value === undefined) return 0;
+  if (typeof value === 'string') return 24 + value.length * 2;
+  if (typeof value !== 'object') return 8;
+  if (value === adjacent) return 0;
+
+  const other = adjacent && typeof adjacent === 'object' ? adjacent : undefined;
+  if (!other) {
+    const cached = sizes.get(value);
+    if (cached !== undefined) return cached;
+  }
+  let bytes = 64;
+  if (Array.isArray(value)) {
+    bytes += 8 * value.length;
+    const first = value[0];
+    // Account for Point[] in constant time, including pressure and timing.
+    if (first && typeof first.x === 'number' && typeof first.y === 'number' && !('id' in first)) {
+      bytes += 96 * value.length;
+    } else {
+      const peer = Array.isArray(other) ? other : undefined;
+      if (peer && prefixes.get(peer)?.has(value)) return bytes;
+      for (let i = 0; i < value.length; i++) {
+        if (peer && value[i] === peer[i]) continue;
+        bytes += estimate(value[i], peer?.[i]);
+      }
+    }
+  } else {
+    const record = value as Record<string, unknown>;
+    const peer = other as Record<string, unknown> | undefined;
+    for (const key of Object.keys(record)) {
+      bytes += 32 + estimate(record[key], peer?.[key]);
+    }
+  }
+  if (!other) sizes.set(value, bytes);
+  return bytes;
+}
+
+// Charge the newest snapshot in full, then only the extra data retained by
+// each older one. Moved objects can be overcounted, never serialized or copied.
+function retained(older: HistorySnapshot, newer: HistorySnapshot) {
+  let pairs = differences.get(older);
+  if (!pairs) differences.set(older, pairs = new WeakMap());
+  const cached = pairs.get(newer);
+  if (cached !== undefined) return cached;
+  const bytes = estimate(older, newer);
+  pairs.set(newer, bytes);
+  return bytes;
+}
+
+export function pushHistory(stack: readonly HistorySnapshot[], snapshot: HistorySnapshot): HistorySnapshot[] {
+  let start = stack.length;
+  let bytes = estimate(snapshot);
+  let newer = snapshot;
+  while (start > 0 && stack.length - start < HISTORY_LIMIT - 1 && bytes < HISTORY_BYTES) {
+    const older = stack[start - 1];
+    bytes += retained(older, newer);
+    if (bytes > HISTORY_BYTES) break;
+    newer = older;
+    start--;
+  }
+  const result = stack.slice(start);
+  result.push(snapshot);
+  return result;
+}

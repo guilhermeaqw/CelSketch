@@ -1,3 +1,4 @@
+import {copyLayer,pasteLayer,watchCopies} from './components/editorClipboard';
 import {watchRecordings,recordingDefault} from './store/recordings';
 import {NodeView} from './components/NodeView';
 import {useCommandShortcuts} from './components/useCommandShortcuts';
@@ -50,6 +51,7 @@ const LevelsModal = lazy(() =>
 const BlurModal = lazy(() =>
   import('./components/BlurModal').then((m) => ({ default: m.BlurModal }))
 );
+const NavigatorPanel = lazy(() => import('./components/NavigatorPanel'));
 const PostProcessModal = lazy(() =>
   import('./components/PostProcessModal').then((m) => ({ default: m.PostProcessModal }))
 );
@@ -124,9 +126,21 @@ const StatusBarFrame: React.FC = () => {
 
 import { ToolWheel, type WheelOrigin } from './components/ToolWheel';
 
+function referenceView(path: string | null, incoming?: unknown) {
+  try {
+    const key = 'celsketch.reference.view:' + path;
+    const value = incoming ?? (path && JSON.parse(localStorage.getItem(key) || 'null'));
+    if (!Number.isFinite(value?.zoom) || !Number.isFinite(value?.pan?.x) || !Number.isFinite(value?.pan?.y)) return;
+    const view = {zoom: Math.min(6, Math.max(.15, value.zoom)), pan: {x: value.pan.x, y: value.pan.y}};
+    if (path && incoming) localStorage.setItem(key, JSON.stringify(view));
+    return view;
+  } catch { return undefined; }
+}
+
 export const App: React.FC = () => {
   const [startingFromLibrary, setStartingFromLibrary] = useState(() => new URLSearchParams(location.search).has('libraryAction'));
   useActivityClock();
+  useEffect(watchCopies,[]);
   React.useEffect(watchRecordings,[]);
   const warmup = useHarmonyStore(isWarmup);
   const workspace = useStudio(s => s.workspace);
@@ -184,19 +198,26 @@ export const App: React.FC = () => {
       st.setActiveColor(hex);
       st.pushRecentColor(hex);
     });
-    const unsubRefBoard = window.harmonyAPI?.onRefBoardUpdated?.((json) => {
-      if (!json) return;
+    const unsubRefBoard = window.harmonyAPI?.onRefBoardUpdated?.((json, scene) => {
+      if (!json || !scene) return;
       try {
+        const state = useHarmonyStore.getState();
+        const active = scene === state.activeSceneId;
+        const tab = state.openScenes.find(t => t.id === scene);
+        if (!active && !tab) return;
         const parsed = JSON.parse(json);
         if (!parsed || typeof parsed !== 'object') return;
-        useHarmonyStore.getState().setReferenceBoard(
-          {
+        const referenceBoard = {
+            view: referenceView(active ? state.projectPath : tab?.path ?? null, parsed.view) ??
+              (active ? state.referenceBoard : tab?.referenceBoard)?.view,
             items: Array.isArray(parsed.items) ? parsed.items : [],
             groups: Array.isArray(parsed.groups) ? parsed.groups : [],
             grayscale: Boolean(parsed.grayscale)
-          },
-          true
-        );
+        };
+        if (active) state.setReferenceBoard(referenceBoard, true);
+        else useHarmonyStore.setState(s => ({
+          openScenes: s.openScenes.map(t => t.id === scene ? { ...t, referenceBoard, isDirty: true } : t)
+        }));
       } catch {
         // ignore malformed JSON
       }
@@ -216,8 +237,7 @@ export const App: React.FC = () => {
     switchSceneTab,
     closeSceneTab,
     activeTool,
-    activeLayerId,
-    layers,
+    activeLayerName,
     lastAutoSaveTime,
     autoSaveEnabled,
     autoSaveIntervalSec,
@@ -233,8 +253,7 @@ export const App: React.FC = () => {
       switchSceneTab: s.switchSceneTab,
       closeSceneTab: s.closeSceneTab,
       activeTool: s.activeTool,
-      activeLayerId: s.activeLayerId,
-      layers: s.layers,
+      activeLayerName: s.layers.find(layer => layer.id === s.activeLayerId)?.name,
       lastAutoSaveTime: s.lastAutoSaveTime,
       autoSaveEnabled: s.autoSaveEnabled,
       autoSaveIntervalSec: s.autoSaveIntervalSec,
@@ -261,7 +280,8 @@ export const App: React.FC = () => {
     return () => observer.disconnect();
   }, [activeSceneId, focused, openScenes.length, showWelcome]);
 
-  // Sync active scene's Reference Board to any popped-out multi-monitor Reference Window when switching scenes or loading files
+  const referencePath = useHarmonyStore(s => s.projectPath);
+  // Switch the native placement and board together, including the first save of a new tab.
   useEffect(() => {
     if (showWelcome) return;
     const board = useHarmonyStore.getState().referenceBoard;
@@ -269,10 +289,11 @@ export const App: React.FC = () => {
       JSON.stringify({
         items: board?.items || [],
         groups: board?.groups || [],
-        grayscale: Boolean(board?.grayscale)
-      })
+        grayscale: Boolean(board?.grayscale),
+        view: referenceView(referencePath, board?.view)
+      }), activeSceneId, referencePath
     ).catch(() => {});
-  }, [activeSceneId, showWelcome]);
+  }, [activeSceneId, referencePath, showWelcome]);
 
   // Open project helper (handles Explorer double-click + saved audio reload)
   const openProjectPathDirectly = async (filePath: string) => {
@@ -496,7 +517,7 @@ export const App: React.FC = () => {
           }
         } else if (k === 'c') {
           e.preventDefault();
-          s.copyCurrentFrame();
+          copyLayer();
         } else if (k === 'v') {
           // Let ReferenceWindow receive native clipboard image paste when focused/hovered!
           const targetEl = e.target instanceof HTMLElement ? e.target : null;
@@ -504,7 +525,7 @@ export const App: React.FC = () => {
           const refHovered = Boolean(document.querySelector('[data-ref-window="active"]'));
           if (insideRef || refHovered) return;
           e.preventDefault();
-          s.pasteToCurrentFrame();
+          try { await pasteLayer(); } catch { window.alert('Não foi possível colar a imagem.'); }
         } else if (k === '=' || k === '+') {
           e.preventDefault();
           s.setZoom(s.zoom * 1.15);
@@ -665,12 +686,19 @@ export const App: React.FC = () => {
         case 'm': s.activateSelectionGroup(e.shiftKey); break;
         case 'g': if (e.shiftKey) s.setTool('lassofill'); break;
         case 'u': if (e.shiftKey) s.activateShapeGroup(true); break;
-        case '.':
-          s.nextFrame();
-          break;
         case ',':
-          s.prevFrame();
-          break;
+        case '<':
+        case '.':
+        case '>': {
+          if (e.defaultPrevented || e.isComposing || e.ctrlKey || e.metaKey) return;
+          if (!warmup && workspace !== 'animation') return;
+          e.preventDefault();
+          const forward = lower === '.' || lower === '>';
+          if (warmup) s.setCurrentFrame(s.currentFrame + (forward ? 1 : -1));
+          else if (forward) s.nextFrame();
+          else s.prevFrame();
+          return;
+        }
         case 'f5':
           e.preventDefault();
           if (e.shiftKey) s.reduceExposureShiftF5();
@@ -685,20 +713,6 @@ export const App: React.FC = () => {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [workspace, focused, warmup]);
-
-  const activeLayerIdx = layers.findIndex((l) => l.id === activeLayerId);
-  const activeLayer = activeLayerIdx >= 0 ? layers[activeLayerIdx] : undefined;
-  let activeClipBaseName: string | null = null;
-  if (activeLayer?.type === 'drawing' && activeLayer.clippingMask) {
-    for (let k = activeLayerIdx + 1; k < layers.length; k++) {
-      if (layers[k].type !== 'drawing') continue;
-      if (!layers[k].clippingMask) {
-        activeClipBaseName = layers[k].name;
-        break;
-      }
-    }
-  }
-
 
   const recoveryBanner = recoveryOffer ? (
     <div
@@ -805,6 +819,7 @@ export const App: React.FC = () => {
       {wheelOrigin && <ToolWheel origin={wheelOrigin} onClose={()=>setWheelOrigin(null)} />}
 
       <PanelWorkspace workspace={workspace} focused={focused} contents={{
+        navigator:<Suspense fallback={null}><NavigatorPanel /></Suspense>,
         post:<Suspense fallback={null}><PostProcessModal /></Suspense>,
         tools:<ToolsBar />, color:<ColorPanel />, recent:<RecentColors />, properties:<PropertiesPanel />, brushes:<BrushesPanel />,
         layers:<IllustrationShelf />, timeline:<TimelinePanel hidden={focused} />
@@ -909,15 +924,7 @@ export const App: React.FC = () => {
       <div className="status-bar drawing-status">
         <span className="drawing-context">
           <strong>{activeTool}</strong>
-          <span title={activeLayer?.name}>{activeLayer?.name || 'Sem camada'}</span>
-          {activeLayer?.type === 'drawing' && activeLayer.clippingMask && (
-            <span
-              data-status-clipping="true"
-              data-missing-base={!activeClipBaseName}
-            >
-              {activeClipBaseName ? `Recorte → ${activeClipBaseName}` : 'Recorte sem base'}
-            </span>
-          )}
+          <span title={activeLayerName}>{activeLayerName || 'Sem camada'}</span>
         </span>
         <span className="drawing-timing">
           {lastAutoSaveTime && <span>Autossalvo às {lastAutoSaveTime}</span>}

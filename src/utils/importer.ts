@@ -53,56 +53,6 @@ function loadImageSize(dataUrl: string): Promise<{ w: number; h: number }> {
   });
 }
 
-/**
- * Fast O(N) PNG extractor for .clip containers using PNG chunk-length walking
- * (no quadratic scan, no UI freeze, handles IEND at exact EOF).
- */
-function extractEmbeddedPngFromBinary(bytes: Uint8Array): Uint8Array | null {
-  const sig = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  let bestPng: Uint8Array | null = null;
-
-  for (let i = 0; i <= bytes.length - 16; i++) {
-    if (bytes[i] !== 0x89 || bytes[i + 1] !== 0x50) continue;
-    let match = true;
-    for (let j = 2; j < sig.length; j++) {
-      if (bytes[i + j] !== sig[j]) {
-        match = false;
-        break;
-      }
-    }
-    if (!match) continue;
-
-    // Walk PNG chunks starting at i + 8: [4-byte BE length][4-byte type][data][4-byte CRC]
-    let pos = i + 8;
-    let validEnd = -1;
-    while (pos + 12 <= bytes.length) {
-      const chunkLen = view.getUint32(pos, false);
-      const t0 = bytes[pos + 4];
-      const t1 = bytes[pos + 5];
-      const t2 = bytes[pos + 6];
-      const t3 = bytes[pos + 7];
-      const nextPos = pos + 12 + chunkLen;
-      if (nextPos > bytes.length || chunkLen > 200_000_000) break;
-      // Check 'IEND' (0x49, 0x45, 0x4E, 0x44)
-      if (t0 === 0x49 && t1 === 0x45 && t2 === 0x4e && t3 === 0x44) {
-        validEnd = nextPos;
-        break;
-      }
-      pos = nextPos;
-    }
-
-    if (validEnd > i) {
-      const candidate = bytes.slice(i, validEnd);
-      if (!bestPng || candidate.length > bestPng.length) {
-        bestPng = candidate;
-      }
-      i = validEnd - 1;
-    }
-  }
-  return bestPng;
-}
-
 export async function parseExternalArtwork(
   fileName: string,
   ext: string,
@@ -191,15 +141,17 @@ export async function parseExternalArtwork(
     throw new Error('Nenhuma imagem encontrada dentro do arquivo .kra');
   }
 
-  // 3. CLIP (Extract largest embedded PNG preview from container)
+  // 3. CLIP: prefer reconstructed canvas previews over embedded thumbnails.
   if (lowerExt === 'clip') {
-    const pngBytes = extractEmbeddedPngFromBinary(bytes);
-    if (pngBytes) {
-      const dataUrl = `data:image/png;base64,${uint8ToBase64(pngBytes)}`;
-      const { w, h } = await loadImageSize(dataUrl);
-      return [{ name: baseName, type: 'drawing', dataUrl, x: 0, y: 0, w, h, opacity: 1, visible: true }];
+    const { clipPreviews } = await import('./clipPreview');
+    for await (const preview of clipPreviews(bytes)) {
+      const dataUrl = `data:${preview.mime};base64,${uint8ToBase64(preview.bytes)}`;
+      try {
+        const { w, h } = await loadImageSize(dataUrl);
+        return [{ name: baseName, type: 'drawing', dataUrl, x: 0, y: 0, w, h, opacity: 1, visible: true }];
+      } catch { /* Continue past corrupt previews. */ }
     }
-    throw new Error('Nenhuma prévia PNG encontrada dentro do arquivo .clip');
+    throw new Error('Nenhuma prévia PNG ou JPEG válida encontrada no arquivo .clip.');
   }
 
   // 4. Standard Images (PNG, JPG, WEBP, BMP, SVG)

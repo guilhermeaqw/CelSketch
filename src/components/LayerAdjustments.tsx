@@ -1,8 +1,64 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useHarmonyStore } from '../store/useHarmonyStore';
 import { tonalPoints, tonalTable, type TonePoint } from '../utils/tonalCurve';
+import { getInterpolatedLayerTransform, preloadFrameImages, renderFrameToCanvas } from '../utils/canvasRenderer';
+import type { LayerEffects } from '../types/harmony';
+import { viewportLayer } from './canvas/infiniteView';
 import './LayerAdjustments.css';
+
+function AdjustmentPreview({ id, draft }: { id: string; draft: LayerEffects }) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const [original, showOriginal] = useState(false);
+  const layers = useHarmonyStore(s => s.layers);
+  const frame = useHarmonyStore(s => s.currentFrame);
+  const width = useHarmonyStore(s => s.canvasWidth);
+  const height = useHarmonyStore(s => s.canvasHeight);
+  const [revision, refresh] = useState(0);
+
+  useEffect(() => {
+    let disposed = false;
+    preloadFrameImages(layers, frame, frame).then(() => {
+      if (!disposed) refresh(n => n + 1);
+    });
+    return () => { disposed = true; };
+  }, [layers, frame]);
+
+  useEffect(() => {
+    // A bounded preview surface keeps drafts out of the document and its undo history.
+    const request = requestAnimationFrame(() => {
+      const target = canvas.current;
+      if (!target || !width || !height) return;
+      const scale = Math.min(1, 960 / width, 800 / height);
+      const view = new DOMMatrix().scale(scale);
+      const stack = layers.map(layer => {
+        const effects = layer.id === id && !original ? draft : layer.effects;
+        if (!effects) return layer;
+        // The renderer scales normal blur itself. Adjustment layers use raster pixels.
+        return { ...layer, effects: {
+          ...effects, glow: effects.glow * scale,
+          blur: layer.adjustment ? effects.blur * scale : effects.blur
+        }};
+      });
+      renderFrameToCanvas(target, stack, frame, Math.max(1, Math.round(width * scale)),
+        Math.max(1, Math.round(height * scale)), '#fff', false, null, undefined, {
+          scale,
+          painter: layer => viewportLayer(view, width, height, getInterpolatedLayerTransform(layer, frame)).paintCommitted
+        });
+    });
+    return () => cancelAnimationFrame(request);
+  }, [id, draft, original, frame, layers, width, height, revision]);
+
+  return <section className="adjust-preview" aria-label="Prévia da composição">
+    <header>
+      <strong>{original ? 'Original' : 'Prévia ao vivo'} · Quadro {frame}</strong>
+      <button type="button" aria-pressed={original} onClick={() => showOriginal(!original)}>
+        {original ? 'Ver prévia' : 'Ver original'}
+      </button>
+    </header>
+    <canvas ref={canvas} aria-label="Composição do quadro atual" />
+  </section>;
+}
 
 export function LayerAdjustments({ id, close }: { id: string; close: () => void }) {
   const layer = useHarmonyStore(s => s.layers.find(l => l.id === id));
@@ -20,12 +76,18 @@ export function LayerAdjustments({ id, close }: { id: string; close: () => void 
     return () => el.close();
   }, [editable]);
 
-  if (!editable) return null;
-  const changed = blur !== (layer.effects?.blur ?? 0) || JSON.stringify(knots) !== JSON.stringify(initial);
+
   const table = tonalTable(128, knots);
   const points = Array.from(table, (y,x) => x + ',' + (255-y)).join(' ');
   const active = knots[selected];
   const legacy = knots.length === 1 && knots[0][0] === 128;
+  const draft = useMemo<LayerEffects>(() => ({
+    glow: 0, glowColor: '#38bdf8', dropShadow: false, ...layer?.effects,
+    blur, curveMid: table[128], curvePoints: legacy || !knots.length ? undefined : knots
+  }), [layer?.effects, blur, table, knots, legacy]);
+  if (!editable) return null;
+  const changed = blur !== (layer.effects?.blur ?? 0) ||
+    JSON.stringify(knots.length ? knots : [[128,128]]) !== JSON.stringify(initial);
   const limits = (index:number) => [(knots[index-1]?.[0] ?? 0)+1, (knots[index+1]?.[0] ?? 255)-1];
 
   function move(index:number, x:number, y:number) {
@@ -79,11 +141,14 @@ export function LayerAdjustments({ id, close }: { id: string; close: () => void 
     <dialog className="layer-adjustments" ref={dialog} aria-labelledby="adjust-title"
       onCancel={e => { e.preventDefault(); close(); }}
       onKeyDown={e => e.stopPropagation()} onKeyUp={e => e.stopPropagation()}>
+      <AdjustmentPreview id={id} draft={draft} />
       <form onSubmit={e => {
         e.preventDefault();
-        if (changed) useHarmonyStore.getState().setLayerEffects(id, {
-          blur, curveMid: table[128], curvePoints: legacy || !knots.length ? undefined : knots
-        });
+        const store = useHarmonyStore.getState();
+        const target = store.layers.find(l => l.id === id);
+        if (changed && target?.type === 'drawing' && !target.locked && target.effects === layer.effects) {
+          store.setLayerEffects(id, draft);
+        }
         close();
       }}>
         <h2 id="adjust-title">Ajustes da camada</h2>
@@ -139,7 +204,7 @@ export function LayerAdjustments({ id, close }: { id: string; close: () => void 
               onChange={e => move(selected,active[0],e.target.valueAsNumber)}/>
           </label>
         </>}
-        <div>
+        <div className="adjust-actions">
           <button type="button" onClick={() => { setBlur(0); setKnots([[128,128]]); select(0); }}>Redefinir</button>
           <button type="button" onClick={close}>Cancelar</button>
           <button type="submit" disabled={!changed}>Aplicar</button>

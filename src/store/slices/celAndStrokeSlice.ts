@@ -1,3 +1,4 @@
+import { appendHistoryStrokes, pushHistory } from '../historyBudget';
 import { readSymmetry } from '../../utils/symmetry';
 import type { DrawingLayer, LayerTransformKeyframe, PoseTag, Stroke } from '../../types/harmony';
 import type { HarmonyGet, HarmonySet, HarmonyState } from '../types';
@@ -88,7 +89,7 @@ export const createCelAndStrokeSlice = (set: HarmonySet, _get: HarmonyGet) => ({
         return { ...l, frames: nextFrames, celDurations: nextDur, frameTags: nextTags, keyframes: nextKfs };
       });
       return {
-        undoStack: [...s.undoStack.slice(-39), snapshot],
+        undoStack: pushHistory(s.undoStack, snapshot),
         redoStack: [],
         layers,
         currentFrame: toFrame,
@@ -109,7 +110,7 @@ export const createCelAndStrokeSlice = (set: HarmonySet, _get: HarmonyGet) => ({
       };
       return {
         layers: s.layers.map(l => l.id === layerId ? updated : l),
-        undoStack: [...s.undoStack.slice(-39), makeSnapshot(s)],
+        undoStack: pushHistory(s.undoStack, makeSnapshot(s)),
         redoStack: [],
         isDirty: true
       };
@@ -133,7 +134,7 @@ export const createCelAndStrokeSlice = (set: HarmonySet, _get: HarmonyGet) => ({
         };
       });
       return {
-        undoStack: [...s.undoStack.slice(-39), snapshot],
+        undoStack: pushHistory(s.undoStack, snapshot),
         redoStack: [],
         layers,
         isDirty: true
@@ -222,7 +223,7 @@ export const createCelAndStrokeSlice = (set: HarmonySet, _get: HarmonyGet) => ({
         return { ...l, frames: nextFrames, celDurations: nextDur, frameTags: nextTags, keyframes: nextKfs };
       });
       return {
-        undoStack: [...s.undoStack.slice(-39), snapshot],
+        undoStack: pushHistory(s.undoStack, snapshot),
         redoStack: [],
         layers,
         isDirty: true
@@ -267,7 +268,7 @@ export const createCelAndStrokeSlice = (set: HarmonySet, _get: HarmonyGet) => ({
         };
       });
       return {
-        undoStack: [...s.undoStack.slice(-39), snapshot],
+        undoStack: pushHistory(s.undoStack, snapshot),
         redoStack: [],
         layers,
         isDirty: true
@@ -338,7 +339,7 @@ export const createCelAndStrokeSlice = (set: HarmonySet, _get: HarmonyGet) => ({
         };
       });
       return {
-        undoStack: [...s.undoStack.slice(-39), snapshot],
+        undoStack: pushHistory(s.undoStack, snapshot),
         redoStack: [],
         layers,
         isDirty: true
@@ -361,7 +362,7 @@ export const createCelAndStrokeSlice = (set: HarmonySet, _get: HarmonyGet) => ({
     })),
   setLayerEffects: (id, effects) =>
     set((s) => ({
-      undoStack: [...s.undoStack.slice(-39),makeSnapshot(s)],
+      undoStack: pushHistory(s.undoStack, makeSnapshot(s)),
       redoStack: [],
       layers: s.layers.map((l) =>
         l.id === id
@@ -438,7 +439,7 @@ export const createCelAndStrokeSlice = (set: HarmonySet, _get: HarmonyGet) => ({
         };
       });
       return {
-        undoStack: [...s.undoStack.slice(-39), snapshot],
+        undoStack: pushHistory(s.undoStack, snapshot),
         redoStack: [],
         layers,
         isDirty: true
@@ -473,7 +474,7 @@ export const createCelAndStrokeSlice = (set: HarmonySet, _get: HarmonyGet) => ({
       });
       const newTotal = Math.min(1000, Math.max(s.totalFrames, maxFrame));
       return {
-        undoStack: [...s.undoStack.slice(-39), snapshot],
+        undoStack: pushHistory(s.undoStack, snapshot),
         redoStack: [],
         layers,
         totalFrames: newTotal,
@@ -530,7 +531,7 @@ export const createCelAndStrokeSlice = (set: HarmonySet, _get: HarmonyGet) => ({
         return { ...l, frames: nextFrames, celDurations: nextDur, frameTags: nextTags, keyframes: nextKfs };
       });
       return {
-        undoStack: [...s.undoStack.slice(-39), snapshot],
+        undoStack: pushHistory(s.undoStack, snapshot),
         redoStack: [],
         layers,
         isDirty: true
@@ -579,7 +580,7 @@ export const createCelAndStrokeSlice = (set: HarmonySet, _get: HarmonyGet) => ({
 
   pushUndoSnapshot: () =>
     set((s) => ({
-      undoStack: [...s.undoStack.slice(-39), makeSnapshot(s)],
+      undoStack: pushHistory(s.undoStack, makeSnapshot(s)),
       redoStack: []
     })),
 
@@ -651,7 +652,7 @@ export const createCelAndStrokeSlice = (set: HarmonySet, _get: HarmonyGet) => ({
             nextFrameStrokes = [finalStroke, ...existing];
           }
         } else {
-          nextFrameStrokes = insertAtBottom ? [finalStroke, ...existing] : [...existing, finalStroke];
+          nextFrameStrokes = insertAtBottom ? [finalStroke, ...existing] : appendHistoryStrokes(existing, [finalStroke]);
         }
         return {
           ...l,
@@ -665,7 +666,7 @@ export const createCelAndStrokeSlice = (set: HarmonySet, _get: HarmonyGet) => ({
         };
       });
       return {
-        undoStack: [...s.undoStack.slice(-39), snapshot],
+        undoStack: pushHistory(s.undoStack, snapshot),
         redoStack: [],
         layers,
         isDirty: true
@@ -681,7 +682,7 @@ export const createCelAndStrokeSlice = (set: HarmonySet, _get: HarmonyGet) => ({
       const layers = s.layers.map((l) => {
         if (l.id !== s.activeLayerId) return l;
         const isDirectUndefined = l.frames[s.currentFrame] === undefined;
-        let base: Stroke[] = !isDirectUndefined ? [...l.frames[s.currentFrame]] : [];
+        let base: Stroke[] = !isDirectUndefined ? l.frames[s.currentFrame] : [];
         if (isDirectUndefined && (materializeHeld || l.holdFrames || l.alphaLock)) {
           const eff = resolveEffectiveStrokes(l, s.currentFrame);
           if (eff.length > 0) base = cloneStrokesWithNewIds(eff, 'st-mat');
@@ -695,7 +696,7 @@ export const createCelAndStrokeSlice = (set: HarmonySet, _get: HarmonyGet) => ({
           ...l,
           frames: {
             ...l.frames,
-            [s.currentFrame]: [...base, ...taggedNew]
+            [s.currentFrame]: appendHistoryStrokes(base, taggedNew)
           },
           celDurations: isDirectUndefined
             ? splitCelDurationsAt(l.celDurations, s.currentFrame, true)
@@ -703,7 +704,7 @@ export const createCelAndStrokeSlice = (set: HarmonySet, _get: HarmonyGet) => ({
         };
       });
       return {
-        undoStack: [...s.undoStack.slice(-39), snapshot],
+        undoStack: pushHistory(s.undoStack, snapshot),
         redoStack: [],
         layers,
         isDirty: true
@@ -784,7 +785,7 @@ export const createCelAndStrokeSlice = (set: HarmonySet, _get: HarmonyGet) => ({
         };
       });
       return {
-        undoStack: [...s.undoStack.slice(-39), snapshot],
+        undoStack: pushHistory(s.undoStack, snapshot),
         redoStack: [],
         layers,
         isDirty: true
@@ -811,7 +812,7 @@ export const createCelAndStrokeSlice = (set: HarmonySet, _get: HarmonyGet) => ({
         };
       });
       return {
-        undoStack: [...s.undoStack.slice(-39), snapshot],
+        undoStack: pushHistory(s.undoStack, snapshot),
         redoStack: [],
         layers,
         isDirty: true
@@ -841,7 +842,7 @@ export const createCelAndStrokeSlice = (set: HarmonySet, _get: HarmonyGet) => ({
         };
       });
       return {
-        undoStack: [...s.undoStack.slice(-39), snapshot],
+        undoStack: pushHistory(s.undoStack, snapshot),
         redoStack: [],
         layers,
         isDirty: true
@@ -869,7 +870,7 @@ export const createCelAndStrokeSlice = (set: HarmonySet, _get: HarmonyGet) => ({
             : l
         );
         return {
-          undoStack: [...s.undoStack.slice(-39), snapshot],
+          undoStack: pushHistory(s.undoStack, snapshot),
           redoStack: [],
           layers,
           isDirty: true
@@ -899,7 +900,7 @@ export const createCelAndStrokeSlice = (set: HarmonySet, _get: HarmonyGet) => ({
       });
       const newTotal = Math.min(1000, Math.max(s.totalFrames, maxShiftedFrame));
       return {
-        undoStack: [...s.undoStack.slice(-39), snapshot],
+        undoStack: pushHistory(s.undoStack, snapshot),
         redoStack: [],
         layers,
         totalFrames: newTotal,
@@ -929,7 +930,7 @@ export const createCelAndStrokeSlice = (set: HarmonySet, _get: HarmonyGet) => ({
         };
       });
       return {
-        undoStack: [...s.undoStack.slice(-39), snapshot],
+        undoStack: pushHistory(s.undoStack, snapshot),
         redoStack: [],
         layers,
         isDirty: true
@@ -957,7 +958,7 @@ export const createCelAndStrokeSlice = (set: HarmonySet, _get: HarmonyGet) => ({
       });
       const newTotal = Math.max(s.totalFrames, next);
       return {
-        undoStack: [...s.undoStack.slice(-39), snapshot],
+        undoStack: pushHistory(s.undoStack, snapshot),
         redoStack: [],
         layers,
         totalFrames: newTotal,

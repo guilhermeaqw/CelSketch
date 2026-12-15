@@ -1,3 +1,4 @@
+import { pushHistory, releaseActiveHistory } from './historyBudget';
 import { readSymmetry } from '../utils/symmetry';
 import {shiftArtwork} from './expandCanvas';
 import { isBlurBrush } from '../utils/brushCatalog';
@@ -526,7 +527,7 @@ export const useHarmonyStore = create<HarmonyState>((set, get) => ({
       const target = synced.find((sc) => sc.id === id);
       if (!target) return s;
       return {
-        openScenes: synced,
+        openScenes: releaseActiveHistory(synced, target.id),
         activeSceneId: target.id,
         projectName: target.name,
         projectPath: target.path,
@@ -591,11 +592,11 @@ export const useHarmonyStore = create<HarmonyState>((set, get) => ({
         };
       }
       if (id !== s.activeSceneId) {
-        return { openScenes: remaining };
+        return { openScenes: releaseActiveHistory(remaining, s.activeSceneId) };
       }
       const next = remaining[remaining.length - 1];
       return {
-        openScenes: remaining,
+        openScenes: releaseActiveHistory(remaining, next.id),
         activeSceneId: next.id,
         projectName: next.name,
         projectPath: next.path,
@@ -652,7 +653,7 @@ export const useHarmonyStore = create<HarmonyState>((set, get) => ({
       const snapshot = makeSnapshot(s);
       const layers=shiftArtwork(s.layers,offsetX,offsetY,(s.canvasWidth-w)/2-offsetX,(s.canvasHeight-h)/2-offsetY);
       return {
-        undoStack: [...s.undoStack.slice(-39), snapshot],
+        undoStack: pushHistory(s.undoStack, snapshot),
         redoStack: [],
         canvasWidth: w,
         canvasHeight: h,
@@ -713,7 +714,7 @@ export const useHarmonyStore = create<HarmonyState>((set, get) => ({
         return { ...l, frames: updatedFrames, celDurations: nextDur };
       });
       return {
-        undoStack: [...s.undoStack.slice(-39), snapshot],
+        undoStack: pushHistory(s.undoStack, snapshot),
         redoStack: [],
         layers,
         hsvPreview: null,
@@ -767,7 +768,7 @@ export const useHarmonyStore = create<HarmonyState>((set, get) => ({
         return { ...l, frames: updatedFrames, celDurations: nextDur };
       });
       return {
-        undoStack: [...s.undoStack.slice(-39), snapshot],
+        undoStack: pushHistory(s.undoStack, snapshot),
         redoStack: [],
         layers,
         levelsPreview: null,
@@ -841,7 +842,7 @@ export const useHarmonyStore = create<HarmonyState>((set, get) => ({
       });
 
       return {
-        undoStack: [...s.undoStack.slice(-39), snapshot],
+        undoStack: pushHistory(s.undoStack, snapshot),
         redoStack: [],
         layers,
         blurPreview: null,

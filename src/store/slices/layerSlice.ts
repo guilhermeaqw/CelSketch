@@ -1,3 +1,4 @@
+import { pushHistory } from '../historyBudget';
 import { layerTree } from '../layerMove';
 import { renderFrameToCanvas } from '../../utils/canvasRenderer';
 import { CAMERA_EFFECT_PRESETS, getInterpolatedCamera } from '../../utils/cameraUtils';
@@ -36,7 +37,7 @@ function removeLayers(s: HarmonyState, ids: string[]): Partial<HarmonyState> {
   if (!drawing) layers.push(fallback);
   const activeLayerId = !drawing || removed.has(s.activeLayerId) ? fallback.id : s.activeLayerId;
   return {
-    undoStack: [...s.undoStack.slice(-39), makeSnapshot(s)],
+    undoStack: pushHistory(s.undoStack, makeSnapshot(s)),
     redoStack: [],
     layers,
     activeLayerId,
@@ -77,10 +78,29 @@ export const createLayerSlice = (set: HarmonySet, _get: HarmonyGet) => ({
       let index=s.layers.findIndex(l=>l.id===s.activeLayerId);
       while(index>0 && s.layers[index-1].clippingMask)index--;
       return {layers:insertAboveActiveLayer(s.layers,s.layers[index]?.id??s.activeLayerId,layer),
-        activeLayerId:id,selectedLayerIds:[id],undoStack:[...s.undoStack.slice(-39),makeSnapshot(s)],redoStack:[],isDirty:true};
+        activeLayerId:id,selectedLayerIds:[id],undoStack:pushHistory(s.undoStack, makeSnapshot(s)),redoStack:[],isDirty:true};
     });
     return id;
   },
+  pasteLayer: (strokes,source) => set(s=>{
+    if(!strokes.length&&!source)return s;
+    const layer=createEmptyDrawing(crypto.randomUUID(),'Colagem',s.currentFrame);
+    if(source){
+      const frames:Record<number,Stroke[]>={};
+      for(const [frame,content] of Object.entries(source.frames)){
+        frames[Number(frame)]=cloneStrokesWithNewIds(content,'st-paste');
+      }
+      Object.assign(layer,source,{id:layer.id,name:source.name+' · cópia',parentId:null,frames});
+      delete layer.background;
+      if(!s.layers.includes(source))delete layer.maskLayerId;
+    }else layer.frames[s.currentFrame]=cloneStrokesWithNewIds(strokes,'st-paste');
+    return {
+      undoStack:pushHistory(s.undoStack,makeSnapshot(s)),redoStack:[],
+      layers:insertAboveActiveLayer(s.layers,s.activeLayerId,layer),
+      activeLayerId:layer.id,selectedLayerIds:[layer.id],isDirty:true
+    };
+  }),
+
   addLayer: (name) =>
     set((s) => {
       const idx = s.layers.length + 1;
@@ -99,7 +119,7 @@ export const createLayerSlice = (set: HarmonySet, _get: HarmonyGet) => ({
         nodeY: 110
       };
       return {
-        undoStack: [...s.undoStack.slice(-39), makeSnapshot(s)],
+        undoStack: pushHistory(s.undoStack, makeSnapshot(s)),
         redoStack: [],
         layers: insertAboveActiveLayer(s.layers, s.activeLayerId, newLayer),
         activeLayerId: newLayer.id,
@@ -122,7 +142,7 @@ export const createLayerSlice = (set: HarmonySet, _get: HarmonyGet) => ({
     const layers = s.layers.slice();
     if (!existing) layers.splice(layers.indexOf(source) + 1, 0, target);
     return {
-      ...(!existing && { layers, isDirty: true, undoStack: [...s.undoStack.slice(-39), makeSnapshot(s)], redoStack: [] }),
+      ...(!existing && { layers, isDirty: true, undoStack: pushHistory(s.undoStack, makeSnapshot(s)), redoStack: [] }),
       activeLayerId: target.id, selectedLayerIds: [target.id], bucketReference: source.id
     };
   }),
@@ -144,7 +164,7 @@ export const createLayerSlice = (set: HarmonySet, _get: HarmonyGet) => ({
         nodeY: 80
       };
       return {
-        undoStack: [...s.undoStack.slice(-39), makeSnapshot(s)],
+        undoStack: pushHistory(s.undoStack, makeSnapshot(s)),
         redoStack: [],
         layers: insertAboveActiveLayer(s.layers, s.activeLayerId, folder),
         activeLayerId: folder.id,
@@ -181,7 +201,7 @@ export const createLayerSlice = (set: HarmonySet, _get: HarmonyGet) => ({
         nodeY: 40
       };
       return {
-        undoStack: [...s.undoStack.slice(-39), makeSnapshot(s)],
+        undoStack: pushHistory(s.undoStack, makeSnapshot(s)),
         redoStack: [],
         layers: [cam, ...s.layers],
         activeLayerId: cam.id,
@@ -217,7 +237,7 @@ export const createLayerSlice = (set: HarmonySet, _get: HarmonyGet) => ({
           : l
       );
       return {
-        ...(pushUndo ? { undoStack: [...s.undoStack.slice(-39), makeSnapshot(s)], redoStack: [] } : {}),
+        ...(pushUndo ? { undoStack: pushHistory(s.undoStack, makeSnapshot(s)), redoStack: [] } : {}),
         layers,
         isDirty: true
       };
@@ -230,7 +250,7 @@ export const createLayerSlice = (set: HarmonySet, _get: HarmonyGet) => ({
       const nextKfs = { ...target.cameraKeyframes };
       delete nextKfs[frame];
       return {
-        undoStack: [...s.undoStack.slice(-39), makeSnapshot(s)],
+        undoStack: pushHistory(s.undoStack, makeSnapshot(s)),
         redoStack: [],
         layers: s.layers.map((l) => (l.id === id ? { ...l, cameraKeyframes: nextKfs } : l)),
         isDirty: true
@@ -247,7 +267,7 @@ export const createLayerSlice = (set: HarmonySet, _get: HarmonyGet) => ({
       delete nextKfs[fromFrame];
       nextKfs[toFrame] = data;
       return {
-        undoStack: [...s.undoStack.slice(-39), makeSnapshot(s)],
+        undoStack: pushHistory(s.undoStack, makeSnapshot(s)),
         redoStack: [],
         layers: s.layers.map((l) => (l.id === id ? { ...l, cameraKeyframes: nextKfs } : l)),
         isDirty: true
@@ -290,7 +310,7 @@ export const createLayerSlice = (set: HarmonySet, _get: HarmonyGet) => ({
         }
       }
       return {
-        undoStack: [...s.undoStack.slice(-39), makeSnapshot(s)],
+        undoStack: pushHistory(s.undoStack, makeSnapshot(s)),
         redoStack: [],
         layers: s.layers.map((l) => (l.id === id ? { ...l, cameraKeyframes: nextKfs } : l)),
         isDirty: true
@@ -315,7 +335,7 @@ export const createLayerSlice = (set: HarmonySet, _get: HarmonyGet) => ({
         seed: Math.floor(Math.random() * 1000) + 1
       };
       return {
-        undoStack: [...s.undoStack.slice(-39), makeSnapshot(s)],
+        undoStack: pushHistory(s.undoStack, makeSnapshot(s)),
         redoStack: [],
         layers: s.layers.map((l) =>
           l.id === layerId ? { ...l, cameraEffects: [...(l.cameraEffects || []), fx] } : l
@@ -334,7 +354,7 @@ export const createLayerSlice = (set: HarmonySet, _get: HarmonyGet) => ({
         ...(typeof patch.duration === 'number' ? { duration: Math.max(1, Math.round(patch.duration)) } : {})
       };
       return {
-        ...(pushUndo ? { undoStack: [...s.undoStack.slice(-39), makeSnapshot(s)], redoStack: [] } : {}),
+        ...(pushUndo ? { undoStack: pushHistory(s.undoStack, makeSnapshot(s)), redoStack: [] } : {}),
         layers: s.layers.map((l) =>
           l.id === layerId
             ? {
@@ -354,7 +374,7 @@ export const createLayerSlice = (set: HarmonySet, _get: HarmonyGet) => ({
       const target = s.layers.find((l) => l.id === layerId && l.type === 'camera');
       if (!target || target.locked) return s;
       return {
-        undoStack: [...s.undoStack.slice(-39), makeSnapshot(s)],
+        undoStack: pushHistory(s.undoStack, makeSnapshot(s)),
         redoStack: [],
         layers: s.layers.map((l) =>
           l.id === layerId
@@ -370,7 +390,7 @@ export const createLayerSlice = (set: HarmonySet, _get: HarmonyGet) => ({
       const target = s.layers.find((l) => l.id === layerId && l.type === 'camera');
       if (!target || target.locked) return s;
       return {
-        undoStack: [...s.undoStack.slice(-39), makeSnapshot(s)],
+        undoStack: pushHistory(s.undoStack, makeSnapshot(s)),
         redoStack: [],
         layers: s.layers.map((l) =>
           l.id === layerId
@@ -408,7 +428,7 @@ export const createLayerSlice = (set: HarmonySet, _get: HarmonyGet) => ({
       const next = [...s.layers];
       next.splice(idx, 0, copy);
       return {
-        undoStack: [...s.undoStack.slice(-39), makeSnapshot(s)],
+        undoStack: pushHistory(s.undoStack, makeSnapshot(s)),
         redoStack: [],
         layers: next,
         activeLayerId: copy.id,
@@ -521,7 +541,7 @@ export const createLayerSlice = (set: HarmonySet, _get: HarmonyGet) => ({
       const nextBucketRef =
         s.bucketReference === top.id ? bottom.id : s.bucketReference;
       return {
-        undoStack: [...s.undoStack.slice(-39), makeSnapshot(s)],
+        undoStack: pushHistory(s.undoStack, makeSnapshot(s)),
         redoStack: [],
         layers: next,
         activeLayerId: bottom.id,
@@ -627,7 +647,7 @@ export const createLayerSlice = (set: HarmonySet, _get: HarmonyGet) => ({
       const nextBucketRef = upperIds.has(s.bucketReference) ? bottom.id : s.bucketReference;
 
       return {
-        undoStack: [...s.undoStack.slice(-39), makeSnapshot(s)],
+        undoStack: pushHistory(s.undoStack, makeSnapshot(s)),
         redoStack: [],
         layers: next,
         activeLayerId: bottom.id,
@@ -672,7 +692,7 @@ export const createLayerSlice = (set: HarmonySet, _get: HarmonyGet) => ({
         nodeY: 110
       };
       return {
-        undoStack: [...s.undoStack.slice(-39), makeSnapshot(s)],
+        undoStack: pushHistory(s.undoStack, makeSnapshot(s)),
         redoStack: [],
         layers: insertAboveActiveLayer(s.layers, s.activeLayerId, newLayer),
         activeLayerId: newLayer.id,
@@ -756,7 +776,7 @@ export const createLayerSlice = (set: HarmonySet, _get: HarmonyGet) => ({
       if (created.length === 0) return s;
       const firstDrawing = created.find((l) => l.type !== 'folder') || created[0];
       return {
-        undoStack: [...s.undoStack.slice(-39), makeSnapshot(s)],
+        undoStack: pushHistory(s.undoStack, makeSnapshot(s)),
         redoStack: [],
         layers: [...created, ...s.layers],
         activeLayerId: firstDrawing.id,
@@ -799,7 +819,7 @@ export const createLayerSlice = (set: HarmonySet, _get: HarmonyGet) => ({
     }),
   setLayerBlendMode: (id, blendMode) =>
     set((s) => ({
-      undoStack: [...s.undoStack.slice(-39), makeSnapshot(s)],
+      undoStack: pushHistory(s.undoStack, makeSnapshot(s)),
       redoStack: [],
       layers: s.layers.map((l) => (l.id === id ? { ...l, blendMode } : l)),
       isDirty: true
@@ -825,7 +845,7 @@ export const createLayerSlice = (set: HarmonySet, _get: HarmonyGet) => ({
     })),
   setLayerParent: (id, parentId) =>
     set((s) => ({
-      undoStack: [...s.undoStack.slice(-39), makeSnapshot(s)],
+      undoStack: pushHistory(s.undoStack, makeSnapshot(s)),
       redoStack: [],
       layers: s.layers.map((l) => (l.id === id && l.id !== parentId ? { ...l, parentId } : l)),
       isDirty: true

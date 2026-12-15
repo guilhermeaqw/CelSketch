@@ -2,10 +2,17 @@
 
 ## Pendentes
 
-### Segunda rodada
-- [ ] Girar a orientação de formas na simetria radial.
-- [ ] Validar formas, hachura, ajustes dos pincéis e arraste com caneta física.
-- [ ] Rever a transformação em perspectiva e testar gravações longas em disco lento.
+### Prioridade · Desempenho
+- [ ] Medir sessões longas com caneta física, pressão variável na borracha e pincéis por nós.
+- [ ] Testar transformações, máscaras e mesclagens em pilhas densas, em 4K e sem GPU.
+- [ ] Medir pausas do salvamento e do REC em disco lento.
+- [ ] Avaliar histórico em disco para ultrapassar o limite de memória.
+
+### Revisão de interface e arquivos
+- [ ] Validar Referências em dois monitores físicos e alternando projetos.
+- [ ] Validar arquivos CLIP reais e continuar importação de camadas editáveis.
+- [ ] Revisar Níveis, Desfoque e a prévia dos ajustes diretamente na arte.
+- [ ] Ampliar seleção de silhuetas para cenas infinitas além do quadro e ajustar expansão por valor.
 
 ### Acesso e cores
 - [ ] Revisar com UI/UX como forma, cursor e resposta visual indicam o que dá para clicar e arrastar.
@@ -20,10 +27,6 @@
 - [ ] Criar molduras e bordas desenhadas ou texturizadas, com intensidade e distribuição por trecho.
 
 ### Espaço de trabalho
-- [ ] Criar painel Navegador com miniatura da cena inteira e indicação da área visível.
-- [ ] Alinhar Referências ao estilo do editor e melhorar Organizar.
-- [ ] Restaurar Referências por projeto com posição, tamanho, monitor, zoom e disposição das imagens.
-- [ ] Usar a conversão de tons de cinza do editor em Referências, sem borrar as imagens.
 - [ ] Recolher painéis em uma faixa compacta e incluir Notas na restauração geral.
 
 ### Desempenho
@@ -65,6 +68,18 @@
 ---
 
 ## Concluídas
+
+### 1.26.45
+- [x] Evitar redesenhar a pilha de camadas a cada traço e otimizar borracha, carimbos e transformação.
+- [x] Corrigir perspectiva, orientação das formas radiais e prévia das sobreposições.
+- [x] Adicionar Navegador em Exibir → Painéis.
+- [x] Reorganizar Referências, aplicar cinza na mídia e restaurar posição e zoom por projeto.
+- [x] Remover a barra de recorte, lembrar tamanho do editor e desativar , e . em Ilustração.
+- [x] Revisar Ctrl+U e oferecer prévia dos ajustes sem escurecer o editor.
+- [x] Colar seleção ou imagem em nova camada e duplicar camada com Ctrl+C/V.
+- [x] Selecionar silhueta com Ctrl+clique na miniatura e expandir ou contrair 1 px.
+- [x] Importar prévias PNG e JPEG de CLIP, incluindo imagens fragmentadas em SQLite.
+- [x] Ampliar desfazer até 256 etapas por cena, com orçamento de memória e restauração da seleção.
 
 ### 1.26.44
 - [x] Mostrar o papel branco nas miniaturas e respeitar a opacidade do fundo na tela e nos PNGs.

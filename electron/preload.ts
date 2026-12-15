@@ -85,15 +85,16 @@ contextBridge.exposeInMainWorld('harmonyAPI', {
   refSetAlwaysOnTop: (flag: boolean) => ipcRenderer.invoke('ref:setAlwaysOnTop', flag),
   refSetWindowOpacity: (alpha: number) => ipcRenderer.invoke('ref:setWindowOpacity', alpha),
   refPickColor: (hex: string) => ipcRenderer.invoke('ref:pickColor', hex),
-  refSetBoardState: (json: string) => ipcRenderer.invoke('ref:setBoardState', json),
+  refSetBoardState: (json: string, scene?: string, file?: string | null) =>
+    ipcRenderer.invoke('ref:setBoardState', json, scene, file),
   refGetBoardState: () => ipcRenderer.invoke('ref:getBoardState'),
   onRefColorPicked: (callback: (hex: string) => void) => {
     const listener = (_event: Electron.IpcRendererEvent, hex: string) => callback(hex);
     ipcRenderer.on('ref:colorPicked', listener);
     return () => ipcRenderer.removeListener('ref:colorPicked', listener);
   },
-  onRefBoardUpdated: (callback: (json: string) => void) => {
-    const listener = (_event: Electron.IpcRendererEvent, json: string) => callback(json);
+  onRefBoardUpdated: (callback: (json: string, scene?: string) => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, json: string, scene?: string) => callback(json, scene);
     ipcRenderer.on('ref:boardUpdated', listener);
     return () => ipcRenderer.removeListener('ref:boardUpdated', listener);
   },

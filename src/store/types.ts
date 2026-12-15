@@ -30,6 +30,7 @@ export interface HistorySnapshot {
   study?: SavedStudy;
   layers: DrawingLayer[];
   activeLayerId?: string;
+  selectedLayerIds?: string[];
   canvasWidth?: number;
   canvasHeight?: number;
   totalFrames?: number;
@@ -395,6 +396,7 @@ export interface HarmonyState {
   toggleSymmetry: () => void;
   setClipboardStrokes: (strokes: Stroke[]) => void;
   copyCurrentFrame: () => void;
+  pasteLayer: (strokes: Stroke[], source?: DrawingLayer) => void;
   pasteToCurrentFrame: () => void;
   extendExposureF5: () => void;
   reduceExposureShiftF5: () => void;

@@ -1,3 +1,4 @@
+import { pushHistory } from './historyBudget';
 import { groupLayers, layerTree } from './layerMove';
 import { useHarmonyStore } from './useHarmonyStore';
 import { makeSnapshot } from './storeHelpers';
@@ -36,6 +37,6 @@ export function editLayers(ids: string[], command: Command) {
     } else {
       layers = s.layers.map(l => selected.has(l.id) ? {...l,...command} : l);
     }
-    return { ...selection, layers, undoStack:[...s.undoStack.slice(-39),makeSnapshot(s)], redoStack:[], isDirty:true };
+    return { ...selection, layers, undoStack:pushHistory(s.undoStack, makeSnapshot(s)), redoStack:[], isDirty:true };
   });
 }

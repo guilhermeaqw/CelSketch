@@ -1,6 +1,6 @@
 {
   "name": "celsketch",
-  "version": "1.26.44",
+  "version": "1.26.45",
   "description": "CelSketch - Professional 2D Animation & Drawing Software",
   "main": "dist-electron/main.js",
   "author": "Guinogue",
@@ -22,6 +22,7 @@
     "mediabunny": "1.66.7",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
+    "sql.js": "^1.17.0",
     "zustand": "^5.0.1"
   },
   "devDependencies": {
