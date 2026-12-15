@@ -47,6 +47,12 @@
 
 ## Concluídas
 
+### 1.26.39
+- [x] Simplificar Novo projeto e separar tela fixa e infinita.
+- [x] Organizar a Biblioteca por pastas virtuais.
+- [x] Iniciar sem a guia de área segura e só com Background editável.
+- [x] Mostrar transparência ao excluir Background e preservar o estado do projeto.
+
 ### 1.26.38
 - [x] Tela infinita com zoom livre, navegação por aba e exportação da área visível em PNG.
 

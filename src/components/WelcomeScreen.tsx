@@ -1,4 +1,5 @@
 import { SidebarHighlight } from './SidebarHighlight';
+import { useClientFolders } from './ClientFolders';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   FilePlus,
@@ -85,6 +86,15 @@ export const WelcomeScreen: React.FC<{host?:LibraryHost}> = ({host}) => {
   const launchNew = () => { if (!host) setNewProjectModalOpen(true); else if (!host.busy) host.create('new'); };
   const { createWarmupScene, loadProjectData, setShowWelcome, setNewProjectModalOpen } = useHarmonyStore();
   const [recentProjects, setRecentProjects] = useState<string[]>(() => loadRecentPaths());
+  const library = useClientFolders(recentProjects, search);
+  const featured = library.sortable && recentProjects.length > 0;
+  useEffect(() => {
+    const refresh = (e: StorageEvent) => {
+      if (e.key === RECENT_KEY || e.key === null) setRecentProjects(loadRecentPaths());
+    };
+    window.addEventListener('storage', refresh);
+    return () => window.removeEventListener('storage', refresh);
+  }, []);
   const [recentThumbs, setRecentThumbs] = useState<Record<string, string>>(() => loadRecentThumbs());
   const [recentAnimData, setRecentAnimData] = useState<Record<string, CachedAnimPreview>>({});
   const [hoveredPath, setHoveredPath] = useState<string | null>(null);
@@ -367,6 +377,7 @@ export const WelcomeScreen: React.FC<{host?:LibraryHost}> = ({host}) => {
       }
       if (useHarmonyStore.getState().newProjectModalOpen) return;
       if (document.querySelector('[role="dialog"]')) return;
+      if (e.target instanceof HTMLSelectElement) return;
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'n') {
         e.preventDefault();
@@ -435,20 +446,20 @@ export const WelcomeScreen: React.FC<{host?:LibraryHost}> = ({host}) => {
           <header><h1>Biblioteca</h1>
             <label className="library-search">
               <Search size={15} aria-hidden="true" />
-              <input type="search" aria-label="Buscar projetos" placeholder="Buscar projetos" value={search} onChange={e => setSearch(e.target.value)} />
+              <input type="search" aria-label="Buscar projetos" placeholder="Buscar projeto ou cliente" value={search} onChange={e => setSearch(e.target.value)} />
             </label>
-            {recentProjects.length > 0 && <button onClick={handleClearRecents}>Limpar lista</button>}
+            {library.recentOnly && recentProjects.length > 0 && <button onClick={handleClearRecents}>Limpar recentes</button>}
           </header>
-          {recentProjects.length>0 && search && !recentProjects.some(fp=>formatProjectTitle(fp).toLowerCase().includes(search.toLowerCase())) && <p>Nenhum projeto encontrado.</p>}
-          {recentProjects.length === 0 && (
+          {library.toolbar}
+          {library.paths.length === 0 && (
             <div className="studio-empty">
-              <h2>Nenhum projeto recente</h2>
-              <p>Abra ou salve uma cena para encontrá-la aqui.</p>
+              <h2>{search ? 'Nenhum projeto encontrado' : library.recentOnly ? 'Nenhum projeto recente' : 'Nenhum projeto aqui'}</h2>
+              <p>{search ? 'Tente outro nome ou selecione Todos os projetos.' : 'Abra um projeto ou use o seletor de pasta em Todos os projetos.'}</p>
             </div>
           )}
           <div className="studio-scroll"><div className="studio-grid">
-                  {recentProjects.map((fp, idx) => {
-                    if (!formatProjectTitle(fp).toLowerCase().includes(search.toLowerCase())) return null;
+                  {library.paths.map((fp, idx) => {
+                    const draggable = library.sortable && recentProjects[idx] === fp;
                     const title = formatProjectTitle(fp);
                     const folder = formatParentFolder(fp);
                     const animInfo = recentAnimData[fp];
@@ -462,19 +473,19 @@ export const WelcomeScreen: React.FC<{host?:LibraryHost}> = ({host}) => {
                     const isDropTarget = draggingIdx !== null && dragOverIdx === idx && draggingIdx !== idx;
 
                     return (<React.Fragment key={fp}>
-                      {idx===1 && !search && <h2 className="library-shelf-title">Outros projetos</h2>}
+                      {idx===1 && featured && <h2 className="library-shelf-title">Outros projetos</h2>}
                       <div
                         key={fp}
                         ref={(el) => {
-                          if (el) cardRefs.current.set(idx, el);
+                          if (el && draggable) cardRefs.current.set(idx, el);
                           else cardRefs.current.delete(idx);
                         }}
-                        onPointerDown={(e) => startRecentDrag(idx, e)}
+                        onPointerDown={draggable ? (e) => startRecentDrag(idx, e) : undefined}
                         onClick={() => handleOpenRecent(fp)}
                         onMouseEnter={() => setHoveredPath(fp)}
                         onMouseLeave={() => setHoveredPath(null)}
-                        title={`${fp}\nClique para abrir • Arraste para reorganizar`}
-                        className={"studio-card"+(idx===0 && !search?" library-feature":"")}
+                        title={fp + (draggable ? '\nClique para abrir • Arraste para reorganizar' : '\nClique para abrir')}
+                        className={"studio-card"+(idx===0 && featured?" library-feature":"")}
                         data-dragged={isBeingDragged}
                         data-target={isDropTarget}
                       >
@@ -500,7 +511,10 @@ export const WelcomeScreen: React.FC<{host?:LibraryHost}> = ({host}) => {
                           )}
 
                           <button className="studio-remove" onPointerDown={e => e.stopPropagation()}
-                            onClick={e => handleRemoveRecent(e, fp)} title="Remover dos recentes">
+                            onClick={e => {
+                              e.stopPropagation();
+                              if (library.recentOnly || library.forget(fp)) handleRemoveRecent(e, fp);
+                            }} title={library.recentOnly ? 'Remover dos recentes' : 'Remover da Biblioteca sem apagar o arquivo'}>
                             <X size={13} />
                           </button>
                           {/* Animated FPS Badge or Subtle Loading Indicator */}
@@ -545,9 +559,10 @@ export const WelcomeScreen: React.FC<{host?:LibraryHost}> = ({host}) => {
                           ) : null}
                         </div>
 
+                        {library.picker(fp,title)}
                         <div className="studio-caption">
                           <Film size={16} aria-hidden="true" />
-                          <div>{idx===0 && !search && <small>Projeto em destaque</small>}<strong>{title}</strong>{folder && <small>{folder}</small>}</div>
+                          <div>{idx===0 && featured && <small>Projeto em destaque</small>}<strong>{title}</strong>{folder && <small>{folder}</small>}</div>
                         </div>
                       </div>
                     </React.Fragment>);

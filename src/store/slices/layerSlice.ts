@@ -4,12 +4,39 @@ import type { CameraEffect, CameraKeyframe, DrawingLayer, KeyframeEasing, Stroke
 import type { HarmonyGet, HarmonySet, HarmonyState } from '../types';
 import {
   cloneLayers,
+  createEmptyDrawing,
   cloneStrokesWithNewIds,
   makeSnapshot,
   normalizeCelDurations,
   resolveEffectiveStrokes,
   sanitizeBucketReference
 } from '../storeHelpers';
+
+function removeLayers(s: HarmonyState, ids: string[]): Partial<HarmonyState> {
+  const removed = new Set(ids);
+  const layers = s.layers.filter(l => !removed.has(l.id));
+  if (layers.length === s.layers.length) return s;
+
+  for (const [index, layer] of layers.entries()) {
+    if (layer.parentId && removed.has(layer.parentId)) {
+      layers[index] = { ...layer, parentId: null };
+    }
+  }
+
+  const drawing = layers.find(l => l.type === 'drawing' && !l.adjustment);
+  const fallback = drawing ?? createEmptyDrawing(crypto.randomUUID(), 'Camada 1', s.currentFrame);
+  if (!drawing) layers.push(fallback);
+  const activeLayerId = !drawing || removed.has(s.activeLayerId) ? fallback.id : s.activeLayerId;
+  return {
+    undoStack: [...s.undoStack.slice(-39), makeSnapshot(s)],
+    redoStack: [],
+    layers,
+    activeLayerId,
+    selectedLayerIds: [activeLayerId],
+    bucketReference: sanitizeBucketReference(layers, s.bucketReference),
+    isDirty: true
+  };
+}
 
 function insertAboveActiveLayer(
   layers: DrawingLayer[],
@@ -359,6 +386,7 @@ export const createLayerSlice = (set: HarmonySet, _get: HarmonyGet) => ({
       // Preserve single-camera invariant (only 1 2D camera layer per scene)
       if (orig.type === 'camera') return s;
       const cloned: DrawingLayer = JSON.parse(JSON.stringify(orig));
+      delete cloned.background;
       const freshFrames: Record<number, Stroke[]> = {};
       for (const [fKey, sts] of Object.entries(cloned.frames || {})) {
         freshFrames[Number(fKey)] = cloneStrokesWithNewIds(sts || [], 'st-dup');
@@ -729,70 +757,10 @@ export const createLayerSlice = (set: HarmonySet, _get: HarmonyGet) => ({
       };
     }),
 
-  deleteLayer: (id) =>
-    set((s) => {
-      if (s.layers.length <= 1) return s;
-      // Clear parentId on any children if deleting a folder
-      const remaining = s.layers
-        .filter((l) => l.id !== id)
-        .map((l) => (l.parentId === id ? { ...l, parentId: null } : l));
-      // Never leave a scene with zero drawing layers (only folders/cameras)
-      if (!remaining.some((l) => l.type === 'drawing' && !l.adjustment)) return s;
-      const fallbackActive = remaining.find((l) => l.type === 'drawing' && !l.adjustment)?.id || remaining[0].id;
-      const nextActive = s.activeLayerId === id ? fallbackActive : s.activeLayerId;
-      return {
-        undoStack: [...s.undoStack.slice(-39), makeSnapshot(s)],
-        redoStack: [],
-        layers: remaining,
-        activeLayerId: nextActive,
-        selectedLayerIds: [nextActive],
-        bucketReference: sanitizeBucketReference(remaining, s.bucketReference),
-        isDirty: true
-      };
-    }),
+  deleteLayer: (id) => set(s => removeLayers(s, [id])),
 
   deleteSelectedLayers: () =>
-    set((s) => {
-      const targetIds = new Set(s.selectedLayerIds.length > 0 ? s.selectedLayerIds : [s.activeLayerId]);
-      const remaining = s.layers
-        .filter((l) => !targetIds.has(l.id))
-        .map((l) => (l.parentId && targetIds.has(l.parentId) ? { ...l, parentId: null } : l));
-      if (remaining.length === 0 || !remaining.some((l) => l.type === 'drawing' && !l.adjustment)) {
-        // Keep at least one drawing layer so scene is never empty or folder/camera-only
-        const kept = [...s.layers].reverse().find((l) => l.type === 'drawing' && !l.adjustment) || s.layers[s.layers.length - 1];
-        if (!kept || s.layers.length <= 1) return s;
-        const cleanKept = kept.parentId ? { ...kept, parentId: null } : kept;
-        const nextLayers = remaining.some((l) => l.id === cleanKept.id) ? remaining : [...remaining, cleanKept];
-        if (nextLayers.length === s.layers.length) return s;
-        return {
-          undoStack: [...s.undoStack.slice(-39), makeSnapshot(s)],
-          redoStack: [],
-          layers: nextLayers,
-          activeLayerId: cleanKept.id,
-          selectedLayerIds: [cleanKept.id],
-          bucketReference: sanitizeBucketReference(nextLayers, s.bucketReference),
-          isDirty: true
-        };
-      }
-      const fallbackActive =
-        remaining.find((l) => l.type === 'drawing' && !l.adjustment)?.id ||
-        remaining.find((l) => l.type !== 'folder')?.id ||
-        remaining[0].id;
-      const nextActive = targetIds.has(s.activeLayerId) ? fallbackActive : s.activeLayerId;
-      const nextBucketRef =
-        s.bucketReference !== 'all' && s.bucketReference !== 'active' && targetIds.has(s.bucketReference)
-          ? 'all'
-          : s.bucketReference;
-      return {
-        undoStack: [...s.undoStack.slice(-39), makeSnapshot(s)],
-        redoStack: [],
-        layers: remaining,
-        activeLayerId: nextActive,
-        selectedLayerIds: [nextActive],
-        bucketReference: nextBucketRef,
-        isDirty: true
-      };
-    }),
+    set(s => removeLayers(s, s.selectedLayerIds.length ? s.selectedLayerIds : [s.activeLayerId])),
 
   setActiveLayer: (activeLayerId) => set({ activeLayerId, selectedLayerIds: [activeLayerId] }),
   toggleSelectLayer: (id, multi, range = false) =>

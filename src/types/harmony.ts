@@ -158,6 +158,7 @@ export interface LayerEffects {
 export type PoseTag = 'key' | 'breakdown' | 'inbetween';
 
 export interface DrawingLayer {
+  background?: boolean;
   adjustment?: boolean;
   fillSourceId?: string;
   id: string;
@@ -254,6 +255,7 @@ export interface RefBoardData {
 export interface HarmonyProjectData {
   symmetryMode?:'vertical'|'none';
   infiniteCanvas?: boolean;
+  layerPaper?: boolean;
   version: string;
   name: string;
   width: number;

@@ -1,3 +1,4 @@
+import {hasTransparentPaper,drawTransparency} from '../utils/canvasPaper';
 import { viewportLayer } from './canvas/infiniteView';
 import { applyAdjustment,beginAdjustmentStack,compositionOrder } from '../utils/adjustmentStack';
 import { MixerBrush } from './MixerBrush';
@@ -203,6 +204,7 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
   const draftStrokeRef = useRef<Stroke | null>(null);
   const stabilizerCursorRef = useRef<Point | null>(null);
   const stabilizerTipRef = useRef<Point | null>(null);
+  const transparentPaper = useHarmonyStore(hasTransparentPaper);
   const infiniteCanvas = useHarmonyStore(s=>s.infiniteCanvas);
   const drawStageRef = useRef<(() => void) | null>(null);
   const liveRafRef = useRef<number | null>(null);
@@ -384,6 +386,7 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
     perspectiveMode,
     symmetryMode,
     showCameraFrame,
+    showSafeArea,
     cameraViewMode,
     cameraGuides,
     totalFrames,
@@ -455,6 +458,7 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
       perspectiveMode: s.perspectiveMode,
       symmetryMode: s.symmetryMode,
       showCameraFrame: s.showCameraFrame,
+      showSafeArea: s.showSafeArea,
       cameraViewMode: s.cameraViewMode,
       cameraGuides: s.cameraGuides,
       totalFrames: s.totalFrames,
@@ -1565,7 +1569,7 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
     const paintStage = (snapshot?: (canvas:HTMLCanvasElement)=>void) => {
     const draftStroke = draftStrokeRef.current;
     const stabilizerCursor = stabilizerCursorRef.current;
-    const canvas = canvasRef.current;
+    const canvas = snapshot ? document.createElement('canvas') : canvasRef.current;
     const container = containerRef.current;
     if (!canvas || !container) return;
 
@@ -1582,7 +1586,7 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
     }
 
     // Never use desynchronized: true on Windows Electron 33 — avoids silent 2D GPU surface loss / blanking!
-    const ctx = canvas.getContext('2d', { alpha: false });
+    const ctx = canvas.getContext('2d', { alpha: !!snapshot });
     if (!ctx) return;
     if (typeof (ctx as any).isContextLost === 'function' && (ctx as any).isContextLost()) {
       setCanvasRecoveryKey((k) => k + 1);
@@ -1605,7 +1609,9 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
 
     // Outer dark workspace backdrop
     ctx.fillStyle = infiniteCanvas ? '#f8f8f8' : '#141417';
-    ctx.fillRect(0, 0, rect.width, rect.height);
+    if (infiniteCanvas && transparentPaper) {
+      if (!snapshot) drawTransparency(ctx,rect.width,rect.height);
+    } else ctx.fillRect(0, 0, rect.width, rect.height);
 
     // Transform into camera stage space
     ctx.translate(rect.width / 2 + safePanX, rect.height / 2 + safePanY);
@@ -1619,7 +1625,8 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
     ctx.fillStyle = 'rgba(0, 0, 0, 0.38)';
     ctx.fillRect(shadowOffset, shadowOffset, canvasWidth, canvasHeight);
     ctx.fillStyle = '#f8f8f8';
-    ctx.fillRect(0, 0, canvasWidth, canvasHeight);
+    if (transparentPaper) drawTransparency(ctx,canvasWidth,canvasHeight);
+    else ctx.fillRect(0, 0, canvasWidth, canvasHeight);
 
     }
     // 12-Field Animation Grid
@@ -1692,7 +1699,7 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
     const useLivePostProcess = !comparingPost && hasActivePostProcess(postProcess) && !draftStroke;
 
     // O(1) Playback RAM Preview Cache check: invalidates automatically on any edit/setting change!
-    const canUsePlaybackCache = !viewport &&
+    const canUsePlaybackCache = !viewport && !transparentPaper &&
       !comparingPost &&
       isPlaying &&
       !draftStroke &&
@@ -1755,7 +1762,7 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
           ppCtx.setTransform(1, 0, 0, 1, 0, 0);
           ppCtx.clearRect(0, 0, canvasWidth, canvasHeight);
           ppCtx.fillStyle = '#f8f8f8';
-          ppCtx.fillRect(0, 0, canvasWidth, canvasHeight);
+          if (!transparentPaper) ppCtx.fillRect(0, 0, canvasWidth, canvasHeight);
           stageCtx = ppCtx;
         }
       }
@@ -2286,6 +2293,7 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
       isThroughCamera,
       cameraGuides,
       showCameraFrame: !infiniteCanvas && showCameraFrame,
+      showSafeArea: !infiniteCanvas && showSafeArea,
       activeCamLayer,
       activeCamState
     });
@@ -2333,13 +2341,13 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
       const exportView=(event:Event)=>{
         const receive=(event as CustomEvent<(canvas:HTMLCanvasElement)=>void>).detail;
         if(typeof receive!=='function')return;
-        try {paintStage(receive)} finally {paintStage()}
+        paintStage(receive)
       };
       window.addEventListener('celsketch:export-view',exportView);
       return ()=>window.removeEventListener('celsketch:export-view',exportView);
     }
   }, [
-    infiniteCanvas,
+    infiniteCanvas, transparentPaper,
     bucketMask, bucketBehind,
     canvasRecoveryKey,
     canvasWidth,
@@ -2355,6 +2363,7 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
     flipX,
     showGrid,
     showCameraFrame,
+    showSafeArea,
     cameraViewMode,
     cameraGuides,
     totalFrames,
@@ -2416,7 +2425,8 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
       if (infiniteCanvas) {
         let color:string|null=null;
         window.dispatchEvent(new CustomEvent('celsketch:export-view',{detail:(surface:HTMLCanvasElement)=>{
-          const rect=surface.getBoundingClientRect();
+          const rect=canvasRef.current?.getBoundingClientRect();
+          if (!rect) return;
           const x=Math.floor((clientX-rect.left)*surface.width/rect.width);
           const y=Math.floor((clientY-rect.top)*surface.height/rect.height);
           if(x<0 || y<0 || x>=surface.width || y>=surface.height)return;

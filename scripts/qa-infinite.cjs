@@ -149,6 +149,16 @@ async function run() {
   assert(current.zoom>800, 'zoom in');
   for(let i=0;i<9;i++) current=await wheel(current,1000);
   assert(current.zoom<1, 'zoom out');
+  await click('.layer-entry .layer-trash');
+  await pause(250);
+  const alpha=await js(`(()=>{
+    let value=-1;
+    window.dispatchEvent(new CustomEvent('celsketch:export-view',{detail:c=>{
+      value=c.getContext('2d').getImageData(0,0,1,1).data[3]
+    }}));
+    return value;
+  })()`);
+  assert.equal(alpha,0,'PNG should have transparent corners after deleting Background');
   console.log('PASS infinite canvas, release and wheel zoom');
 }
 

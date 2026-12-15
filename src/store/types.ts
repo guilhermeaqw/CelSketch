@@ -47,6 +47,7 @@ export interface AudioTrackData {
 export interface SceneTab {
   symmetryMode?:'vertical'|'none';
   infiniteCanvas?: boolean;
+  layerPaper?: boolean;
   id: string;
   name: string;
   path: string | null;
@@ -201,6 +202,7 @@ export interface HarmonyState {
   showGrid: boolean;
   perspectiveMode: 0 | 1 | 2 | 3 | 4;
   showCameraFrame: boolean;
+  showSafeArea: boolean;
   cameraViewMode: boolean;
   cameraGuides: boolean;
   lightTable: boolean;
@@ -305,6 +307,7 @@ export interface HarmonyState {
   toggleGrid: () => void;
   setPerspectiveMode: (mode: 0 | 1 | 2 | 3 | 4) => void;
   toggleCameraFrame: () => void;
+  toggleSafeArea: () => void;
   toggleCameraViewMode: () => void;
   setCameraViewMode: (enabled: boolean) => void;
   toggleCameraGuides: () => void;

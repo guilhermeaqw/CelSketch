@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowLeftRight } from 'lucide-react';
+import React, { useLayoutEffect, useRef, useMemo, useState } from 'react';
+import { ArrowLeftRight, ChevronDown, ChevronRight, Infinity as Infinite, Frame } from 'lucide-react';
 import { useHarmonyStore } from '../store/useHarmonyStore';
 
 import './NewProjectModal.css';
@@ -67,23 +67,22 @@ export const NewProjectModal: React.FC<{ onCreate?: (settings: NewSceneSettings)
   const [fpsStr, setFpsStr] = useState('24');
   const [framesStr, setFramesStr] = useState('60');
 
-  useEffect(() => {
-    if (!isOpen) return;
-    setSceneName(suggestSceneName(openScenes.map((sc) => sc.name)));
-  }, [isOpen, openScenes]);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const nameInput = useRef<HTMLInputElement>(null);
+  useLayoutEffect(() => {
+    const modal = dialog.current;
+    if (!isOpen || !modal) return;
+    const next = suggestSceneName(useHarmonyStore.getState().openScenes.map(sc => sc.name));
+    setSceneName(next);
+    modal.showModal();
+    nameInput.current?.focus();
+    nameInput.current?.select();
+    return () => modal.close();
+  }, [isOpen]);
 
-  useEffect(() => {
-    if (!isOpen) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        e.stopPropagation();
-        setNewProjectModalOpen(false);
-      }
-    };
-    window.addEventListener('keydown', onKeyDown, true);
-    return () => window.removeEventListener('keydown', onKeyDown, true);
-  }, [isOpen, setNewProjectModalOpen]);
+  useLayoutEffect(() => {
+    if (isOpen) nameInput.current?.select();
+  }, [isOpen,openScenes]);
 
   const parsedWidth = useMemo(() => {
     const n = Math.round(Number(widthStr));
@@ -139,61 +138,72 @@ export const NewProjectModal: React.FC<{ onCreate?: (settings: NewSceneSettings)
     setNewProjectModalOpen(false);
   };
 
+  const ratio = parsedWidth / parsedHeight;
   return (
-    <div className="project-backdrop" role="dialog" aria-modal="true" aria-labelledby="project-title" data-new-project-modal="true">
-      <form className="project-form" onSubmit={handleSubmit}>
-        <h2 id="project-title">Novo projeto</h2>
-        <label>Nome
-          <input autoFocus data-new-project-name="true" value={sceneName} onFocus={e => e.target.select()} onChange={e => setSceneName(e.target.value)} />
-        </label>
-        <label className="project-expandable">
-          <input type="checkbox" checked={infiniteCanvas} data-new-project-infinite="true"
-            onChange={e => setInfiniteCanvas(e.target.checked)}
-            aria-describedby={infiniteCanvas ? 'project-expandable-hint' : undefined} />
-          Tela infinita
-        </label>
-        {infiniteCanvas ? (
-          <p id="project-expandable-hint" role="status">
-            Desenhe em qualquer direção. Em Arquivo, exporte a área visível em PNG ou use o quadro original.
-          </p>
-        ) : (
-          <>
-            <label>Formato
-              <select value={selected?.id || ''} onChange={e => {
-                const preset = presets.find(p => p.id === e.target.value);
-                if (preset) handleApplyPreset(preset);
-              }}>
-                {!selected && <option value="">Personalizado</option>}
-                {Object.entries(PRESETS_BY_CATEGORY).map(([key, group]) => (
-                  <optgroup key={key} label={{ animation: 'Animação', social: 'Redes sociais', illustration: 'Ilustração' }[key]}>
-                    {group.map(p => <option key={p.id} value={p.id}>{p.label} · {p.w} × {p.h}</option>)}
-                  </optgroup>
-                ))}
-              </select>
+    <dialog ref={dialog} className="new-project" aria-labelledby="project-title"
+      data-new-project-modal="true" onCancel={() => setNewProjectModalOpen(false)}>
+      <form className="project-form" onSubmit={handleSubmit}
+        onInvalid={e => e.currentTarget.querySelector('details')?.setAttribute('open', '')}>
+        <div className="project-body">
+          <h2 id="project-title">Novo projeto</h2>
+          <label>Nome
+            <input ref={nameInput} data-new-project-name="true" value={sceneName}
+              onFocus={e => e.target.select()} onChange={e => setSceneName(e.target.value)} />
+          </label>
+          <div className="project-modes" role="radiogroup" aria-label="Tipo de tela">
+            <label>
+              <input type="radio" name="canvas" data-new-project-fixed="true" checked={!infiniteCanvas}
+                onChange={() => setInfiniteCanvas(false)} />
+              <Frame size={15} aria-hidden />Tamanho fixo
             </label>
-            <div className="project-preview" aria-hidden="true"><i style={{width: Math.min(82, 46 * parsedWidth / parsedHeight),height: Math.min(46, 82 * parsedHeight / parsedWidth)}} /></div>
-          </>
-        )}
-        <p>{!infiniteCanvas && <>{parsedWidth} × {parsedHeight} px · </>}{parsedFps} fps · {parsedFrames} quadros ({durationSec} s)</p>
-        <details>
-          <summary>Personalizar</summary>
-          <div className="project-fields">
-            {!infiniteCanvas && (
-              <>
-                <label>Largura (px)<input required type="number" min="64" max="8192" data-new-project-width="true" value={widthStr} onChange={e => setWidthStr(e.target.value)} /></label>
-                <label>Altura (px)<input required type="number" min="64" max="8192" data-new-project-height="true" value={heightStr} onChange={e => setHeightStr(e.target.value)} /></label>
-                <button className="icon-btn" type="button" onClick={handleSwapOrientation} title="Trocar largura e altura"><ArrowLeftRight size={15} /></button>
-              </>
-            )}
-            <label>FPS<input required type="number" min="1" max="120" data-new-project-fps="true" value={fpsStr} onChange={e => setFpsStr(e.target.value)} /></label>
-            <label>Quadros<input required type="number" min="1" max="1000" data-new-project-frames="true" value={framesStr} onChange={e => setFramesStr(e.target.value)} /></label>
+            <label>
+              <input type="radio" name="canvas" data-new-project-infinite="true" checked={infiniteCanvas}
+                onChange={() => setInfiniteCanvas(true)} />
+              <Infinite size={18} aria-hidden />Tela infinita
+            </label>
           </div>
-        </details>
+          {infiniteCanvas ? (
+            <p role="status">Desenhe em qualquer direção e escolha a área ao exportar.</p>
+          ) : (
+            <label>Formato
+              <span className="project-format">
+                <span aria-hidden="true"><i style={{width:Math.min(19,15*ratio),height:Math.min(15,19/ratio)}} /></span>
+                <select value={selected?.id || ''} onChange={e => {
+                  const preset = presets.find(p => p.id === e.target.value);
+                  if (preset) handleApplyPreset(preset);
+                }}>
+                  {!selected && <option value="">Personalizado · {parsedWidth} × {parsedHeight} px</option>}
+                  {Object.entries(PRESETS_BY_CATEGORY).map(([key, group]) => (
+                    <optgroup key={key} label={{ animation: 'Animação', social: 'Redes sociais', illustration: 'Ilustração' }[key]}>
+                      {group.map(p => <option key={p.id} value={p.id}>{p.label} · {p.w} × {p.h} px</option>)}
+                    </optgroup>
+                  ))}
+                </select>
+                <ChevronDown size={15} aria-hidden />
+              </span>
+            </label>
+          )}
+          <details>
+            <summary><ChevronRight size={14} aria-hidden />{infiniteCanvas ? 'Animação' : 'Dimensões e animação'}</summary>
+            {!infiniteCanvas && (
+              <div className="project-fields">
+                <label>Largura (px)<input required type="number" min="64" max="8192" data-new-project-width="true" value={widthStr} onChange={e => setWidthStr(e.target.value)} /></label>
+                <button type="button" onClick={handleSwapOrientation} title="Trocar largura e altura" aria-label="Trocar largura e altura"><ArrowLeftRight size={15} /></button>
+                <label>Altura (px)<input required type="number" min="64" max="8192" data-new-project-height="true" value={heightStr} onChange={e => setHeightStr(e.target.value)} /></label>
+              </div>
+            )}
+            <div className="project-fields">
+              <label>FPS<input required type="number" min="1" max="120" data-new-project-fps="true" value={fpsStr} onChange={e => setFpsStr(e.target.value)} /></label>
+              <label>Quadros<input required type="number" min="1" max="1000" data-new-project-frames="true" value={framesStr} onChange={e => setFramesStr(e.target.value)} /></label>
+            </div>
+            <p aria-live="polite">Duração de {durationSec} s</p>
+          </details>
+        </div>
         <footer>
           <button type="button" onClick={() => setNewProjectModalOpen(false)}>Cancelar</button>
           <button type="submit" data-new-project-create="true">Criar projeto</button>
         </footer>
       </form>
-    </div>
+    </dialog>
   );
 };

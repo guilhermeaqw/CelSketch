@@ -72,7 +72,7 @@ export function LayerMenu({adjust, active, selected, size, resize}: {
       <label>Miniatura<select value={size} onChange={e=>resize(Number(e.target.value))}>
         {sizes.map((name,i)=><option key={name} value={i}>{name}</option>)}
       </select></label>
-      <button className="layer-delete" disabled={!drawings.some(l=>!ids.includes(l.id))}
+      <button className="layer-delete"
         onClick={()=>run(()=>multi?actions.deleteSelectedLayers():actions.deleteLayer(active.id))}><Trash2/>{multi?'Excluir seleção':'Excluir'}</button>
     </div>
   </>;

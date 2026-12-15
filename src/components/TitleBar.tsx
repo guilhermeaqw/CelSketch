@@ -80,6 +80,7 @@ export const TitleBar: React.FC<{
     perspectiveMode,
     symmetryMode,
     showCameraFrame,
+    showSafeArea,
     cameraViewMode,
     hasCameraLayer,
     postProcessActive,
@@ -107,6 +108,7 @@ export const TitleBar: React.FC<{
       perspectiveMode: s.perspectiveMode,
       symmetryMode: s.symmetryMode,
       showCameraFrame: s.showCameraFrame,
+      showSafeArea: s.showSafeArea,
       cameraViewMode: s.cameraViewMode,
       hasCameraLayer: s.layers.some((l) => l.type === 'camera' && l.visible),
       postProcessActive: hasActivePostProcess(s.postProcess),
@@ -140,6 +142,7 @@ export const TitleBar: React.FC<{
     resetRotation,
     toggleGrid,
     toggleCameraFrame,
+    toggleSafeArea,
     toggleCameraViewMode,
     addCameraLayer,
     toggleLightTable,
@@ -469,6 +472,14 @@ export const TitleBar: React.FC<{
               <div className="dropdown-sep" />
               <button role="menuitem" className="dropdown-item" {...bindCommand('menu:cameraFrame', 'Moldura de Câmera', () => { toggleCameraFrame(); setOpenMenu(null); })}>
                 <span>Moldura de Câmera</span><span>{showCameraFrame ? '✓' : ''}</span>
+              </button>
+              <button role="menuitemcheckbox" className="dropdown-item"
+                disabled={infiniteCanvas} aria-checked={!infiniteCanvas && showSafeArea}
+                {...bindCommand('menu:safeArea', 'Área segura (90%)', () => {
+                  toggleSafeArea();
+                  setOpenMenu(null);
+                }, infiniteCanvas)}>
+                <span>Área segura (90%)</span><span aria-hidden="true">{!infiniteCanvas && showSafeArea ? '✓' : ''}</span>
               </button>
             </TitleMenu>
             <TitleMenu label="Referências e notas">

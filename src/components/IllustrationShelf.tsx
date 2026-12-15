@@ -29,7 +29,6 @@ export function IllustrationShelf() {
   const select = (id:string,e:React.MouseEvent)=>actions.toggleSelectLayer(id,e.ctrlKey||e.metaKey,e.shiftKey);
   const folders = layers.filter(layer => layer.type === 'folder');
   const collapsed = new Set(folders.filter(folder=>folder.collapsed).map(folder=>folder.id));
-  const singleDrawing = layers.filter(layer=>layer.type==='drawing').length===1;
   const rows = layers.filter(layer => !layer.parentId || !collapsed.has(layer.parentId));
   const activeIndex = rows.findIndex(layer => layer.id === activeId);
   const drawing = selected.every(l=>l.type==='drawing');
@@ -68,9 +67,9 @@ export function IllustrationShelf() {
           </>:<Layers size={14}/>}
         {layer.maskLayerId && layers.some(l=>l.id===layer.maskLayerId) && <span title={'Máscara · '+layers.find(l=>l.id===layer.maskLayerId)?.name}><Blend size={12}/></span>}
         {layer.alphaLock && <span title="Alfa travado"><Shield size={12}/></span>}
-        <button className="icon-btn layer-trash" disabled={singleDrawing && layer.type==='drawing'}
+        <button className="icon-btn layer-trash"
           aria-label={'Excluir '+layer.name}
-          title={singleDrawing && layer.type==='drawing'?'Mantenha uma camada de desenho':layer.type==='folder'?'Excluir pasta e manter camadas':'Excluir '+layer.name+' · Ctrl+Z para desfazer'}
+          title={layer.type==='folder'?'Excluir pasta e manter camadas':'Excluir '+layer.name+' · Ctrl+Z para desfazer'}
           onPointerDown={e=>e.stopPropagation()}
           onClick={e=>{e.stopPropagation();actions.deleteLayer(layer.id)}}><Trash2 size={14}/></button>
         {editing===layer.id?<input className="layer-name-input" aria-label="Nome da camada" autoFocus defaultValue={layer.name} onFocus={e=>e.target.select()}

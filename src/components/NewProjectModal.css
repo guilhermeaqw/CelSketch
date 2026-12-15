@@ -1,19 +1,134 @@
-.project-form .project-expandable {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  cursor: pointer;
+dialog.new-project {
+  padding:0;
+  margin:auto;
+  width:min(396px, calc(100vw - 24px));
+  max-width:none;
+  max-height:none;
+  background:transparent;
+  border:none;
+  border-radius:15px;
+  box-shadow:0 20px 65px #0005;
+  color:var(--text-main);
+  font-size:13px;
 }
-
-.project-form .project-expandable input {
-  width: 16px;
-  height: 16px;
-  margin: 0;
-  padding: 0;
-  accent-color: var(--accent);
-  cursor: inherit;
+.new-project::backdrop {
+  background:rgb(8 8 12 / 50%);
+  backdrop-filter:blur(5px);
 }
-
-.project-form #project-expandable-hint {
-  line-height: 1.5;
+.new-project .project-form {
+  display:flex;
+  flex-direction:column;
+  max-height:calc(100dvh - 28px);
+  color:var(--text-main);
+  overflow:hidden;
+}
+.project-body {
+  display:grid;
+  gap:16px;
+  padding:22px 24px 15px;
+  overflow:auto;
+}
+.project-body h2 { margin:0 0 2px; font-size:19px; letter-spacing:-.03em; font-weight:600 }
+.project-body p { margin:0; color:var(--text-muted); line-height:1.5; font-size:12px }
+.project-body label { display:grid; min-width:0; gap:6px; font-size:12px; color:var(--text-muted) }
+.project-body :is(input:not([type=radio]),select), .new-project button {
+  box-sizing:border-box;
+  border-radius:8px;
+  color:var(--text-main);
+  background:var(--bg-input);
+  border:1px solid var(--studio-line);
+  font:inherit;
+  font-size:13px;
+  padding:0 11px;
+  height:36px;
+  min-width:0;
+  width:100%;
+  transition:background-color 140ms, border-color 140ms;
+}
+.project-body :is(input:not([type=radio]),select):hover { border-color:var(--text-muted) }
+.new-project :is(input:not([type=radio]),select,button,summary):focus-visible,
+.project-modes label:has(:focus-visible) { outline:2px solid var(--signal); outline-offset:2px }
+.project-modes {
+  border-radius:10px;
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  padding:3px;
+  background:var(--bg-input);
+  border:1px solid var(--studio-line);
+}
+.project-modes label {
+  position:relative;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:7px;
+  border-radius:7px;
+  height:31px;
+  cursor:pointer;
+  transition:background-color 160ms,color 120ms;
+}
+.project-modes input { position:absolute; width:100%; height:100%; margin:0; opacity:0; cursor:pointer }
+.project-modes label:hover, .project-body summary:hover { color:var(--text-main) }
+.project-modes label:has(:checked) {
+  color:var(--text-main);
+  background:var(--studio-selected);
+  box-shadow:var(--control-shadow);
+}
+.project-modes label:has(:checked) svg { color:var(--signal) }
+.project-format { position:relative; min-width:0 }
+.project-body .project-format select {
+  appearance:none;
+  cursor:pointer;
+  padding:0 32px 0 41px;
+  text-overflow:ellipsis;
+}
+.project-format > :is(span,svg) {
+  position:absolute;
+  pointer-events:none;
+  top:50%;
+  transform:translateY(-50%);
+}
+.project-format > span { display:grid; place-items:center; left:11px; width:20px }
+.project-format i { border:1.5px solid currentColor; border-radius:2px; min-width:2px; min-height:2px }
+.project-format svg { right:10px }
+.project-body summary {
+  list-style:none;
+  color:var(--text-muted);
+  display:flex;
+  align-items:center;
+  gap:5px;
+  cursor:pointer;
+  width:fit-content;
+  min-height:24px;
+  font-size:12px;
+}
+.project-body summary svg { transition:transform 140ms }
+.project-body details[open] summary svg { transform:rotate(90deg) }
+.project-fields {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) 32px minmax(0,1fr);
+  align-items:end;
+  gap:6px;
+  margin:12px 0;
+}
+.project-fields label:last-child { grid-column:3 }
+.new-project button { width:auto; height:34px; border-color:transparent; background:transparent; cursor:pointer }
+.project-fields button { display:grid; place-items:center; padding:0; color:var(--text-muted) }
+.new-project button[type=button]:hover { color:var(--text-main); background:var(--studio-selected) }
+.new-project footer {
+  display:flex;
+  justify-content:flex-end;
+  gap:9px;
+  border-top:1px solid var(--studio-line);
+  padding:14px 24px;
+}
+.new-project footer button[type=button] { color:var(--text-muted) }
+.new-project footer button[type=submit] { font-weight:600; padding-inline:18px }
+.new-project footer button[type=submit]:hover { filter:brightness(1.08) }
+@media (max-width:360px), (max-height:480px) {
+  .project-body { padding:14px; gap:11px }
+  .new-project footer { padding:10px 14px }
+}
+@media (prefers-reduced-motion:reduce) {
+  .new-project * { transition:none !important; animation:none !important }
 }

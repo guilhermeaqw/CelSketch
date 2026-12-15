@@ -40,6 +40,7 @@ export interface StageOverlayParams {
   isThroughCamera: boolean;
   cameraGuides: boolean;
   showCameraFrame: boolean;
+  showSafeArea?: boolean;
   activeCamLayer: DrawingLayer | null;
   activeCamState: { x: number; y: number; zoom: number; rotation: number } | null;
 }
@@ -78,6 +79,7 @@ export function drawStageGuidesAndOverlays(params: StageOverlayParams): void {
     isThroughCamera,
     cameraGuides,
     showCameraFrame,
+    showSafeArea = false,
     activeCamLayer,
     activeCamState
   } = params;
@@ -395,10 +397,8 @@ export function drawStageGuidesAndOverlays(params: StageOverlayParams): void {
           ctx.lineTo(canvasWidth, (canvasHeight * 2) / 3);
           ctx.stroke();
 
-          // Action Safe (90%) & Title Safe (80%)
+          // Title Safe (80%)
           ctx.setLineDash([7 / zoom, 5 / zoom]);
-          ctx.strokeStyle = 'rgba(255, 165, 0, 0.35)';
-          ctx.strokeRect(canvasWidth * 0.05, canvasHeight * 0.05, canvasWidth * 0.9, canvasHeight * 0.9);
           ctx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
           ctx.strokeRect(canvasWidth * 0.1, canvasHeight * 0.1, canvasWidth * 0.8, canvasHeight * 0.8);
         }
@@ -474,7 +474,7 @@ export function drawStageGuidesAndOverlays(params: StageOverlayParams): void {
         ctx.closePath();
         ctx.stroke();
 
-        // Internal Guides (Rule of Thirds + Action Safe 90% + Center Crosshair)
+        // Internal Guides (Rule of Thirds + Center Crosshair)
         if (cameraGuides) {
           const lerp2 = (a: Point, b: Point, t: number) => ({
             x: a.x + (b.x - a.x) * t,
@@ -552,17 +552,34 @@ export function drawStageGuidesAndOverlays(params: StageOverlayParams): void {
         ctx.restore();
       }
     } else if (showCameraFrame) {
-      // Static Camera Safe Frame Border when no animated Camera layer exists
+      // Static camera frame
       ctx.save();
       ctx.strokeStyle = '#3a86ff';
       ctx.lineWidth = 2 / zoom;
       ctx.strokeRect(0, 0, canvasWidth, canvasHeight);
+      ctx.restore();
+    }
 
-      // Action Safe (90%)
+    if (showSafeArea && !cropMode) {
+      ctx.save();
       ctx.strokeStyle = 'rgba(255, 165, 0, 0.35)';
       ctx.setLineDash([8 / zoom, 6 / zoom]);
       ctx.lineWidth = 1 / zoom;
-      ctx.strokeRect(canvasWidth * 0.05, canvasHeight * 0.05, canvasWidth * 0.9, canvasHeight * 0.9);
+      if (activeCamLayer && activeCamState && !isThroughCamera) {
+        const { tl, tr, br, bl, center } = getCameraFrameCorners(activeCamState, canvasWidth, canvasHeight);
+        ctx.translate(center.x, center.y);
+        ctx.scale(0.9, 0.9);
+        ctx.translate(-center.x, -center.y);
+        ctx.beginPath();
+        ctx.moveTo(tl.x, tl.y);
+        ctx.lineTo(tr.x, tr.y);
+        ctx.lineTo(br.x, br.y);
+        ctx.lineTo(bl.x, bl.y);
+        ctx.closePath();
+        ctx.stroke();
+      } else {
+        ctx.strokeRect(canvasWidth * 0.05, canvasHeight * 0.05, canvasWidth * 0.9, canvasHeight * 0.9);
+      }
       ctx.restore();
     }
 

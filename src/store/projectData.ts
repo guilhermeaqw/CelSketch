@@ -9,6 +9,7 @@ export function projectData(s: HarmonyState) {
     version: '27.2.0',
     name: s.projectName,
     symmetryMode:s.symmetryMode,infiniteCanvas:s.infiniteCanvas,
+    layerPaper:s.openScenes.find(scene=>scene.id===s.activeSceneId)?.layerPaper,
     width: s.canvasWidth,
     height: s.canvasHeight,
     fps: s.fps,

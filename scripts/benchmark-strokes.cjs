@@ -57,7 +57,10 @@ app.whenReady().then(async()=>{
   await pause(100);
   await js("document.querySelector('[data-new-project-create]').click()"); await pause(600);
   if(!await js("document.querySelector('.scene-title').innerText.includes('"+width+"')"))throw Error('Wrong project size');
-  if(!process.argv.includes('--illustration')&&!process.argv.includes('--dock-check')){
+  const graphCheck=process.argv.includes('--graph-check');
+  const initialLayers=await js("Array.from(document.querySelectorAll('.illustration-shelf .layer-entry'),r=>r.querySelector('.layer-name')?.textContent)");
+  if(initialLayers.length!==1||initialLayers[0]!=='Background')throw Error('Expected only Background, got '+JSON.stringify(initialLayers));
+  if(!graphCheck&&!process.argv.includes('--illustration')&&!process.argv.includes('--dock-check')){
     await js("document.querySelector('[data-action=layout]').click()");
     await pause(100);
     await js("Array.from(document.querySelectorAll('.dropdown-item')).find(b=>b.textContent.includes('Animação')).click()");
@@ -177,8 +180,12 @@ app.whenReady().then(async()=>{
     await expect("document.querySelector('.layer-adjustments input').value==='5'");
     console.log('PASS tool shortcut and editable adjustment layer');w.destroy();app.exit(0);return;
   }
-  if(process.argv.includes('--graph-check')){
+  if(graphCheck){
     const act=async s=>{await js(s);await pause(210)};
+    for(const count of [2,3]){
+      await act("document.querySelector('.illustration-shelf button[title=\"Nova camada\"]').click()");
+      if(!await js("document.querySelectorAll('.illustration-shelf .layer-entry').length==="+count))throw Error('Failed to add layer '+count);
+    }
     const expect=async s=>{if(!await js(s))throw Error(s)};
     await act("document.querySelector('[aria-controls=layer-options]').click()");
     await act("[...document.querySelectorAll('#layer-options button')].find(b=>b.innerText.includes('Nós de camadas')).click()");

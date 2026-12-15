@@ -14,47 +14,24 @@ export const DEFAULT_SWATCHES: ColourSwatch[] = [
   { id: 'sw-sky', name: 'Sky_Cyan', hex: '#38bdf8', alpha: 1 }
 ];
 
-export const createDefaultLayers = (): DrawingLayer[] => [
-  {
-    id: 'layer-1',
-    name: 'Character_Line',
+export function createEmptyDrawing(id: string, name: string, frame = 1): DrawingLayer {
+  return {
+    id,
+    name,
     type: 'drawing',
     visible: true,
     locked: false,
     solo: false,
     opacity: 1,
     tagColor: '#4f9cf9',
-    frames: { 1: [] },
+    frames: { [frame]: [] },
     nodeX: 160,
     nodeY: 110
-  },
-  {
-    id: 'layer-2',
-    name: 'Rough_Sketch',
-    type: 'drawing',
-    visible: true,
-    locked: false,
-    solo: false,
-    opacity: 0.85,
-    tagColor: '#f59e0b',
-    frames: { 1: [] },
-    nodeX: 360,
-    nodeY: 110
-  },
-  {
-    id: 'layer-3',
-    name: 'Background',
-    type: 'drawing',
-    visible: true,
-    locked: false,
-    solo: false,
-    holdFrames: true,
-    opacity: 1,
-    tagColor: '#10b981',
-    frames: { 1: [] },
-    nodeX: 560,
-    nodeY: 110
-  }
+  };
+}
+
+export const createDefaultLayers = (): DrawingLayer[] => [
+  { ...createEmptyDrawing('layer-1', 'Background'), background: true }
 ];
 
 // Structural-sharing snapshot: shares immutable Stroke[] arrays across all 40 Undo steps (~20-50x less RAM & instant!)

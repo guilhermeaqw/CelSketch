@@ -74,11 +74,7 @@ input[type=range],input[type=checkbox] { accent-color:var(--accent-blue); }
 .studio-preview { background:#25252a; }
 .studio-card,.launcher-update,.launcher-news,.launcher-cards button { background:#212126; border-color:var(--studio-line); border-radius:11px; }
 .studio-caption { border-color:var(--studio-line); padding:12px; }
-.project-form,.studio-dialog { background:var(--bg-panel)!important; border:1px solid var(--studio-line)!important; border-radius:14px!important; }
-.project-form h2 { font-size:24px; letter-spacing:-.04em; }
-.project-form input,.project-form select { background:var(--bg-input); border-color:#44444c; border-radius:7px; }
-.project-preview { display:grid; place-items:center; background:repeating-linear-gradient(125deg,#222226 0 1px,transparent 1px 8px),#19191d; border-radius:8px; height:60px; }
-.project-preview i { display:block; max-width:88px; background:#d3d5dc; border-radius:2px; box-shadow:0 3px 9px #0005; }
+.studio-dialog { background:var(--bg-panel)!important; border:1px solid var(--studio-line)!important; border-radius:14px!important; }
 @keyframes studio-enter { from { opacity:.5; translate:0 4px; } to { opacity:1; translate:0 0; } }
 @media (prefers-reduced-motion:no-preference) {
   .dropdown-menu,.project-form,.studio-dialog,.launcher-news,.launcher-update,.studio-gallery,.right-pane > .studio-nav ~ div:not(.illustration-brushes) { animation:studio-enter 150ms ease-out; }

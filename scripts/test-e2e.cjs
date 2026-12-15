@@ -256,14 +256,43 @@ app.whenReady().then(async () => {
         document.querySelector('[data-panel-toggle=layers]').click(); await sleep(100);
         if (!document.querySelector('.illustration-shelf')) throw Error('Exibir Camadas');
         menuLayout.click(); await sleep(100);
+        const layerRows = () => [...document.querySelectorAll('.illustration-shelf .layer-entry')];
+        const onlyActiveLayer = name => {
+          const rows = layerRows();
+          const layer = rows[0];
+          if (rows.length !== 1 || layer.dataset.active !== 'true' || layer.dataset.selected !== 'true' ||
+              !layer.dataset.moveLayer || layer.querySelector('.layer-name')?.textContent !== name) {
+            throw Error('Esperada uma única camada ativa e selecionada: ' + name);
+          }
+          return layer;
+        };
+        const undoLayerDeletion = async () => {
+          window.dispatchEvent(new KeyboardEvent('keydown', {key:'z',ctrlKey:true,bubbles:true}));
+          await sleep(180);
+        };
+        const background = onlyActiveLayer('Background');
+        const backgroundId = background.dataset.moveLayer;
+        background.querySelector('.layer-trash').click();
+        await sleep(150);
+        const replacement = onlyActiveLayer('Camada 1');
+        if (replacement.dataset.moveLayer === backgroundId) throw Error('A última camada não foi substituída');
+        await undoLayerDeletion();
+        const lastLayerDeleteUndo = onlyActiveLayer('Background').dataset.moveLayer === backgroundId;
+        if (!lastLayerDeleteUndo) throw Error('Desfazer não restaurou o Background original');
+
+        // Prepare the multi-layer cases through the same controls as the user.
+        for (const count of [2, 3]) {
+          document.querySelector('.illustration-shelf button[title="Nova camada"]').click();
+          await sleep(150);
+          if (layerRows().length !== count) throw Error('Falha ao criar camada ' + count);
+        }
         const trash = document.querySelector('.layer-entry[data-active=false] .layer-trash');
         const deletedId = trash.closest('.layer-entry').dataset.moveLayer;
         const hasLayer = () => [...document.querySelectorAll('.layer-entry')].some(row=>row.dataset.moveLayer===deletedId);
         trash.click(); await sleep(150);
         if(hasLayer()) throw Error('Exclusão pela linha');
-        window.dispatchEvent(new KeyboardEvent('keydown', {key:'z',ctrlKey:true,bubbles:true}));
-        await sleep(180);
-        if(!hasLayer()) throw Error('Desfazer exclusão pela linha');
+        await undoLayerDeletion();
+        if(!hasLayer() || layerRows().length !== 3) throw Error('Desfazer exclusão pela linha');
         const originalLayer = document.querySelector('.layer-entry[data-active=true] button:last-child');
         const row = document.querySelector('.layer-entry[data-active=false] button:last-child');
         row.click(); await sleep(220);
@@ -967,6 +996,7 @@ app.whenReady().then(async () => {
           brushHudVisible,
           hasGroupedTools,
           shapesFlyoutHasNewTools,
+          lastLayerDeleteUndo,
           insertedAboveActive,
           clipMaskToggled,
           clipMaskVisualFeedback,
@@ -1142,6 +1172,7 @@ app.whenReady().then(async () => {
       report.editor.brushHudVisible &&
       report.editor.hasGroupedTools &&
       report.editor.shapesFlyoutHasNewTools &&
+      report.editor.lastLayerDeleteUndo &&
       report.editor.insertedAboveActive &&
       report.editor.clipMaskToggled &&
       report.editor.clipMaskVisualFeedback &&

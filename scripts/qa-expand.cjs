@@ -2,7 +2,7 @@ const {app,BrowserWindow}=require('electron');
 const {buildSync}=require('esbuild');
 const root=require('node:path').resolve(__dirname,'..');
 
-function run(store,projectData){
+function run(store,projectData,hasTransparentPaper){
   const get=store.getState;
   const errors=[];
   function check(ok,msg){if(!ok) errors.push(msg)}
@@ -91,19 +91,32 @@ function run(store,projectData){
   check(get().zoom===32 && get().panX===-75000 && get().panY===82000,'infinite view restored');
   get().switchSceneTab(normal);
   check(get().zoom<=8 && get().panX===0,'finite view restored');
+  check(get().layers.length===1 && get().layers[0].background && !hasTransparentPaper(get()),'new background');
+  get().deleteLayer(get().activeLayerId);
+  check(hasTransparentPaper(get()),'delete background');
+  get().undo();
+  check(!hasTransparentPaper(get()),'restore paper');
+  get().redo();
+  const clear=JSON.parse(JSON.stringify(projectData(get())));
+  get().loadProjectData(clear,null);
+  check(hasTransparentPaper(get()),'saved transparency');
+  delete clear.layerPaper;
+  get().loadProjectData(clear,null);
+  check(!hasTransparentPaper(get()),'legacy paper');
   return errors;
 }
 
 setTimeout(()=>app.exit(2),20000);
 app.whenReady().then(async()=>{
   const win=new BrowserWindow({show:false,webPreferences:{partition:'qa-expand'}});
-  await win.loadURL('about:blank');
+  await win.loadFile(require('node:path').join(root,'index.html'));
   const code=buildSync({stdin:{resolveDir:root,contents:`
     import {useHarmonyStore} from './src/store/useHarmonyStore';
     import {projectData} from './src/store/projectData';
-    export const test=()=>(${run})(useHarmonyStore,projectData);
+    import {hasTransparentPaper} from './src/utils/canvasPaper';
+    export const test=()=>(${run})(useHarmonyStore,projectData,hasTransparentPaper);
   `},bundle:true,write:false,globalName:'qaExpand',define:{'process.env.NODE_ENV':'"production"'}}).outputFiles[0].text;
-  const errors=await win.webContents.executeJavaScript(code+'\nqaExpand.test()');
+  const errors=await win.webContents.executeJavaScript(code+'\n(()=>{try{return qaExpand.test()}catch(e){return [String(e),e.stack]}})()');
   console.log(errors.length?errors.join('\n'):'PASS qa-expand');
   app.exit(errors.length?1:0);
 }).catch(e=>{console.error(e);app.exit(2)});

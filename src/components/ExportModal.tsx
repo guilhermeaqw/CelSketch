@@ -1,3 +1,4 @@
+import {hasTransparentPaper} from '../utils/canvasPaper';
 import { exportImages } from '../utils/layerResolver';
 import React, { useState, useEffect, useMemo } from 'react';
 import { X, Download } from 'lucide-react';
@@ -81,6 +82,7 @@ export const ExportModal: React.FC = () => {
 
   useEffect(() => {
     if (exportModalOpen) {
+      setTransparentBg(hasTransparentPaper(useHarmonyStore.getState()));
       setStartFrame(playStart);
       setEndFrame(playEnd);
       setStartFrameStr(String(playStart));
