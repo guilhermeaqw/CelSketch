@@ -44,7 +44,25 @@ export default function BrushNodes({preset,erase,close}:{preset:BrushPresetId;er
   const {graph,save,id}=useGraph(preset,erase);
   const {outputs,nodes}=graph;
   const numeric=(id:number)=>Number.isInteger(id)&&id>=0&&id<nodes.length+3&&nodes[id-3]?.kind!=='stamp';
-  const height=(i:number,list=nodes)=>[80,210,240,250][i]??(list[i-4]?.kind==='stamp'?310:175);
+  const stamps=nodes.flatMap((n,i)=>n.kind==='stamp'?[i+3]:[]);
+  const stack=[graph.stamp,...(graph.overlays??[])].filter((id,i,all):id is number=>
+    id!==undefined&&stamps.includes(id)&&all.indexOf(id)===i).slice(0,4);
+  const stampRows=Math.min(4,stamps.length,stack.length+1);
+  function stackFields(ids:number[]){
+    return {stamp:ids[0],overlays:ids.length>1?ids.slice(1,4):undefined};
+  }
+  function setStamp(row:number,id?:number){
+    const next=stack.slice();
+    if(id===undefined)next.splice(row,1);
+    else if(stamps.includes(id)&&!stack.includes(id)&&row<4)next[row]=id;
+    else return;
+    save({...graph,...stackFields(next)});
+    pick(null);
+  }
+  const height=(i:number,list=nodes)=>{
+    if(i===3)return 250+30*Math.max(0,Math.min(4,list.filter(n=>n.kind==='stamp').length)-1);
+    return [80,210,240][i]??(list[i-4]?.kind==='stamp'?380:175);
+  };
   // Keep saved layouts usable when a stamp gains extra rows.
   function separate(points:Point[],list=nodes){
     if(!list.some(n=>n.kind==='stamp'))return points;
@@ -125,21 +143,23 @@ export default function BrushNodes({preset,erase,close}:{preset:BrushPresetId;er
   const index=(n:number)=>n>=3?n+1:n;
   const links=[[0,1],[linked?1:0,2],[index(outputs[0]),3],[index(outputs[1]),3]];
   if(graph.shape!==undefined&&!erase)links.push([index(graph.shape),3,118]);
-  const stampPort=nodes.some(n=>n.kind==='stamp');
   const stampY=graph.shape!==undefined&&!erase?148:118;
-  if(graph.stamp!==undefined&&nodes[graph.stamp-3]?.kind==='stamp')links.push([index(graph.stamp),3,stampY]);
+  stack.forEach((id,row)=>links.push([index(id),3,stampY+30*row]));
   nodes.forEach((node,k)=>{
     if(node.kind==='stamp')stampChannels.forEach((slot,i)=>{
       const id=node.modulation?.[slot];
       if(id!==undefined&&numeric(id))links.push([index(id),k+4,slotY(i)]);
     });
+    if(node.kind==='stamp'&&node.weightInput!==undefined&&numeric(node.weightInput))
+      links.push([index(node.weightInput),k+4,slotY(stampChannels.length)]);
     if(node.kind==='mix'||node.kind==='math')links.push([index(node.inputs[0]),k+4,58],[index(node.inputs[1]),k+4,88]);
   });
   function add(kind:BrushNode['kind']){
     const node:BrushNode=kind==='time'
       ? {kind,inputs:[0,0],curve:[.7,.92],wave:'sine',frequency:2,percent:50}
       : {kind,inputs:[source!==null&&numeric(source)?source:1,2],curve:[.7,.92],percent:50,scale:kind==='random'?6:24,seed:nodes.length+1};
-    save({...graph,stamp:kind==='stamp'?nodes.length+3:graph.stamp,nodes:[...nodes,node]});
+    const append=kind==='stamp'&&stack.length<4;
+    save({...graph,...(append?stackFields([...stack,nodes.length+3]):{}),nodes:[...nodes,node]});
     if(!menu)return;
     const box=scroll.current!;
     const x=Math.max(12,Math.min(menu.x,box.clientWidth-242*view.z));
@@ -153,16 +173,8 @@ export default function BrushNodes({preset,erase,close}:{preset:BrushPresetId;er
     showMenu(null);
     box.focus();
   }
-  const current=useRef(graph);
-  current.current=graph;
   function change(k:number,patch:Partial<BrushNode>){
-    if('modulation' in patch)pick(null);
-    if(patch.media){
-      const latest=current.current;
-      const idx=latest.nodes.indexOf(nodes[k]);
-      if(idx>=0)save({...latest,stamp:idx+3,nodes:latest.nodes.map((n,i)=>i===idx?{...n,...patch}:n)});
-      return;
-    }
+    if('modulation' in patch||'weightInput' in patch)pick(null);
     save({...graph,nodes:nodes.map((node,j)=>j===k?{...node,...patch}:node)});
   }
   function drop(k:number){
@@ -257,7 +269,7 @@ export default function BrushNodes({preset,erase,close}:{preset:BrushPresetId;er
           }} onPointerUp={e=>{
             if(drag.current?.id===e.pointerId){position(separate(pos));drag.current=undefined}
           }} onLostPointerCapture={()=>{if(drag.current)setPos(drag.current.points);drag.current=undefined}}>
-            <GripVertical size={14}/>{title}
+            <GripVertical size={14}/><span className="node-title" title={title}>{title}</span>
           </header>
           {i!==3&&<button className="jack out" data-source={(i>3?i-1:i)} aria-pressed={source===(i>3?i-1:i)}
             title={'Conectar '+title}
@@ -299,7 +311,7 @@ export default function BrushNodes({preset,erase,close}:{preset:BrushPresetId;er
             {!linked&&<button className="node-link" onClick={toggleLink}><Link2 size={14}/>Usar curva de tamanho</button>}
           </>}
           {i>=4&&<button className="remove-node" title={'Excluir '+title} onClick={()=>drop(i-4)}><Trash2 size={13}/></button>}
-          {i>=4&&(nodes[i-4].kind==='stamp'?<StampControls node={nodes[i-4]} names={names} source={source}
+          {i>=4&&(nodes[i-4].kind==='stamp'?<StampControls node={nodes[i-4]} names={names} source={source} multiple={stamps.length>1}
             allowed={numeric} update={patch=>change(i-4,patch)}/>:nodes[i-4].kind==='mix'?<>
             {port(i-4,0)}{port(i-4,1)}
             <label className="route">A {100-nodes[i-4].percent}%
@@ -362,14 +374,23 @@ export default function BrushNodes({preset,erase,close}:{preset:BrushPresetId;er
           {i===3&&<>
             {port(-1,0)}{port(-1,1)}
             {graph.shape!==undefined&&!erase&&port(-2,0)}
-            {stampPort&&<div className="route">
-              <button className="jack" style={{top:stampY-10}} data-channel="stamp" disabled={source===null||nodes[source-3]?.kind!=='stamp'}
-                title="Conectar carimbo" onClick={()=>{save({...graph,stamp:source??undefined});pick(null)}}/>
-              Ponta<select aria-label="Ponta animada" value={graph.stamp??''} onChange={e=>{save({...graph,stamp:Number(e.target.value)||undefined});pick(null)}}>
-                <option value="">Original</option>
-                {nodes.map((n,i)=>n.kind==='stamp'&&<option key={i} value={i+3}>{names[i+3]}</option>)}
-              </select>
-            </div>}
+            {Array.from({length:stampRows},(_,row)=>{
+              const selected=stack[row];
+              const suffix=row?' '+(row+1):'';
+              return <div className="route stamp-output" key={row}>
+                <button className="jack" style={{top:stampY+30*row-10}} data-channel="stamp" data-slot={row}
+                  disabled={source===null||!stamps.includes(source)||stack.includes(source)}
+                  title={'Conectar carimbo'+suffix} onClick={()=>source!==null&&setStamp(row,source)}/>
+                Ponta{suffix}
+                <select aria-label={'Ponta animada'+suffix} value={selected??''}
+                  onChange={e=>setStamp(row,e.target.value===''?undefined:Number(e.target.value))}>
+                  <option value="">{row===0&&stack.length<=1?'Original':selected?'Remover':'Adicionar…'}</option>
+                  {stamps.map(id=><option key={id} value={id} disabled={id!==selected&&stack.includes(id)}>{names[id]}</option>)}
+                </select>
+                <button className="output-unlink" title={'Desconectar ponta '+(row+1)} disabled={selected===undefined}
+                  onClick={()=>setStamp(row)}><X size={13}/></button>
+              </div>;
+            })}
             <BrushStrokeThumbnail preset={preset} tool={erase?'eraser':tool==='pencil'?'pencil':'brush'}
               size={Math.min(28,size)} opacity={opacity} minRatio={min/100} color="#202128"/>
             <small>{size} px · {Math.round(opacity*100)}%{size>28?' · reduzido':''}</small>

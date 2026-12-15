@@ -1,4 +1,4 @@
-import {stampChannels,useStampMedia,type Stamp,type StampModulation} from '../utils/stampLibrary';
+import {stampChannels,useStampMedia,type Stamp,type StampMedia,type StampModulation} from '../utils/stampLibrary';
 import {dryGraph,dryPreset} from '../utils/dryBrushes';
 import { isSmudge } from '../utils/brushCatalog';
 import { compileProgram, operations, type Operation } from '../utils/brushProgram';
@@ -40,8 +40,14 @@ export function usePressureCurve(preset:string,erase=false,alpha=false){
 }
 
 type Pair=[number,number];
-export type BrushNode={modulation?:StampModulation<number>;name?:string;kind:'mix'|'curve'|'noise'|'random'|'math'|'time'|'stamp';media?:string;spacing?:number;speed?:number;wave?:'sine'|'triangle'|'ramp'|'pulse';frequency?:number;op?:Operation;scale?:number;seed?:number;inputs:Pair;percent:number;curve:ResponseCurve};
-export type Graph={stamp?:number;shape?:number;outputs:Pair;nodes:BrushNode[]};
+export type BrushNode={
+  name?:string;kind:'mix'|'curve'|'noise'|'random'|'math'|'time'|'stamp';
+  media?:string;spacing?:number;speed?:number;modulation?:StampModulation<number>;
+  weight?:number;weightInput?:number;
+  wave?:'sine'|'triangle'|'ramp'|'pulse';frequency?:number;op?:Operation;scale?:number;seed?:number;
+  inputs:Pair;percent:number;curve:ResponseCurve;
+};
+export type Graph={stamp?:number;overlays?:number[];shape?:number;outputs:Pair;nodes:BrushNode[]};
 const graphKey='brushGraph.v1';
 const legacyOutputs=preference<Record<string,Pair>>('brushOutputs.v1',{});
 const legacyMix=preference<Record<string,{a:number;b:number;percent:number}>>('brushMix.v1',{});
@@ -55,7 +61,10 @@ export function depends(nodes:BrushNode[],source:number,target:number){
     seen.add(id);
     const node=nodes[id-3];
     if(node?.kind==='mix'||node?.kind==='math')stack.push(...node.inputs);
-    if(node?.kind==='stamp'&&node.modulation)stack.push(...Object.values(node.modulation));
+    if(node?.kind==='stamp'){
+      if(node.modulation)stack.push(...Object.values(node.modulation));
+      if(node.weightInput!==undefined)stack.push(node.weightInput);
+    }
   }
   return false;
 }
@@ -63,10 +72,17 @@ export function depends(nodes:BrushNode[],source:number,target:number){
 function valid(g:Graph){
   const inRange=(i:number)=>Number.isInteger(i)&&i>=0&&i<3+g.nodes.length;
   const source=(i:number)=>inRange(i)&&g.nodes[i-3]?.kind!=='stamp';
+  const stamp=(i:number)=>inRange(i)&&g.nodes[i-3]?.kind==='stamp';
   const pair=(p:Pair,check=source)=>Array.isArray(p)&&p.length===2&&p.every(check);
   return g&&Array.isArray(g.nodes)&&pair(g.outputs)&&(g.shape===undefined||source(g.shape))&&
-    (g.stamp===undefined||Number.isInteger(g.stamp)&&g.nodes[g.stamp-3]?.kind==='stamp')&&g.nodes.every(n=>n&&
+    (g.stamp===undefined||stamp(g.stamp))&&
+    (g.overlays===undefined||Array.isArray(g.overlays)&&g.overlays.length<=3&&
+      (g.overlays.length===0||g.stamp!==undefined)&&new Set(g.overlays).size===g.overlays.length&&
+      g.overlays.every(id=>id!==g.stamp&&stamp(id)))&&
+    g.nodes.every(n=>n&&
     ['mix','curve','math','noise','random','time','stamp'].includes(n.kind)&&
+    (n.weight===undefined||n.kind==='stamp'&&Number.isFinite(n.weight)&&n.weight>=0&&n.weight<=100)&&
+    (n.weightInput===undefined||n.kind==='stamp'&&source(n.weightInput))&&
     (n.modulation===undefined||n.kind==='stamp'&&n.modulation!==null&&typeof n.modulation==='object'&&
       !Array.isArray(n.modulation)&&Object.entries(n.modulation).every(([key,id])=>
         stampChannels.some(channel=>channel===key)&&source(id)))&&
@@ -110,9 +126,15 @@ export function removeNode(graph:Graph,id:number):Graph{
   const remap=(p:Pair):Pair=>{
     return [shift(p[0],1),shift(p[1],2)];
   };
-  return {stamp:graph.stamp===undefined||graph.stamp===id?undefined:remap([graph.stamp,0])[0],shape:graph.shape===undefined?undefined:remap([graph.shape,0])[0],outputs:remap(graph.outputs),nodes:graph.nodes.filter((_,i)=>i+3!==id)
+  const tips=graph.stamp===undefined?[]:[graph.stamp,...(graph.overlays??[])];
+  const [stamp,...overlays]=tips.filter(tip=>tip!==id).map(tip=>shift(tip,0));
+  return {stamp,...(overlays.length?{overlays}:{}),
+    shape:graph.shape===undefined?undefined:shift(graph.shape,1),outputs:remap(graph.outputs),
+    nodes:graph.nodes.filter((_,i)=>i+3!==id)
     .map(n=>{
       const next={...n,inputs:remap(n.inputs)};
+      if(n.weightInput===id)delete next.weightInput;
+      else if(n.weightInput!==undefined)next.weightInput=shift(n.weightInput,0);
       if(n.modulation){
         const modulation:StampModulation<number>={};
         for(const channel of stampChannels){
@@ -145,9 +167,15 @@ export function useOutputCurve(preset:string,erase=false,alpha=false){
   const opacity=usePressureCurve(preset,erase,true);
   const curve=useMemo(()=>resolveCurve(graph,source,size.curve,opacity.curve),
     [size.curve,opacity.curve,graph,source]);
-  const active=graph.nodes[(graph.stamp??0)-3];
-  const stampNode=active?.kind==='stamp'?active:undefined;
-  const media=useStampMedia(stampNode?.media);
+  const tip=(id?:number)=>id===undefined?undefined:graph.nodes[id-3];
+  const primary=tip(graph.stamp);
+  const first=tip(graph.overlays?.[0]);
+  const second=tip(graph.overlays?.[1]);
+  const third=tip(graph.overlays?.[2]);
+  const media=useStampMedia(primary?.media);
+  const media1=useStampMedia(first?.media);
+  const media2=useStampMedia(second?.media);
+  const media3=useStampMedia(third?.media);
   const programs=useMemo(()=>{
     const inputs=[linear,size.curve,opacity.curve];
     const sizeCode=compileProgram(graph,graph.outputs[0],inputs);
@@ -158,14 +186,24 @@ export function useOutputCurve(preset:string,erase=false,alpha=false){
     const shapeCode=graph.shape===undefined||erase?undefined:compileChannel(graph.shape);
     const sizeOnly=isSmudge(preset)&&
       graph.outputs[1]===2&&!opacity.enabled&&(size.enabled||graph.outputs[0]!==1);
-    const stamp:Stamp|undefined=media&&stampNode?{...media,speed:stampNode.speed??1,spacing:stampNode.spacing??85}:undefined;
-    if(stamp&&stampNode?.modulation){
+    function compileStamp(node?:BrushNode,data?:StampMedia):Stamp|undefined{
+      if(node?.kind!=='stamp'||!data)return;
+      const result:Stamp={...data,speed:node.speed??1,spacing:node.spacing??85,weight:(node.weight??100)/100};
+      if(node.weightInput!==undefined)result.weightCode=compileChannel(node.weightInput);
       for(const channel of stampChannels){
-        const id=stampNode.modulation[channel];
-        if(id!==undefined)(stamp.modulation??={})[channel]=compileChannel(id);
+        const id=node.modulation?.[channel];
+        if(id!==undefined)(result.modulation??={})[channel]=compileChannel(id);
       }
+      return result;
+    }
+    const stamp=compileStamp(primary,media);
+    if(stamp&&graph.overlays?.length){
+      const overlays=[compileStamp(first,media1),compileStamp(second,media2),compileStamp(third,media3)]
+        .filter((entry):entry is Stamp=>entry!==undefined);
+      if(overlays.length)stamp.overlays=overlays;
     }
     return sizeCode||inkCode||shapeCode||sizeOnly||stamp?{stamp,shapeCode,sizeCode,inkCode,originalInk:sizeOnly}:undefined;
-  },[graph,size.curve,opacity.curve,size.enabled,opacity.enabled,preset,erase,media,stampNode]);
+  },[graph,size.curve,opacity.curve,size.enabled,opacity.enabled,preset,erase,
+    primary,first,second,third,media,media1,media2,media3]);
   return {curve,programs,enabled:!!programs||source!==2||opacity.enabled};
 }

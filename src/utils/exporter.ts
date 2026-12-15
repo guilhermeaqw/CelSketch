@@ -1,5 +1,6 @@
+import { exportImages } from './layerResolver';
 import { DrawingLayer, PostProcessSettings } from '../types/harmony';
-import { preloadFrameImages, renderFrameToCanvas } from './canvasRenderer';
+import { renderFrameToCanvas } from './canvasRenderer';
 
 function sanitizeExportName(name: string): string {
   const cleaned = (name || 'CelSketch').replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').trim();
@@ -40,13 +41,14 @@ export async function exportPngSequence(
   if (pick.canceled || !pick.dirPath) return { canceled: true };
 
   onProgress?.('Preparando imagens...');
-  await preloadFrameImages(layers, sFrame, eFrame);
 
   const safeName = sanitizeExportName(projectName);
   const offscreen = document.createElement('canvas');
   let count = 0;
 
+  const images=exportImages();
   try {
+    await images.preload(layers,sFrame,eFrame);
     for (let f = sFrame; f <= eFrame; f++) {
       onProgress?.(`Exportando PNG ${f}/${eFrame}...`);
       renderFrameToCanvas(offscreen, layers, f, width, height, transparentBg ? null : '#ffffff', true, postProcess);
@@ -63,6 +65,7 @@ export async function exportPngSequence(
     await window.harmonyAPI.openPath(pick.dirPath);
     return { canceled: false, dirPath: pick.dirPath, count };
   } finally {
+    images.release();
     onProgress?.('');
   }
 }
@@ -311,7 +314,6 @@ export async function exportGifAnimation(
   const eFrame = Math.max(startFrame, endFrame);
 
   onProgress?.('Preparando imagens...');
-  await preloadFrameImages(layers, sFrame, eFrame);
 
   const profile = computeGifExportProfile(width, height, fps, optimization);
   const { gifW, gifH, maxColors, quantFormat, ditherStrength, prequantStep, useDeltaTransparency, deltaTolerance, frameStep } = profile;
@@ -351,7 +353,9 @@ export async function exportGifAnimation(
     pendingFrame = null;
   };
 
+  const images=exportImages();
   try {
+    await images.preload(layers,sFrame,eFrame);
     for (let f = sFrame; f <= eFrame; f += frameStep) {
       onProgress?.(`Codificando GIF frame ${f}/${eFrame} (${profile.gifW}×${profile.gifH})...`);
       renderFrameToCanvas(srcCanvas, layers, f, width, height, '#ffffff', true, postProcess);
@@ -471,6 +475,7 @@ export async function exportGifAnimation(
     );
     return { ...res, byteLength: bytes.byteLength };
   } finally {
+    images.release();
     onProgress?.('');
     srcCanvas.width = 0;
     srcCanvas.height = 0;
@@ -500,10 +505,11 @@ export async function exportVideoAnimation(
   const canvas = document.createElement('canvas');
   const srcCanvas = videoW !== width || videoH !== height ? document.createElement('canvas') : null;
   let stream: MediaStream | null = null;
+  const images=exportImages();
 
   try {
     onProgress?.('Preparando imagens...');
-    await preloadFrameImages(layers, sFrame, eFrame);
+    await images.preload(layers, sFrame, eFrame);
 
     canvas.width = videoW;
     canvas.height = videoH;
@@ -580,6 +586,7 @@ export async function exportVideoAnimation(
     );
     return res;
   } finally {
+    images.release();
     onProgress?.('');
     stream?.getTracks().forEach((t) => t.stop());
     canvas.width = 0;

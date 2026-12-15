@@ -3,9 +3,8 @@
 ## Pendentes
 
 ### Próximo passo · Pincéis
-- [ ] Combinar vários carimbos no mesmo pincel com mistura por nós.
 - [ ] Capturar uma área por atalho para carimbar e misturar cores com o Mixer Brush.
-- [ ] Validar exportação com mais de 480 imagens de carimbos e espelhamento de pontas animadas.
+- [ ] Conferir os arquivos finais de exportação com carimbos grandes em PNG, GIF e vídeo.
 
 ### Acesso e cores
 - [ ] Buscar e executar comandos por atalho global, com categorias e teclas visíveis.
@@ -25,9 +24,7 @@
 - [ ] Criar molduras e bordas desenhadas ou texturizadas, com intensidade e distribuição por trecho.
 
 ### Espaço de trabalho
-- [ ] Personalizar todo o espaço de trabalho por arraste, incluindo ferramentas, painéis e timeline.
-- [ ] Reposicionar, encaixar, redimensionar, recolher, restaurar e maximizar painéis sem setas repetidas.
-- [ ] Lembrar cada layout e permitir restaurar o padrão.
+- [ ] Recolher painéis em uma faixa compacta e incluir Notas na restauração geral.
 
 ### Desempenho
 - [ ] Testar com mesa digitalizadora e em PC de entrada sem GPU dedicada.
@@ -47,7 +44,6 @@
 ### Interface e próxima versão
 - [ ] Revisar menus e configurações nos dois temas com teclado e caneta.
 - [ ] Testar a nova janela de atualização entre versões reais.
-- [ ] Publicar a próxima versão no GitHub e no launcher.
 
 ### Recursos futuros
 - [ ] Importar PSD, KRA, CLIP e outros formatos com camadas e grupos editáveis.
@@ -58,6 +54,14 @@
 ---
 
 ## Concluídas
+
+### 1.26.34
+
+- [x] Combinar vários carimbos no mesmo pincel com mistura por nós.
+- [x] Personalizar todo o espaço de trabalho por arraste, incluindo ferramentas, painéis e timeline.
+- [x] Lembrar cada layout e permitir restaurar o padrão.
+- [x] Publicar a versão 1.26.34 no GitHub e no launcher.
+- [x] Testar a disponibilidade de 960 imagens para exportação e a simetria de carimbos animados.
 
 ### 1.26.33
 

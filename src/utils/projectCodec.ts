@@ -1,4 +1,5 @@
 import type { DrawingLayer, HarmonyProjectData } from '../types/harmony';
+import type { Stamp } from './stampLibrary';
 
 async function loadJSZip() {
   const mod = await import('jszip');
@@ -94,15 +95,21 @@ export async function packProjectToZip(data: HarmonyProjectData): Promise<Uint8A
     return null;
   };
 
+  function packStamp(stamp: Stamp): Stamp {
+    const frames = stamp.frames.map(url => packDataUrl(url) ?? url);
+    const packed = { ...stamp, frames };
+    if (stamp.overlays) packed.overlays = stamp.overlays.map(packStamp);
+    return packed;
+  }
+
   const slimLayers: DrawingLayer[] = (data.layers || []).map((layer) => {
     const slimFrames: Record<number, any[]> = {};
     for (const [fKey, strokes] of Object.entries(layer.frames || {})) {
       const f = Number(fKey);
       slimFrames[f] = (strokes || []).map((st) => {
-        const stamp=st.pressureMapping?.stamp;
-        if(stamp&&st.pressureMapping){
-          const frames=stamp.frames.map(url=>packDataUrl(url,'img')??url);
-          return {...st,pressureMapping:{...st.pressureMapping,stamp:{...stamp,frames}}};
+        const stamp = st.pressureMapping?.stamp;
+        if (stamp && st.pressureMapping) {
+          return { ...st, pressureMapping: { ...st.pressureMapping, stamp: packStamp(stamp) } };
         }
         if (st.tool === 'image' && st.imageDataUrl && st.imageDataUrl.startsWith('data:')) {
           const ref = packDataUrl(st.imageDataUrl, 'img');
@@ -180,16 +187,19 @@ export async function unpackProjectPayload(payload: {
         return dataUrl;
       };
 
+      async function hydrateStamp(stamp: Stamp): Promise<void> {
+        for (let i = 0; i < stamp.frames.length; i++) {
+          const ref = stamp.frames[i];
+          if (ref.startsWith(ASSET_PREFIX)) stamp.frames[i] = await resolveAsset(ref);
+        }
+        for (const overlay of stamp.overlays ?? []) await hydrateStamp(overlay);
+      }
+
       for (const layer of parsed.layers || []) {
         for (const strokes of Object.values(layer.frames || {})) {
           for (const st of strokes || []) {
-            const stamp=st.pressureMapping?.stamp;
-            if(stamp){
-              for(let i=0;i<stamp.frames.length;i++){
-                const ref=stamp.frames[i];
-                if(ref.startsWith(ASSET_PREFIX))stamp.frames[i]=await resolveAsset(ref);
-              }
-            }
+            const stamp = st.pressureMapping?.stamp;
+            if (stamp) await hydrateStamp(stamp);
             if (st.tool === 'image' && typeof st.imageDataUrl === 'string' && st.imageDataUrl.startsWith(ASSET_PREFIX)) {
               st.imageDataUrl = await resolveAsset(st.imageDataUrl);
             }

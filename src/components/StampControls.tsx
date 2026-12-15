@@ -7,27 +7,32 @@ type Slot=typeof stampChannels[number];
 const labels={x:'Posição X',y:'Posição Y',rotation:'Rotação',aspect:'Proporção'};
 export const slotY=(i:number)=>58+i*30;
 
-export function StampControls({node,update,source,names,allowed}:{
+export function StampControls({node,update,source,names,allowed,multiple}:{
   node:BrushNode;update:(patch:Partial<BrushNode>)=>void;
-  source:number|null;names:string[];allowed:(id:number)=>boolean;
+  source:number|null;names:string[];allowed:(id:number)=>boolean;multiple:boolean;
 }){
-  function connect(slot:Slot,id?:number){
+  const latestUpdate=useRef(update);
+  latestUpdate.current=update;
+  function connect(slot:Slot|'weight',id?:number){
+    if(id!==undefined&&!allowed(id))return;
+    if(slot==='weight'){
+      update({weightInput:id});
+      return;
+    }
     const modulation={...node.modulation};
     if(id===undefined)delete modulation[slot];
-    else if(allowed(id))modulation[slot]=id;
-    else return;
+    else modulation[slot]=id;
     update({modulation:Object.keys(modulation).length?modulation:undefined});
   }
   const input=useRef<HTMLInputElement>(null);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
   const media=useStampMedia(node.media);
-  return <>
-    {stampChannels.map((slot,i)=>{
-      const value=node.modulation?.[slot];
+  function signal(slot:Slot|'weight',i:number){
+      const value=slot==='weight'?node.weightInput:node.modulation?.[slot];
       const linked=value!==undefined&&allowed(value);
-      const label=labels[slot];
-      return <div key={slot} className="stamp-slot">
+      const label=slot==='weight'?'Mistura':labels[slot];
+      return <div key={slot} className={slot==='weight'?'weight-slot':'stamp-slot'}>
         <button className="jack" data-channel={slot} style={{top:slotY(i)-10}}
           title={'Conectar '+label} disabled={source===null||!allowed(source)}
           onClick={()=>source!==null&&connect(slot,source)}/>
@@ -40,7 +45,17 @@ export function StampControls({node,update,source,names,allowed}:{
         <button className="stamp-unlink" title={'Desconectar '+label} disabled={!linked}
           onClick={()=>connect(slot)}><X size={13}/></button>
       </div>;
-    })}
+  }
+  return <>
+    {stampChannels.map(signal)}
+    {(multiple||node.weightInput!==undefined||node.weight!==undefined)&&<>
+      {signal('weight',stampChannels.length)}
+      <label className="route stamp-weight">Peso
+        <input type="range" min={0} max={100} step={1} aria-label="Peso do carimbo"
+          value={node.weight??100} onChange={e=>update({weight:e.target.valueAsNumber})}/>
+        <span>{node.weight??100}%</span>
+      </label>
+    </>}
     <input hidden type="file" multiple ref={input} accept="image/*,video/mp4" onChange={async e=>{
       const files=Array.from(e.target.files??[]);
       e.target.value='';
@@ -50,7 +65,7 @@ export function StampControls({node,update,source,names,allowed}:{
         const {importStamp}=await import('../utils/importStamp');
         const data=await importStamp(files);
         const id=await storeStamp(data);
-        if(input.current)update({media:id});
+        if(input.current)latestUpdate.current({media:id});
       }catch(err){setError(err instanceof Error?err.message:'Falha ao importar')}
       finally{setBusy(false)}
     }}/>

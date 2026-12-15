@@ -269,22 +269,25 @@ app.whenReady().then(async()=>{
   if(process.argv.includes('--stamp-check')){
     await js("document.querySelector('.curve-open').click()");
     await pause(450);
+    async function addStamp(index){
     await js("document.querySelector('.node-scroll').dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,clientX:230,clientY:180}))");
     await pause(180);
     await js("document.querySelector('[data-add-node=stamp]').click()");
     await pause(180);
     await js(`(async()=>{
       const dt=new DataTransfer();
-      for(const color of ['red','blue']){
+      for(const color of ${index}===0?['red','blue']:['green','orange']){
         const c=document.createElement('canvas');c.width=c.height=32;
         const ctx=c.getContext('2d');ctx.fillStyle=color;ctx.fillRect(0,0,32,32);
         dt.items.add(new File([await new Promise(r=>c.toBlob(r))],color+'.png',{type:'image/png'}))
       }
-      const input=document.querySelector('.node-board input[type=file]');
+      const input=Array.from(document.querySelectorAll('.node-board input[type=file]')).at(-1);
       input.files=dt.files;input.dispatchEvent(new Event('change',{bubbles:true}))
     })()`);
     await pause(800);
     if(!await js("document.querySelector('.node-board').innerText.includes('2 quadros')"))throw Error('Stamp failed to load');
+    }
+    await addStamp(0);
     const channels=()=>js("Array.from(document.querySelectorAll('.stamp-slot select'),s=>s.value).join(',')");
     for(const slot of ['x','y','rotation','aspect']){
       await js("document.querySelector('.jack[data-source=\"0\"]').click()");
@@ -301,6 +304,13 @@ app.whenReady().then(async()=>{
     await js("document.querySelector('.curve-open').click()");
     await pause(350);
     if(await channels()!==',0,0,0')throw Error('Lost stamp modulation');
+    await addStamp(1);
+    if(!await js("document.querySelectorAll('.node-board img').length>=2 && Array.from(document.querySelectorAll('select[aria-label^=\"Ponta animada\"]')).filter(el=>el.value).length===2"))throw Error('Two tips not linked');
+    await js("document.querySelector('.jack[data-source=\"0\"]').click()");
+    await pause(100);
+    await js("document.querySelectorAll('[data-channel=weight]')[1].click()");
+    await pause(120);
+    if(!await js("document.querySelectorAll('.weight-slot select')[1].value==='0'"))throw Error('Weight link');
     await js("document.querySelector('.brush-nodes>header button:last-child').click()");
     await pause(150);await draw(1);await pause(450);
     if(!await ink())throw Error('Missing stamp');

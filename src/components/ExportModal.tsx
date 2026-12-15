@@ -1,8 +1,9 @@
+import { exportImages } from '../utils/layerResolver';
 import React, { useState, useEffect, useMemo } from 'react';
 import { X, Download } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { useHarmonyStore } from '../store/useHarmonyStore';
-import { preloadFrameImages, renderFrameToCanvas } from '../utils/canvasRenderer';
+import { renderFrameToCanvas } from '../utils/canvasRenderer';
 import {
   computeGifExportProfile,
   exportPngSequence,
@@ -109,10 +110,11 @@ export const ExportModal: React.FC = () => {
   const handleExport = async () => {
     setBusy(true);
     setIsError(false);
+    const images=exportImages();
     setStatus('Preparando exportação...');
     try {
       if (format === 'png') {
-        await preloadFrameImages(layers, currentFrame, currentFrame);
+        await images.preload(layers, currentFrame, currentFrame);
         const offscreen = document.createElement('canvas');
         renderFrameToCanvas(
           offscreen,
@@ -202,6 +204,7 @@ export const ExportModal: React.FC = () => {
       setIsError(true);
       setStatus(err?.message ? `Falha: ${err.message}` : 'Falha na exportação.');
     } finally {
+      images.release();
       setBusy(false);
     }
   };

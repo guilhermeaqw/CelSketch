@@ -691,16 +691,17 @@ export function renderStroke(
 
     const stamp=stroke.pressureMapping?.stamp;
     if(stamp?.frames.length){
-      visitStamp(stroke,stamp,(img,pt,x,y,w,h,angle)=>{
+      visitStamp(stroke,stamp,(img,pt,x,y,w,h,angle,weight)=>{
         if(!img.complete||!img.naturalWidth)return;
-        ctx.globalAlpha=baseOp*inkPressure(stroke,pt.pressure??1,1,pt);
-        if(!angle){
+        ctx.globalAlpha=baseOp*weight*inkPressure(stroke,pt.pressure??1,1,pt);
+        if(!angle&&!stroke.mirroredStampWidth){
           ctx.drawImage(img,x-w/2,y-h/2,w,h);
           return;
         }
         ctx.save();
         ctx.translate(x,y);
         ctx.rotate(angle);
+        if(stroke.mirroredStampWidth)ctx.scale(-1,1);
         ctx.drawImage(img,-w/2,-h/2,w,h);
         ctx.restore();
       });

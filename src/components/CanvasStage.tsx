@@ -1896,6 +1896,7 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
             if (symmetryMode === 'vertical' && effectiveDraft.points.length > 0 && effectiveDraft.tool !== 'gradient') {
               renderStroke(lctx, {
                 ...effectiveDraft,
+                mirroredStampWidth: effectiveDraft.pressureMapping?.stamp ? canvasWidth : undefined,
                 points: effectiveDraft.points.map((p) => ({ ...p, x: canvasWidth - p.x }))
               });
             }
@@ -3675,6 +3676,7 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
         const mirrored: Stroke = {
           ...committed,
           id: `${committed.id}-sym`,
+          mirroredStampWidth: committed.pressureMapping?.stamp ? canvasWidth : undefined,
           points: committed.points.map((p) => ({
             ...p,
             x: canvasWidth - p.x

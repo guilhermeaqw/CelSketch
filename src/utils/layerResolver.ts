@@ -43,10 +43,25 @@ export function getInterpolatedLayerTransform(
   };
 }
 
+// Keep an export's decoded images alive independently of the interactive LRU.
+const exportsInProgress=new Set<Map<string,HTMLImageElement>>();
+export function exportImages(){
+  const held=new Map<string,HTMLImageElement>();
+  exportsInProgress.add(held);
+  return {
+    preload:(layers:DrawingLayer[],start:number,end:number)=>preloadFrameImages(layers,start,end,held),
+    release(){exportsInProgress.delete(held);held.clear()}
+  };
+}
+
 const MAX_IMAGE_CACHE = 480;
 const imageCache = new Map<string, HTMLImageElement>();
 
 export function getCachedImage(dataUrl: string): HTMLImageElement {
+  for(const held of exportsInProgress){
+    const cached=held.get(dataUrl);
+    if(cached)return cached;
+  }
   let img = imageCache.get(dataUrl);
   if (img) {
     // Refresh LRU order
@@ -75,7 +90,7 @@ export function getCachedImage(dataUrl: string): HTMLImageElement {
 export async function preloadFrameImages(
   layers: DrawingLayer[],
   startFrame?: number,
-  endFrame?: number
+  endFrame?: number, held?:Map<string,HTMLImageElement>
 ): Promise<void> {
   const urls = new Set<string>();
   for (const layer of layers) {
@@ -88,7 +103,9 @@ export async function preloadFrameImages(
         continue;
       }
       for (const st of strokes || []) {
-        st.pressureMapping?.stamp?.frames.forEach(url=>urls.add(url));
+        const stamp=st.pressureMapping?.stamp;
+        stamp?.frames.forEach(url=>urls.add(url));
+        stamp?.overlays?.forEach(layer=>layer.frames.forEach(url=>urls.add(url)));
         if (st.tool === 'image' && st.imageDataUrl) {
           urls.add(st.imageDataUrl);
         }
@@ -101,6 +118,7 @@ export async function preloadFrameImages(
       (url) =>
         new Promise<void>((resolve) => {
           const img = getCachedImage(url);
+          held?.set(url,img);
           if (img.complete && img.naturalWidth > 0) {
             resolve();
             return;
