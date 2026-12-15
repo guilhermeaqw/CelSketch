@@ -3,18 +3,14 @@
 ## Pendentes
 
 ### Próximo passo · Pincéis
-- [ ] Capturar uma área por atalho para carimbar e misturar cores com o Mixer Brush.
-- [ ] Conferir os arquivos finais de exportação com carimbos grandes em PNG, GIF e vídeo.
+- [ ] Validar MP4 nativo em máquinas onde o gravador gera vídeo vazio.
 
 ### Acesso e cores
-- [ ] Buscar e executar comandos por atalho global, com categorias e teclas visíveis.
 - [ ] Definir atalhos pelo botão direito em comandos, ferramentas e painéis, avisando sobre conflitos.
 - [ ] Revisar com UI/UX como forma, cursor e resposta visual indicam o que dá para clicar e arrastar.
-- [ ] Alternar o centro da roda de matiz entre triângulo, quadrado e seletor 3D.
-- [ ] Alternar controles sob a roda entre HSL (padrão), RGB, HSV e Lab.
 
 ### Camadas e composição
-- [ ] Criar ajustes não destrutivos de curvas e desfoque gaussiano com duplo clique para editar e máscara de recorte.
+- [ ] Criar camadas de ajuste independentes com curvas multiponto, desfoque e máscara de recorte.
 - [ ] Alternar entre lista e grafo de camadas, combinando ajustes, texturas e efeitos animados.
 
 ### Tela e padrões
@@ -54,6 +50,15 @@
 ---
 
 ## Concluídas
+
+### 1.26.35
+
+- [x] Capturar uma área por atalho para carimbar e misturar cores com o Mixer Brush.
+- [x] Buscar e executar comandos por atalho global, com categorias e teclas visíveis.
+- [x] Alternar o centro da roda de matiz entre triângulo, quadrado e seletor 3D.
+- [x] Alternar controles sob a roda entre HSL (padrão), RGB, HSV e Lab.
+- [x] Editar curva tonal de três pontos e desfoque na própria camada sem alterar traços.
+- [x] Validar PNG, GIF e WebM com carimbos e tentar WebM se o MP4 sair vazio.
 
 ### 1.26.34
 

@@ -1,3 +1,4 @@
+import { LayerAdjustments } from './LayerAdjustments';
 import { useLayerDrag } from './useLayerDrag';
 import { LayerMenu, sizeKey } from './LayerMenu';
 import { editLayers } from '../store/editLayers';
@@ -20,6 +21,7 @@ export function IllustrationShelf() {
   const active = layers.find(layer => layer.id === activeId);
   const actions = useHarmonyStore.getState();
   const beginMove = useLayerDrag();
+  const [adjustId, setAdjustId] = useState<string | null>(null);
   const [editing,setEditing] = useState<string | null>(null);
   const selectedIds = useHarmonyStore(s=>s.selectedLayerIds);
   const selected = layers.filter(l=>selectedIds.includes(l.id) || l.id===activeId);
@@ -41,7 +43,7 @@ export function IllustrationShelf() {
         <button className="icon-btn" title="Nova camada" onClick={()=>actions.addLayer()}><Plus size={15}/></button>
         <button className="icon-btn" title="Nova pasta" onClick={()=>actions.addFolderLayer()}><Folder size={14}/></button>
       </div>
-      {active && <LayerMenu active={active} selected={selected} size={size} resize={n=>{setSize(n);localStorage.setItem(sizeKey,String(n));}}/>}
+      {active && <LayerMenu adjust={setAdjustId} active={active} selected={selected} size={size} resize={n=>{setSize(n);localStorage.setItem(sizeKey,String(n));}}/>}
     </div></header>
     {active && <div className="layer-properties" role="group" aria-label={`Propriedades de ${active.name}`}>
       <select aria-label="Modo de mesclagem" disabled={!drawing} value={selected.every(l=>(l.blendMode||'source-over')===(active.blendMode||'source-over')) ? active.blendMode || 'source-over' : 'mixed'} onChange={e=>editLayers(selected.map(l=>l.id),{blendMode:e.target.value as GlobalCompositeOperation})}>
@@ -61,7 +63,8 @@ export function IllustrationShelf() {
           : layer.type==='camera'?<Camera size={14}/>:layer.type==='drawing'?<>
             {layer.parentId && <i className="layer-indent" aria-hidden="true"/>}
             {layer.clippingMask && <span title="Máscara de recorte"><CornerDownRight size={12}/></span>}
-            <button className="layer-preview" aria-label={'Selecionar '+layer.name} onClick={e=>select(layer.id,e)}><LayerThumbnail layer={layer}/></button>
+            <button className="layer-preview" title={layer.locked ? layer.name : 'Duplo clique para ajustar a camada'}
+              onDoubleClick={()=>{if(!layer.locked)setAdjustId(layer.id);}} aria-label={'Selecionar '+layer.name} onClick={e=>select(layer.id,e)}><LayerThumbnail layer={layer}/></button>
           </>:<Layers size={14}/>}
         {layer.maskLayerId && layers.some(l=>l.id===layer.maskLayerId) && <span title={'Máscara · '+layers.find(l=>l.id===layer.maskLayerId)?.name}><Blend size={12}/></span>}
         {layer.alphaLock && <span title="Alfa travado"><Shield size={12}/></span>}
@@ -75,5 +78,6 @@ export function IllustrationShelf() {
           <button className="layer-name" title={layer.name+' · Duplo clique para renomear'} aria-pressed={selectedIds.includes(layer.id)} onClick={e=>select(layer.id,e)} onDoubleClick={()=>setEditing(layer.id)}>{layer.name}</button>}
       </div>)}
     </div></div>
+  {adjustId && <LayerAdjustments key={adjustId} id={adjustId} close={() => setAdjustId(null)} />}
   </section>;
 }

@@ -196,7 +196,7 @@ export const ExportModal: React.FC = () => {
           setIsError(true);
           setStatus(`Erro: ${res.error}`);
         } else {
-          setStatus(res.canceled ? '' : `${videoCodec.label} exportado!`);
+          setStatus(res.canceled ? '' : 'Vídeo exportado!');
         }
       }
     } catch (err: any) {

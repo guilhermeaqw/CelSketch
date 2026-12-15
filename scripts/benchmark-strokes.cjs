@@ -124,6 +124,44 @@ app.whenReady().then(async()=>{
     await js('window.done');
     return performance.now()-start;
   };
+  if(process.argv.includes('--mixer-check')){
+    const key=async(keyCode,modifiers=[])=>{
+      for(const type of ['keyDown','keyUp'])wc.sendInputEvent({type,keyCode,modifiers});
+      await pause(230);
+    };
+    await draw(0);await pause(350);
+    await key('F3');
+    if(!await js("!!document.querySelector('.command-palette[open]')"))throw Error('F3');
+    await wc.insertText('mixer');await pause(150);
+    if(!await js("document.querySelector('#command-results').innerText.includes('Mixer')"))throw Error('Mixer search');
+    await key('Enter');
+    for(let step=0;step<2;step++){
+      if(step)await key('I',['shift']);
+      if(!await js("!!document.querySelector('[data-mixer-picker]')"))throw Error('Picker '+step);
+      mouse('mouseDown',260,227);await pause(60);mouse('mouseMove',284,227);await pause(50);mouse('mouseUp',284,227);
+      await pause(450);
+      if(!await js("!!document.querySelector('.mixer-strip input')"))throw Error(await js("document.querySelector('.mixer-strip')?.innerText"));
+      const before=await ink();
+      await draw(step+1);await pause(500);
+      if(await ink()<=before)throw Error('No sampled ink');
+      await key('Escape');
+      if(await js("!!document.querySelector('.mixer-strip')"))throw Error('Mixer escape');
+    }
+    console.log('PASS search, Mixer Brush and Shift+I');w.destroy();app.exit(0);return;
+  }
+  if(process.argv.includes('--colors-check')){
+    for(const name of ['Quadrado','Esfera 3D','Triângulo']){
+      const button="document.querySelector('button[aria-label="+JSON.stringify(name)+"]')";
+      await js(button+'.click()');await pause(160);
+      if(!await js(button+".getAttribute('aria-pressed')==='true'"))throw Error(name);
+    }
+    for(const name of ['RGB','Lab','HSV','HSL']){
+      const button="Array.from(document.querySelectorAll('[aria-label=\"Modelo de cor\"] button')).find(b=>b.textContent==="+JSON.stringify(name)+")";
+      await js(button+'.click()');await pause(120);
+      if(!await js(button+".getAttribute('aria-pressed')==='true'"))throw Error(name);
+    }
+    console.log('PASS three fields and four slider modes');w.destroy();app.exit(0);return;
+  }
   if(process.argv.includes('--ui-check')){
     const click=async (selector,label='')=>{
       await js("Array.from(document.querySelectorAll("+JSON.stringify(selector)+")).find(b=>b.textContent.includes("+JSON.stringify(label)+")).click()");

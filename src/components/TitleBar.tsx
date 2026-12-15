@@ -2,6 +2,7 @@ import { names, panels, useLayoutStore } from '../store/panelLayout';
 import './TopToolbar.css';
 import { RecentProjectsDialog } from './RecentProjectsDialog';
 import { TitleMenu } from './TitleMenu';
+import { CommandPalette } from './CommandPalette';
 import { PenTool as WorkspacePen } from 'lucide-react';
 import React, { useState, useRef, useEffect } from 'react';
 import {
@@ -31,7 +32,11 @@ import { useStudio, preference, remember } from '../store/illustration';
 
 import { formatShortcutLabel } from '../utils/shortcuts';
 
-export const TitleBar: React.FC<{ onOpenWheel: () => void }> = ({ onOpenWheel }) => {
+export const TitleBar: React.FC<{
+  onOpenWheel: () => void;
+  onToggleFocus: () => void;
+  commandsBlocked: boolean;
+}> = ({ onOpenWheel, onToggleFocus, commandsBlocked }) => {
   const [supportExpanded, setSupportExpanded] = useState(true);
   const wheelKey = useHarmonyStore(s => s.customShortcuts.tool_wheel);
   const hasStudy = useHarmonyStore(s => Boolean(s.study));
@@ -520,6 +525,19 @@ export const TitleBar: React.FC<{ onOpenWheel: () => void }> = ({ onOpenWheel })
         </div>
 
         <div className="no-drag" style={{display:'flex',alignItems:'center'}}>
+          <CommandPalette blocked={commandsBlocked || showRecents}
+            prepare={()=>{setOpenMenu(null);setOpenPopover(null)}}
+            wheel={onOpenWheel} focus={onToggleFocus}
+            files={[
+              {label:'Novo projeto',shortcut:'Ctrl+N',run:handleNewScene},
+              {label:'Abrir projeto',shortcut:'Ctrl+O',run:handleOpen},
+              {label:'Projetos recentes',run:()=>setShowRecents(true)},
+              {label:'Salvar',shortcut:'Ctrl+S',run:()=>handleSave('save')},
+              {label:'Salvar como…',shortcut:'Ctrl+Shift+S',run:()=>handleSave('saveAs')},
+              {label:'Importar imagem ou ilustração',run:handleImportArtwork},
+              {label:'Importar áudio',run:handleImportAudio},
+              {label:'Exportar animação ou imagem',run:()=>setExportModalOpen(true)}
+            ]}/>
           <div ref={layoutRef} className="layout-trigger">
             <TitleMenu name="layout" label="Layout" openMenu={openMenu} setOpenMenu={setOpenMenu} width={224}>
               {(['animation','illustration'] as const).map(space => <button role="menuitem" key={space} className="dropdown-item" onClick={() => { useStudio.getState().switchWorkspace(space); setOpenMenu(null); }}>

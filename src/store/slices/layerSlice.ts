@@ -390,7 +390,7 @@ export const createLayerSlice = (set: HarmonySet, _get: HarmonyGet) => ({
         Boolean(top.clippingMask) ||
         top.opacity < 0.999 ||
         Boolean(top.blendMode && top.blendMode !== 'source-over') ||
-        Boolean(top.effects && (top.effects.blur > 0 || top.effects.glow > 0 || top.effects.dropShadow)) ||
+        Boolean(top.effects && ((top.effects.curveMid??128)!==128 || top.effects.blur > 0 || top.effects.glow > 0 || top.effects.dropShadow)) ||
         Boolean(top.keyframes && Object.keys(top.keyframes).length > 0) ||
         Object.values(top.frames).some((sts) =>
           sts.some((st) => st.tool === 'eraser' || st.tool === 'erase_poly' || st.alphaLock)
@@ -496,7 +496,7 @@ export const createLayerSlice = (set: HarmonySet, _get: HarmonyGet) => ({
           Boolean(top.clippingMask) ||
           top.opacity < 0.999 ||
           Boolean(top.blendMode && top.blendMode !== 'source-over') ||
-          Boolean(top.effects && (top.effects.blur > 0 || top.effects.glow > 0 || top.effects.dropShadow)) ||
+          Boolean(top.effects && ((top.effects.curveMid??128)!==128 || top.effects.blur > 0 || top.effects.glow > 0 || top.effects.dropShadow)) ||
           Boolean(top.keyframes && Object.keys(top.keyframes).length > 0) ||
           Object.values(top.frames).some((sts) =>
             sts.some((st) => st.tool === 'eraser' || st.tool === 'erase_poly' || st.alphaLock)

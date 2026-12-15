@@ -1,6 +1,7 @@
 import { Contrast } from 'lucide-react';
 import { useHarmonyStore } from '../../store/useHarmonyStore';
 import React from 'react';
+import { ColorSliders } from './ColorSliders';
 import { ColorWheel } from '../ColorWheel';
 
 function ValuesButton(){
@@ -31,6 +32,7 @@ export const ColorPanelTab: React.FC<ColorPanelTabProps> = ({
       onChange={onChangeColor}
       onCommit={onPushRecentColor}
     />
+    <ColorSliders hex={activeColor} onChange={onChangeColor} onCommit={onPushRecentColor} />
 
     <div
       style={{

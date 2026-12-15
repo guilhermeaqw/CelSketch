@@ -1,3 +1,4 @@
+import { LayerAdjustments } from './LayerAdjustments';
 import { useLayerDrag } from './useLayerDrag';
 import { LayerThumbnail } from './LayerThumbnail';
 import './TimelinePanel.css';
@@ -92,6 +93,7 @@ export const TimelinePanel: React.FC<{ hidden?: boolean }> = ({ hidden = false }
   const [editingLayerId, setEditingLayerId] = useState<string | null>(null);
   const [editingName, setEditingName] = useState('');
   const [frameMenu, setFrameMenu] = useState<{ x: number; y: number; layerId: string; frame: number } | null>(null);
+  const [adjustId, setAdjustId] = useState<string | null>(null);
   const [layerMenu, setLayerMenu] = useState<{ x: number; y: number; layerId: string } | null>(null);
   const frameMenuRef = useRef<HTMLDivElement>(null);
   const layerMenuRef = useRef<HTMLDivElement>(null);
@@ -1084,7 +1086,12 @@ export const TimelinePanel: React.FC<{ hidden?: boolean }> = ({ hidden = false }
                     }}
                   />
 
-                  {layer.type === 'drawing' && <LayerThumbnail layer={layer} />}
+                  {layer.type === 'drawing' && (
+                    <span title={layer.locked ? layer.name : 'Duplo clique para ajustar a camada'}
+                      onDoubleClick={() => { if (!layer.locked) setAdjustId(layer.id); }}>
+                      <LayerThumbnail layer={layer} />
+                    </span>
+                  )}
                   {editingLayerId === layer.id ? (
                     <input
                       autoFocus
@@ -1842,6 +1849,7 @@ export const TimelinePanel: React.FC<{ hidden?: boolean }> = ({ hidden = false }
       )}
 
       {/* Right-Click Layer Context Menu (Merge Selected Ctrl+E, Clipping Mask Ctrl+Alt+G, etc.) */}
+      {adjustId && <LayerAdjustments key={adjustId} id={adjustId} close={() => setAdjustId(null)} />}
       {layerMenu && (() => {
         const targetLayer = layers.find((l) => l.id === layerMenu.layerId);
         if (!targetLayer) return null;
@@ -1859,15 +1867,21 @@ export const TimelinePanel: React.FC<{ hidden?: boolean }> = ({ hidden = false }
           !belowLayer.locked;
 
         const menuLeft = Math.max(8, Math.min(layerMenu.x, window.innerWidth - 265));
-        const menuTop = Math.max(8, Math.min(layerMenu.y, window.innerHeight - 250));
+        const menuTop = Math.max(8, Math.min(layerMenu.y, window.innerHeight - 290));
 
         return (
           <div
             ref={layerMenuRef}
             data-layer-context-menu="true"
             className="dropdown-menu"
-            style={{ position: 'fixed', left: menuLeft, top: menuTop, minWidth: 252, zIndex: 1600 }}
+            style={{ position: 'fixed', left: menuLeft, top: menuTop, minWidth: 252, maxHeight: 'calc(100vh - 16px)', overflowY: 'auto', zIndex: 1600 }}
           >
+            {targetLayer.type === 'drawing' && (
+              <button className="dropdown-item" disabled={targetLayer.locked} onClick={() => {
+                setLayerMenu(null);
+                setAdjustId(targetLayer.id);
+              }}>Ajustes da camada…</button>
+            )}
             {canMergeSelected && (
               <button
                 className="dropdown-item"

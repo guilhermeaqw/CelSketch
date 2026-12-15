@@ -1,4 +1,15 @@
-import React, { useRef, useEffect, useState, useCallback } from 'react';
+import React, { useRef, useEffect, useState } from 'react';
+
+import { Triangle, Square, Orbit } from 'lucide-react';
+import { preference, remember } from '../store/illustration';
+import { drawField, marker, pickSV, type FieldMode } from './colorWheelField';
+
+const modeKey = 'colorWheel.mode';
+const modes = [
+  ['triangle', 'Triângulo', Triangle],
+  ['square', 'Quadrado', Square],
+  ['sphere', 'Esfera 3D', Orbit],
+] as const;
 
 interface ColorWheelProps {
   hex: string;
@@ -68,16 +79,17 @@ const CX = WHEEL_SIZE / 2;
 const CY = WHEEL_SIZE / 2;
 const OUTER_R = 92;
 const INNER_R = 72;
-const SQ_HALF = Math.floor(INNER_R * 0.68);
+const SCALE = 2;
 
 let cachedRingCanvas: HTMLCanvasElement | null = null;
 function getHueRingCanvas(): HTMLCanvasElement {
   if (cachedRingCanvas) return cachedRingCanvas;
   const c = document.createElement('canvas');
-  c.width = WHEEL_SIZE;
-  c.height = WHEEL_SIZE;
+  c.width = WHEEL_SIZE * SCALE;
+  c.height = WHEEL_SIZE * SCALE;
   const ctx = c.getContext('2d');
   if (ctx) {
+    ctx.scale(SCALE, SCALE);
     for (let deg = 0; deg < 360; deg += 1) {
       const startAngle = ((deg - 1) * Math.PI) / 180;
       const endAngle = ((deg + 1) * Math.PI) / 180;
@@ -95,7 +107,11 @@ function getHueRingCanvas(): HTMLCanvasElement {
 export const ColorWheel: React.FC<ColorWheelProps> = ({ hex, onChange, onCommit }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [hsv, setHsv] = useState(() => hexToHsv(hex, 210));
-  const [dragMode, setDragMode] = useState<'none' | 'ring' | 'square'>('none');
+  const [field, setField] = useState<FieldMode>(() => {
+    const saved = preference<string>(modeKey, 'triangle');
+    return saved === 'sphere' || saved === 'square' ? saved : 'triangle';
+  });
+  const drag = useRef<{ id: number; mode: 'ring' | 'field' } | null>(null);
   const [hexDraft, setHexDraft] = useState(hex.toUpperCase());
   const hsvRef = useRef(hsv);
   hsvRef.current = hsv;
@@ -115,134 +131,69 @@ export const ColorWheel: React.FC<ColorWheelProps> = ({ hex, onChange, onCommit 
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
+    ctx.setTransform(SCALE, 0, 0, SCALE, 0, 0);
     ctx.clearRect(0, 0, WHEEL_SIZE, WHEEL_SIZE);
+    ctx.drawImage(getHueRingCanvas(), 0, 0, WHEEL_SIZE, WHEEL_SIZE);
+    const rad = hsv.h * Math.PI / 180;
+    ctx.save();
+    ctx.translate(CX, CY);
+    if (field === 'triangle') ctx.rotate(rad);
+    drawField(ctx, field, hsvToHex(hsv.h, 1, 1));
+    const { x, y } = marker(field, hsv.s, hsv.v);
+    indicatorAt(ctx, x, y);
+    ctx.restore();
 
-    // 1. Blit cached Hue Ring (O(1))
-    ctx.drawImage(getHueRingCanvas(), 0, 0);
-
-    // 2. Draw Inner SV Square
-    const sqX = CX - SQ_HALF;
-    const sqY = CY - SQ_HALF;
-    const sqSize = SQ_HALF * 2;
-
-    ctx.fillStyle = `hsl(${hsv.h}, 100%, 50%)`;
-    ctx.fillRect(sqX, sqY, sqSize, sqSize);
-
-    const whiteGrad = ctx.createLinearGradient(sqX, sqY, sqX + sqSize, sqY);
-    whiteGrad.addColorStop(0, 'rgba(255,255,255,1)');
-    whiteGrad.addColorStop(1, 'rgba(255,255,255,0)');
-    ctx.fillStyle = whiteGrad;
-    ctx.fillRect(sqX, sqY, sqSize, sqSize);
-
-    const blackGrad = ctx.createLinearGradient(sqX, sqY, sqX, sqY + sqSize);
-    blackGrad.addColorStop(0, 'rgba(0,0,0,0)');
-    blackGrad.addColorStop(1, 'rgba(0,0,0,1)');
-    ctx.fillStyle = blackGrad;
-    ctx.fillRect(sqX, sqY, sqSize, sqSize);
-
-    ctx.strokeStyle = '#181818';
-    ctx.lineWidth = 1.5;
-    ctx.strokeRect(sqX, sqY, sqSize, sqSize);
-
-    // 3. Hue Ring Indicator
-    const rad = (hsv.h * Math.PI) / 180;
+    function indicatorAt(context: CanvasRenderingContext2D, x: number, y: number) {
+      context.beginPath();
+      context.arc(x, y, 5.5, 0, Math.PI * 2);
+      context.strokeStyle = '#fff';
+      context.lineWidth = 2;
+      context.stroke();
+      context.beginPath();
+      context.arc(x, y, 7, 0, Math.PI * 2);
+      context.strokeStyle = '#000';
+      context.lineWidth = 1;
+      context.stroke();
+    }
     const ringMid = (OUTER_R + INNER_R) / 2;
     const hx = CX + Math.cos(rad) * ringMid;
     const hy = CY + Math.sin(rad) * ringMid;
-    ctx.beginPath();
-    ctx.arc(hx, hy, 5.5, 0, Math.PI * 2);
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 2;
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(hx, hy, 7, 0, Math.PI * 2);
-    ctx.strokeStyle = '#000000';
-    ctx.lineWidth = 1;
-    ctx.stroke();
+    indicatorAt(ctx, hx, hy);
+  }, [hsv, field]);
 
-    // 4. SV Square Indicator
-    const sx = sqX + hsv.s * sqSize;
-    const sy = sqY + (1 - hsv.v) * sqSize;
-    ctx.beginPath();
-    ctx.arc(sx, sy, 5.5, 0, Math.PI * 2);
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 2;
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(sx, sy, 7, 0, Math.PI * 2);
-    ctx.strokeStyle = '#000000';
-    ctx.lineWidth = 1;
-    ctx.stroke();
-  }, [hsv]);
-
-  const updateFromPointer = useCallback(
-    (clientX: number, clientY: number, mode: 'ring' | 'square') => {
-      const canvas = canvasRef.current;
-      if (!canvas) return;
-      const rect = canvas.getBoundingClientRect();
-      const scaleX = WHEEL_SIZE / Math.max(1, rect.width);
-      const scaleY = WHEEL_SIZE / Math.max(1, rect.height);
-      const x = (clientX - rect.left) * scaleX;
-      const y = (clientY - rect.top) * scaleY;
-
-      if (mode === 'ring') {
-        const angle = Math.atan2(y - CY, x - CX);
-        let deg = (angle * 180) / Math.PI;
-        if (deg < 0) deg += 360;
-        const next = { ...hsvRef.current, h: deg };
-        setHsv(next);
-        onChange(hsvToHex(next.h, next.s, next.v));
-      } else if (mode === 'square') {
-        const sqX = CX - SQ_HALF;
-        const sqY = CY - SQ_HALF;
-        const sqSize = SQ_HALF * 2;
-        const s = Math.max(0, Math.min(1, (x - sqX) / sqSize));
-        const v = Math.max(0, Math.min(1, 1 - (y - sqY) / sqSize));
-        const next = { ...hsvRef.current, s, v };
-        setHsv(next);
-        onChange(hsvToHex(next.h, next.s, next.v));
-      }
-    },
-    [onChange]
-  );
-
-  const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (e.button !== 0) return;
-    e.currentTarget.setPointerCapture(e.pointerId);
+  const updateFromPointer = (e: React.PointerEvent<HTMLCanvasElement>, start = false) => {
     const rect = e.currentTarget.getBoundingClientRect();
-    const x = ((e.clientX - rect.left) * WHEEL_SIZE) / Math.max(1, rect.width);
-    const y = ((e.clientY - rect.top) * WHEEL_SIZE) / Math.max(1, rect.height);
-    const dist = Math.hypot(x - CX, y - CY);
-
-    if (dist >= INNER_R - 4 && dist <= OUTER_R + 6) {
-      setDragMode('ring');
-      updateFromPointer(e.clientX, e.clientY, 'ring');
-    } else if (
-      x >= CX - SQ_HALF - 4 &&
-      x <= CX + SQ_HALF + 4 &&
-      y >= CY - SQ_HALF - 4 &&
-      y <= CY + SQ_HALF + 4
-    ) {
-      setDragMode('square');
-      updateFromPointer(e.clientX, e.clientY, 'square');
+    const x = (e.clientX - rect.left) * WHEEL_SIZE / Math.max(1, rect.width) - CX;
+    const y = (e.clientY - rect.top) * WHEEL_SIZE / Math.max(1, rect.height) - CY;
+    const current = hsvRef.current;
+    const angle = field === 'triangle' ? current.h * Math.PI / 180 : 0;
+    const localX = x * Math.cos(angle) + y * Math.sin(angle);
+    const localY = y * Math.cos(angle) - x * Math.sin(angle);
+    const sv = pickSV(field, localX, localY);
+    if (start) {
+      if (drag.current || e.button !== 0) return;
+      const distance = Math.hypot(x, y);
+      const hit = marker(field, sv.s, sv.v);
+      const inside = Math.hypot(localX-hit.x, localY-hit.y) <= 4;
+      if (!inside && (distance < INNER_R - 3 || distance > OUTER_R + 6)) return;
+      drag.current = { id: e.pointerId, mode: inside ? 'field' : 'ring' };
+      e.currentTarget.setPointerCapture(e.pointerId);
     }
-  };
-
-  const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (dragMode === 'none') return;
-    updateFromPointer(e.clientX, e.clientY, dragMode);
+    if (drag.current?.id !== e.pointerId) return;
+    const next = drag.current.mode === 'ring'
+      ? { ...current, h: (Math.atan2(y, x) * 180 / Math.PI + 360) % 360 }
+      : { ...current, ...sv };
+    hsvRef.current = next;
+    setHsv(next);
+    onChange(hsvToHex(next.h, next.s, next.v));
   };
 
   const handlePointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (dragMode !== 'none') {
-      try {
-        e.currentTarget.releasePointerCapture(e.pointerId);
-      } catch {
-        // ignore
-      }
-      setDragMode('none');
-      onCommit?.(hsvToHex(hsvRef.current.h, hsvRef.current.s, hsvRef.current.v));
-    }
+    if (drag.current?.id !== e.pointerId) return;
+    drag.current = null;
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
+    const { h, s, v } = hsvRef.current;
+    onCommit?.(hsvToHex(h, s, v));
   };
 
   const commitHexInput = () => {
@@ -260,15 +211,25 @@ export const ColorWheel: React.FC<ColorWheelProps> = ({ hex, onChange, onCommit 
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, padding: '8px 0' }}>
+      <div role="group" aria-label="Formato do seletor de cores" style={{ display: 'flex', gap: 2 }}>
+        {modes.map(([mode, label, Icon]) => (
+          <button key={mode} type="button" aria-label={label} title={label}
+            aria-pressed={field === mode} className={field === mode ? 'icon-btn active' : 'icon-btn'}
+            onClick={() => { setField(mode); remember(modeKey, mode); }}>
+            <Icon size={15} aria-hidden="true" />{mode === 'sphere' && '3D'}
+          </button>
+        ))}
+      </div>
       <canvas
         ref={canvasRef}
-        width={WHEEL_SIZE}
-        height={WHEEL_SIZE}
-        onPointerDown={handlePointerDown}
-        onPointerMove={handlePointerMove}
+        width={WHEEL_SIZE * SCALE}
+        height={WHEEL_SIZE * SCALE}
+        onPointerDown={e => updateFromPointer(e, true)}
+        onPointerMove={e => { if (drag.current) updateFromPointer(e); }}
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerUp}
-        style={{ cursor: 'crosshair', touchAction: 'none', maxWidth: '100%', height: 'auto' }}
+        onLostPointerCapture={handlePointerUp}
+        style={{ width: WHEEL_SIZE, cursor: 'crosshair', touchAction: 'none', maxWidth: '100%', height: 'auto' }}
       />
       <div style={{ display: 'flex', alignItems: 'center', gap: 6, width: '100%', padding: '0 10px' }}>
         <div

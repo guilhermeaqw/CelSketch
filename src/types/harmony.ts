@@ -147,6 +147,7 @@ export interface LayerTransformKeyframe {
 }
 
 export interface LayerEffects {
+  curveMid?: number;
   blur: number;
   glow: number;
   glowColor: string;

@@ -1,0 +1,6 @@
+.mixer-picker{position:absolute;inset:0;z-index:40;cursor:crosshair;touch-action:none}
+.mixer-picker span{position:fixed;border-radius:50%;border:1px solid white;box-shadow:0 0 0 1px #15151e;pointer-events:none}
+.mixer-strip{position:absolute;top:10px;left:50%;transform:translateX(-50%);z-index:41;background:#202028;color:#eee;border:1px solid #ffffff20;box-shadow:0 4px 16px #0004;border-radius:10px;display:flex;align-items:center;gap:8px;padding:5px 9px;font-size:12px;white-space:nowrap}
+.mixer-strip button,.mixer-strip label{display:flex;align-items:center;gap:6px}
+.mixer-strip button{color:inherit;background:none;border:0;padding:4px;cursor:pointer}
+.mixer-strip input{width:72px}

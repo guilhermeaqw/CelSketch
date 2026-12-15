@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Copy, FolderPlus, FolderMinus, Eye, Lock, Trash2, MoreHorizontal } from 'lucide-react';
+import { SlidersHorizontal, Copy, FolderPlus, FolderMinus, Eye, Lock, Trash2, MoreHorizontal } from 'lucide-react';
 import { useHarmonyStore } from '../store/useHarmonyStore';
 import { editLayers } from '../store/editLayers';
 import type { DrawingLayer } from '../types/harmony';
@@ -7,8 +7,8 @@ import type { DrawingLayer } from '../types/harmony';
 export const sizes = ['Pequena','Média','Grande'] as const;
 export const sizeKey = 'studio.layerThumbnailSize';
 
-export function LayerMenu({active, selected, size, resize}: {
-  active:DrawingLayer; selected:DrawingLayer[]; size:number; resize:(size:number)=>void
+export function LayerMenu({adjust, active, selected, size, resize}: {
+  adjust:(id:string)=>void; active:DrawingLayer; selected:DrawingLayer[]; size:number; resize:(size:number)=>void
 }) {
   const panel = useRef<HTMLDivElement|null>(null);
   const [open,setOpen] = useState(false);
@@ -38,6 +38,9 @@ export function LayerMenu({active, selected, size, resize}: {
       {...{popover:'auto'}} id="layer-options" className="layer-pop" role="group" aria-label="Opções da camada"
       onKeyDown={e=>e.stopPropagation()}>
       <strong>{multi ? ids.length+' camadas' : active.name}</strong>
+      {active.type==='drawing' && !multi && <button disabled={active.locked} onClick={()=>run(()=>adjust(active.id))}>
+        <SlidersHorizontal/>Ajustes da camada…
+      </button>}
       {paint && <>
         <button onClick={()=>run(()=>editLayers(ids,{group:'new'}))}><FolderPlus/>Agrupar</button>
         {!!folders.length && <label>Pasta<select value={folder} onChange={e=>run(()=>editLayers(ids,{folderId:e.target.value||null}))}>

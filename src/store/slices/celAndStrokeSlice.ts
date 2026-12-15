@@ -356,11 +356,14 @@ export const createCelAndStrokeSlice = (set: HarmonySet, _get: HarmonyGet) => ({
     })),
   setLayerEffects: (id, effects) =>
     set((s) => ({
+      undoStack: [...s.undoStack.slice(-39),makeSnapshot(s)],
+      redoStack: [],
       layers: s.layers.map((l) =>
         l.id === id
           ? {
               ...l,
               effects: {
+                curveMid: l.effects?.curveMid,
                 blur: l.effects?.blur ?? 0,
                 glow: l.effects?.glow ?? 0,
                 glowColor: l.effects?.glowColor ?? '#38bdf8',

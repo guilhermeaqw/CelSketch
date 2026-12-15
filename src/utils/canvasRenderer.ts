@@ -1,3 +1,4 @@
+import { applyTonalCurve } from './tonalCurve';
 import { visitStamp } from './stampGeometry';
 import {evaluate} from './brushProgram';
 import { isSmudge } from './brushCatalog';
@@ -1583,7 +1584,7 @@ export function renderFrameToCanvas(
     targetCtx.translate(width / 2 + kf.x, height / 2 + kf.y);
     targetCtx.rotate((kf.rotation * Math.PI) / 180);
     targetCtx.scale(kf.scale, kf.scale);
-    targetCtx.drawImage(layerCanvas, -width / 2, -height / 2);
+    targetCtx.drawImage(applyTonalCurve(layerCanvas,layer.effects?.curveMid), -width / 2, -height / 2);
     targetCtx.restore();
     return true;
   };

@@ -7,7 +7,7 @@ function sanitizeExportName(name: string): string {
   return cleaned || 'CelSketch';
 }
 
-export function pickSupportedVideoCodec(): { mimeType: string; ext: 'mp4' | 'webm'; label: string } {
+export function pickSupportedVideoCodec(webmOnly=false): { mimeType: string; ext: 'mp4' | 'webm'; label: string } {
   const candidates: { mimeType: string; ext: 'mp4' | 'webm'; label: string }[] = [
     { mimeType: 'video/mp4;codecs=avc1.42E01E', ext: 'mp4', label: 'MP4 Video' },
     { mimeType: 'video/mp4', ext: 'mp4', label: 'MP4 Video' },
@@ -16,6 +16,7 @@ export function pickSupportedVideoCodec(): { mimeType: string; ext: 'mp4' | 'web
     { mimeType: 'video/webm', ext: 'webm', label: 'WebM Video' }
   ];
   for (const c of candidates) {
+    if(webmOnly && c.ext!=='webm')continue;
     if (typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(c.mimeType)) {
       return c;
     }
@@ -493,7 +494,8 @@ export async function exportVideoAnimation(
   height: number,
   projectName: string,
   onProgress?: (msg: string) => void,
-  postProcess?: PostProcessSettings | null
+  postProcess?: PostProcessSettings | null,
+  webmOnly=false
 ): Promise<{ canceled?: boolean; filePath?: string; error?: string }> {
   if (!window.harmonyAPI) return { canceled: true };
   const sFrame = Math.min(startFrame, endFrame);
@@ -526,7 +528,7 @@ export async function exportVideoAnimation(
       }
     };
 
-    const codec = pickSupportedVideoCodec();
+    const codec = pickSupportedVideoCodec(webmOnly);
     const safeFps = Math.max(1, fps);
     stream = canvas.captureStream(0);
     let videoTrack = stream.getVideoTracks()[0] as MediaStreamTrack & { requestFrame?: () => void };
@@ -575,6 +577,15 @@ export async function exportVideoAnimation(
 
     if (recorder.state !== 'inactive') recorder.stop();
     const blob = await donePromise;
+    if (!blob.size) {
+      if(codec.ext==='mp4'){
+        onProgress?.('MP4 indisponível. Preparando WebM…');
+        stream.getTracks().forEach(t=>t.stop());
+        images.release();
+        return exportVideoAnimation(layers,startFrame,endFrame,fps,width,height,projectName,onProgress,postProcess,true);
+      }
+      throw new Error('O gravador não produziu vídeo. Nenhum arquivo foi salvo.');
+    }
     const buffer = await blob.arrayBuffer();
 
     const safeName = sanitizeExportName(projectName);

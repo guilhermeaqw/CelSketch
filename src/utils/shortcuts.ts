@@ -1,6 +1,7 @@
 export type ShortcutActionId =
   | 'tool_brush'
   | 'tool_smudge'
+  | 'mixer_sample'
   | 'tool_eraser'
   | 'tool_pencil'
   | 'tool_paint'
@@ -58,6 +59,7 @@ export const SHORTCUT_DEFINITIONS: ShortcutDefinition[] = [
   { id: 'tool_zoom', label: 'Lupa (Zoom)', category: 'Ferramentas', defaultKey: 'z' },
 
   // Pincel & Tela
+  { id: 'mixer_sample', label: 'Capturar área para o Mixer Brush', category: 'Pincel & Tela', defaultKey: 'shift+i' },
   { id: 'brush_size_dec', label: 'Diminuir Tamanho do Pincel', category: 'Pincel & Tela', defaultKey: 'BracketLeft' },
   { id: 'brush_size_inc', label: 'Aumentar Tamanho do Pincel', category: 'Pincel & Tela', defaultKey: 'BracketRight' },
   { id: 'swap_colors', label: 'Trocar Cor Principal / Secundária', category: 'Pincel & Tela', defaultKey: 'x' },
@@ -100,8 +102,9 @@ export function loadCustomShortcuts(): ShortcutMap {
         if(parsed.tool_lasso==='q')parsed.tool_lasso=used.includes('a')?'q':'a';
         if(Object.values(parsed).includes('q'))defaults.tool_smudge='';
       }
+      if(!('mixer_sample' in parsed)&&Object.values(parsed).includes(defaults.mixer_sample))defaults.mixer_sample='';
       for (const def of SHORTCUT_DEFINITIONS) {
-        if (typeof parsed[def.id] === 'string' && (parsed[def.id].trim()||def.id==='tool_smudge')) {
+        if (typeof parsed[def.id] === 'string' && (parsed[def.id].trim()||def.id==='tool_smudge'||def.id==='mixer_sample')) {
           defaults[def.id] = parsed[def.id].trim();
         }
       }

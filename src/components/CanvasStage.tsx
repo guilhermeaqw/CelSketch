@@ -1,3 +1,6 @@
+import { MixerBrush } from './MixerBrush';
+import { linear } from '../utils/responseCurve';
+import { applyTonalCurve } from '../utils/tonalCurve';
 import { visitStamp } from '../utils/stampGeometry';
 import { useOutputCurve } from '../store/pressureCurves';
 import { response } from '../utils/responseCurve';
@@ -1465,6 +1468,7 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
     return el ? mapPointer(clientX, clientY, containerRectRef.current || el.getBoundingClientRect()) : {x:0,y:0};
   }, [mapPointer]);
 
+  const [mixerStamp,setMixerStamp]=useState<import("../utils/stampLibrary").Stamp>();
   const editingStudy = studyScene !== null && studyScene === activeSceneId;
   useEffect(() => { editStudy(null); }, [activeSceneId]);
   useEffect(() => { clearPlaybackCache(); }, [study, studyImage, editingStudy, clearPlaybackCache]);
@@ -1917,6 +1921,7 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
 
         const kf = getInterpolatedLayerTransform(layer, currentFrame);
         const effOpacity = getLayerEffectiveOpacity(layer, layers, currentFrame);
+        sourceCanvas=applyTonalCurve(sourceCanvas,layer.effects?.curveMid);
         const lightTableDim = !asMask && lightTable && !isCurrent ? 0.3 : 1;
 
         const filters: string[] = [];
@@ -2981,6 +2986,9 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
         polygonSides:
           effectiveTool === 'polygon' || effectiveTool === 'star' ? polygonSides : undefined
       };
+      if(effectiveTool==='brush'&&mixerStamp){
+        newStroke.pressureMapping={stamp:mixerStamp,size:usePressure?brushCurve:linear,opacity:linear,originalInk:true};
+      }
       const mapping=newStroke.pressureMapping;
       timedStart.current=mapping?.stamp||mapping?.shapeCode?.some(n=>n.kind==='time')||mapping?.sizeCode?.some(n=>n.kind==='time')||mapping?.inkCode?.some(n=>n.kind==='time')?e.timeStamp:null;
       if(timedStart.current!==null)pt.elapsedMs=0;
@@ -4055,6 +4063,8 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
         background: '#141417'
       }}
     >
+      <MixerBrush map={screenToCanvas} setStamp={setMixerStamp}
+        blocked={editingStudy||transformActive||isPlaying||isDrawing||cropMode}/>
       {/* High-Fidelity Rec.709 Luminance Grayscale SVG Filter (Ctrl+Y) */}
       <svg style={{ position: 'absolute', width: 0, height: 0 }}>
         <filter id="nexo-rec709-grayscale">

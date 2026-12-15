@@ -15,6 +15,7 @@ import './DrawingChrome.css';
 import { Maximize2, Plus, X } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { TitleBar } from './components/TitleBar';
+import { captureMixerSample } from './components/editorSearch';
 import { ToolsBar } from './components/ToolsBar';
 import { WarmupGuide } from './components/WarmupGuide';
 import { CanvasStage } from './components/CanvasStage';
@@ -507,6 +508,12 @@ export const App: React.FC = () => {
 
       // Customizable shortcuts (Settings -> Atalhos)
       const sc = s.customShortcuts;
+      if (matchesShortcutCombo(e, sc.mixer_sample)) {
+        if (e.defaultPrevented || e.isComposing || document.querySelector('dialog[open],[aria-modal="true"],[role="dialog"]')) return;
+        e.preventDefault();
+        if (!e.repeat) captureMixerSample();
+        return;
+      }
       if (matchesShortcutCombo(e, sc.drawing_focus)) {
         e.preventDefault();
         if (!e.repeat) setFocused(value => !value);
@@ -747,7 +754,8 @@ export const App: React.FC = () => {
   return (
     <div className="app-shell" data-workspace={workspace} data-drawing-focus={focused}>
       <EditorUpdateOffer />
-      <TitleBar onOpenWheel={() => setWheelOrigin({x:window.innerWidth/2,y:window.innerHeight/2})} />
+      <TitleBar commandsBlocked={closeConfirmOpen || !!wheelOrigin} onToggleFocus={()=>setFocused(value=>!value)}
+        onOpenWheel={() => setWheelOrigin({x:window.innerWidth/2,y:window.innerHeight/2})} />
       {wheelOrigin && <ToolWheel origin={wheelOrigin} onClose={()=>setWheelOrigin(null)} />}
 
       <PanelWorkspace workspace={workspace} focused={focused} contents={{
