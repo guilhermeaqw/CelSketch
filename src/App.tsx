@@ -1,3 +1,4 @@
+import {openProject} from './utils/openProject';
 import {watchImages} from './components/canvasImages';
 import {copyLayer,pasteLayer,watchCopies} from './components/editorClipboard';
 import {watchRecordings,recordingDefault} from './store/recordings';
@@ -33,7 +34,6 @@ import { useHarmonyStore } from './store/useHarmonyStore';
 import { hasAnyBlockingModal } from './store/storeHelpers';
 import { matchesShortcutCombo } from './utils/shortcuts';
 import { isHistoryShortcut, isTextEditingTarget, decodeAudioBufferTrack } from './utils/appUtils';
-import { unpackProjectPayload } from './utils/projectCodec';
 
 import { matchesSave, saveProject, type SaveSnapshot } from './utils/projectSave';
 
@@ -139,7 +139,8 @@ function referenceView(path: string | null, incoming?: unknown) {
 }
 
 export const App: React.FC = () => {
-  const [startingFromLibrary, setStartingFromLibrary] = useState(() => new URLSearchParams(location.search).has('libraryAction'));
+  const [startingFromLibrary, setStartingFromLibrary] = useState(true);
+  const startupStarted=React.useRef(false);
   useActivityClock();
   useEffect(watchCopies,[]);
   useEffect(watchImages,[]);
@@ -304,7 +305,7 @@ export const App: React.FC = () => {
       const res = await window.harmonyAPI.openProjectByPath(filePath);
       if (res.error) throw new Error(res.error);
       if (res.canceled || (!res.content && !res.bytes) || !res.filePath) return;
-      const parsed = await unpackProjectPayload(res);
+      const parsed = await openProject(res);
       const st = useHarmonyStore.getState();
       const loaded = st.loadProjectData(parsed, res.filePath);
       if (!loaded.wasAlreadyOpen && parsed.audioTrackPath && window.harmonyAPI.readAudioByPath) {
@@ -334,7 +335,7 @@ export const App: React.FC = () => {
   useEffect(() => {
     let active = true;
     const api = window.harmonyAPI;
-    if (!api) return;
+    if (!api) {setStartingFromLibrary(false);return}
 
     const performAction = (action: LibraryAction|null) => {
       const state = useHarmonyStore.getState();
@@ -349,12 +350,15 @@ export const App: React.FC = () => {
       if (action === 'warmup') state.createWarmupScene();
     };
     const unsubAction = api.onLibraryAction?.(performAction);
-    api.takeLibraryAction?.().then(performAction).finally(() => setStartingFromLibrary(false));
-    api.getLaunchFile?.().then((launchFile) => {
-      if (launchFile) {
-        openProjectPathDirectly(launchFile);
-      }
-    });
+    // Both IPC requests consume a one-shot value. Keep the internal welcome
+    // screen unmounted until the OS/launcher file has actually opened.
+    if(!startupStarted.current){
+      startupStarted.current=true;
+      void Promise.allSettled([
+        api.takeLibraryAction?.().then(performAction),
+        api.getLaunchFile?.().then(file=>file?openProjectPathDirectly(file):undefined)
+      ]).finally(()=>setStartingFromLibrary(false));
+    }
 
     const unsubOpen = api.onOpenExternalFile?.((fp) => {
       if (fp) openProjectPathDirectly(fp);
@@ -494,7 +498,7 @@ export const App: React.FC = () => {
           try {
             const res = await window.harmonyAPI.openProject();
             if (!res.canceled && (res.content || res.bytes) && res.filePath) {
-              const parsed = await unpackProjectPayload(res);
+              const parsed = await openProject(res);
               const loaded = useHarmonyStore.getState().loadProjectData(parsed, res.filePath);
               try {
                 const raw = localStorage.getItem('celsketch_recent_projects');
@@ -766,7 +770,7 @@ export const App: React.FC = () => {
             try {
               const payload = await window.harmonyAPI?.checkRecovery(recoveryOffer.recoveryId);
               if (!payload?.exists) throw new Error('Backup indisponível');
-              const parsed = await unpackProjectPayload(payload);
+              const parsed = await openProject(payload);
               const loaded = useHarmonyStore.getState().loadProjectData(parsed, null);
               registerRecovery(loaded.sceneId, recoveryOffer.recoveryId);
               setRecoveries(entries => entries.slice(1));
@@ -797,7 +801,12 @@ export const App: React.FC = () => {
   ) : null;
 
   const [returningToLibrary, setReturningToLibrary] = useState(false);
-  if (showWelcome && (startingFromLibrary || returningToLibrary)) return null;
+  if (showWelcome && returningToLibrary) return null;
+  if (showWelcome && startingFromLibrary) return (
+    <div role="status" style={{display:'grid',placeItems:'center',height:'100vh',background:'var(--bg-app)',color:'var(--text-muted)',fontSize:13}}>
+      Abrindo o CelSketch…
+    </div>
+  );
   if (showWelcome) {
     return (
       <Suspense fallback={<div style={{ width: '100vw', height: '100vh', background: '#171920' }} />}>

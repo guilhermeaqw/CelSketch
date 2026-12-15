@@ -1,3 +1,4 @@
+import {openProject} from '../utils/openProject';
 import {deleteReel} from '../store/recordings';
 import './TimelapseStudio.css';
 import { createPortal, flushSync } from 'react-dom';
@@ -26,7 +27,6 @@ import { parseExternalArtwork } from '../utils/importer';
 import { exportInfiniteView } from '../utils/exportInfiniteView';
 
 import { decodeAudioBufferTrack } from '../utils/appUtils';
-import { unpackProjectPayload } from '../utils/projectCodec';
 import { countPendingTasks } from '../utils/notesUtils';
 import { loadRecentPaths, saveProject, saveRecentPath } from '../utils/projectSave';
 import { useStudio } from '../store/illustration';
@@ -305,7 +305,7 @@ export const TitleBar: React.FC<{
       }
       if (!res.canceled && (res.content || res.bytes)) {
         try {
-          const parsed = await unpackProjectPayload(res);
+          const parsed = await openProject(res);
           const loaded = loadProjectData(parsed, res.filePath || null);
           if (res.filePath) setRecentProjects(saveRecentPath(res.filePath));
           await restoreProjectAudio(loaded.sceneId, loaded.wasAlreadyOpen, parsed.audioTrackPath);
@@ -327,7 +327,7 @@ export const TitleBar: React.FC<{
     }
     if (!res.canceled && (res.content || res.bytes)) {
       try {
-        const parsed = await unpackProjectPayload(res);
+        const parsed = await openProject(res);
         const loaded = loadProjectData(parsed, filePath);
         setRecentProjects(saveRecentPath(filePath));
         setShowRecents(false);

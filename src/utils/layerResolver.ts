@@ -119,7 +119,7 @@ export async function preloadFrameImages(
         new Promise<void>((resolve) => {
           const img = getCachedImage(url);
           held?.set(url,img);
-          if (img.complete && img.naturalWidth > 0) {
+          if (img.complete) {
             resolve();
             return;
           }

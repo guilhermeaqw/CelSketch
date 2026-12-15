@@ -20,7 +20,19 @@ function base64ToBytes(b64: string): Uint8Array | null {
   }
 }
 
-function bytesToBase64(bytes: Uint8Array): string {
+async function bytesToBase64(bytes: Uint8Array): Promise<string> {
+  const native=bytes as Uint8Array & {toBase64?:()=>string};
+  if(native.toBase64)return native.toBase64();
+  // Chromium can encode binary assets off the main JS thread, avoiding
+  // an intermediate JS string and a spread call for every 32 KiB.
+  if(bytes.byteLength>=65536 && typeof FileReader!=='undefined'){
+    return new Promise<string>((resolve,reject)=>{
+      const reader=new FileReader();
+      reader.onload=()=>{const url=String(reader.result);resolve(url.slice(url.indexOf(',')+1))};
+      reader.onerror=()=>reject(reader.error);
+      reader.readAsDataURL(new Blob([bytes.slice()]));
+    });
+  }
   const chunkSize = 0x8000;
   let binary = '';
   for (let i = 0; i < bytes.length; i += chunkSize) {
@@ -182,7 +194,7 @@ export async function unpackProjectPayload(payload: {
         if (!entry) throw new Error(`Pacote .celsketch inválido (recurso ausente: ${assetPath}).`);
         const bin = await entry.async('uint8array');
         const ext = assetPath.split('.').pop() || 'png';
-        const dataUrl = `data:${extToMime(ext)};base64,${bytesToBase64(bin)}`;
+        const dataUrl = `data:${extToMime(ext)};base64,${await bytesToBase64(bin)}`;
         assetCache.set(ref, dataUrl);
         return dataUrl;
       };

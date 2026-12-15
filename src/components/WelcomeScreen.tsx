@@ -1,3 +1,4 @@
+import {openProject} from '../utils/openProject';
 import { SidebarHighlight } from './SidebarHighlight';
 import { useClientFolders } from './ClientFolders';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
@@ -323,7 +324,7 @@ export const WelcomeScreen: React.FC<{host?:LibraryHost}> = ({host}) => {
     }
     if (!res.canceled && (res.content || res.bytes)) {
       try {
-        const parsed = await unpackProjectPayload(res);
+        const parsed = await openProject(res);
         const loaded = loadProjectData(parsed, res.filePath || null);
         if (res.filePath) setRecentProjects(saveRecentPath(res.filePath));
         setShowWelcome(false);
@@ -346,7 +347,7 @@ export const WelcomeScreen: React.FC<{host?:LibraryHost}> = ({host}) => {
     }
     if (!res.canceled && (res.content || res.bytes)) {
       try {
-        const parsed = await unpackProjectPayload(res);
+        const parsed = await openProject(res);
         const loaded = loadProjectData(parsed, filePath);
         setShowWelcome(false);
         await restoreAudioIfSaved(loaded.sceneId, loaded.wasAlreadyOpen, parsed.audioTrackPath);
