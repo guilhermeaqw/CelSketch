@@ -86,7 +86,6 @@ export const WelcomeScreen: React.FC<{host?:LibraryHost}> = ({host}) => {
   const { createWarmupScene, loadProjectData, setShowWelcome, setNewProjectModalOpen } = useHarmonyStore();
   const [recentProjects, setRecentProjects] = useState<string[]>(() => loadRecentPaths());
   const library = useClientFolders(recentProjects, search);
-  const featured = library.sortable && recentProjects.length > 0;
   useEffect(() => {
     const refresh = (e: StorageEvent) => {
       if (e.key === RECENT_KEY || e.key === null) setRecentProjects(loadRecentPaths());
@@ -471,8 +470,7 @@ export const WelcomeScreen: React.FC<{host?:LibraryHost}> = ({host}) => {
                     const isBeingDragged = draggingIdx === idx;
                     const isDropTarget = draggingIdx !== null && dragOverIdx === idx && draggingIdx !== idx;
 
-                    return (<React.Fragment key={fp}>
-                      {idx===1 && featured && <h2 className="library-shelf-title">Outros projetos</h2>}
+                    return (
                       <div
                         key={fp}
                         ref={(el) => {
@@ -484,7 +482,7 @@ export const WelcomeScreen: React.FC<{host?:LibraryHost}> = ({host}) => {
                         onMouseEnter={() => setHoveredPath(fp)}
                         onMouseLeave={() => setHoveredPath(null)}
                         title={fp + (draggable ? '\nClique para abrir • Arraste para reorganizar' : '\nClique para abrir')}
-                        className={"studio-card"+(idx===0 && featured?" library-feature":"")}
+                        className="studio-card"
                         data-dragged={isBeingDragged}
                         data-target={isDropTarget}
                       >
@@ -498,12 +496,6 @@ export const WelcomeScreen: React.FC<{host?:LibraryHost}> = ({host}) => {
                               src={activeSrc}
                               alt={title}
                               draggable={false}
-                              style={{
-                                width: '100%',
-                                height: '100%',
-                                objectFit: 'contain',
-                                background: '#1a1b22'
-                              }}
                             />
                           ) : (
                             <FileImage size={34} strokeWidth={1.3} color="#5a6478" />
@@ -561,10 +553,10 @@ export const WelcomeScreen: React.FC<{host?:LibraryHost}> = ({host}) => {
                         {library.picker(fp,title)}
                         <div className="studio-caption">
                           <Film size={16} aria-hidden="true" />
-                          <div>{idx===0 && featured && <small>Projeto em destaque</small>}<strong>{title}</strong>{folder && <small>{folder}</small>}</div>
+                          <div><strong>{title}</strong>{folder && <small>{folder}</small>}</div>
                         </div>
                       </div>
-                    </React.Fragment>);
+                    );
                   })}
                 </div>
               </div>

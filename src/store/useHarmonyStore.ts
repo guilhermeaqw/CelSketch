@@ -1,3 +1,4 @@
+import { readSymmetry } from '../utils/symmetry';
 import {shiftArtwork} from './expandCanvas';
 import { isBlurBrush } from '../utils/brushCatalog';
 import { resolveGraphics, loadGraphics } from '../utils/graphicsProfiles';
@@ -60,6 +61,7 @@ export const useHarmonyStore = create<HarmonyState>((set, get) => ({
   projectName: 'Untitled_Scene',
   projectPath: null,
   isDirty: false,
+  symmetrySettings:readSymmetry(),
   symmetryMode: 'none',
   clipboardStrokes: [],
   audioTrack: null,
@@ -146,7 +148,7 @@ export const useHarmonyStore = create<HarmonyState>((set, get) => ({
 
   timelapseRecording: false,
   timelapseRootDir: typeof savedPrefs.timelapseRootDir === 'string' ? savedPrefs.timelapseRootDir : null,
-  timelapseFrames: [],
+  timelapseCount: 0,
   ...loadGraphics(savedPrefs.performanceMode, savedPrefs.customGraphics, getGraphicsPreference()),
   setPerformanceMode: performanceMode => set(s => ({
     performanceMode,
@@ -413,7 +415,7 @@ export const useHarmonyStore = create<HarmonyState>((set, get) => ({
         projectName: sceneName,
         projectPath: null,
         isDirty: false,
-        symmetryMode:'none',infiniteCanvas,
+        symmetrySettings:readSymmetry(), symmetryMode:'none',infiniteCanvas,
         canvasWidth: w,
         canvasHeight: h,
         fps: f,
@@ -481,7 +483,7 @@ export const useHarmonyStore = create<HarmonyState>((set, get) => ({
         projectName: 'Aquecimento',
         projectPath: null,
         isDirty: false,
-        symmetryMode:'none',infiniteCanvas:false,
+        symmetrySettings:readSymmetry(), symmetryMode:'none',infiniteCanvas:false,
         canvasWidth: 1920,
         canvasHeight: 1080,
         fps: 24,
@@ -503,7 +505,7 @@ export const useHarmonyStore = create<HarmonyState>((set, get) => ({
         selectedLayerIds: [warmupLayers[0].id],
         undoStack: [],
         redoStack: [],
-        timelapseFrames: [],
+        timelapseCount: 0,
         zoom: 0.55,
         panX: 0,
         panY: 0,
@@ -529,7 +531,7 @@ export const useHarmonyStore = create<HarmonyState>((set, get) => ({
         projectName: target.name,
         projectPath: target.path,
         isDirty: target.isDirty,
-        symmetryMode:target.symmetryMode??'none',infiniteCanvas:!!target.infiniteCanvas,
+        symmetrySettings:readSymmetry(target.symmetrySettings), symmetryMode:target.symmetryMode??'none',infiniteCanvas:!!target.infiniteCanvas,
         canvasWidth: target.width,
         canvasHeight: target.height,
         fps: target.fps,
@@ -598,7 +600,7 @@ export const useHarmonyStore = create<HarmonyState>((set, get) => ({
         projectName: next.name,
         projectPath: next.path,
         isDirty: next.isDirty,
-        symmetryMode:next.symmetryMode??'none',infiniteCanvas:!!next.infiniteCanvas,
+        symmetrySettings:readSymmetry(next.symmetrySettings), symmetryMode:next.symmetryMode??'none',infiniteCanvas:!!next.infiniteCanvas,
         canvasWidth: next.width,
         canvasHeight: next.height,
         fps: next.fps,

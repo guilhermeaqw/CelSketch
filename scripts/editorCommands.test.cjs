@@ -9,7 +9,7 @@ test('wheel dispatches each saved ID exactly once without loading the store', ()
     onion: 'toggleOnionSkin', duplicate: 'duplicateFrameToNext', prev: 'prevFrame',
     next: 'nextFrame', swap: 'swapColors', values: 'toggleGrayscaleMode'
   };
-  const tools = 'brush pencil eraser paint eyedropper lasso hand zoom enclosefill magicwand liquify gradient line rectangle ellipse polygon star arrow text polylasso'.split(' ');
+  const tools = 'brush pencil eraser paint eyedropper lasso hand zoom enclosefill magicwand liquify gradient line rectangle ellipse polygon star arrow text polylasso lassofill polylassofill rectselect ellipseselect'.split(' ');
   const presets=wheelActions.filter(a=>a.kind==='preset').map(a=>a.id);
   assert.ok(presets.includes('sai_pen'));
   const calls = [];
@@ -22,6 +22,16 @@ test('wheel dispatches each saved ID exactly once without loading the store', ()
     assert.equal(execute(item), true);
   }
   assert.deepEqual(calls, [...tools, ...Object.values(methods), ...presets]);
+});
+
+test('custom wheels retain fill and selection tools in saved order', () => {
+  const items = ['ellipseselect', 'lassofill', 'rectselect', 'polylassofill'];
+  const settings = normalizeWheels({ wheels: [{ id: 'custom', name: 'Seleção', items: [...items] }] });
+  assert.deepEqual(settings.wheels[0].items, items);
+  for (const id of items) {
+    assert.equal(wheelCatalog.get(id).kind, 'tool');
+    assert.ok(wheelCatalog.get(id).icon);
+  }
 });
 
 test('commands use fresh state and reject a different active scene', () => {

@@ -137,7 +137,6 @@ export const ColorWheel: React.FC<ColorWheelProps> = ({ hex, onChange, onCommit 
     const rad = hsv.h * Math.PI / 180;
     ctx.save();
     ctx.translate(CX, CY);
-    if (field === 'triangle') ctx.rotate(rad);
     drawField(ctx, field, hsvToHex(hsv.h, 1, 1));
     const { x, y } = marker(field, hsv.s, hsv.v);
     indicatorAt(ctx, x, y);
@@ -166,9 +165,7 @@ export const ColorWheel: React.FC<ColorWheelProps> = ({ hex, onChange, onCommit 
     const x = (e.clientX - rect.left) * WHEEL_SIZE / Math.max(1, rect.width) - CX;
     const y = (e.clientY - rect.top) * WHEEL_SIZE / Math.max(1, rect.height) - CY;
     const current = hsvRef.current;
-    const angle = field === 'triangle' ? current.h * Math.PI / 180 : 0;
-    const localX = x * Math.cos(angle) + y * Math.sin(angle);
-    const localY = y * Math.cos(angle) - x * Math.sin(angle);
+    const localX=x, localY=y;
     const sv = pickSV(field, localX, localY);
     if (start) {
       if (drag.current || e.button !== 0) return;

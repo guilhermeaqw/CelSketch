@@ -1,6 +1,14 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import { File, X } from 'lucide-react';
+import { FileImage, X } from 'lucide-react';
 import './RecentProjectsDialog.css';
+
+function loadThumbnails(): Record<string, string> {
+  try {
+    return JSON.parse(localStorage.getItem('celsketch_recent_thumbs') || '{}') ?? {};
+  } catch {
+    return {};
+  }
+}
 
 type Props = {
   paths: string[];
@@ -10,6 +18,7 @@ type Props = {
 
 export function RecentProjectsDialog({ paths, onOpen, onClose }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const [thumbnails] = useState(loadThumbnails);
   const [query, setQuery] = useState('');
   const [opening, setOpening] = useState('');
   const [error, setError] = useState('');
@@ -45,12 +54,18 @@ export function RecentProjectsDialog({ paths, onOpen, onClose }: Props) {
       <input type="search" placeholder="Buscar por nome ou caminho" aria-label="Buscar projetos"
         value={query} onChange={event => setQuery(event.target.value)} />
       {error && <p role="alert">{error}</p>}
-      <section aria-busy={!!opening}>
+      <section className="studio-grid" aria-busy={!!opening}>
         {!results.length && <p>{paths.length ? 'Nenhum resultado.' : 'Nenhum projeto recente.'}</p>}
         {results.map(path => (
           <button key={path} title={path} disabled={!!opening} onClick={() => open(path)}>
-            <File size={19} />
-            <span><strong>{path.split(/[\\/]/).pop()}</strong>
+            <span className="studio-preview" aria-hidden="true">
+              {thumbnails[path] ? (
+                <img src={thumbnails[path]} alt="" draggable={false} />
+              ) : (
+                <FileImage size={34} strokeWidth={1.3} color="#5a6478" />
+              )}
+            </span>
+            <span className="recent-caption"><strong>{path.split(/[\\/]/).pop()?.replace(/\.(celsketch|nexo|hrm)$/i, '')}</strong>
               <small>{opening === path ? 'Abrindo…' : path}</small>
             </span>
           </button>

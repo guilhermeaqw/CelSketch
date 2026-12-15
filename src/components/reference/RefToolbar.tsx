@@ -15,6 +15,7 @@ import {
   Ungroup,
   LayoutGrid,
   Maximize2,
+  Crosshair,
   Contrast,
   Minus,
   Square
@@ -89,7 +90,7 @@ export const RefToolbar: React.FC<RefToolbarProps> = ({
       className={standalone ? 'drag-region' : undefined}
       onPointerDown={onStartWindowDrag}
       style={{
-        height: 30,
+        minHeight: 30,
         background: '#1e212a',
         borderBottom: '1px solid #2d3240',
         display: 'flex',
@@ -103,7 +104,7 @@ export const RefToolbar: React.FC<RefToolbarProps> = ({
         flexShrink: 0
       }}
     >
-      <div style={{ display: 'flex', alignItems: 'center', gap: 6, paddingLeft: 3, minWidth: 0 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 6, paddingLeft: 3, flexShrink: 0 }}>
         <span style={{ fontSize: 11.5, fontWeight: 700, color: '#e5e7eb', whiteSpace: 'nowrap' }}>Referência</span>
         {sceneName && (
           <span
@@ -137,7 +138,7 @@ export const RefToolbar: React.FC<RefToolbarProps> = ({
 
       <div
         className={standalone ? 'no-drag' : undefined}
-        style={{ display: 'flex', alignItems: 'center', gap: 2 }}
+        style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 2, minWidth: 0, paddingBlock: 3 }}
         onPointerDown={(e) => e.stopPropagation()}
       >
         <input
@@ -288,6 +289,14 @@ export const RefToolbar: React.FC<RefToolbarProps> = ({
               style={{ height: 22, padding: '0 5px' }}
             >
               {alwaysOnTop ? <Pin size={12} /> : <PinOff size={12} />}
+            </button>
+            <button
+              className="icon-btn"
+              onClick={() => window.harmonyAPI?.refOpenPopout?.()}
+              title="Restaurar janela ao centro"
+              style={{ height: 22, padding: '0 4px' }}
+            >
+              <Crosshair size={12} />
             </button>
             <button
               className="icon-btn"

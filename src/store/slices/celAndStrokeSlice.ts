@@ -1,3 +1,4 @@
+import { readSymmetry } from '../../utils/symmetry';
 import type { DrawingLayer, LayerTransformKeyframe, PoseTag, Stroke } from '../../types/harmony';
 import type { HarmonyGet, HarmonySet, HarmonyState } from '../types';
 import { renderStroke } from '../../utils/canvasRenderer';
@@ -405,6 +406,8 @@ export const createCelAndStrokeSlice = (set: HarmonySet, _get: HarmonyGet) => ({
       }),
       isDirty: true
     })),
+  setSymmetrySettings: (patch) =>
+    set(s=>({isDirty:true, symmetrySettings:readSymmetry({...s.symmetrySettings,...patch})})),
   toggleSymmetry: () =>
     set((s) => ({ isDirty: true, symmetryMode: s.symmetryMode === 'none' ? 'vertical' : 'none' })),
   setClipboardStrokes: (clipboardStrokes) => set({ clipboardStrokes }),
@@ -847,11 +850,6 @@ export const createCelAndStrokeSlice = (set: HarmonySet, _get: HarmonyGet) => ({
 
   toggleTimelapseRecording: () => set((s) => ({ timelapseRecording: !s.timelapseRecording })),
   setTimelapseRootDir: (timelapseRootDir) => set({ timelapseRootDir }),
-  pushTimelapseFrame: (dataUrl) =>
-    set((s) => ({
-      timelapseFrames: [...s.timelapseFrames.slice(-1499), dataUrl]
-    })),
-  clearTimelapse: () => set({ timelapseFrames: [] }),
 
   insertFrameAfterCurrent: () =>
     set((s) => {

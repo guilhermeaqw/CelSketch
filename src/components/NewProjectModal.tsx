@@ -1,3 +1,4 @@
+import {recordingDefault} from '../store/recordings';
 import { useLayoutStore } from '../store/panelLayout';
 import React, { useLayoutEffect, useRef, useMemo, useState } from 'react';
 import { ArrowLeftRight, ChevronDown, ChevronRight, Infinity as Infinite, Frame, PenTool, Film, PanelsTopLeft } from 'lucide-react';
@@ -146,6 +147,7 @@ function ProjectForm({ onCreate }: Props) {
     if (onCreate) onCreate(settings);
     else {
       createNewScene(name, settings.width, settings.height, parsedFps, parsedFrames, infiniteCanvas, settings.dpi);
+      if(recordingDefault()) useHarmonyStore.setState({timelapseRecording:true});
       if (useStudio.getState().workspace !== workspace) useLayoutStore.getState().select(workspace);
     }
     setNewProjectModalOpen(false);
@@ -217,6 +219,11 @@ function ProjectForm({ onCreate }: Props) {
               <label>Resolução (DPI)<input required type="number" min="1" max="2400" data-new-project-dpi="true" value={dpi} onChange={e=>setDpi(e.target.value)} /></label>
             </>
           )}
+          <label style={{display:'flex',flexDirection:'row',alignItems:'center',gap:7}}>
+            <input type="checkbox" defaultChecked={recordingDefault()} style={{width:14,height:14,accentColor:'var(--signal)'}}
+              onChange={e=>localStorage.setItem('celsketch.rec.new',String(e.target.checked))}/>
+            Iniciar gravando timelapse
+          </label>
           <details key={category} ref={timing} open={category !== 'illustration'}>
             <summary>
               <ChevronRight size={14} aria-hidden />Tempo

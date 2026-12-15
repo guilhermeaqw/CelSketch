@@ -1,0 +1,37 @@
+.symmetry-guide {
+  position:absolute; inset:0; z-index:5; pointer-events:none; color:#ec4899;
+  user-select:none;
+}
+.symmetry-guide[data-disabled=false] .symmetry-hit {
+  pointer-events:all; touch-action:none; cursor:move;
+}
+.symmetry-control { position:absolute; }
+.symmetry-gear,.symmetry-options {
+  position:absolute; color:var(--text-main); background:var(--bg-panel);
+  border:1px solid var(--studio-line); box-shadow:0 3px 12px #0004;
+}
+.symmetry-gear {
+  display:grid; place-items:center; width:28px; height:28px; padding:0; border-radius:50%;
+  left:-14px; top:-14px; opacity:0; cursor:pointer; pointer-events:none;
+  transition:opacity .12s .28s, pointer-events 0s .4s allow-discrete;
+}
+.symmetry-guide[data-disabled=false][data-dragging=false] .symmetry-control { pointer-events:auto; }
+.symmetry-guide:is(:hover,:focus-within) .symmetry-gear,
+.symmetry-control:is([data-open=true],[data-offscreen=true]) .symmetry-gear {
+  opacity:1; pointer-events:auto; transition-delay:0s;
+}
+.symmetry-guide:is([data-disabled=true],[data-dragging=true]) .symmetry-control { display:none; }
+.symmetry-options {
+  box-sizing:border-box; width:192px; padding:8px; border-radius:10px;
+  display:grid; gap:6px; font-size:12px;
+}
+.symmetry-modes { display:grid; grid-template-columns:1fr 1fr; gap:4px; }
+.symmetry-options button,.symmetry-options label {
+  display:flex; justify-content:center; align-items:center; gap:6px; min-height:28px;
+  border:0; border-radius:5px; background:transparent; color:inherit; font:inherit;
+}
+.symmetry-options button {cursor:pointer;}
+.symmetry-options button:hover,.symmetry-gear:hover {color:var(--accent-blue);}
+.symmetry-options button[aria-pressed=true] {background:color-mix(in srgb,var(--accent-blue) 22%,transparent);}
+.symmetry-options input {width:82px; accent-color:var(--accent-blue);}
+.symmetry-options output {min-width:2ch;}

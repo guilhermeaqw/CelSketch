@@ -26,11 +26,11 @@
 }
 .activity-stats {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(3,minmax(0,1fr));
   align-items: end;
   color: var(--text-muted);
 }
-.activity-stats > div + div { padding-left: 5cqi; border-left: 1px solid var(--studio-line); }
+.activity-stats > div + div { padding-left: 2cqi; border-left: 1px solid var(--studio-line); }
 .activity-stats strong {
   display: block;
   margin-top: 6px;

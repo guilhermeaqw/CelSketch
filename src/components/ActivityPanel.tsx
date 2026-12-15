@@ -87,6 +87,7 @@ export function ActivityPanel() {
             <>
               <div className="activity-stats">
                 <div>Hoje · geral<strong>{duration(data.days[dayKey(new Date())] || 0)}</strong></div>
+                <div>Aquecimento<strong>{duration(data.projects.warmup?.ms ?? 0)}</strong></div>
                 <div>Total nos projetos<strong>{duration(total)}</strong></div>
               </div>
               <header>
@@ -114,8 +115,7 @@ export function ActivityPanel() {
       {(current || !showAll) && (
         <>
           <WeeklyActivity days={data.days} />
-          <p>{data.projects.warmup && 'Aquecimento · ' + duration(data.projects.warmup.ms) + ' · '}
-            Pausa automática após 1 min 30 s sem interação ou ao sair do editor.</p>
+          <p>            Pausa automática após 1 min 30 s sem interação ou ao sair do editor.</p>
         </>
       )}
     </section>

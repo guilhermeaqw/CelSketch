@@ -19,14 +19,18 @@
   color: var(--text-muted);
   border-radius: 9px;
 }
-:root .tools-rail .tools-section .tool-btn:is(.active,:enabled:hover,:focus-visible,[aria-expanded=true]) {
+:root .tools-rail .tools-section .tool-btn:is(.active,:not(:disabled):hover,:focus-visible,[aria-expanded=true],[data-open=true]) {
   background: transparent;
   border-color: transparent;
   color: light-dark(#18181b, white);
 }
+:root .tools-rail .tools-section .tool-btn:not(.active,:disabled):is(:hover,:focus-visible,:has(select:focus-visible),[aria-expanded=true],[data-open=true]) {
+  background: var(--studio-selected);
+}
 :root .tools-rail .tools-section button.tool-btn.active > svg { color: white; }
 .tools-rail .tool-btn.active > svg { transform: translateX(4px) scale(1.06); }
 .tools-rail .tool-btn:is(:hover,:focus-visible) > svg { filter: drop-shadow(0 0 3px #ffffff38); }
+.tools-rail .tool-btn:disabled { opacity: .45; cursor: default; }
 .tools-section [data-tool-group] button::after {
   content: '';
   position: absolute;

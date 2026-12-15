@@ -47,6 +47,7 @@ export const UnsavedCloseModal: React.FC<UnsavedCloseModalProps> = ({ open, onCl
     setError('');
     try {
       if(!await saveOpenScenes()) return;
+      await (await import('./canvas/useTimelapseCapture')).flushRecording();
       await window.harmonyAPI.confirmClose?.(true);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Não foi possível concluir o salvamento. Tente novamente.');
@@ -61,6 +62,7 @@ export const UnsavedCloseModal: React.FC<UnsavedCloseModalProps> = ({ open, onCl
     setError('');
     try {
       await Promise.all(openScenes.map(scene => discardSceneRecovery(scene.id)));
+      await (await import('./canvas/useTimelapseCapture')).flushRecording();
       await window.harmonyAPI?.confirmClose?.(true);
     } catch {
       setError('Não foi possível fechar o CelSketch. Tente novamente.');

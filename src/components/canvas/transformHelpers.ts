@@ -1,3 +1,4 @@
+import { createQuadProjection } from './perspectiveTransform';
 import type { Point, Stroke } from '../../types/harmony';
 
 export interface Quad {
@@ -77,22 +78,9 @@ export function mapStrokesToQuadPure(
     2;
   const avgScale = Math.max(0.05, Math.min(20, (curW / bw + curH / bh) / 2));
 
-  const mapPt = (px: number, py: number) => {
-    const u = (px - bounds.minX) / bw;
-    const v = (py - bounds.minY) / bh;
-    return {
-      x:
-        (1 - u) * (1 - v) * quad.tl.x +
-        u * (1 - v) * quad.tr.x +
-        u * v * quad.br.x +
-        (1 - u) * v * quad.bl.x,
-      y:
-        (1 - u) * (1 - v) * quad.tl.y +
-        u * (1 - v) * quad.tr.y +
-        u * v * quad.br.y +
-        (1 - u) * v * quad.bl.y
-    };
-  };
+  const project = createQuadProjection(quad);
+  const mapPt = (px: number, py: number) =>
+    project((px - bounds.minX) / bw, (py - bounds.minY) / bh);
 
   const mapPolys = (polys?: Point[][]): Point[][] | undefined =>
     polys ? polys.map((poly) => poly.map((pt) => { const m = mapPt(pt.x, pt.y); return { ...pt, x: m.x, y: m.y }; })) : undefined;

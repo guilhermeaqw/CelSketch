@@ -1,6 +1,6 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
-const {planLayerMove,layerDestination}=require('../src/store/layerMove.ts');
+const {planLayerMove,layerDestination,groupLayers,layerTree}=require('../src/store/layerMove.ts');
 const row=(id,parentId=null)=>({id,parentId,type:'drawing'});
 const layers=[row('a'),{id:'f',type:'folder'},row('x','f'),row('y','f'),row('b'),row('c')];
 const move=(ids,id,edge)=>planLayerMove(layers,ids,{id,edge});
@@ -42,4 +42,31 @@ test('closed folder accepts a drop and opens without mutating history',()=>{
   const result=planLayerMove(closed,['a'],{id:'f',edge:'inside'});
   assert.equal(result.layers[0].collapsed,false);
   assert.equal(closed[1].collapsed,true);
+});
+
+const nested=[{id:'f',type:'folder'},{id:'g',type:'folder',parentId:'f'},row('x','g'),row('y','f'),row('b')];
+test('ancestor collapse hides all levels and keeps the marker on the last visible row',()=>{
+  const closed=nested.map(l=>l.id==='f'?{...l,collapsed:true}:l);
+  assert.deepEqual(layerTree(closed).filter(r=>!r.hidden).map(r=>r.layer.id),['f','b']);
+  const result=planLayerMove([...closed,row('c')],['c'],{id:'f',edge:'after'});
+  assert.equal(order(result),'fgxycb');
+  assert.equal(result.marker.id,'f');
+});
+test('nested folder moves once with its descendants and cannot create a cycle',()=>{
+  assert.equal(planLayerMove(nested,['f'],{id:'g',edge:'inside'}),null);
+  const result=planLayerMove(nested,['f','x'],{id:'b',edge:'after'});
+  assert.equal(order(result),'bfgxy');
+  assert.equal(result.layers[3].parentId,'g');
+  const inside=planLayerMove([...nested,{id:'h',type:'folder'}],['g'],{id:'h',edge:'inside'});
+  assert.equal(order(inside),'fybhgx');
+  assert.equal(inside.layers[4].parentId,'h');
+});
+test('group preserves common parent, sibling order and selected subtrees',()=>{
+  const grouped=groupLayers(nested,['x','y','g'],'n');
+  assert.equal(grouped.map(l=>l.id).join(''),'fngxyb');
+  assert.deepEqual(grouped.slice(1,5).map(l=>l.parentId),['f','n','g','n']);
+  assert.equal(nested[1].parentId,'f');
+  const mixed=groupLayers(nested,['b','x'],'n');
+  assert.equal(mixed.map(l=>l.id).join(''),'nxbfgy');
+  assert.equal(mixed[0].parentId,null);
 });

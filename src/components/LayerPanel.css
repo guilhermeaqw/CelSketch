@@ -86,3 +86,32 @@
 }
 :root .illustration-shelf { flex-basis:45%; min-height:min(260px,49%); }
 :root .layer-pop button > svg { display:block; flex:none; color:inherit; }
+
+.illustration-shelf .layer-stack .layer-entry {
+  position:relative;
+  gap:2px;
+}
+.illustration-shelf .layer-entry .layer-indent {
+  width:min(calc(var(--layer-depth) * 12px), 18%);
+  background:repeating-linear-gradient(to right,currentColor 0 1px,transparent 1px 12px);
+  color:var(--text-muted);
+  border-left:0;
+}
+.illustration-shelf .layer-entry .layer-name { flex:1; text-align:left; }
+.illustration-shelf .layer-entry .layer-quick {
+  order:9;
+  flex:0 0 22px;
+  height:24px;
+}
+.illustration-shelf .layer-entry .layer-quick[aria-pressed=true] {
+  color:var(--accent-blue);
+  background:color-mix(in srgb,var(--accent-blue) 16%,transparent);
+}
+.illustration-shelf .layer-entry:not(:hover,:focus-within) .layer-quick[aria-pressed=false] {
+  opacity:0;
+  pointer-events:none;
+}
+.illustration-shelf .layer-entry :is(.layer-preview,.layer-name,.layer-indent) {
+  -webkit-user-drag:none;
+  touch-action:none;
+}

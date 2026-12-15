@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { ImagePlus, RotateCw } from 'lucide-react';
 import { useHarmonyStore } from '../store/useHarmonyStore';
+import { matchesShortcutCombo } from '../utils/shortcuts';
 import { isTextEditingTarget } from '../utils/appUtils';
 import {
   GROUP_COLORS,
@@ -29,6 +30,29 @@ function droppedImageSources(data: DataTransfer) {
 }
 
 export const ReferenceWindow: React.FC<{ standalone?: boolean }> = ({ standalone = false }) => {
+  const [embedded, setEmbedded] = useState(() => !window.harmonyAPI?.refOpenPopout);
+  useEffect(() => {
+    if (standalone || embedded) return;
+    // The editor's existing toggle mounts this component for each open/restore request.
+    let cancelled = false;
+    queueMicrotask(async () => {
+      if (cancelled) return;
+      try {
+        const result = await window.harmonyAPI?.refOpenPopout?.();
+        if (cancelled) return;
+        if (result?.ok) useHarmonyStore.setState({ referenceWindowOpen: false });
+        else setEmbedded(true);
+      } catch {
+        if (!cancelled) setEmbedded(true);
+      }
+    });
+    return () => { cancelled = true; };
+  }, [standalone, embedded]);
+
+  return standalone || embedded ? <ReferenceBoard standalone={standalone} /> : null;
+};
+
+const ReferenceBoard: React.FC<{ standalone: boolean }> = ({ standalone }) => {
   const referenceWindowOpen = useHarmonyStore((s) => s.referenceWindowOpen);
   const toggleReferenceWindow = useHarmonyStore((s) => s.toggleReferenceWindow);
   const activeSceneId = useHarmonyStore((s) => s.activeSceneId);
@@ -40,7 +64,10 @@ export const ReferenceWindow: React.FC<{ standalone?: boolean }> = ({ standalone
 
   const isVisible = standalone || referenceWindowOpen;
 
-  const [winPos, setWinPos] = useState({ x: 86, y: 88 });
+  const [winPos, setWinPos] = useState(() => ({
+    x: Math.max(8, Math.round((window.innerWidth - 460) / 2)),
+    y: Math.max(32, Math.round((window.innerHeight - 480) / 2))
+  }));
   const [winSize, setWinSize] = useState({ w: 460, h: 480 });
   const [winOpacity, setWinOpacity] = useState(1);
   const [alwaysOnTop, setAlwaysOnTop] = useState(true);
@@ -249,6 +276,16 @@ export const ReferenceWindow: React.FC<{ standalone?: boolean }> = ({ standalone
   }, [standalone, isVisible, isDomFocused]);
 
   useEffect(() => {
+    // Closing a native window does not necessarily unmount React.
+    const flushBeforeClose = () => {
+      const pending = pendingSaveRef.current;
+      if (!pending) return;
+      const json = JSON.stringify(pending.payload);
+      if (json !== lastPushedJsonRef.current) {
+        void window.harmonyAPI?.refSetBoardState?.(json).catch(() => {});
+      }
+    };
+    if (standalone) window.addEventListener('beforeunload', flushBeforeClose);
     const onWinBlur = () => {
       setRHeld(false);
       setSpaceHeld(false);
@@ -263,6 +300,7 @@ export const ReferenceWindow: React.FC<{ standalone?: boolean }> = ({ standalone
     window.addEventListener('blur', onWinBlur);
     window.addEventListener('resize', onWinResize);
     return () => {
+      window.removeEventListener('beforeunload', flushBeforeClose);
       window.removeEventListener('blur', onWinBlur);
       window.removeEventListener('resize', onWinResize);
       if (pickedTimerRef.current) window.clearTimeout(pickedTimerRef.current);
@@ -683,6 +721,11 @@ export const ReferenceWindow: React.FC<{ standalone?: boolean }> = ({ standalone
     }
     const onKeyDown = (e: KeyboardEvent) => {
       if (isTextEditingTarget(e.target)) return;
+      if (standalone && matchesShortcutCombo(e, useHarmonyStore.getState().customShortcuts.toggle_ref)) {
+        e.preventDefault();
+        if (!e.repeat) void window.harmonyAPI?.refOpenPopout?.();
+        return;
+      }
       // Require focus (or standalone) BEFORE handling board shortcuts so passing cursor over Ref never hijacks canvas H/F1/Shift+R!
       if (!standalone && !isDomFocused) return;
       const ctrl = e.ctrlKey || e.metaKey;
@@ -1288,6 +1331,8 @@ export const ReferenceWindow: React.FC<{ standalone?: boolean }> = ({ standalone
           background: 'var(--bg-panel)',
           backgroundImage: 'radial-gradient(rgba(255,255,255,0.045) 1px, transparent 1px)',
           backgroundSize: '20px 20px',
+          // Composite at viewport resolution after zooming the board.
+          filter: grayscaleBoard ? 'grayscale(100%)' : 'none',
           cursor: dropperMode ? 'crosshair' : rHeld ? 'alias' : spaceHeld ? 'grab' : 'default',
           touchAction: 'none'
         }}
@@ -1328,8 +1373,7 @@ export const ReferenceWindow: React.FC<{ standalone?: boolean }> = ({ standalone
             position: 'absolute',
             inset: 0,
             transform: `translate(${boardPan.x}px, ${boardPan.y}px) scale(${boardZoom})`,
-            transformOrigin: '0 0',
-            filter: grayscaleBoard ? 'grayscale(100%)' : 'none'
+            transformOrigin: '0 0'
           }}
         >
           {groups.map((grp) => {

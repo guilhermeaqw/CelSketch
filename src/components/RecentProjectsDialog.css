@@ -1,6 +1,6 @@
 .recent-projects-dialog {
   margin: auto;
-  width: min(560px, 92vw);
+  width: min(880px, 92vw);
   padding: 20px;
   border: 1px solid var(--border-light);
   border-radius: 12px;
@@ -34,10 +34,21 @@
   cursor: pointer;
   text-align: left;
 }
-.recent-projects-dialog section button { width: 100%; }
+.recent-projects-dialog section p { grid-column: 1 / -1; }
+.recent-projects-dialog section button {
+  display: block;
+  min-width: 0;
+  padding: 0;
+  overflow: hidden;
+  background: var(--bg-input);
+  border: 1px solid var(--border-light);
+  border-radius: 14px;
+}
+.recent-projects-dialog section button:hover { border-color: var(--text-muted); }
+.recent-projects-dialog .recent-caption { display: block; padding: 12px; font-size: 13px; }
+.recent-projects-dialog section button:focus-visible { outline-offset: 0; }
 .recent-projects-dialog button:hover { background: var(--bg-panel-header); }
 .recent-projects-dialog button:focus-visible { outline: 2px solid var(--accent-blue); outline-offset: -2px; }
-.recent-projects-dialog span { min-width: 0; }
 .recent-projects-dialog strong, .recent-projects-dialog small {
   display: block;
   white-space: nowrap;

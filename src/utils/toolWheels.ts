@@ -1,7 +1,7 @@
 import { DEFAULT_BRUSHES, BLUR_BRUSHES } from './brushCatalog.ts';
 import {
   Paintbrush, Pencil, Eraser, PaintBucket, Pipette, Hand, ZoomIn, Lasso, Wand2, Waves,
-  Minus, Square, Circle, Pentagon, Star, MoveUpRight, Type, Blend, ScanLine, Spline,
+  Minus, Square, Circle, Pentagon, Star, MoveUpRight, Type, Blend, ScanLine, Spline, SquareDashed, CircleDashed,
   Undo2, Redo2, Plus, Play, Layers, Copy, ChevronLeft, ChevronRight, FlipHorizontal2, Contrast
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
@@ -20,6 +20,8 @@ export const wheelActions: Action[] = [
   tool('line','Linha',Minus), tool('rectangle','Retângulo',Square), tool('ellipse','Elipse',Circle),
   tool('polygon','Polígono',Pentagon), tool('star','Estrela',Star), tool('arrow','Seta',MoveUpRight),
   tool('text','Texto',Type), tool('polylasso','Laço poligonal',Spline),
+  tool('lassofill','Laço de preenchimento',PaintBucket), tool('polylassofill','Laço poligonal de preenchimento',Pentagon),
+  tool('rectselect','Seleção retangular',SquareDashed), tool('ellipseselect','Seleção elíptica',CircleDashed),
   { kind: 'action', id: 'undo', label: 'Desfazer', icon: Undo2 },
   { kind: 'action', id: 'redo', label: 'Refazer', icon: Redo2 },
   { kind: 'action', id: 'layer', label: 'Nova camada', icon: Plus },

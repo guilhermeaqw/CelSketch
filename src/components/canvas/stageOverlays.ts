@@ -11,7 +11,6 @@ export interface StageOverlayParams {
   zoom: number;
   canvasWidth: number;
   canvasHeight: number;
-  symmetryMode: 'none' | 'vertical';
   perspectiveMode: 0 | 1 | 2 | 3 | 4;
   vanishingPoints: Point[];
   lassoClosed: boolean;
@@ -51,7 +50,6 @@ export function drawStageGuidesAndOverlays(params: StageOverlayParams): void {
     zoom,
     canvasWidth,
     canvasHeight,
-    symmetryMode,
     perspectiveMode,
     vanishingPoints,
     lassoClosed,
@@ -83,19 +81,6 @@ export function drawStageGuidesAndOverlays(params: StageOverlayParams): void {
     activeCamLayer,
     activeCamState
   } = params;
-
-    // Live Symmetry Ruler Axis (Vertical Mirror)
-    if (symmetryMode === 'vertical') {
-      ctx.save();
-      ctx.strokeStyle = 'rgba(236, 72, 153, 0.75)';
-      ctx.lineWidth = 1.5 / zoom;
-      ctx.setLineDash([8 / zoom, 5 / zoom]);
-      ctx.beginPath();
-      ctx.moveTo(canvasWidth / 2, 0);
-      ctx.lineTo(canvasWidth / 2, canvasHeight);
-      ctx.stroke();
-      ctx.restore();
-    }
 
     // Perspective Ruler Guides (1P / 2P / 3P / Fisheye 5-Point) with Draggable Vanishing Points
     if (perspectiveMode > 0) {

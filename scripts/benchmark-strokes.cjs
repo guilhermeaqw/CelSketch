@@ -36,6 +36,11 @@ ipcMain.handle('file:getNextStepNumber',()=>1);
 ipcMain.handle('file:writeFrameToDir',(_,frame)=>{
   if(!frame.dataUrl.startsWith('data:image/jpeg;base64,')) throw Error('Invalid frame');
   if(audit){const hash=crypto.createHash('sha256').update(frame.dataUrl).digest('hex');hashes.add(hash);sequence.push(hash)}
+  if(process.argv.includes('--disk')){
+    const folder=path.join(profile,'jpeg-copies');
+    fs.mkdirSync(folder,{recursive:true});
+    fs.writeFileSync(path.join(folder,path.basename(frame.name)),Buffer.from(frame.dataUrl.split(',')[1],'base64'));
+  }
   frames.push(frame.name);
   return {ok:true};
 });
@@ -67,9 +72,13 @@ app.whenReady().then(async()=>{
     await pause(450);
   }
   if(recording){
-    await js("Array.from(document.querySelectorAll('.top-toolbar button')).find(b=>/REC/i.test(b.textContent)).click()");
+    await js("document.querySelector('.scene-actions [aria-label]').parentNode.querySelector('button[aria-expanded]').click()");
+    await pause(100);
+    await js("document.querySelector('.scene-tools button[data-recording]').click()");
     await pause(180);
-    await js("Array.from(document.querySelectorAll('[data-tb-popover] button')).find(b=>b.textContent.includes('Iniciar Gravação')).click()");
+    await js("document.querySelector('.rec-actions details').open=true; document.querySelector('.rec-actions details button').click()");
+    await pause(90);
+    await js("document.querySelector('.rec-actions button').click()");
     await pause(250);
   }
   await js("window.stalls=[];new PerformanceObserver(l=>window.stalls.push(...l.getEntries().map(e=>e.duration))).observe({type:'longtask'});void 0");
@@ -689,24 +698,16 @@ app.whenReady().then(async()=>{
   }
   if(testRec){
     await js('window.alert=msg=>{window.err=msg};void 0');
-    async function exportRec(images=false){
+    async function exportRec(){
       await pause(300);
-      await js("Array.from(document.querySelectorAll('.top-toolbar button')).find(b=>/REC/i.test(b.textContent)).click()");
+      await js("document.querySelector('.scene-actions [aria-label]').parentNode.querySelector('button[aria-expanded]').click()");
+    await pause(100);
+    await js("document.querySelector('.scene-tools button[data-recording]').click()");
       await pause(180);
       const prev=saved;
-      if(images)await js(`(async()=>{
-        const files=new DataTransfer(),canvas=document.createElement('canvas');
-        canvas.width=321;canvas.height=181;
-        for(const i of [10,1,2]){
-          const c=canvas.getContext('2d');
-          c.fillStyle=i===10?'blue':i===1?'red':'green';c.fillRect(0,0,321,181);
-          files.items.add(new File([await new Promise(r=>canvas.toBlob(r,'image/jpeg'))],'step_'+i+'.jpg',{type:'image/jpeg'}));
-        }
-        const original=HTMLInputElement.prototype.click;
-        HTMLInputElement.prototype.click=function(){this.files=files.files;this.dispatchEvent(new Event('change'))};
-        try{document.querySelector('[data-rec-images]').click()}finally{HTMLInputElement.prototype.click=original}
-      })()`);
-      else await js("Array.from(document.querySelectorAll('[data-tb-popover] button')).find(b=>b.textContent.includes('Exportar Timelapse')).click()");
+      await js("Array.from(document.querySelectorAll('.rec-actions button')).find(b=>b.textContent.includes('Exportar timelapse')).click()");
+      await pause(600);
+      await js("document.querySelector('.rec-studio footer button').click()");
       for(let i=0;i<100&&saved===prev;i++){
         await pause(120);
         const err=await js('window.err');
@@ -717,16 +718,12 @@ app.whenReady().then(async()=>{
     await draw(1);await exportRec();
     for(let k=2;k<=30;k++)await draw(k);
     await exportRec();
-    await exportRec(true);
+
     const {execFileSync}=require('node:child_process');
-    for(const [i,count] of [1,30,3].entries()){
+    for(const [i,count] of [1,30].entries()){
       const file=path.join(profile,'rec-'+(i+1)+'.mp4');
       const stream=JSON.parse(execFileSync('ffprobe',['-v','error','-count_frames','-show_streams','-of','json',file])).streams[0];
-      if(stream.codec_name!=='h264'||Number(stream.nb_read_frames)!==count||Math.abs(Number(stream.duration)-count/15)>.001)throw Error('Invalid MP4 '+file);
-      if(i===2){
-        const rgb=execFileSync('ffmpeg',['-v','error','-i',file,'-vf','scale=1:1','-f','rawvideo','-pix_fmt','rgb24','-']);
-        if(rgb[0]<180||rgb[4]<90||rgb[8]<180)throw Error('Incorrect sequence order');
-      }
+      if(stream.codec_name!=='h264'||Number(stream.nb_read_frames)!==count||Math.abs(Number(stream.duration)-Math.max(1,count/15))>.001)throw Error('Invalid MP4 '+file);
       console.log('MP4 OK',count,stream.width,stream.height);
     }
     w.destroy();app.exit(0);return;

@@ -1,0 +1,25 @@
+.rec-actions {display:grid;padding:5px;gap:2px;color:var(--text-main);font-size:12px;max-height:calc(100vh - 110px);overflow:auto}
+.rec-actions strong,.rec-actions summary,.rec-actions label {font-size:11px;color:var(--text-muted);padding:7px}
+.rec-actions summary,.rec-actions label {cursor:pointer}
+.rec-actions label {display:flex;align-items:center;gap:6px}
+.rec-actions svg {width:14px;height:14px}
+.rec-actions i {width:9px;height:9px;border-radius:50%;background:#ff657c;margin:0 2px}
+.rec-actions i[data-on=true]{border-radius:2px}
+.rec-actions button,.rec-studio button {border:0;cursor:pointer;display:flex;align-items:center;gap:9px;padding:7px;border-radius:6px;color:inherit;font-size:12px;background:transparent}
+.rec-actions button:hover,.rec-studio button:hover {background:var(--studio-selected)}
+.rec-actions button:disabled,.rec-studio button:disabled {opacity:.48;cursor:default}
+.rec-actions details:last-child summary,.rec-studio [role=alert]{color:var(--text-muted)}
+.rec-studio{width:min(610px,92vw);max-height:90vh;background:var(--bg-panel);color:var(--text-main);border:1px solid var(--studio-line);border-radius:14px;padding:16px;box-shadow:0 15px 52px #0006;font-size:12px;margin:auto}
+.rec-studio::backdrop{background:#090a0d99}
+.rec-studio header,.rec-studio footer,.rec-studio fieldset>div {display:flex;align-items:center;gap:10px;justify-content:space-between}
+.rec-studio header{font-weight:600;margin-bottom:8px}
+.rec-studio footer{justify-content:end}
+.rec-studio footer button {background:linear-gradient(115deg,#285de4,#7145c9);color:white;padding:8px 14px}
+.rec-preview{background:#101116;display:grid;place-items:center;border-radius:8px;overflow:hidden}
+.rec-preview canvas{max-width:100%;max-height:42vh;touch-action:none}
+.rec-studio fieldset{border:0;display:grid;gap:12px;padding:8px 0 12px}
+.rec-studio fieldset label{display:grid;gap:5px;color:var(--text-muted)}
+.rec-studio fieldset label:last-child,.rec-studio input[type=range]{flex:1}
+.rec-studio input:not([type=range]){min-width:0;background:var(--bg-input);color:inherit;border-radius:6px;padding:7px;border:1px solid var(--studio-line)}
+.rec-studio input[type=number]{width:110px}
+.rec-studio small{color:var(--text-muted)}

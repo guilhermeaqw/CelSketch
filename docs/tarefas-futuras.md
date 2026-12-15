@@ -41,6 +41,16 @@
 - [ ] Revisar menus e configurações nos dois temas com teclado e caneta.
 - [ ] Testar a nova janela de atualização entre versões reais.
 
+### Ferramentas sugeridas para desenho
+- [ ] Caneta Bézier com alças editáveis e pincel aplicado ao caminho.
+- [ ] Correção local de espessura, curvas e junções de traços.
+- [ ] Transformação por malha com pontos de controle.
+- [ ] Borracha até a próxima interseção.
+- [ ] Réguas de curvas personalizadas.
+- [ ] Pincel de clonagem com origem móvel.
+- [ ] Assistente de sombras editáveis para cel shading.
+- [ ] Pincel de padrões contínuos para costuras e correntes.
+
 ### Recursos futuros
 - [ ] Importar PSD, KRA, CLIP e outros formatos com camadas e grupos editáveis.
 - [ ] Preservar máscaras de recorte, opacidade, modos de mesclagem (como Sobrepor) e ajustes originais dos efeitos.
@@ -50,6 +60,17 @@
 ---
 
 ## Concluídas
+
+### 1.26.43
+- [x] Uniformizar os cartões de projetos recentes com miniaturas reais.
+- [x] Separar Pincéis, fixar o triângulo de cor e destacar o tempo de aquecimento.
+- [x] Abrir Referências em janela livre por padrão e restaurá-la ao centro.
+- [x] Gravar e retomar o timelapse por projeto local, com prévia, duração e marca d’água de texto.
+- [x] Ajustar hachura, controles com caneta, Shift + clique, Traço mágico e formas com pincel.
+- [x] Adicionar régua de elipse e simetria móvel vertical, horizontal, cruzada e radial.
+- [x] Melhorar atalhos e transformação de perspectiva de traços e imagens.
+- [x] Agrupar camadas com Ctrl+G e mostrar ações de alfa e recorte na linha.
+- [x] Corrigir visibilidade de grupos profundos e ferramentas ausentes na roda.
 
 ### 1.26.42
 - [x] Integrar as ações à barra do pincel e remover a segunda barra.

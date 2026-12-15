@@ -19,3 +19,7 @@
 .scene-tools hr {border:none; height:1px; background:var(--studio-line); margin:4px 6px}
 :is(.scene-actions,.scene-tools) button:is(:hover,:focus-visible,[aria-expanded=true]):enabled {background:var(--studio-selected);color:var(--text-main)}
 @container(max-width:410px){.scene-actions .scene-history{display:none}}
+
+.scene-references>div{display:none;padding-left:18px;border-inline-start:1px solid var(--studio-line);margin-inline-start:15px}
+.scene-references:is(:hover,:focus-within)>div{display:block}
+.scene-references>div button{font-size:11px;color:var(--text-muted)}

@@ -51,6 +51,13 @@ export type BrushPresetId =
   | 'blur_smudge'
   | `smudge:${string}`;
 
+export interface SymmetrySettings {
+  mode: 'vertical' | 'horizontal' | 'cross' | 'radial';
+  x: number | null;
+  y: number | null;
+  sectors: number;
+}
+
 export interface Point {
   elapsedMs?: number;
   x: number;
@@ -253,6 +260,7 @@ export interface RefBoardData {
 }
 
 export interface HarmonyProjectData {
+  symmetrySettings?: SymmetrySettings;
   symmetryMode?:'vertical'|'none';
   infiniteCanvas?: boolean;
   dpi?: number;

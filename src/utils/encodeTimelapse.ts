@@ -1,9 +1,28 @@
 import { BufferTarget, CanvasSource, Mp4OutputFormat, Output } from 'mediabunny';
 
-type Capture = File | string;
-const FPS = 15;
+import type {ReelSource} from '../store/recordings';
+export interface VideoSettings { seconds:number; mark:string; x:number; y:number }
+type Capture = Blob | string;
+export function drawCapture(ctx:CanvasRenderingContext2D,img:HTMLImageElement,settings:VideoSettings){
+  const {width,height}=ctx.canvas;
+  const fit=Math.min(width/img.naturalWidth,height/img.naturalHeight);
+  const w=Math.round(img.naturalWidth*fit),h=Math.round(img.naturalHeight*fit);
+  ctx.fillStyle='#fff';
+  ctx.fillRect(0,0,width,height);
+  ctx.drawImage(img,Math.floor((width-w)/2),Math.floor((height-h)/2),w,h);
+  if(!settings.mark.trim())return;
+  ctx.save();
+  const size=Math.min(width,height)*.055;
+  ctx.font='600 '+size+'px "Segoe UI",sans-serif';
+  ctx.textAlign='center';ctx.textBaseline='middle';
+  const pad=Math.min(width*.46,ctx.measureText(settings.mark).width/2)+width*.02;
+  ctx.fillStyle='rgba(255,255,255,.88)';
+  ctx.shadowColor='#000';ctx.shadowBlur=size*.2;
+  ctx.fillText(settings.mark,pad+settings.x*(width-2*pad),size+settings.y*(height-2*size),width*.92);
+  ctx.restore();
+}
 
-async function decode(frame: Capture, index: number) {
+export async function decode(frame: Capture, index: number) {
   const image = new Image();
   const url = typeof frame === 'string' ? frame : URL.createObjectURL(frame);
   try {
@@ -11,7 +30,7 @@ async function decode(frame: Capture, index: number) {
     await image.decode();
     return image;
   } catch {
-    const name = typeof frame === 'string' ? 'quadro ' + (index + 1) : frame.name;
+    const name = frame instanceof File ? frame.name : 'quadro ' + (index + 1);
     throw new Error('Não foi possível ler ' + name + '. Confira a sequência de imagens.');
   } finally {
     if (typeof frame !== 'string') URL.revokeObjectURL(url);
@@ -19,9 +38,9 @@ async function decode(frame: Capture, index: number) {
 }
 
 // Use a media clock, independent of repaint rate, window focus and decoding time.
-export async function encodeTimelapse(frames: readonly Capture[], progress: (percent: number) => void) {
+export async function encodeTimelapse(frames: ReelSource, settings: VideoSettings, progress: (percent: number) => void) {
   if (!frames.length) throw new Error('Nenhum quadro disponível.');
-  const first = await decode(frames[0], 0);
+  const first = await decode(await frames.get(0), 0);
   const canvas = document.createElement('canvas');
   const scale = Math.min(1, 1920 / Math.max(first.naturalWidth, first.naturalHeight));
   const even = (n: number) => Math.max(2, Math.ceil(n * scale / 2) * 2);
@@ -37,19 +56,18 @@ export async function encodeTimelapse(frames: readonly Capture[], progress: (per
     codec: 'avc', bitrate: 6_000_000, latencyMode: 'quality',
     onEncodedPacket: () => { encoded++; }
   });
-  output.addVideoTrack(video, { frameRate: FPS });
+  const duration=Math.max(0.1,settings.seconds);
+  const count=Math.min(frames.length,Math.max(2,Math.round(duration*60)));
+  output.addVideoTrack(video);
   try {
     await output.start();
     let last = -1;
-    for (let i = 0; i < frames.length; i++) {
-      const img = i === 0 ? first : await decode(frames[i], i);
-      const fit = Math.min(canvas.width / img.naturalWidth, canvas.height / img.naturalHeight);
-      const w = Math.round(img.naturalWidth * fit), h = Math.round(img.naturalHeight * fit);
-      ctx.fillStyle = '#fff';
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-      ctx.drawImage(img, Math.floor((canvas.width - w) / 2), Math.floor((canvas.height - h) / 2), w, h);
-      await video.add(i / FPS, 1 / FPS);
-      const pct = Math.floor((i + 1) * 99 / frames.length);
+    for(let i=0;i<count;i++){
+      const index=count===1?0:Math.round(i*(frames.length-1)/(count-1));
+      const img=index===0?first:await decode(await frames.get(index),index);
+      drawCapture(ctx,img,settings);
+      await video.add(i*duration/count,duration/count);
+      const pct=Math.floor((i+1)*99/count);
       if (pct !== last) progress(last = pct);
     }
     await output.finalize();
@@ -57,7 +75,7 @@ export async function encodeTimelapse(frames: readonly Capture[], progress: (per
     await output.cancel().catch(() => {});
     throw error;
   }
-  if (!target.buffer?.byteLength || encoded !== frames.length) {
+  if (!target.buffer?.byteLength || encoded !== count) {
     throw new Error('O vídeo ficou incompleto. Nenhum arquivo foi salvo.');
   }
   progress(100);

@@ -302,9 +302,26 @@ function createEditorWindow(initialFile?: string | null) {
   });
 }
 
+function centerReferenceWindow(win: BrowserWindow) {
+  const area = mainWindow && !mainWindow.isDestroyed()
+    ? screen.getDisplayMatching(mainWindow.getBounds()).workArea
+    : screen.getPrimaryDisplay().workArea;
+  const normal = win.getNormalBounds();
+  const width = Math.min(normal.width, area.width);
+  const height = Math.min(normal.height, area.height);
+  if (win.isMinimized()) win.restore();
+  if (win.isMaximized()) win.unmaximize();
+  win.setBounds({
+    x: area.x + Math.floor((area.width - width) / 2),
+    y: area.y + Math.floor((area.height - height) / 2),
+    width, height
+  });
+}
+
 function createReferenceWindow() {
   if (refWindow && !refWindow.isDestroyed()) {
-    if (refWindow.isMinimized()) refWindow.restore();
+    centerReferenceWindow(refWindow);
+    refWindow.show();
     refWindow.focus();
     return;
   }
@@ -342,8 +359,21 @@ function createReferenceWindow() {
     return { action: 'deny' };
   });
 
-  refWindow.once('ready-to-show', () => {
-    refWindow?.show();
+  const win = refWindow;
+  const recoverPosition = () => {
+    if (win.isDestroyed() || win.isMinimized()) return;
+    const { x, y, width } = win.getBounds();
+    const reachable = screen.getAllDisplays().some(({ workArea: a }) =>
+      y >= a.y && y + 30 <= a.y + a.height &&
+      Math.min(x + width, a.x + a.width) - Math.max(x, a.x) >= 80
+    );
+    if (!reachable) centerReferenceWindow(win);
+  };
+  screen.on('display-removed', recoverPosition);
+  screen.on('display-metrics-changed', recoverPosition);
+  win.once('ready-to-show', () => {
+    centerReferenceWindow(win);
+    win.show();
   });
 
   const isDev = !app.isPackaged;
@@ -355,7 +385,9 @@ function createReferenceWindow() {
     });
   }
 
-  refWindow.on('closed', () => {
+  win.on('closed', () => {
+    screen.off('display-removed', recoverPosition);
+    screen.off('display-metrics-changed', recoverPosition);
     refWindow = null;
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.webContents.send('ref:popoutClosed');

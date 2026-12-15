@@ -2,18 +2,22 @@ import { useCallback, useEffect, useMemo } from 'react';
 import { useHarmonyStore } from '../../store/useHarmonyStore';
 import { renderFrameToCanvas, type CaptureRaster } from '../../utils/canvasRenderer';
 
-type PushFrame = (dataUrl: string) => void;
+import {appendFrame,currentReel} from '../../store/recordings';
+
+let queued=Promise.resolve();
+let backlog=0;
+export const flushRecording=()=>queued;
 
 function captureState() {
   const {layers, currentFrame, canvasWidth, canvasHeight, projectName, timelapseRootDir, activeSceneId} = useHarmonyStore.getState();
-  return {layers, currentFrame, canvasWidth, canvasHeight, projectName, timelapseRootDir, activeSceneId};
+  return {id:currentReel(),layers, currentFrame, canvasWidth, canvasHeight, projectName, timelapseRootDir, activeSceneId};
 }
 
 function createRecorder() {
   const raster: CaptureRaster = {};
-  const pending = new Set<number>();
+
   const nextSteps = new Map<string, number>();
-  let writes = Promise.resolve();
+
   let buffers: { src: HTMLCanvasElement; snap: HTMLCanvasElement } | null = null;
   let intermediate: HTMLCanvasElement | undefined;
   let releaseTimer: number | undefined;
@@ -30,7 +34,7 @@ function createRecorder() {
     }
   }
 
-  function capture(pushTimelapseFrame: PushFrame, s: ReturnType<typeof captureState>) {
+  async function capture(s: ReturnType<typeof captureState>) {
     const { src, snap } = buffers ??= {
       src: document.createElement('canvas'),
       snap: document.createElement('canvas')
@@ -38,7 +42,7 @@ function createRecorder() {
     window.clearTimeout(releaseTimer);
     releaseTimer = window.setTimeout(release, 2000);
     renderFrameToCanvas(src, s.layers, s.currentFrame, s.canvasWidth, s.canvasHeight, '#ffffff', true, null, raster);
-    const scale = Math.min(1, 960 / s.canvasWidth);
+    const scale = Math.min(1, 960 / Math.max(s.canvasWidth,s.canvasHeight));
     const width = Math.max(1, Math.round(s.canvasWidth * scale));
     const height = Math.max(1, Math.round(s.canvasHeight * scale));
     if (snap.width !== width) snap.width = width;
@@ -58,48 +62,63 @@ function createRecorder() {
         }
       }
       sctx.drawImage(source, 0, 0, width, height);
-      const dataUrl = snap.toDataURL('image/jpeg', 0.82);
-      if (useHarmonyStore.getState().activeSceneId === s.activeSceneId) pushTimelapseFrame(dataUrl);
+      const blob=await new Promise<Blob|null>(resolve=>snap.toBlob(resolve,'image/jpeg',0.82));
+      if(!blob || !s.id)throw Error('Falha na captura');
+      await appendFrame(s.id,blob);
       if (s.timelapseRootDir && window.harmonyAPI?.writeFrameToDir) {
+        const dataUrl=await new Promise<string>((resolve,reject)=>{
+          const reader=new FileReader();
+          reader.onload=()=>resolve(String(reader.result));
+          reader.onerror=()=>reject(reader.error);
+          reader.readAsDataURL(blob);
+        });
         const safeScene = (s.projectName || 'Cena').replace(/[<>:"/\\|?*]+/g, '_').trim() || 'Cena';
         const dir = s.timelapseRootDir;
         const api = window.harmonyAPI;
         const key = dir + '::' + safeScene;
         // Serialize disk work only. Each capture already owns its encoded frame.
-        writes = writes.then(async () => {
+        await (async () => {
           const step = nextSteps.get(key) ?? Math.max(1,
             await (api.getNextStepNumber?.(dir, safeScene).catch(() => 1) ?? 1)
           );
           nextSteps.set(key, step + 1);
           const fileName = safeScene + '/step_' + String(step).padStart(4, '0') + '.jpg';
           await api.writeFrameToDir(dir, fileName, dataUrl);
-        }).catch(() => {});
+        })().catch(()=>{useHarmonyStore.setState({timelapseRootDir:null});console.warn('Falha ao copiar os quadros. A gravação local continua.')});
       }
     }
   }
 
   return {
-    schedule(push: PushFrame) {
-      const snapshot = captureState();
-      const timer = window.setTimeout(() => {
-        pending.delete(timer);
-        capture(push, snapshot);
-      }, 20);
-      pending.add(timer);
+    schedule() {
+      if(backlog>=90){
+        if(useHarmonyStore.getState().timelapseRecording){
+          useHarmonyStore.setState({timelapseRecording:false});
+          window.alert('Gravação pausada. A fila de captura está cheia. Os quadros anteriores foram mantidos.');
+        }
+        return;
+      }
+      backlog++;
+      const snapshot=captureState();
+      queued=queued.then(async()=>{
+        await new Promise<void>(resolve=>window.setTimeout(resolve,0));
+        await capture(snapshot);
+      }).catch(error=>{
+        console.error(error);
+        if(currentReel()===snapshot.id) useHarmonyStore.setState({timelapseRecording:false});
+      }).finally(()=>{backlog--});
     },
     dispose() {
-      for (const timer of pending) window.clearTimeout(timer);
-      pending.clear();
       window.clearTimeout(releaseTimer);
-      release();
+      void queued.then(release);
     }
   };
 }
 
-export function useTimelapseCapture(recording: boolean, push: PushFrame) {
+export function useTimelapseCapture(recording: boolean) {
   const recorder = useMemo(createRecorder, []);
   useEffect(() => recorder.dispose, [recorder]);
   return useCallback(() => {
-    if (recording) recorder.schedule(push);
-  }, [recording, push, recorder]);
+    if (recording) recorder.schedule();
+  }, [recording, recorder]);
 }

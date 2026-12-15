@@ -1,5 +1,5 @@
 import { useEffect, useRef, type PointerEvent as ReactPointer } from 'react';
-import { layerDestination, planLayerMove } from '../store/layerMove';
+import { layerBlock, layerDestination, planLayerMove } from '../store/layerMove';
 import { makeSnapshot } from '../store/storeHelpers';
 import { useHarmonyStore } from '../store/useHarmonyStore';
 import './LayerDrag.css';
@@ -20,6 +20,10 @@ export function useLayerDrag() {
     if(!source)return;
     const selection=new Set([...selectedLayerIds,activeLayerId]);
     const ids=selection.has(id)?[...selection]:[id];
+    const {moving}=layerBlock(layers,ids);
+    // Capture on the original button so a pen tap still selects the row.
+    const penTarget=e.pointerType==='pen' ? control ?? node : null;
+    try { penTarget?.setPointerCapture(e.pointerId); } catch { /* Window fallback below. */ }
     const badge=document.createElement('div');
     badge.className='layer-drag-badge';
     const initialX=e.clientX,initialY=e.clientY,pointer=e.pointerId;
@@ -75,15 +79,14 @@ export function useLayerDrag() {
       if(ev.pointerId!==pointer)return;
       x=ev.clientX;y=ev.clientY;
       if(!dragging){
-        if(Math.hypot(x-initialX,y-initialY)<5)return;
+        if(Math.hypot(x-initialX,y-initialY)<(penTarget?3:5))return;
         dragging=true;
         document.body.append(badge);
         list!.dataset.layerDragging='true';
         for(const n of rowNodes()){
-          const l=layers.find(item=>item.id===n.dataset.moveLayer);
-          if(l && (ids.includes(l.id)||ids.includes(l.parentId??'')))n.dataset.moving='true';
+          if(moving.has(n.dataset.moveLayer!))n.dataset.moving='true';
         }
-        try { list!.setPointerCapture(pointer); } catch { /* Window listeners still handle release. */ }
+        try { if(!penTarget)list!.setPointerCapture(pointer); } catch { /* Window listeners still handle release. */ }
       }
       ev.preventDefault();
       ev.stopPropagation();
@@ -115,6 +118,9 @@ export function useLayerDrag() {
       if(ev.key==='Escape' && dragging){ev.preventDefault();ev.stopPropagation();cancel();}
     }
     function cancel(){
+      penTarget?.removeEventListener('lostpointercapture',lostCapture);
+      const owner=penTarget ?? list!;
+      if(owner.hasPointerCapture(pointer))owner.releasePointerCapture(pointer);
       cancelAnimationFrame(raf);
       badge.remove();
       if(marked)delete marked.dataset.dropEdge;
@@ -127,6 +133,10 @@ export function useLayerDrag() {
       window.removeEventListener('keydown',key,true);
       cleanup.current=undefined;
     }
+    function lostCapture(event:Event){
+      if(event.target===penTarget && (event as PointerEvent).pointerId===pointer)cancel();
+    }
+    penTarget?.addEventListener('lostpointercapture',lostCapture);
     cleanup.current=cancel;
     window.addEventListener('pointermove',move,true);
     window.addEventListener('pointerup',finish,true);

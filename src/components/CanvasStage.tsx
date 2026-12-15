@@ -21,6 +21,7 @@ import {
   createLiquifySession,
   type LiquifySession
 } from '../utils/liquifyUtils';
+import { drawEllipseRuler, useEllipseRuler } from './canvas/EllipseRuler';
 import { StageFloatingPanels } from './canvas/StageFloatingPanels';
 import {
   interpolatePressure,
@@ -29,6 +30,8 @@ import {
   taperedEndPressure,
   type PressureInput
 } from './canvas/penPressure';
+import { SymmetryGuide } from './canvas/SymmetryGuide';
+import { symmetryCopies } from '../utils/symmetry';
 import { drawStageGuidesAndOverlays } from './canvas/stageOverlays';
 import {
   cloneQuad,
@@ -133,7 +136,7 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
   const liveStrokeCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const liveStrokeIdRef = useRef<string | null>(null);
   const liveDabStateRef = useRef<LiveDabState>(createLiveDabState());
-  const liveDabMirrorStateRef = useRef<LiveDabState>(createLiveDabState());
+  const symmetryDabs = useRef<LiveDabState[]>([]);
   const liveStrokeRenderedCountRef = useRef<number>(0);
   const layerBitmapCacheRef = useRef<LayerBitmapCache>(new Map());
   const transformSavedLassoRef = useRef<Point[][] | null>(null);
@@ -385,6 +388,7 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
     showGrid,
     perspectiveMode,
     symmetryMode,
+    symmetrySettings,
     showCameraFrame,
     showSafeArea,
     cameraViewMode,
@@ -457,6 +461,7 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
       showGrid: s.showGrid,
       perspectiveMode: s.perspectiveMode,
       symmetryMode: s.symmetryMode,
+      symmetrySettings: s.symmetrySettings,
       showCameraFrame: s.showCameraFrame,
       showSafeArea: s.showSafeArea,
       cameraViewMode: s.cameraViewMode,
@@ -494,10 +499,12 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
     setActiveLayer,
     setClipboardStrokes,
     setActiveSelectionPoly,
-    pushTimelapseFrame,
     setCameraKeyframe,
     setCameraViewMode
   } = useHarmonyStore.getState();
+
+  const ellipseRuler = useEllipseRuler(canvasWidth, canvasHeight,
+    isDrawing || isPlaying || transformActive || cropMode || (studyScene !== null && studyScene === activeSceneId));
 
   // Clear per-layer bitmap cache & transient states when switching scenes to prevent VRAM buildup or stuck blank canvas
   useEffect(() => {
@@ -507,6 +514,7 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
     }
     layerBitmapCacheRef.current.clear();
     clearPlaybackCache();
+    ellipseRuler.append.current = null;
     draftStrokeRef.current = null;
     stabilizerCursorRef.current = null;
     liveStrokeIdRef.current = null;
@@ -578,6 +586,7 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
   useEffect(() => {
     if (isDrawing) {
       setIsDrawing(false);
+      ellipseRuler.append.current = null;
       draftStrokeRef.current = null;
       stabilizerCursorRef.current = null;
       if (liquifySessionRef.current) {
@@ -684,7 +693,7 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
   const hsvPreviewKeyRef = useRef<string>('');
   const hsvPreviewStrokesRef = useRef<Stroke[] | null>(null);
 
-  const captureTimelapseStep = useTimelapseCapture(timelapseRecording, pushTimelapseFrame);
+  const captureTimelapseStep = useTimelapseCapture(timelapseRecording);
 
   // Repaint immediately whenever a flood-fill or imported image finishes decoding
   useEffect(() => {
@@ -1475,6 +1484,38 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
     return el ? mapPointer(clientX, clientY, containerRectRef.current || el.getBoundingClientRect()) : {x:0,y:0};
   }, [mapPointer]);
 
+  const lineAnchor=useRef<{id:string;point:Point}|null>(null);
+  const connecting=useRef<Point|null>(null);
+  const linePreview=useRef<Point|null>(null);
+  const lastLinePoint=useCallback(()=>{
+    const anchor=lineAnchor.current;
+    if(!anchor || !['brush','pencil','eraser'].includes(activeTool))return null;
+    const layer=layers.find(l=>l.id===activeLayerId);
+    const marks=layer?.frames[currentFrame];
+    if(!marks?.some(st=>st.id===anchor.id))return null;
+    return anchor.point;
+  },[layers,activeLayerId,currentFrame,activeTool]);
+  useEffect(()=>{
+    lineAnchor.current=null;
+    linePreview.current=null;
+    connecting.current=null;
+  },[activeSceneId,currentFrame,activeLayerId]);
+  useEffect(()=>{
+    const clear=()=>{if(linePreview.current){linePreview.current=null;scheduleLivePaint()}};
+    const down=(e:KeyboardEvent)=>{
+      if(e.key!=='Shift'||e.repeat||e.ctrlKey||e.altKey||isDrawing||!lastLinePoint())return;
+      const cursor=lastCursorLocalRef.current,box=containerRef.current?.getBoundingClientRect();
+      if(!cursorInsideCanvasRef.current||!cursor||!box)return;
+      linePreview.current=screenToCanvas(box.left+cursor.x,box.top+cursor.y);
+      scheduleLivePaint();
+    };
+    const up=(e:KeyboardEvent)=>{if(e.key==='Shift')clear()};
+    window.addEventListener('keydown',down);
+    window.addEventListener('keyup',up);
+    window.addEventListener('blur',clear);
+    return ()=>{window.removeEventListener('keydown',down);window.removeEventListener('keyup',up);window.removeEventListener('blur',clear)};
+  },[isDrawing,lastLinePoint,screenToCanvas,scheduleLivePaint]);
+
   const [mixerStamp,setMixerStamp]=useState<import("../utils/stampLibrary").Stamp>();
   const editingStudy = studyScene !== null && studyScene === activeSceneId;
   useEffect(() => { editStudy(null); }, [activeSceneId]);
@@ -1856,21 +1897,15 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
                   lsCtx.clearRect(0, 0, canvasWidth, canvasHeight);
                   liveStrokeIdRef.current = effectiveDraft.id;
                   liveDabStateRef.current = createLiveDabState();
-                  liveDabMirrorStateRef.current = createLiveDabState();
+                  symmetryDabs.current = [];
                   liveStrokeRenderedCountRef.current = 0;
                 }
                 if (effectiveDraft.points.length > liveStrokeRenderedCountRef.current) {
                   renderLiveStrokeIncremental(lsCtx, effectiveDraft, liveDabStateRef.current, true);
-                  if (symmetryMode === 'vertical' && effectiveDraft.points.length > 0) {
-                    renderLiveStrokeIncremental(
-                      lsCtx,
-                      {
-                        ...effectiveDraft,
-                        points: effectiveDraft.points.map((p) => ({ ...p, x: worldWidth - p.x }))
-                      },
-                      liveDabMirrorStateRef.current,
-                      true
-                    );
+                  if (symmetryMode !== 'none') {
+                    symmetryCopies(effectiveDraft,symmetrySettings,worldWidth,worldHeight).forEach((copy,i)=>{
+                      renderLiveStrokeIncremental(lsCtx,copy,symmetryDabs.current[i] ??= createLiveDabState(),true);
+                    });
                   }
                   liveStrokeRenderedCountRef.current = effectiveDraft.points.length;
                 }
@@ -1897,21 +1932,15 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
                 }
                 liveStrokeIdRef.current = effectiveDraft.id;
                 liveDabStateRef.current = createLiveDabState();
-                liveDabMirrorStateRef.current = createLiveDabState();
+                symmetryDabs.current = [];
                 liveStrokeRenderedCountRef.current = 0;
               }
               if (effectiveDraft.points.length > liveStrokeRenderedCountRef.current) {
                 renderLiveStrokeIncremental(lctx, effectiveDraft, liveDabStateRef.current, false);
-                if (symmetryMode === 'vertical' && effectiveDraft.points.length > 0) {
-                  renderLiveStrokeIncremental(
-                    lctx,
-                    {
-                      ...effectiveDraft,
-                      points: effectiveDraft.points.map((p) => ({ ...p, x: worldWidth - p.x }))
-                    },
-                    liveDabMirrorStateRef.current,
-                    false
-                  );
+                if (symmetryMode !== 'none') {
+                  symmetryCopies(effectiveDraft,symmetrySettings,worldWidth,worldHeight).forEach((copy,i)=>{
+                    renderLiveStrokeIncremental(lctx,copy,symmetryDabs.current[i] ??= createLiveDabState(),false);
+                  });
                 }
                 liveStrokeRenderedCountRef.current = effectiveDraft.points.length;
               }
@@ -1927,12 +1956,8 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
               lctx.drawImage(baseBmp, 0, 0);
             }
             paint(lctx, effectiveDraft);
-            if (symmetryMode === 'vertical' && effectiveDraft.points.length > 0 && effectiveDraft.tool !== 'gradient') {
-              paint(lctx, {
-                ...effectiveDraft,
-                mirroredStampWidth: effectiveDraft.pressureMapping?.stamp ? worldWidth : undefined,
-                points: effectiveDraft.points.map((p) => ({ ...p, x: worldWidth - p.x }))
-              });
+            if (symmetryMode !== 'none') {
+              for (const copy of symmetryCopies(effectiveDraft,symmetrySettings,worldWidth,worldHeight)) paint(lctx,copy);
             }
             sourceCanvas = layerBuffer;
           }
@@ -2228,6 +2253,19 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
       applyCameraTransformToCtx(ctx, activeCamState, canvasWidth, canvasHeight);
     }
 
+    if (!isPlaying) drawEllipseRuler(ctx, ellipseRuler.guide);
+
+    if(!isDrawing && linePreview.current && !isPanning && !transformActive && !cropMode){
+      const a=lastLinePoint(),b=linePreview.current;
+      if(a){
+        ctx.save();
+        ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);
+        ctx.globalAlpha=.8;
+        ctx.strokeStyle='#fff';ctx.lineWidth=2/zoom;ctx.stroke();
+        ctx.strokeStyle='#25263d';ctx.lineWidth=1/zoom;ctx.setLineDash([5/zoom,3/zoom]);ctx.stroke();
+        ctx.restore();
+      }
+    }
     // Live Gradient Tool drag guide line (start -> end handle)
     if (isDrawing && draftStroke && draftStroke.tool === 'gradient' && draftStroke.points.length >= 2) {
       const p0 = draftStroke.points[0];
@@ -2264,7 +2302,6 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
       zoom,
       canvasWidth,
       canvasHeight,
-      symmetryMode,
       perspectiveMode,
       vanishingPoints,
       lassoClosed,
@@ -2347,6 +2384,7 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
       return ()=>window.removeEventListener('celsketch:export-view',exportView);
     }
   }, [
+    ellipseRuler.guide,
     infiniteCanvas, transparentPaper,
     bucketMask, bucketBehind,
     canvasRecoveryKey,
@@ -2392,6 +2430,7 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
     viewportTick, study, studyImage, editingStudy,
     perspectiveMode,
     symmetryMode,
+    symmetrySettings,
     vanishingPoints,
     hsvPreview,
     levelsPreview,
@@ -3096,6 +3135,14 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
       const mapping=newStroke.pressureMapping;
       timedStart.current=mapping?.stamp||mapping?.shapeCode?.some(n=>n.kind==='time')||mapping?.sizeCode?.some(n=>n.kind==='time')||mapping?.inkCode?.some(n=>n.kind==='time')?e.timeStamp:null;
       if(timedStart.current!==null)pt.elapsedMs=0;
+      if (e.shiftKey) ellipseRuler.append.current = null;
+      else ellipseRuler.begin(newStroke);
+      connecting.current=e.shiftKey&&!e.ctrlKey&&!e.altKey&&['brush','pencil','eraser'].includes(effectiveTool) ? lastLinePoint() : null;
+      linePreview.current=null;
+      if(connecting.current){
+        newStroke.points=[{...connecting.current,elapsedMs:0},pt];
+        newStroke.smoothing=0;
+      }
       draftStrokeRef.current = newStroke;
       stabilizerCursorRef.current = null;
       stabilizerTipRef.current = pt;
@@ -3129,6 +3176,10 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
       }
     }
 
+    if(!isDrawing && (e.shiftKey||linePreview.current)){
+      linePreview.current=e.shiftKey && !e.ctrlKey && !e.altKey && lastLinePoint()?screenToCanvas(e.clientX,e.clientY):null;
+      scheduleLivePaint();
+    }
     // Ultra-fast early exit when simply hovering mouse/pen with brush/eraser/shapes (0.02ms, ZERO coordinate math!)
     const isAltBlockedTool =
       activeTool === 'lasso' ||
@@ -3482,6 +3533,11 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
       return point;
     });
     const lastPt = newPoints[newPoints.length - 1];
+    if(connecting.current){
+      draftStrokeRef.current={...prev,points:[prev.points[0],lastPt]};
+      scheduleLivePaint();
+      return;
+    }
     const now = performance.now();
     // Update Pen HUD directly via DOM ref — ZERO React re-renders while painting!
     if (now - penHudTimerRef.current > 120 && penHudSpanRef.current) {
@@ -3491,6 +3547,15 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
         ? `Pen: ${Math.round((lastPt.pressure ?? 1) * 100)}%`
         : 'Mouse';
       penHudSpanRef.current.style.color = isPenType ? '#4ade80' : '#888';
+    }
+    // Shift can replace the draft with a straight line. Resume the ruler on the next stroke.
+    if (e.shiftKey) ellipseRuler.append.current = null;
+    if (ellipseRuler.append.current) {
+      ellipseRuler.append.current(newPoints);
+      stabilizerCursorRef.current = null;
+      stabilizerTipRef.current = prev.points[prev.points.length - 1];
+      scheduleLivePaint();
+      return;
     }
     if (brushSmoothing > 0) {
       stabilizerCursorRef.current = lastPt;
@@ -3780,25 +3845,21 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
       }
       // Freeze a clean copy before committing to store
       const committed: Stroke = { ...activeDraft, points: finalPoints };
+      connecting.current=null;
+      lineAnchor.current=finalPoints.length && ['brush','pencil','eraser'].includes(committed.tool)
+        ? {id:committed.id, point:finalPoints[finalPoints.length-1]} : null;
       if (committed.tool !== 'eraser') {
         pushRecentColor(committed.color);
       }
-      // If Symmetry Ruler is ON, commit original + mirrored stroke in 1 atomic Undo step (skip for full-canvas gradient)!
-      if (symmetryMode === 'vertical' && committed.tool !== 'gradient' && committed.points.length > 0) {
-        const mirrored: Stroke = {
-          ...committed,
-          id: `${committed.id}-sym`,
-          mirroredStampWidth: committed.pressureMapping?.stamp ? canvasWidth : undefined,
-          points: committed.points.map((p) => ({
-            ...p,
-            x: canvasWidth - p.x
-          }))
-        };
-        addStrokesBatch([committed, mirrored], committed.tool === 'eraser');
+      // One undo step for the entire gesture.
+      const copies = symmetryMode==='none' ? [] : symmetryCopies(committed,symmetrySettings,canvasWidth,canvasHeight);
+      if (copies.length) {
+        addStrokesBatch([committed,...copies], committed.tool === 'eraser');
       } else {
         addStroke(committed);
       }
       captureTimelapseStep();
+      ellipseRuler.append.current = null;
       draftStrokeRef.current = null;
       stabilizerCursorRef.current = null;
       liveStrokeIdRef.current = null;
@@ -3834,6 +3895,7 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
     enclosePointsRef.current = [];
     encloseActiveRef.current = false;
     setSelectShapeStart(null);
+    ellipseRuler.append.current = null;
     draftStrokeRef.current = null;
     stabilizerCursorRef.current = null;
     liveStrokeIdRef.current = null;
@@ -4188,6 +4250,7 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
         onPointerLeave={() => {
           clearBucketHover();
           cursorInsideCanvasRef.current = false;
+          if(linePreview.current){linePreview.current=null;scheduleLivePaint()}
           if (brushRingRef.current) brushRingRef.current.style.opacity = '0';
         }}
         onDoubleClick={handleDoubleClick}
@@ -4206,6 +4269,9 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
         }}
       />
 
+      {symmetryMode!=='none' && !editingStudy && !cropMode && !transformActive && !isPlaying &&
+        <SymmetryGuide key={activeSceneId} settings={symmetrySettings} width={canvasWidth} height={canvasHeight}
+          map={mapPointer} disabled={isDrawing || spaceHeld || rHeld || isPanning || isRotating || isEyedropperActive || activeTool==='hand'}/>}
       {editingStudy && <React.Suspense fallback={null}><StudyEditor
         initial={study ?? newStudy(canvasWidth,canvasHeight)} transform={studyTransform}
         scale={zoom * activeCamZoomForCursor} point={screenToCanvas}
@@ -4271,6 +4337,12 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
         />
       )}
 
+      {ellipseRuler.guide && !isPlaying && !editingStudy && !cropMode && !transformActive && (
+        <div style={{position:'absolute',top:12,right:12,zIndex:45,maxHeight:'90%',overflow:'auto',
+          borderRadius:8,boxShadow:'0 3px 12px #0005'}}>
+          {ellipseRuler.controls}
+        </div>
+      )}
       <StageFloatingPanels
         containerHeight={containerRef.current?.clientHeight || 600}
         brushSizeHud={brushSizeHud}

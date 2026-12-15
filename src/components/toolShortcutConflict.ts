@@ -1,8 +1,15 @@
 import { commandOwner } from './commandKeys';
 import { SHORTCUT_DEFINITIONS, type ShortcutActionId, type ShortcutMap } from '../utils/shortcuts';
 
+export const shapeKeys = {
+  polygon: 'shift+p',
+  star: 'shift+s',
+  arrow: 'shift+a'
+} as const;
+
 // App and CanvasStage also handle keys outside the customizable shortcut map.
 const fixed:Record<string,string>={
+  [shapeKeys.polygon]:'Polígono',[shapeKeys.star]:'Estrela',[shapeKeys.arrow]:'Seta',
   f3:'Pesquisar comandos',f5:'Estender exposição','shift+f5':'Reduzir exposição',
   f6:'Duplicar quadro',',':'Quadro anterior','.':'Próximo quadro',
   m:'Seleção retangular','shift+m':'Seleção elíptica','shift+u':'Alternar formas',
@@ -31,6 +38,8 @@ export function toolShortcutConflict(action:ShortcutActionId|null,combo:string,m
     return 'Tecla indisponível. Escolha outra combinação.';
   const ctrl=parts.includes('ctrl');
   const alt=parts.includes('alt');
+  // Keep previously saved menu bindings usable when a new shape default overlaps.
+  if (!action && Object.values<string>(shapeKeys).includes(key) && commandOwner(key)) return '';
   const reserved=fixed[key] || (ctrl && control[base]) ||
     (ctrl && alt && base==='g' && 'Máscara de recorte') ||
     (ctrl && parts.includes('shift') && (base==='i'||base==='b') && 'Comando do editor') ||

@@ -1,3 +1,4 @@
+import {watchRecordings,recordingDefault} from './store/recordings';
 import {NodeView} from './components/NodeView';
 import {useCommandShortcuts} from './components/useCommandShortcuts';
 import { switchBrush } from './store/useHarmonyStore';
@@ -23,7 +24,7 @@ import { WarmupGuide } from './components/WarmupGuide';
 import { CanvasStage } from './components/CanvasStage';
 import { PanelWorkspace } from './components/PanelWorkspace';
 import { useLayoutStore } from './store/panelLayout';
-import { ColorPanel, PropertiesPanel } from './components/RightPanel';
+import { ColorPanel, PropertiesPanel, BrushesPanel } from './components/RightPanel';
 import { TimelinePanel } from './components/TimelinePanel';
 import { DockablePanel } from './components/DockablePanel';
 import { useHarmonyStore } from './store/useHarmonyStore';
@@ -126,6 +127,7 @@ import { ToolWheel, type WheelOrigin } from './components/ToolWheel';
 export const App: React.FC = () => {
   const [startingFromLibrary, setStartingFromLibrary] = useState(() => new URLSearchParams(location.search).has('libraryAction'));
   useActivityClock();
+  React.useEffect(watchRecordings,[]);
   const warmup = useHarmonyStore(isWarmup);
   const workspace = useStudio(s => s.workspace);
   const pointer = React.useRef<{ x: number; y: number } | null>(null);
@@ -296,6 +298,7 @@ export const App: React.FC = () => {
           if (useStudio.getState().workspace !== action.workspace) useLayoutStore.getState().select(action.workspace);
         }
         state.createNewScene(action.name, action.width, action.height, action.fps, action.frames,action.infiniteCanvas,action.dpi);
+        if(recordingDefault()) useHarmonyStore.setState({timelapseRecording:true});
       }
       if (action === 'new') state.setNewProjectModalOpen(true);
       if (action === 'warmup') state.createWarmupScene();
@@ -375,6 +378,7 @@ export const App: React.FC = () => {
   // Global Keyboard Shortcuts (reads live store state via getState() — zero stale closures!)
   useEffect(() => {
     const onKeyDown = async (e: KeyboardEvent) => {
+      if(document.querySelector('dialog.rec-studio[open]')) return;
       const s = useHarmonyStore.getState();
       if (s.showWelcome || hasAnyBlockingModal(s) || closeConfirmOpenRef.current) {
         return;
@@ -611,6 +615,9 @@ export const App: React.FC = () => {
       if (matchesShortcutCombo(e, sc.tool_enclosefill)) { s.setTool('enclosefill'); return; }
       if (matchesShortcutCombo(e, sc.tool_gradient)) { s.setTool('gradient'); return; }
       if (matchesShortcutCombo(e, sc.tool_lasso)) { s.setTool('lasso'); return; }
+      if (matchesShortcutCombo(e,sc.magic_stroke)) { if(!e.repeat) window.dispatchEvent(new Event('celsketch:magic-stroke')); return; }
+      if (matchesShortcutCombo(e,sc.symmetry_guide)) { if(!e.repeat) s.toggleSymmetry(); return; }
+      if (matchesShortcutCombo(e,sc.perspective_guide)) { if(!e.repeat) s.setPerspectiveMode(((s.perspectiveMode+1)%5) as typeof s.perspectiveMode); return; }
       if (matchesShortcutCombo(e, sc.tool_magicwand)) { s.setTool('magicwand'); return; }
       if (matchesShortcutCombo(e, sc.tool_liquify)) { s.setTool('liquify'); return; }
       if (matchesShortcutCombo(e, sc.tool_line)) { s.setTool('line'); return; }
@@ -777,7 +784,7 @@ export const App: React.FC = () => {
 
       <PanelWorkspace workspace={workspace} focused={focused} contents={{
         post:<Suspense fallback={null}><PostProcessModal /></Suspense>,
-        tools:<ToolsBar />, color:<ColorPanel />, recent:<RecentColors />, properties:<PropertiesPanel />,
+        tools:<ToolsBar />, color:<ColorPanel />, recent:<RecentColors />, properties:<PropertiesPanel />, brushes:<BrushesPanel />,
         layers:<IllustrationShelf />, timeline:<TimelinePanel hidden={focused} />
       }} notes={notesPanelOpen && (
           <DockablePanel
@@ -820,7 +827,7 @@ export const App: React.FC = () => {
                     <button
                       className="scene-close"
                       aria-label={'Fechar cena ' + scene.name}
-                      onClick={(e) => {
+                      onClick={async (e) => {
                         e.stopPropagation();
                         if (tabDirty) {
                           const ok = window.confirm(
@@ -831,6 +838,7 @@ export const App: React.FC = () => {
                         const api = window.harmonyAPI;
                         const last = openScenes.length === 1 && api?.openLauncher && api.confirmClose;
                         if (last) setReturningToLibrary(true);
+                        await (await import('./components/canvas/useTimelapseCapture')).flushRecording();
                         closeSceneTab(scene.id);
                         void discardSceneRecovery(scene.id).catch(console.warn).then(async () => {
                           if (!last || useHarmonyStore.getState().openScenes.length) return;

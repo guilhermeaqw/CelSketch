@@ -1,3 +1,5 @@
+import {deleteReel} from '../store/recordings';
+import './TimelapseStudio.css';
 import { createPortal } from 'react-dom';
 import { LayoutDialog } from './LayoutDialog';
 import { Check,Ellipsis,Images,ChevronRight,RotateCcw,Video } from 'lucide-react';
@@ -37,6 +39,7 @@ import { useStudio } from '../store/illustration';
 
 import { formatShortcutLabel } from '../utils/shortcuts';
 
+const TimelapseStudio=React.lazy(()=>import('./TimelapseStudio'));
 export const TitleBar: React.FC<{
   onOpenWheel: () => void;
   onToggleFocus: () => void;
@@ -126,7 +129,7 @@ export const TitleBar: React.FC<{
       autoSaveIntervalSec: s.autoSaveIntervalSec,
       timelapseRecording: s.timelapseRecording,
       timelapseRootDir: s.timelapseRootDir,
-      timelapseCount: s.timelapseFrames.length,
+      timelapseCount: s.timelapseCount,
       referenceWindowOpen: s.referenceWindowOpen,
       notesPanelOpen: s.notesPanelOpen,
       pendingSceneTasks: countPendingTasks(s.sceneNotes),
@@ -166,7 +169,6 @@ export const TitleBar: React.FC<{
     loadProjectData,
     addLayer,
     importArtworkLayersBatch,
-    clearTimelapse,
     togglePlay
   } = useHarmonyStore.getState();
 
@@ -224,26 +226,8 @@ export const TitleBar: React.FC<{
     setNewProjectModalOpen(true);
   };
 
-  const handleExportTimelapse = async (files?: File[]) => {
-    const frames = files ?? useHarmonyStore.getState().timelapseFrames;
-    if (!window.harmonyAPI || !frames.length || timelapseBusy) return;
-    setRecProgress(0);
-    try {
-      const { encodeTimelapse } = await import('../utils/encodeTimelapse');
-      const bytes = await encodeTimelapse(frames, setRecProgress);
-      const safeName = (projectName || 'CelSketch').replace(/[<>:"/\\|?*\x00-\x1f]/g, '_');
-      const result = await window.harmonyAPI.saveBinaryFile(
-        safeName + '_timelapse.mp4', 'Timelapse MP4', ['mp4'], bytes
-      );
-      if (result?.error) window.alert('Erro ao salvar o vídeo: ' + result.error);
-    } catch (error) {
-      console.error('Timelapse export failed:', error);
-      window.alert(error instanceof Error && error.message.startsWith('Não foi possível ler')
-        ? error.message : 'Falha ao gerar o MP4. As imagens foram preservadas. Tente novamente com a sequência salva.');
-    } finally {
-      setRecProgress(null);
-    }
-  };
+  const [preview,setPreview]=useState(false);
+  useEffect(()=>{setPreview(false)},[projectName]);
 
   const handleSave = async (mode: 'save' | 'saveAs') => {
     setOpenMenu(null);
@@ -489,8 +473,8 @@ export const TitleBar: React.FC<{
               <button role="menuitemcheckbox" aria-checked={showGrid} className="dropdown-item" {...bindCommand('menu:grid', 'Grade 12-Field', () => { toggleGrid(); setOpenMenu(null); })}>
                 <span>Grade 12-Field</span><span>{showGrid ? '✓' : ''}</span>
               </button>
-              <button role="menuitemcheckbox" aria-checked={symmetryMode === 'vertical'} className="dropdown-item" {...bindCommand('menu:symmetry', 'Simetria Vertical', () => { toggleSymmetry(); setOpenMenu(null); })}>
-                <span>Simetria Vertical</span><span>{symmetryMode === 'vertical' ? '✓' : ''}</span>
+              <button role="menuitemcheckbox" aria-checked={symmetryMode === 'vertical'} className="dropdown-item" {...bindCommand('menu:symmetry', 'Simetria', () => { toggleSymmetry(); setOpenMenu(null); })}>
+                <span>Simetria</span><span>{symmetryMode === 'vertical' ? '✓' : ''}</span>
               </button>
               <button role="menuitem"
                 className="dropdown-item"
@@ -667,7 +651,13 @@ export const TitleBar: React.FC<{
           <button data-active={showGrid || perspectiveMode>0 || symmetryMode==='vertical'} onClick={()=>showActions('guides')}><Grid3X3/>Guias<ChevronRight/></button>
           {workspace==='animation' && <button aria-pressed={hasCameraLayer && cameraViewMode}
             onClick={()=>hasCameraLayer ? toggleCameraViewMode() : addCameraLayer()}><Camera/>{hasCameraLayer?'Visão da câmera':'Adicionar câmera'}</button>}
-          <button data-ref-btn aria-pressed={referenceWindowOpen} onClick={toggleReferenceWindow}><Images/>Referências</button>
+          <div className="scene-references">
+            <button data-ref-btn aria-pressed={referenceWindowOpen} onClick={toggleReferenceWindow} title="Abrir referências"><Images/>Referências<ChevronRight/></button>
+            <div>
+              <button onClick={()=>void window.harmonyAPI?.refOpenPopout?.()}>Restaurar ao centro</button>
+              <button onClick={()=>void window.harmonyAPI?.refClosePopout?.()}>Fechar janela</button>
+            </div>
+          </div>
           <button data-notes-btn aria-pressed={notesPanelOpen} onClick={toggleNotesPanel}><CheckSquare/>Notas{pendingSceneTasks>0 && <small>{pendingSceneTasks}</small>}</button>
           {postProcessActive && <button aria-pressed={postVisible} onClick={()=>showPost(!postVisible)}><Sparkles/>Pós-produção</button>}
           <hr/>
@@ -676,6 +666,7 @@ export const TitleBar: React.FC<{
         </div>,document.body)}
       {editingLayout&&<LayoutDialog operation={editingLayout} close={()=>setEditingLayout(undefined)}/>}
       {showRecents && <RecentProjectsDialog paths={recentProjects} onOpen={handleOpenRecent} onClose={() => setShowRecents(false)} />}
+      {preview && <React.Suspense fallback={null}><TimelapseStudio name={projectName} close={()=>setPreview(false)} progress={recProgress} setProgress={setRecProgress}/></React.Suspense>}
       <TitleBarPopovers
         openPopover={openPopover}
         onClose={() => setOpenPopover(null)}
@@ -691,8 +682,8 @@ export const TitleBar: React.FC<{
         timelapseBusy={timelapseBusy}
         onToggleRecording={toggleTimelapseRecording}
         onSetTimelapseRootDir={setTimelapseRootDir}
-        onExportTimelapse={handleExportTimelapse}
-        onClearTimelapse={clearTimelapse}
+        onExportTimelapse={()=>setPreview(true)}
+        onClearTimelapse={deleteReel}
       />
     </>
   );

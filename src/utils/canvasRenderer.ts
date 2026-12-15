@@ -1,3 +1,5 @@
+import { paintPerspectiveImage } from './perspectiveImage';
+import { shapePaths } from './shapePaths';
 import { applyAdjustment,beginAdjustmentStack,compositionOrder } from './adjustmentStack';
 import { applyTonalCurve } from './tonalCurve';
 import { visitStamp } from './stampGeometry';
@@ -242,7 +244,8 @@ function stepDabsIncremental(
   spacing: number,
   state: LiveDabState,
   emit: (dab: SteppedDab) => void,
-  finalize = false
+  finalize = false,
+  hatch = false
 ): void {
   if (pts.length === 0) return;
   const step = Number.isFinite(spacing) ? Math.max(0.65, spacing) : 0.65;
@@ -265,6 +268,28 @@ function stepDabsIncremental(
     return;
   }
 
+  // Estimate the first hatch tangent across a short chord. Use the same
+  // bounded prefix on replay so batching pointer events cannot change it.
+  let initialEnd = 0;
+  if (hatch && !state.started) {
+    const reach = Math.min(step, 3);
+    for (let i = 1; i < pts.length; i++) {
+      const dx = pts[i].x - pts[0].x;
+      const dy = pts[i].y - pts[0].y;
+      const len = Math.hypot(dx, dy);
+      if (len >= reach || i === 12 || (finalize && i === pts.length - 1)) {
+        if (Number.isFinite(len) && len > .0001) {
+          state.dirX = dx / len;
+          state.dirY = dy / len;
+          state.hasDir = true;
+        }
+        initialEnd = i;
+        break;
+      }
+    }
+    if (!initialEnd && !finalize) return;
+  }
+
   for (let i = Math.max(1, state.lastPtIdx + 1); i < pts.length; i++) {
     const a = pts[i - 1];
     const b = pts[i];
@@ -284,7 +309,7 @@ function stepDabsIncremental(
       state.dirX = ux;
       state.dirY = uy;
       state.hasDir = true;
-    } else {
+    } else if (i > initialEnd) {
       // Smooth tangent vector (faster adaptation on longer segments, calm on 1px micro-jitter)
       const blend = Math.min(0.65, Math.max(0.18, segLen / 8));
       const nx = state.dirX * (1 - blend) + ux * blend;
@@ -445,6 +470,10 @@ function renderIncrementalDabsWithState(
   if(preset==='node_trama'||preset==='node_mina'){
     const mapping=stroke.pressureMapping;
     const tip=preset==='node_mina'?getProceduralTip('graphite',tipColor):null;
+    // A subpixel tapered fill can break into steps. Spread its coverage
+    // across one device pixel and compensate alpha to preserve ink density.
+    const transform = tip ? null : ctx.getTransform();
+    const minWidth = transform ? .85 / Math.max(.25, Math.hypot(transform.a,transform.b)) : 0;
     stepDabsIncremental(srcPts,spacing,state,pt=>{
       const r=calcDabRadius(sizePressure(stroke,pt.pressure,pt));
       const shape=mapping?.shapeCode?evaluate(mapping.shapeCode,pt.pressure,pt.x,pt.y,mapping.seed??0,pt.elapsedMs):.5;
@@ -460,8 +489,9 @@ function renderIncrementalDabsWithState(
       }else{
         // A tapered dry nib, tilted across the direction of travel.
         ctx.rotate(pt.angle+.72+.88*shape);
-        const w=Math.max(.48,stroke.size*.024)*(.68+shape*.65);
-        ctx.globalAlpha=baseOpacity*amount;
+        const width=Math.max(.48,stroke.size*.024)*(.68+shape*.65);
+        const w=Math.max(width,minWidth);
+        ctx.globalAlpha=baseOpacity*amount*(width/w);
         ctx.fillStyle=tipColor;
         ctx.beginPath();ctx.moveTo(-r,0);
         ctx.quadraticCurveTo(-r*.14,-w*1.8,r,0);
@@ -469,7 +499,7 @@ function renderIncrementalDabsWithState(
         ctx.fill();
       }
       ctx.restore();
-    },finalize);
+    },finalize,preset==='node_trama');
   } else if (preset === 'csp_line') {
     const tip = getTintedSutTip('line', tipColor);
     if (!tip) return;
@@ -659,6 +689,16 @@ export function renderStroke(
   tintColor?: string,
   opacityMultiplier = 1
 ) {
+  paintStroke(ctx, stroke, tintColor, opacityMultiplier, false);
+}
+
+function paintStroke(
+  ctx: CanvasRenderingContext2D,
+  stroke: Stroke,
+  tintColor: string | undefined,
+  opacityMultiplier: number,
+  exactPath: boolean
+) {
   if (stroke.points.length === 0 && stroke.tool !== 'image') return;
 
   ctx.save();
@@ -761,8 +801,7 @@ export function renderStroke(
       return;
     }
 
-    const smoothed = smoothPoints(pts, stroke.smoothing ?? 35);
-    const curvePts = subdivideCurve(smoothed);
+    const curvePts = exactPath ? pts : subdivideCurve(smoothPoints(pts, stroke.smoothing ?? 35));
 
     const calcRadius = (pressure: number, _idx: number, _total: number, point=curvePts[_idx]) => {
       // Uniform single size when pen pressure is disabled (minRatio >= 0.99)
@@ -1148,121 +1187,25 @@ export function renderStroke(
       }
       renderVariableWidthRibbon(ctx, curvePts, calcRadius, undefined, stroke.smoothEdges);
     }
-  } else if (stroke.tool === 'line' && pts.length >= 2) {
-    const start = pts[0];
-    const end = pts[pts.length - 1];
-    ctx.beginPath();
-    ctx.moveTo(start.x, start.y);
-    ctx.lineTo(end.x, end.y);
-    ctx.stroke();
-  } else if (stroke.tool === 'rectangle' && pts.length >= 2) {
-    const start = pts[0];
-    const end = pts[pts.length - 1];
-    const x = Math.min(start.x, end.x);
-    const y = Math.min(start.y, end.y);
-    const w = Math.abs(end.x - start.x);
-    const h = Math.abs(end.y - start.y);
-    if (stroke.filled) {
-      ctx.fillRect(x, y, w, h);
-    } else {
-      ctx.strokeRect(x, y, w, h);
+  } else if (pts.length >= 2 && (
+    stroke.tool === 'line' || stroke.tool === 'rectangle' || stroke.tool === 'ellipse' ||
+    stroke.tool === 'polygon' || stroke.tool === 'star' || stroke.tool === 'arrow'
+  )) {
+    const { outlines, fill } = shapePaths(stroke);
+    for (const points of outlines) {
+      // Selection clipping is already active. Paint with the stored preset so a
+      // later brush change cannot change replay, onion skin or exported frames.
+      paintStroke(ctx, {
+        ...stroke, tool: 'brush', points, smoothing: 0,
+        clipPolys: isSmudge(stroke.preset) ? stroke.clipPolys : undefined
+      }, tintColor, opacityMultiplier, true);
     }
-  } else if (stroke.tool === 'ellipse' && pts.length >= 2) {
-    const start = pts[0];
-    const end = pts[pts.length - 1];
-    const cx = (start.x + end.x) / 2;
-    const cy = (start.y + end.y) / 2;
-    const rx = Math.abs(end.x - start.x) / 2;
-    const ry = Math.abs(end.y - start.y) / 2;
-    ctx.beginPath();
-    ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
-    if (stroke.filled) {
+    if (fill?.length) {
+      ctx.beginPath();
+      ctx.moveTo(fill[0].x, fill[0].y);
+      for (let i = 1; i < fill.length; i++) ctx.lineTo(fill[i].x, fill[i].y);
+      ctx.closePath();
       ctx.fill();
-    } else {
-      ctx.stroke();
-    }
-  } else if (stroke.tool === 'polygon' && pts.length >= 2) {
-    const start = pts[0];
-    const end = pts[pts.length - 1];
-    const cx = (start.x + end.x) / 2;
-    const cy = (start.y + end.y) / 2;
-    const rx = Math.abs(end.x - start.x) / 2;
-    const ry = Math.abs(end.y - start.y) / 2;
-    const sides = Math.max(3, Math.min(16, Math.round(stroke.polygonSides || 6)));
-    if (rx > 0.5 || ry > 0.5) {
-      ctx.beginPath();
-      for (let i = 0; i < sides; i++) {
-        const ang = -Math.PI / 2 + (i * Math.PI * 2) / sides;
-        const px = cx + Math.cos(ang) * rx;
-        const py = cy + Math.sin(ang) * ry;
-        if (i === 0) ctx.moveTo(px, py);
-        else ctx.lineTo(px, py);
-      }
-      ctx.closePath();
-      if (stroke.filled) {
-        ctx.fill();
-      } else {
-        ctx.stroke();
-      }
-    }
-  } else if (stroke.tool === 'star' && pts.length >= 2) {
-    const start = pts[0];
-    const end = pts[pts.length - 1];
-    const cx = (start.x + end.x) / 2;
-    const cy = (start.y + end.y) / 2;
-    const rx = Math.abs(end.x - start.x) / 2;
-    const ry = Math.abs(end.y - start.y) / 2;
-    const spikes = Math.max(4, Math.min(16, Math.round(stroke.polygonSides || 5)));
-    const innerRatio = 0.42;
-    if (rx > 0.5 || ry > 0.5) {
-      ctx.beginPath();
-      for (let i = 0; i < spikes * 2; i++) {
-        const ang = -Math.PI / 2 + (i * Math.PI) / spikes;
-        const mul = i % 2 === 0 ? 1 : innerRatio;
-        const px = cx + Math.cos(ang) * rx * mul;
-        const py = cy + Math.sin(ang) * ry * mul;
-        if (i === 0) ctx.moveTo(px, py);
-        else ctx.lineTo(px, py);
-      }
-      ctx.closePath();
-      if (stroke.filled) {
-        ctx.fill();
-      } else {
-        ctx.stroke();
-      }
-    }
-  } else if (stroke.tool === 'arrow' && pts.length >= 2) {
-    const start = pts[0];
-    const end = pts[pts.length - 1];
-    const dx = end.x - start.x;
-    const dy = end.y - start.y;
-    const dist = Math.hypot(dx, dy);
-    if (dist > 1) {
-      const ang = Math.atan2(dy, dx);
-      const headLen = Math.min(dist * 0.45, Math.max(14, stroke.size * 3.2));
-      const headAngle = Math.PI / 6.5;
-      const leftX = end.x - headLen * Math.cos(ang - headAngle);
-      const leftY = end.y - headLen * Math.sin(ang - headAngle);
-      const rightX = end.x - headLen * Math.cos(ang + headAngle);
-      const rightY = end.y - headLen * Math.sin(ang + headAngle);
-      const shaftEndX = stroke.filled ? end.x - headLen * 0.72 * Math.cos(ang) : end.x;
-      const shaftEndY = stroke.filled ? end.y - headLen * 0.72 * Math.sin(ang) : end.y;
-      ctx.beginPath();
-      ctx.moveTo(start.x, start.y);
-      ctx.lineTo(shaftEndX, shaftEndY);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.moveTo(end.x, end.y);
-      ctx.lineTo(leftX, leftY);
-      if (stroke.filled) {
-        ctx.lineTo(rightX, rightY);
-        ctx.closePath();
-        ctx.fill();
-      } else {
-        ctx.moveTo(end.x, end.y);
-        ctx.lineTo(rightX, rightY);
-        ctx.stroke();
-      }
     }
   } else if (stroke.tool === 'image' && stroke.imageDataUrl) {
     const img = getCachedImage(stroke.imageDataUrl);
@@ -1317,71 +1260,7 @@ export function renderStroke(
           ctx.drawImage(drawSource, 0, 0, sw, sh);
           ctx.restore();
         } else {
-          // Perspective / non-affine quad: 4x4 bilinear patch grid with 0.5px outward seam expansion
-          const N = 4;
-          const bilerp = (u: number, v: number) => ({
-            x:
-              (1 - u) * (1 - v) * tl.x +
-              u * (1 - v) * tr.x +
-              u * v * br.x +
-              (1 - u) * v * bl.x,
-            y:
-              (1 - u) * (1 - v) * tl.y +
-              u * (1 - v) * tr.y +
-              u * v * br.y +
-              (1 - u) * v * bl.y
-          });
-          const expandPt = (p: { x: number; y: number }, cx: number, cy: number, px = 0.5) => {
-            const dx = p.x - cx;
-            const dy = p.y - cy;
-            const len = Math.hypot(dx, dy) || 1;
-            return { x: p.x + (dx / len) * px, y: p.y + (dy / len) * px };
-          };
-          const drawTri = (
-            u0: number, v0: number, u1: number, v1: number, u2: number, v2: number,
-            p0: { x: number; y: number }, p1: { x: number; y: number }, p2: { x: number; y: number }
-          ) => {
-            const x0 = u0 * sw, y0 = v0 * sh;
-            const x1 = u1 * sw, y1 = v1 * sh;
-            const x2 = u2 * sw, y2 = v2 * sh;
-            const denom = x0 * (y1 - y2) - y0 * (x1 - x2) + (x1 * y2 - x2 * y1);
-            if (Math.abs(denom) < 1e-4) return;
-            const a = (p0.x * (y1 - y2) - y0 * (p1.x - p2.x) + (p1.x * y2 - p2.x * y1)) / denom;
-            const b = (p0.y * (y1 - y2) - y0 * (p1.y - p2.y) + (p1.y * y2 - p2.y * y1)) / denom;
-            const c = (x0 * (p1.x - p2.x) - p0.x * (x1 - x2) + (x1 * p2.x - x2 * p1.x)) / denom;
-            const d = (x0 * (p1.y - p2.y) - p0.y * (x1 - x2) + (x1 * p2.y - x2 * p1.y)) / denom;
-            const e = (x0 * (y1 * p2.x - y2 * p1.x) - y0 * (x1 * p2.x - x2 * p1.x) + p0.x * (x1 * y2 - x2 * y1)) / denom;
-            const f = (x0 * (y1 * p2.y - y2 * p1.y) - y0 * (x1 * p2.y - x2 * p1.y) + p0.y * (x1 * y2 - x2 * y1)) / denom;
-
-            const mcx = (p0.x + p1.x + p2.x) / 3;
-            const mcy = (p0.y + p1.y + p2.y) / 3;
-            const ep0 = expandPt(p0, mcx, mcy);
-            const ep1 = expandPt(p1, mcx, mcy);
-            const ep2 = expandPt(p2, mcx, mcy);
-
-            ctx.save();
-            ctx.beginPath();
-            ctx.moveTo(ep0.x, ep0.y);
-            ctx.lineTo(ep1.x, ep1.y);
-            ctx.lineTo(ep2.x, ep2.y);
-            ctx.closePath();
-            ctx.clip();
-            ctx.transform(a, b, c, d, e, f);
-            ctx.drawImage(drawSource, 0, 0, sw, sh);
-            ctx.restore();
-          };
-          for (let gy = 0; gy < N; gy++) {
-            for (let gx = 0; gx < N; gx++) {
-              const u0 = gx / N, u1 = (gx + 1) / N;
-              const v0 = gy / N, v1 = (gy + 1) / N;
-              const p00 = bilerp(u0, v0);
-              const p10 = bilerp(u1, v0);
-              const p11 = bilerp(u1, v1);
-              const p01 = bilerp(u0, v1);
-              drawTri(u0, v0, u1, v0, u1, v1, p00, p10, p11);
-              drawTri(u0, v0, u1, v1, u0, v1, p00, p11, p01);
-            }
-          }
+          paintPerspectiveImage(ctx, drawSource, sw, sh, stroke.imageQuad);
         }
       } else {
         ctx.drawImage(

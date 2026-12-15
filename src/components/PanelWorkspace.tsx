@@ -62,7 +62,7 @@ export function PanelWorkspace({workspace,focused,contents,children,notes}:{
   useEffect(()=>{
     maximize(undefined);
     return useHarmonyStore.subscribe((next,prev)=>{
-      if(useStudio.getState().workspace===workspace && next.rightTab!==prev.rightTab)reveal(workspace,next.rightTab==='colour'?'color':'properties');
+      if(useStudio.getState().workspace===workspace && next.rightTab!==prev.rightTab)reveal(workspace,next.rightTab==='colour'?'color':next.rightTab);
     });
   },[workspace,reveal]);
   useEffect(()=>{

@@ -46,8 +46,9 @@ export function LayerMenu({adjust, active, selected, size, resize}: {
       {active.type==='drawing' && !multi && <button disabled={active.locked} onClick={()=>run(()=>adjust(active.id))}>
         <SlidersHorizontal/>{active.adjustment ? 'Editar ajuste…' : 'Ajustes da camada…'}
       </button>}
+      {selected.every(l=>l.type==='drawing'||l.type==='folder') &&
+        <button aria-keyshortcuts="Control+g" onClick={()=>run(()=>editLayers(ids,{group:'new'}))}><FolderPlus/>Agrupar · Ctrl+G</button>}
       {paint && <>
-        <button onClick={()=>run(()=>editLayers(ids,{group:'new'}))}><FolderPlus/>Agrupar</button>
         {!!folders.length && <label>Pasta<select value={folder} onChange={e=>run(()=>editLayers(ids,{folderId:e.target.value||null}))}>
           <option value="">Sem pasta</option>{folder==='mixed'&&<option disabled value="mixed">Várias</option>}
           {folders.map(f=><option key={f.id} value={f.id}>{f.name}</option>)}

@@ -176,7 +176,6 @@ export function resetTransientEditorState(targetLayers: DrawingLayer[], prevBuck
     newProjectModalOpen: false,
     cropMode: false,
     cameraViewMode: false,
-    timelapseFrames: [] as string[],
     bucketReference: sanitizeBucketReference(targetLayers, prevBucketRef)
   };
 }
@@ -189,7 +188,7 @@ export function syncActiveTabInList(s: HarmonyState): SceneTab[] {
           name: s.projectName,
           path: s.projectPath,
           isDirty: s.isDirty,
-          symmetryMode:s.symmetryMode,infiniteCanvas:s.infiniteCanvas,
+          symmetrySettings:s.symmetrySettings, symmetryMode:s.symmetryMode,infiniteCanvas:s.infiniteCanvas,
           width: s.canvasWidth,
           height: s.canvasHeight,
           fps: s.fps,

@@ -13,12 +13,18 @@ import { ColorPanelTab } from './rightpanel/ColorPanelTab';
 
 import { useStudio } from '../store/illustration';
 
-export function BrushPicker() {
+import { useLayoutStore } from '../store/panelLayout';
+
+function openBrushes() {
+  useLayoutStore.getState().reveal(useStudio.getState().workspace, 'brushes');
+}
+
+export function BrushPicker({ onOpen = openBrushes }: { onOpen?: () => void } = {}) {
   const favorites = useStudio(s => s.favorites);
   const preset = useHarmonyStore(s => s.activeBrushPreset);
-  const { selectBrushPreset, setRightTab } = useHarmonyStore.getState();
+  const { selectBrushPreset } = useHarmonyStore.getState();
   return <div className="illustration-brushes" role="group" aria-label="Pincéis">
-    <button className="icon-btn" title="Abrir galeria de pincéis" onClick={() => setRightTab('brushes')}><Paintbrush size={14}/><span>{brushLabel(preset)}</span></button>
+    <button className="icon-btn" title="Abrir galeria de pincéis" onClick={onOpen}><Paintbrush size={14}/><span>{brushLabel(preset)}</span></button>
     {favorites.length > 0 && <select className="harmony-input" aria-label="Pincéis favoritos" value={favorites.includes(preset) ? preset : ''} onChange={e => {
       const id = favorites.find(item => item === e.target.value);
       if (id) selectBrushPreset(id);
@@ -61,12 +67,33 @@ const toolTabs = [
 const inspectorTabs = [{ id: 'colour', label: 'Cor', icon: Palette }, ...toolTabs] as const;
 
 export function PropertiesPanel() {
-  const tab = useHarmonyStore(s => s.rightTab === 'brushes' ? 'brushes' : 'properties');
-  const setRightTab = useHarmonyStore(s => s.setRightTab);
   return (
-    <div className="right-pane panel-contents" data-inspector={tab}>
-      <StudioNav label="Propriedades e pincéis" value={tab} onChange={setRightTab} choices={toolTabs} />
-      <ToolContents rightTab={tab} />
+    <div className="right-pane panel-contents" data-inspector="properties">
+      <ToolContents onOpen={openBrushes} />
+    </div>
+  );
+}
+
+function BrushContents({ onSelected }: { onSelected?: () => void }) {
+  const activeTool = useHarmonyStore(s => s.activeTool);
+  const activeBrushPreset = useHarmonyStore(s => s.activeBrushPreset);
+  const eraserPreset = useHarmonyStore(s => s.eraserPreset);
+  const { selectBrushPreset, setEraserPreset } = useHarmonyStore.getState();
+  return (
+    <BrushGalleryTab
+      activeTool={activeTool}
+      activeBrushPreset={activeBrushPreset}
+      eraserPreset={eraserPreset}
+      onSelectBrush={preset => { selectBrushPreset(preset); onSelected?.(); }}
+      onSelectEraser={setEraserPreset}
+    />
+  );
+}
+
+export function BrushesPanel() {
+  return (
+    <div className="right-pane panel-contents" data-inspector="brushes">
+      <BrushContents />
     </div>
   );
 }
@@ -78,12 +105,14 @@ export function RightPanel() {
   return (
     <div className="right-pane" data-inspector={tab}>
       <StudioNav label="Inspetor" value={tab} onChange={setRightTab} choices={inspectorTabs} />
-      {tab === 'colour' ? <ColorControls /> : <ToolContents rightTab={tab} />}
+      {tab === 'colour' ? <ColorControls /> : tab === 'brushes'
+        ? <BrushContents onSelected={() => setRightTab('properties')} />
+        : <ToolContents onOpen={() => setRightTab('brushes')} />}
     </div>
   );
 }
 
-function ToolContents({ rightTab }: { rightTab: 'properties' | 'brushes' }) {
+function ToolContents({ onOpen }: { onOpen: () => void }) {
   const showPicker = useStudio(s => s.workspace === 'illustration' || s.favorites.length > 0);
   const bucketProbe = useHarmonyStore(s => s.bucketProbe);
   const { setBucketProbe } = useHarmonyStore.getState();
@@ -189,8 +218,6 @@ function ToolContents({ rightTab }: { rightTab: 'properties' | 'brushes' }) {
   const activeCamera = isCameraLayerActive ? getInterpolatedCamera(activeLayerObj, currentFrame, false) : null;
 
   const {
-    setRightTab,
-    selectBrushPreset,
     setBrushSize,
     setBrushMinSize,
     setUsePressure,
@@ -233,10 +260,9 @@ function ToolContents({ rightTab }: { rightTab: 'properties' | 'brushes' }) {
 
   return (
     <>
-      {showPicker && <BrushPicker />}
+      {showPicker && <BrushPicker onOpen={onOpen} />}
 
       {/* TOOL PROPERTIES TAB (Contextual & Clean) */}
-      {rightTab === 'properties' && (
         <div style={{ flex: 1, overflowY: 'auto' }}>
           {isCameraLayerActive && activeLayerObj && activeCamera ? (
             <div className="prop-group" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -1288,7 +1314,7 @@ function ToolContents({ rightTab }: { rightTab: 'properties' | 'brushes' }) {
             <div className="prop-group">
               {activeTool === 'brush' || activeTool === 'pencil' ? (
                 <div className="pressure-preview">
-                  <button className="active-brush-sample" data-light-ink={lightInk} title="Escolher pincel" onClick={() => setRightTab('brushes')}>
+                  <button className="active-brush-sample" data-light-ink={lightInk} title="Escolher pincel" onClick={onOpen}>
                     <BrushStrokeThumbnail preset={activeBrushPreset} tool={activeTool} color={activeColor}
                       size={Math.min(30, brushSize)} minRatio={usePressure ? brushMinSize / 100 : 1}
                       opacity={brushOpacity} pressureEnabled={usePressure} />
@@ -1421,18 +1447,6 @@ function ToolContents({ rightTab }: { rightTab: 'properties' | 'brushes' }) {
             </div>
           )}
         </div>
-      )}
-
-      {/* BRUSH PRESETS TAB (Categorias: Padrão / Borrar) */}
-      {rightTab === 'brushes' && (
-        <BrushGalleryTab
-          activeTool={activeTool}
-          activeBrushPreset={activeBrushPreset}
-          eraserPreset={eraserPreset}
-          onSelectBrush={preset => { selectBrushPreset(preset); setRightTab('properties'); }}
-          onSelectEraser={setEraserPreset}
-        />
-      )}
     </>
   );
 }

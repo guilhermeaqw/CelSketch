@@ -5,9 +5,12 @@ import { isTextEditingTarget } from '../utils/appUtils';
 import { SHORTCUT_DEFINITIONS, formatShortcutLabel, keyboardEventToCombo, type ShortcutActionId } from '../utils/shortcuts';
 import { commandOwner, saveCommandKey, useCommandKeys } from './commandKeys';
 import { ShortcutDialog, ToolShortcutDialog } from './ToolShortcutDialog';
-import { toolShortcutConflict } from './toolShortcutConflict';
+import { shapeKeys, toolShortcutConflict } from './toolShortcutConflict';
 
 type Command={label:string;run:()=>void;disabled:boolean;action?:ShortcutActionId};
+const shapeByKey = new Map<string, keyof typeof shapeKeys>(
+  (Object.keys(shapeKeys) as Array<keyof typeof shapeKeys>).map(tool => [shapeKeys[tool], tool])
+);
 const request='celsketch:assign-command';
 export function assignCommand(id:string){
   return (e:MouseEvent)=>{
@@ -71,6 +74,19 @@ export function useCommandShortcuts(){
       const key=keyboardEventToCombo(e);
       if(!key)return;
       const id=commandOwner(key);
+      const state=useHarmonyStore.getState();
+      const shortcuts=state.customShortcuts;
+      // Resolve direct selections before App's legacy group shortcuts.
+      const shape=shapeByKey.get(key);
+      const selection=key==='m'?'rectselect':key==='shift+m'?'ellipseselect':undefined;
+      const direct=key===shortcuts.tool_rectangle?'rectangle':
+        (shape||selection)&&!Object.values(shortcuts).includes(key)?shape||selection:undefined;
+      if(direct&&!id&&!blocked()){
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        if(!e.repeat)state.setTool(direct);
+        return;
+      }
       const command=id&&active.get(id);
       if(!id||!command||command.disabled||command.action||conflict(id,key)||blocked())return;
       e.preventDefault();

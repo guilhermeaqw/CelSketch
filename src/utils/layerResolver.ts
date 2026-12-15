@@ -135,18 +135,25 @@ export async function preloadFrameImages(
   );
 }
 
+function* ancestors(layer: DrawingLayer, allLayers: DrawingLayer[]) {
+  if (!layer.parentId) return;
+  // Imported projects can contain cycles. Apply each ancestor only once.
+  const seen = new Set([layer.id]);
+  let parentId: string | null | undefined = layer.parentId;
+  while (parentId && !seen.has(parentId)) {
+    const parent = allLayers.find(candidate => candidate.id === parentId);
+    if (!parent) return;
+    seen.add(parent.id);
+    yield parent;
+    parentId = parent.parentId;
+  }
+}
+
 export function isLayerEffectivelyVisible(layer: DrawingLayer, allLayers: DrawingLayer[]): boolean {
   if (layer.type === 'folder') return false;
   if (!layer.visible) return false;
-  // Walk full ancestor folder chain (supports nested folders)
-  let curParentId = layer.parentId;
-  let guard = 0;
-  while (curParentId && guard < 16) {
-    const parent = allLayers.find((l) => l.id === curParentId);
-    if (!parent) break;
+  for (const parent of ancestors(layer, allLayers)) {
     if (!parent.visible) return false;
-    curParentId = parent.parentId;
-    guard++;
   }
   // If any layer is Soloed, only Soloed layers render!
   const anySolo = allLayers.some((l) => l.type !== 'folder' && l.solo);
@@ -157,19 +164,13 @@ export function isLayerEffectivelyVisible(layer: DrawingLayer, allLayers: Drawin
 export function getLayerEffectiveOpacity(layer: DrawingLayer, allLayers: DrawingLayer[], frame: number): number {
   const kf = getInterpolatedLayerTransform(layer, frame);
   let opacity = kf.opacity;
-  let curParentId = layer.parentId;
-  let guard = 0;
-  while (curParentId && guard < 16) {
-    const parent = allLayers.find((l) => l.id === curParentId);
-    if (!parent) break;
+  for (const parent of ancestors(layer, allLayers)) {
     opacity *= parent.opacity;
-    curParentId = parent.parentId;
-    guard++;
   }
   return Math.max(0, Math.min(1, opacity));
 }
 
-export { getEffectiveCelSourceFrame, getEffectiveFrameStrokes } from './frameIndex';
+export { getEffectiveCelSourceFrame, getEffectiveFrameStrokes } from './frameIndex.ts';
 
 /**
  * Zero-phase bidirectional Gaussian smoothing (Clip Studio / SAI style — eliminates hand tremor & digitizer waves

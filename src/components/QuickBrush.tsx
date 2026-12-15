@@ -120,7 +120,7 @@ function Scrub({amount,kind,erase,commit,preview}:{amount:number;kind:Setting;er
   const min=kind==='smoothing'?0:percent?5:1, max=percent?100:erase?300:200;
   const label=kind==='smoothing'?'Estabilizador do traço · suaviza tremores':names[kind]+(erase?' da borracha':' do pincel');
   const [draft,setDraft]=useState<string|null>(null);
-  const drag=useRef<{x:number;start:number;id:number;rect:DOMRect;value?:number}>();
+  const drag=useRef<{x:number;y:number;axis?:'x'|'y';start:number;id:number;rect:DOMRect;value?:number}>();
   const clamp=(v:number)=>Math.max(min,Math.min(max,Math.round(v)));
   function cancel(){
     drag.current=undefined;
@@ -140,19 +140,27 @@ function Scrub({amount,kind,erase,commit,preview}:{amount:number;kind:Setting;er
     <input inputMode="numeric" aria-label={label} value={draft??amount}
       onFocus={e=>preview(amount,e.currentTarget.getBoundingClientRect())}
       onPointerDown={e=>{
-        if(e.button!==0 || !e.isPrimary || document.activeElement===e.currentTarget)return;
+        if(e.button!==0 || !e.isPrimary || drag.current || (e.pointerType!=='pen' && document.activeElement===e.currentTarget))return;
         e.preventDefault();
+        const start=shown;
         if(document.activeElement instanceof HTMLElement)document.activeElement.blur();
         e.currentTarget.setPointerCapture(e.pointerId);
         preview(amount,e.currentTarget.getBoundingClientRect());
-        drag.current={id:e.pointerId,x:e.clientX,start:amount,rect:e.currentTarget.getBoundingClientRect()};
+        drag.current={id:e.pointerId,x:e.clientX,y:e.clientY,start,rect:e.currentTarget.getBoundingClientRect()};
       }}
       onPointerMove={e=>{
         const d=drag.current;
         if(!d||d.id!==e.pointerId)return;
         const dx=e.clientX-d.x;
-        if(d.value===undefined && Math.abs(dx)<3)return;
-        d.value=clamp(d.start+dx*(percent ? 0.5 : 1));
+        const dy=d.y-e.clientY;
+        // Lock the pen to its first deliberate direction to avoid jumps on diagonal drags.
+        if(!d.axis){
+          const vertical=e.pointerType==='pen' && Math.abs(dy)>Math.abs(dx);
+          if(Math.abs(vertical?dy:dx)<3)return;
+          d.axis=vertical?'y':'x';
+        }
+        const delta=d.axis==='y'?dy:dx;
+        d.value=clamp(d.start+delta*(percent ? 0.5 : 1));
         setDraft(String(d.value));
         preview(d.value,d.rect);
       }}
@@ -163,7 +171,7 @@ function Scrub({amount,kind,erase,commit,preview}:{amount:number;kind:Setting;er
         if(d.value===undefined){e.currentTarget.focus();e.currentTarget.select();}
         else commit(d.value);
       }}
-      onLostPointerCapture={()=>{if(drag.current)cancel()}}
+      onLostPointerCapture={e=>{if(drag.current?.id===e.pointerId)cancel()}}
       onPointerCancel={cancel}
       onChange={e=>{
         const value=e.currentTarget.value;

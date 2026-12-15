@@ -62,6 +62,7 @@ ipcMain.handle('file:autoSave', (_e, { currentPath }) => {
   lastAutoSavePath = currentPath || null;
   return { ok: true, filePath: currentPath || 'recovery.celsketch', savedToProject: Boolean(currentPath) };
 });
+ipcMain.handle('ref:openPopout',()=>({ok:false}));
 ipcMain.handle('ref:getBoardState', () => sharedBoard);
 ipcMain.handle('ref:setBoardState', (_e, j) => {
   sharedBoard = j;
@@ -262,7 +263,7 @@ app.whenReady().then(async () => {
         menuLayout.click(); await sleep(100);
         Array.from(document.querySelectorAll('.dropdown-item')).find(el=>el.textContent.includes('Painéis')).click();
         await sleep(100);
-        for (const id of ['tools','color','recent','properties','layers','timeline','post']) {
+        for (const id of ['tools','color','recent','properties','brushes','layers','timeline','post']) {
           if (!document.querySelector('[data-panel-toggle='+id+']')) throw Error('Painel ausente '+id);
         }
         document.querySelector('[data-panel-toggle=layers]').click(); await sleep(100);

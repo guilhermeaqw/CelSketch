@@ -132,7 +132,7 @@ export function registerWindowIpc(ipc: Pick<IpcMain, 'handle'>, services: Window
   });
 
   ipc.handle('ref:openPopout', event => {
-    if (!sender(event, ['editor'])) return { ok: false };
+    if (!sender(event, boards)) return { ok: false };
     services.openReference();
     return { ok: true };
   });

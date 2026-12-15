@@ -1,6 +1,6 @@
 import React from 'react';
 import { createPortal } from 'react-dom';
-import { FolderOpen, Trash2, Video } from 'lucide-react';
+import { FolderOpen, Trash2, Video, Play } from 'lucide-react';
 
 import { useHarmonyStore } from '../store/useHarmonyStore';
 
@@ -29,8 +29,8 @@ export interface TitleBarPopoversProps {
   timelapseCount: number;
   timelapseBusy: boolean;
   onToggleRecording: () => void;
-  onSetTimelapseRootDir: (dir: string) => void;
-  onExportTimelapse: (files?: File[]) => void;
+  onSetTimelapseRootDir: (dir: string | null) => void;
+  onExportTimelapse: () => void;
   onClearTimelapse: () => void;
 }
 
@@ -62,8 +62,8 @@ export const TitleBarPopovers: React.FC<TitleBarPopoversProps> = ({
         left: openPopover.left,
         top: openPopover.top,
         width: openPopover.kind === 'rec' ? 250 : 215,
-        background: '#252830',
-        border: '1px solid #3f4452',
+        background: 'var(--bg-panel)',
+        border: '1px solid var(--studio-line)',
         borderRadius: 8,
         padding: 6,
         boxShadow: '0 10px 28px rgba(0,0,0,0.55)',
@@ -83,8 +83,11 @@ export const TitleBarPopovers: React.FC<TitleBarPopoversProps> = ({
             <span>Grade 12-Field</span>
             <span style={{ color: '#60a5fa' }}>{showGrid ? '✓' : ''}</span>
           </button>
+          <button className="dropdown-item" onClick={()=>{
+            onClose();window.dispatchEvent(new CustomEvent('celsketch:toggle-ellipse-ruler'));
+          }}>Régua de elipse</button>
           <button className="dropdown-item" onClick={onToggleSymmetry}>
-            <span>Simetria Vertical</span>
+            <span>Simetria</span>
             <span style={{ color: '#60a5fa' }}>{symmetryMode === 'vertical' ? '✓' : ''}</span>
           </button>
           <div className="dropdown-sep" />
@@ -120,105 +123,24 @@ export const TitleBarPopovers: React.FC<TitleBarPopoversProps> = ({
       )}
 
       {openPopover.kind === 'rec' && (
-        <>
-          <div style={{ padding: '3px 8px', fontSize: 10, color: '#8e96a8', textTransform: 'uppercase', letterSpacing: 0.5 }}>
-            Gravação / Timelapse
-          </div>
-          <button
-            className="dropdown-item"
-            onClick={async () => {
-              if (!timelapseRecording) {
-                if (!timelapseRootDir && window.harmonyAPI?.pickDirectory) {
-                  const res = await window.harmonyAPI.pickDirectory('Escolha a pasta onde gravar os processos (Auto-Rec)');
-                  if (res.canceled || !res.dirPath) return;
-                  onSetTimelapseRootDir(res.dirPath);
-                }
-                onToggleRecording();
-              } else {
-                onToggleRecording();
-              }
-              onClose();
-            }}
-            style={{ color: timelapseRecording ? '#fca5a5' : '#e5e7eb', fontWeight: 600 }}
-          >
-            <span>{timelapseRecording ? '■ Parar Gravação (Auto-Rec)' : '● Iniciar Gravação (Auto-Rec)'}</span>
-          </button>
-          <button
-            className="dropdown-item"
-            onClick={async () => {
-              const res = await window.harmonyAPI?.pickDirectory('Escolha a pasta onde gravar os processos (Auto-Rec)');
-              if (res && !res.canceled && res.dirPath) {
-                onSetTimelapseRootDir(res.dirPath);
-              }
-            }}
-          >
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-              <FolderOpen size={12} /> {timelapseRootDir ? 'Trocar Pasta do Auto-Rec...' : 'Escolher Pasta...'}
-            </span>
-          </button>
-          {timelapseRootDir && (
-            <button
-              className="dropdown-item"
-              onClick={() => {
-                window.harmonyAPI?.openPath(timelapseRootDir);
-                onClose();
-              }}
-              title={timelapseRootDir}
-            >
-              <span style={{ fontSize: 10.5, color: '#9ca3af', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                Abrir: {timelapseRootDir}
-              </span>
-            </button>
-          )}
-          <div className="dropdown-sep" />
-          <button
-            className="dropdown-item"
-            disabled={timelapseCount === 0 || timelapseBusy}
-            style={{ opacity: timelapseCount === 0 || timelapseBusy ? 0.45 : 1 }}
-            onClick={() => {
-              onClose();
-              onExportTimelapse();
-            }}
-          >
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-              <Video size={12} /> {timelapseBusy ? 'Exportando...' : `Exportar Timelapse (${timelapseCount})`}
-            </span>
-          </button>
-          <button className="dropdown-item" disabled={timelapseBusy} data-rec-images
-            title="Selecione as imagens da pasta do REC. A ordem segue a numeração dos arquivos."
-            onClick={() => {
-              const input = document.createElement('input');
-              input.type = 'file';
-              input.multiple = true;
-              input.accept = '.jpg,.jpeg,.png';
-              input.onchange = () => {
-                const order = new Intl.Collator('pt-BR', { numeric: true });
-                const files = Array.from(input.files ?? []).sort((a,b) => order.compare(a.name,b.name));
-                if (files.length) onExportTimelapse(files);
-              };
-              input.click();
-              onClose();
-            }}>
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-              <FolderOpen size={12} /> Criar MP4 de imagens…
-            </span>
-          </button>
-          {timelapseCount > 0 && (
-            <button
-              className="dropdown-item"
-              disabled={timelapseBusy}
-              onClick={() => {
-                onClearTimelapse();
-                onClose();
-              }}
-              style={{ color: '#f87171' }}
-            >
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                <Trash2 size={12} /> Limpar Frames Gravados
-              </span>
-            </button>
-          )}
-        </>
+        <div className="rec-actions">
+          <strong>Timelapse · {timelapseCount} quadros</strong>
+          <button onClick={()=>{onToggleRecording();onClose()}}><i data-on={timelapseRecording}/>{timelapseRecording?'Pausar gravação':'Iniciar gravação'}</button>
+          <button disabled={!timelapseCount || timelapseBusy} onClick={()=>{onClose();onExportTimelapse()}}><Play/>Ver timelapse</button>
+          <button disabled={!timelapseCount || timelapseBusy} onClick={()=>{onClose();onExportTimelapse()}}><Video/>Exportar timelapse…</button>
+          <details><summary>Opções de gravação</summary>
+            <label><input type="checkbox" defaultChecked={localStorage.getItem('celsketch.rec.new')==='true'} onChange={e=>localStorage.setItem('celsketch.rec.new',String(e.target.checked))}/> Iniciar REC em novos projetos</label>
+            <button onClick={async()=>{
+              const res=await window.harmonyAPI?.pickDirectory('Salvar cópias dos quadros');
+              if(res?.dirPath&&!res.canceled)onSetTimelapseRootDir(res.dirPath);
+            }} title={timelapseRootDir||undefined}><FolderOpen/>{timelapseRootDir?'Trocar pasta de cópias':'Salvar cópias em pasta…'}</button>
+            {timelapseRootDir&&<button onClick={()=>onSetTimelapseRootDir(null)}>Parar de salvar cópias</button>}
+          </details>
+          {timelapseCount>0&&<details><summary>Deletar gravação</summary>
+            <p>Apagar o timelapse deste projeto? Cópias em pastas serão mantidas.</p>
+            <button disabled={timelapseBusy} onClick={()=>{onClearTimelapse();onClose()}}><Trash2/>Confirmar exclusão</button>
+          </details>}
+        </div>
       )}
     </div>,
     document.body

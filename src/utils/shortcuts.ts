@@ -8,6 +8,9 @@ export type ShortcutActionId =
   | 'tool_enclosefill'
   | 'tool_gradient'
   | 'tool_lasso'
+  | 'magic_stroke'
+  | 'symmetry_guide'
+  | 'perspective_guide'
   | 'tool_magicwand'
   | 'tool_liquify'
   | 'tool_line'
@@ -48,6 +51,9 @@ export const SHORTCUT_DEFINITIONS: ShortcutDefinition[] = [
   { id: 'tool_enclosefill', label: 'Fechar e Preencher (Enclose & Fill)', category: 'Ferramentas', defaultKey: 'shift+f' },
   { id: 'tool_gradient', label: 'Degradê (Gradiente)', category: 'Ferramentas', defaultKey: 'k' },
   { id: 'tool_lasso', label: 'Laço de Seleção', category: 'Ferramentas', defaultKey: 'a' },
+  { id: 'magic_stroke', label: 'Traço mágico', category: 'Ferramentas', defaultKey: 'shift+j' },
+  { id: 'symmetry_guide', label: 'Simetria', category: 'Ferramentas', defaultKey: 'shift+y' },
+  { id: 'perspective_guide', label: 'Alternar perspectiva', category: 'Ferramentas', defaultKey: 'shift+h' },
   { id: 'tool_magicwand', label: 'Varinha Mágica', category: 'Ferramentas', defaultKey: 'w' },
   { id: 'tool_liquify', label: 'Liquify (Deformar)', category: 'Ferramentas', defaultKey: 'j' },
   { id: 'tool_line', label: 'Linha', category: 'Ferramentas', defaultKey: 'l' },

@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { preference, remember, useStudio, type Workspace } from './illustration';
 
-export const names = {tools:'Ferramentas', color:'Cor', recent:'Cores recentes', properties:'Propriedades', layers:'Camadas', timeline:'Timeline', post:'Pós-produção'};
+export const names = {tools:'Ferramentas', color:'Cor', recent:'Cores recentes', properties:'Propriedades', brushes:'Pincéis', layers:'Camadas', timeline:'Timeline', post:'Pós-produção'};
 export type Panel = keyof typeof names;
 export const panels = Object.keys(names) as Panel[];
 export type Side = 'left' | 'right' | 'bottom' | 'float';
@@ -17,7 +17,7 @@ function postGroup():Group {
 function defaults(space:Workspace, migrate=false):Layout {
   const read=(key:string)=>migrate?preference<{dockedSize?:number;isFloating?:boolean;floatPos?:{x:number;y:number};floatSize?:{w:number;h:number}}>(space+'.'+key,{}):{};
   const tools=group('tools','left'), inspector=group('color','right'), timeline=group('timeline','bottom');
-  inspector.tabs.push('properties');
+  inspector.tabs.push('properties','brushes');
   inspector.h=490;
   const animation=space==='animation';
   inspector.active=animation?'properties':'color';
@@ -41,6 +41,13 @@ function withRecent(space:Workspace){
 function validate(space:Workspace,value:Layout) {
   try {
     const ids=value.groups.flatMap(g=>g.tabs);
+    if(!ids.includes('brushes')){
+      const inspector=value.groups.find(g=>g.tabs.includes('properties'));
+      if(!inspector)return withRecent(space);
+      inspector.tabs.splice(inspector.tabs.indexOf('properties')+1,0,'brushes');
+      if(value.hidden.includes('properties'))value.hidden.push('brushes');
+      ids.push('brushes');
+    }
     if(!ids.includes('recent')){
       const i=value.groups.findIndex(g=>g.tabs.includes('color'));
       const color=value.groups[i];

@@ -1,3 +1,4 @@
+import type { SymmetrySettings } from '../types/harmony';
 import type { PerformanceMode, GraphicsSettings } from '../utils/graphicsProfiles';
 import type { SavedStudy } from '../types/study';
 import type { StateCreator } from 'zustand';
@@ -45,6 +46,7 @@ export interface AudioTrackData {
 }
 
 export interface SceneTab {
+  symmetrySettings?: SymmetrySettings;
   symmetryMode?:'vertical'|'none';
   infiniteCanvas?: boolean;
   dpi?: number;
@@ -100,6 +102,7 @@ export interface HarmonyState {
   projectName: string;
   projectPath: string | null;
   isDirty: boolean;
+  symmetrySettings: SymmetrySettings;
   symmetryMode: 'none' | 'vertical';
   clipboardStrokes: Stroke[];
   audioTrack: AudioTrackData | null;
@@ -172,7 +175,7 @@ export interface HarmonyState {
   // Timelapse recording
   timelapseRecording: boolean;
   timelapseRootDir: string | null;
-  timelapseFrames: string[];
+  timelapseCount: number;
 
   // Performance mode ('auto' | 'eco' | 'ultra')
   performanceMode: PerformanceMode;
@@ -388,6 +391,7 @@ export interface HarmonyState {
   setSelectedLayersOpacity: (opacity: number) => void;
   updateNodePosition: (id: string, x: number, y: number) => void;
 
+  setSymmetrySettings: (patch: Partial<SymmetrySettings>) => void;
   toggleSymmetry: () => void;
   setClipboardStrokes: (strokes: Stroke[]) => void;
   copyCurrentFrame: () => void;
@@ -407,8 +411,6 @@ export interface HarmonyState {
   toggleTimelapseRecording: () => void;
   setTimelapseRootDir: (dir: string | null) => void;
   setPerformanceMode: (mode: HarmonyState['performanceMode']) => void;
-  pushTimelapseFrame: (dataUrl: string) => void;
-  clearTimelapse: () => void;
   clearCurrentFrame: () => void;
   duplicateFrameToNext: () => void;
   insertFrameAfterCurrent: () => void;

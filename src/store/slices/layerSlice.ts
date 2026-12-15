@@ -1,3 +1,4 @@
+import { layerTree } from '../layerMove';
 import { renderFrameToCanvas } from '../../utils/canvasRenderer';
 import { CAMERA_EFFECT_PRESETS, getInterpolatedCamera } from '../../utils/cameraUtils';
 import type { CameraEffect, CameraKeyframe, DrawingLayer, KeyframeEasing, Stroke } from '../../types/harmony';
@@ -17,9 +18,16 @@ function removeLayers(s: HarmonyState, ids: string[]): Partial<HarmonyState> {
   const layers = s.layers.filter(l => !removed.has(l.id));
   if (layers.length === s.layers.length) return s;
 
+  const parents = new Map(s.layers.map(l=>[l.id,l.parentId]));
   for (const [index, layer] of layers.entries()) {
     if (layer.parentId && removed.has(layer.parentId)) {
-      layers[index] = { ...layer, parentId: null };
+      let parentId = layer.parentId;
+      const seen = new Set<string>();
+      while (parentId && removed.has(parentId) && !seen.has(parentId)) {
+        seen.add(parentId);
+        parentId = parents.get(parentId) ?? '';
+      }
+      layers[index] = { ...layer, parentId: parentId && !seen.has(parentId) ? parentId : null };
     }
   }
 
@@ -49,7 +57,7 @@ function insertAboveActiveLayer(
   }
   const activeLayer = layers[activeIdx];
   const itemToInsert: DrawingLayer =
-    newLayer.type !== 'folder' && activeLayer.parentId && !newLayer.parentId
+    activeLayer.parentId && !newLayer.parentId
       ? { ...newLayer, parentId: activeLayer.parentId }
       : newLayer;
   const next = [...layers];
@@ -767,8 +775,7 @@ export const createLayerSlice = (set: HarmonySet, _get: HarmonyGet) => ({
     set((s) => {
       if (range) {
         // Only include visible rows (skip children inside collapsed folders)
-        const collapsedFolders = new Set(s.layers.filter((l) => l.type === 'folder' && l.collapsed).map((l) => l.id));
-        const visibleLayers = s.layers.filter((l) => !l.parentId || !collapsedFolders.has(l.parentId));
+        const visibleLayers = layerTree(s.layers).filter(row=>!row.hidden).map(row=>row.layer);
         const anchorIdx = visibleLayers.findIndex((l) => l.id === s.activeLayerId);
         const targetIdx = visibleLayers.findIndex((l) => l.id === id);
         if (anchorIdx !== -1 && targetIdx !== -1) {

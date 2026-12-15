@@ -1,4 +1,8 @@
 import './ToolsBar.css';
+import { canEditStrokes } from '../store/slices/celAndStrokeSlice';
+import { magicStrokeUpdates } from './canvas/magicStroke';
+import { useCommandKeys } from './commandKeys';
+import { shapeKeys } from './toolShortcutConflict';
 import { ToolShortcutDialog } from './ToolShortcutDialog';
 import { useMenuBounds } from './useMenuBounds';
 import { ToolRail } from './ToolRail';
@@ -24,6 +28,7 @@ import {
   Hand,
   ZoomIn,
   Wand2,
+  Wand,
   Waves,
   Type,
   Contrast,
@@ -83,9 +88,9 @@ const SHAPE_TOOLS: ToolItem[] = [
   { id: 'line', label: 'Linha (Shift = 45°)', shortcut: 'L', icon: <Minus size={16} style={{ transform: 'rotate(-45deg)' }} /> },
   { id: 'rectangle', label: 'Retângulo (Shift = Quadrado)', shortcut: 'U', icon: <Square size={15} /> },
   { id: 'ellipse', label: 'Elipse (Shift = Círculo)', shortcut: 'O', icon: <Circle size={15} /> },
-  { id: 'polygon', label: 'Polígono (Triângulo / Hexágono)', shortcut: 'Formas', icon: <Hexagon size={15} /> },
-  { id: 'star', label: 'Estrela', shortcut: 'Formas', icon: <Star size={15} /> },
-  { id: 'arrow', label: 'Seta (Direção / Storyboard)', shortcut: 'Formas', icon: <ArrowUpRight size={16} /> }
+  { id: 'polygon', label: 'Polígono (Triângulo / Hexágono)', shortcut: formatShortcutLabel(shapeKeys.polygon), icon: <Hexagon size={15} /> },
+  { id: 'star', label: 'Estrela', shortcut: formatShortcutLabel(shapeKeys.star), icon: <Star size={15} /> },
+  { id: 'arrow', label: 'Seta (Direção / Storyboard)', shortcut: formatShortcutLabel(shapeKeys.arrow), icon: <ArrowUpRight size={16} /> }
 ];
 
 const MAGIC_WAND: ToolItem = { id: 'magicwand', label: 'Varinha Mágica', shortcut: 'W', icon: <Wand2 size={16} /> };
@@ -228,7 +233,7 @@ const ToolGroupButton: React.FC<ToolGroupButtonProps> = ({
                 <button
                   key={st.id}
                   data-shortcut-action={action}
-                  title={action ? 'Clique direito para atribuir atalho' : undefined}
+                  title={st.label + ' (' + getToolShortcut(st.id, st.shortcut) + ')' + (action ? ' · Clique direito para atribuir atalho' : '')}
                   onContextMenu={action ? event => {
                     event.preventDefault();
                     event.stopPropagation();
@@ -256,20 +261,54 @@ const ToolGroupButton: React.FC<ToolGroupButtonProps> = ({
   );
 };
 
+function MagicStrokeButton() {
+  const shortcut=useHarmonyStore(s=>formatShortcutLabel(s.customShortcuts.magic_stroke));
+  const enabled = useHarmonyStore(s => {
+    const layer = s.layers.find(l => l.id === s.activeLayerId);
+    if (s.isPlaying || !canEditStrokes(layer)) return false;
+    const strokes = layer.frames[s.currentFrame];
+    const last = strokes?.[strokes.length - 1];
+    return !!last && last.artLayer === s.activeArtLayer &&
+      (last.tool === 'brush' || last.tool === 'pencil') && last.points.length >= 3;
+  });
+  const apply = () => {
+    const s = useHarmonyStore.getState();
+    const layer = s.layers.find(l => l.id === s.activeLayerId);
+    if (s.isPlaying || !canEditStrokes(layer)) return;
+    const changes = magicStrokeUpdates(layer.frames[s.currentFrame] ?? [], s.activeArtLayer);
+    if (changes.length) s.replaceStrokes(changes);
+  };
+  useEffect(()=>{
+    window.addEventListener('celsketch:magic-stroke',apply);
+    return ()=>window.removeEventListener('celsketch:magic-stroke',apply);
+  },[]);
+  return (
+    <button type="button" className="tool-btn" aria-disabled={!enabled} onClick={apply}
+      aria-label="Traço mágico" title={'Traço mágico ('+shortcut+') · Endireitar ou suavizar o último traço de pincel ou lápis'}>
+      <Wand size={16} />
+    </button>
+  );
+}
+
 export const ToolsBar: React.FC = () => {
   const activeTool = useHarmonyStore((s) => s.activeTool);
   const lastSelectionTool = useHarmonyStore((s) => s.lastSelectionTool);
   const lastFillTool = useHarmonyStore((s) => s.lastFillTool);
-  const lastShapeTool = useHarmonyStore((s) => s.lastShapeTool);
   const setTool = useHarmonyStore((s) => s.setTool);
   const customShortcuts = useHarmonyStore((s) => s.customShortcuts);
   const [openFlyout, setOpenFlyout] = useState<{ groupId: string; left: number; top: number } | null>(null);
   const closeTimerRef = useRef<number | null>(null);
   const [assigning, setAssigning] = useState<ShortcutActionId | null>(null);
 
+  const commandKeys = useCommandKeys(s => s.keys);
   const getToolShortcut = (toolId: ToolId, fallback: string) => {
     const actionId = TOOL_SHORTCUT_ACTION[toolId];
-    return actionId ? formatShortcutLabel(customShortcuts[actionId]) : fallback;
+    if (actionId) return formatShortcutLabel(customShortcuts[actionId]) || 'Sem atalho';
+    if (toolId === 'polygon' || toolId === 'star' || toolId === 'arrow') {
+      const key = shapeKeys[toolId];
+      if (Object.values(commandKeys).includes(key) || Object.values(customShortcuts).includes(key)) return 'Sem atalho';
+    }
+    return fallback;
   };
 
   const cancelClose = () => {
@@ -369,6 +408,7 @@ export const ToolsBar: React.FC = () => {
       </div>
       <div className="tools-section" role="group" aria-label="Desenho">
         {DRAW_TOOLS.map(renderTool)}
+        <MagicStrokeButton />
       </div>
       <div className="tools-section" role="group" aria-label="Cor, formas e texto">
         <ToolGroupButton
@@ -394,7 +434,7 @@ export const ToolsBar: React.FC = () => {
           groupTitle="Formas"
           tools={SHAPE_TOOLS}
           activeTool={activeTool}
-          lastTool={lastShapeTool}
+          lastTool="line"
           isOpen={openFlyout?.groupId === 'shapes'}
           flyoutPos={openFlyout?.groupId === 'shapes' ? openFlyout : null}
           onOpen={handleOpenFlyout}
@@ -407,7 +447,13 @@ export const ToolsBar: React.FC = () => {
 
         {UTILITY_TOOLS.slice(0, 2).map(renderTool)}
       </div>
-      <DrawingGuides />
+      <DrawingGuides
+        position={openFlyout?.groupId === 'perspective' ? openFlyout : null}
+        open={rect => handleOpenFlyout('perspective', rect)}
+        cancelClose={cancelClose}
+        scheduleClose={scheduleCloseFlyout}
+        close={() => setOpenFlyout(null)}
+      />
       <div className="tools-section" role="group" aria-label="Navegação">
         {UTILITY_TOOLS.slice(2).map(renderTool)}
       </div>

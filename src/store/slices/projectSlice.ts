@@ -1,3 +1,4 @@
+import { readSymmetry } from '../../utils/symmetry';
 import { projectData } from '../projectData';
 import { DEFAULT_POST_PROCESS } from '../../utils/postProcessUtils';
 import { normalizeSceneNotes } from '../../utils/notesUtils';
@@ -141,7 +142,7 @@ export const createProjectSlice = (set: HarmonySet, get: HarmonyGet) => ({
             projectName: existing.name,
             projectPath: existing.path,
             isDirty: existing.isDirty,
-            symmetryMode:existing.symmetryMode??'none',infiniteCanvas:!!existing.infiniteCanvas,
+            symmetrySettings:readSymmetry(existing.symmetrySettings), symmetryMode:existing.symmetryMode??'none',infiniteCanvas:!!existing.infiniteCanvas,
             canvasWidth: existing.width,
             canvasHeight: existing.height,
             fps: existing.fps,
@@ -195,7 +196,7 @@ export const createProjectSlice = (set: HarmonySet, get: HarmonyGet) => ({
         name: data.name || 'Loaded_Scene',
         path: filePath,
         isDirty: false,
-        symmetryMode:data.symmetryMode==='vertical'?'vertical':'none',infiniteCanvas:data.infiniteCanvas===true,
+        symmetrySettings:readSymmetry(data.symmetrySettings), symmetryMode:data.symmetryMode==='vertical'?'vertical':'none',infiniteCanvas:data.infiniteCanvas===true,
         dpi:Math.max(1,Math.min(2400,Math.round(data.dpi??96)||96)),
         layerPaper:data.layerPaper===true,
         width: data.width || 1920,
@@ -226,7 +227,7 @@ export const createProjectSlice = (set: HarmonySet, get: HarmonyGet) => ({
         projectName: newTab.name,
         projectPath: filePath,
         isDirty: false,
-        symmetryMode:newTab.symmetryMode??'none',infiniteCanvas:!!newTab.infiniteCanvas,
+        symmetrySettings:readSymmetry(newTab.symmetrySettings), symmetryMode:newTab.symmetryMode??'none',infiniteCanvas:!!newTab.infiniteCanvas,
         canvasWidth: newTab.width,
         canvasHeight: newTab.height,
         fps: newTab.fps,

@@ -1,3 +1,5 @@
+import { hasAnyBlockingModal } from '../store/storeHelpers';
+import { layerTree } from '../store/layerMove';
 import { LayerAdjustments } from './LayerAdjustments';
 import { useLayerDrag } from './useLayerDrag';
 import { LayerMenu, sizeKey } from './LayerMenu';
@@ -5,7 +7,7 @@ import { editLayers } from '../store/editLayers';
 import './PanelContents.css';
 import './LayerPanel.css';
 import { LayerThumbnail } from './LayerThumbnail';
-import { useState, type CSSProperties } from 'react';
+import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { Eye, EyeOff, Plus, Folder, FolderOpen, Layers, Camera, Lock, Unlock, Blend, Shield, Trash2, CornerDownRight } from 'lucide-react';
 import { useHarmonyStore } from '../store/useHarmonyStore';
 
@@ -27,10 +29,24 @@ export function IllustrationShelf() {
   const selected = layers.filter(l=>selectedIds.includes(l.id) || l.id===activeId);
   const [size,setSize] = useState(()=>Number(localStorage.getItem(sizeKey)??1));
   const select = (id:string,e:React.MouseEvent)=>actions.toggleSelectLayer(id,e.ctrlKey||e.metaKey,e.shiftKey);
-  const folders = layers.filter(layer => layer.type === 'folder');
-  const collapsed = new Set(folders.filter(folder=>folder.collapsed).map(folder=>folder.id));
-  const rows = layers.filter(layer => !layer.parentId || !collapsed.has(layer.parentId));
-  const activeIndex = rows.findIndex(layer => layer.id === activeId);
+  const rows = useMemo(()=>layerTree(layers).filter(row=>!row.hidden),[layers]);
+  const activeIndex = rows.findIndex(row => row.layer.id === activeId);
+  useEffect(()=>{
+    function group(event: KeyboardEvent) {
+      if (event.defaultPrevented || event.isComposing || event.altKey || event.shiftKey ||
+          !(event.ctrlKey || event.metaKey) || event.key.toLowerCase()!=='g') return;
+      if (event.target instanceof HTMLElement && (event.target.isContentEditable ||
+          event.target.closest('input:not([type=range]),textarea,select,[role=textbox]'))) return;
+      const state = useHarmonyStore.getState();
+      if (editing || adjustId || state.showWelcome || hasAnyBlockingModal(state) ||
+          document.querySelector('dialog[open],[aria-modal=true],[role=dialog],.modal-overlay,[data-layer-dragging]')) return;
+      event.preventDefault();
+      if (event.repeat) return;
+      editLayers([...state.selectedLayerIds,state.activeLayerId],{group:'new'});
+    }
+    window.addEventListener('keydown',group);
+    return ()=>window.removeEventListener('keydown',group);
+  },[editing,adjustId]);
   const drawing = selected.every(l=>l.type==='drawing');
   function rename(id:string,name:string) {
     if (name.trim()) actions.renameLayer(id,name.trim());
@@ -58,20 +74,26 @@ export function IllustrationShelf() {
     </div>}
     <div className="illustration-layers" data-layer-list><div className="layer-stack" style={{'--active-index':activeIndex} as CSSProperties}>
       {activeIndex >= 0 && <i className="layer-highlight" aria-hidden="true"/>}
-      {rows.map(layer => <div className="layer-entry" key={layer.id} data-selected={selectedIds.includes(layer.id)} data-folder={layer.type==='folder'} data-visible={layer.visible} data-active={layer.id===activeId}
-        data-move-layer={layer.id} data-child={!!layer.parentId}
+      {rows.map(({layer,depth}) => <div style={{'--layer-depth':depth} as CSSProperties} className="layer-entry" key={layer.id} data-selected={selectedIds.includes(layer.id)} data-folder={layer.type==='folder'} data-visible={layer.visible} data-active={layer.id===activeId}
+        data-move-layer={layer.id} data-child={depth>0} onDragStart={e=>e.preventDefault()}
         onPointerDown={editing===null?beginMove:undefined}>
         <button className="icon-btn" title={(layer.visible?'Ocultar · ':'Mostrar · ')+layer.name} aria-pressed={layer.visible} onClick={()=>actions.toggleLayerVisibility(layer.id)}>{layer.visible?<Eye size={14}/>:<EyeOff size={14}/>}</button>
         <button className="icon-btn layer-lock" title={(layer.locked?'Desbloquear · ':'Bloquear · ')+layer.name} aria-pressed={layer.locked} onClick={()=>actions.toggleLayerLock(layer.id)}>{layer.locked?<Lock size={12}/>:<Unlock size={12}/>}</button>
+        {depth>0 && <i className="layer-indent" aria-hidden="true"/>}
         {layer.type==='folder'?<button className="icon-btn" title={layer.collapsed?'Expandir pasta':'Recolher pasta'} aria-expanded={!layer.collapsed} onClick={()=>actions.toggleFolderCollapse(layer.id)}>{layer.collapsed?<Folder size={14}/>:<FolderOpen size={14}/>}</button>
           : layer.type==='camera'?<Camera size={14}/>:layer.type==='drawing'?<>
-            {layer.parentId && <i className="layer-indent" aria-hidden="true"/>}
-            {layer.clippingMask && <span title="Máscara de recorte"><CornerDownRight size={12}/></span>}
             <button className="layer-preview" title={layer.adjustment ? 'Camada de ajuste · Duplo clique para editar' : layer.locked ? layer.name : 'Duplo clique para ajustar a camada'}
               onDoubleClick={()=>{if(!layer.locked)setAdjustId(layer.id);}} aria-label={'Selecionar '+layer.name} onClick={e=>select(layer.id,e)}><LayerThumbnail layer={layer}/></button>
           </>:<Layers size={14}/>}
         {layer.maskLayerId && layers.some(l=>l.id===layer.maskLayerId) && <span title={'Máscara · '+layers.find(l=>l.id===layer.maskLayerId)?.name}><Blend size={12}/></span>}
-        {layer.alphaLock && <span title="Alfa travado"><Shield size={12}/></span>}
+        {layer.type==='drawing' && <>
+          <button className="icon-btn layer-quick" aria-pressed={!!layer.alphaLock}
+            title={layer.alphaLock?'Destravar alfa':'Travar alfa'} aria-label={'Travar alfa · '+layer.name}
+            onClick={()=>actions.toggleLayerAlphaLock(layer.id)}><Shield size={14}/></button>
+          <button className="icon-btn layer-quick" aria-pressed={!!layer.clippingMask}
+            title={layer.clippingMask?'Remover máscara de recorte':'Máscara de recorte'} aria-label={'Máscara de recorte · '+layer.name}
+            onClick={()=>actions.toggleLayerClippingMask(layer.id)}><CornerDownRight size={14}/></button>
+        </>}
         <button className="icon-btn layer-trash"
           aria-label={'Excluir '+layer.name}
           title={layer.type==='folder'?'Excluir pasta e manter camadas':'Excluir '+layer.name+' · Ctrl+Z para desfazer'}
