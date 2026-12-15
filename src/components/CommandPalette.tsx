@@ -5,6 +5,10 @@ import { useHarmonyStore } from '../store/useHarmonyStore';
 import { hasAnyBlockingModal } from '../store/storeHelpers';
 import { isTextEditingTarget } from '../utils/appUtils';
 import { editorCommands, filterCommands, type SearchProps, type Command } from './editorSearch';
+import { assignCommand } from './useCommandShortcuts';
+import { ToolShortcutDialog } from './ToolShortcutDialog';
+import { useCommandKeys } from './commandKeys';
+import { formatShortcutLabel, type ShortcutActionId } from '../utils/shortcuts';
 import './CommandPalette.css';
 
 export function CommandPalette(props:SearchProps){
@@ -14,6 +18,8 @@ export function CommandPalette(props:SearchProps){
   const [query,setQuery]=useState('');
   const [category,setCategory]=useState('');
   const [index,setIndex]=useState(0);
+  const [tool,setTool]=useState<ShortcutActionId>();
+  const searchKey=useCommandKeys(s=>s.keys['menu:search']);
   const reserved=useHarmonyStore(s=>Object.values(s.customShortcuts).some(key=>key?.toLowerCase()==='f3'));
   const results=filterCommands(commands,category,query);
   const blocked=useHarmonyStore(hasAnyBlockingModal)||props.blocked;
@@ -36,6 +42,18 @@ export function CommandPalette(props:SearchProps){
     close();
     command.run();
   }
+  function assign(event:React.MouseEvent,command?:Command){
+    event.preventDefault();
+    event.stopPropagation();
+    if(blocked)return;
+    close();
+    if(command?.action)setTool(command.action);
+    else assignCommand(command?.id??'menu:search')(event);
+  }
+  useLayoutEffect(()=>{
+    window.addEventListener('celsketch:open-search',open);
+    return ()=>window.removeEventListener('celsketch:open-search',open);
+  });
   function handleKey(e:KeyboardEvent){
     if(!dialog.current?.open){
       if(e.key!=='F3'||reserved||e.defaultPrevented||e.isComposing||e.ctrlKey||e.metaKey||e.altKey||e.shiftKey||
@@ -76,8 +94,10 @@ export function CommandPalette(props:SearchProps){
   },[index,query,category,commands]);
 
   return <>
-    <button className="win-ctrl-btn command-trigger" title={reserved?'Pesquisar comandos':'Pesquisar comandos (F3)'}
-      aria-label="Pesquisar comandos" aria-haspopup="dialog" onClick={open}><Search size={14}/>{!reserved&&<kbd>F3</kbd>}</button>
+    <button className="win-ctrl-btn command-trigger" onContextMenu={e=>assign(e)}
+      title={['Pesquisar comandos',reserved?'':'F3',formatShortcutLabel(searchKey)].filter(Boolean).join(' · ')}
+      aria-label="Pesquisar comandos" aria-haspopup="dialog" onClick={open}><Search size={14}/></button>
+    {tool&&<ToolShortcutDialog action={tool} close={()=>setTool(undefined)}/>}
     {createPortal(<dialog ref={dialog} className="command-palette no-drag" aria-label="Pesquisar comandos"
       onCancel={e=>{e.preventDefault();close()}} onClick={e=>{
         if(e.target===dialog.current)close();
@@ -86,6 +106,7 @@ export function CommandPalette(props:SearchProps){
         <Search size={18}/>
         <input ref={input} role="combobox" aria-expanded={commands.length>0} aria-controls="command-results"
           aria-activedescendant={results[index]?'command-'+index:undefined} aria-label="Pesquisar comandos"
+          onContextMenu={e=>{if(!query.trim()||results[index])assign(e,query.trim()?results[index]:undefined)}}
           placeholder="Pesquisar comandos ou atalhos…" autoComplete="off" spellCheck={false}
           value={query} onChange={e=>{setQuery(e.target.value);setIndex(0)}}/>
         <button title="Fechar pesquisa" onClick={close}><X size={16}/></button>
@@ -98,14 +119,14 @@ export function CommandPalette(props:SearchProps){
       </div>
       <div id="command-results" role="listbox" aria-label="Comandos">
         {results.map((c,i)=><button type="button" role="option" tabIndex={-1} id={'command-'+i}
-          key={c.category+c.label} aria-selected={i===index} onMouseDown={e=>e.preventDefault()}
+          key={c.id} title="Clique direito para atribuir atalho" onContextMenu={e=>assign(e,c)} aria-selected={i===index} onMouseDown={e=>e.preventDefault()}
           onClick={()=>execute(c)}>
           <span>{c.label}</span><small>{c.category}</small>{c.shortcut&&<kbd>{c.shortcut}</kbd>}
         </button>)}
         {!results.length&&<p>Nenhum comando encontrado. Tente outro termo ou categoria.</p>}
       </div>
       <footer><span aria-live="polite">{results.length} {results.length===1?'comando':'comandos'}</span>
-        ↑ ↓ Navegar　 Enter Executar　 Esc Fechar</footer>
+        Enter Executar　 Clique direito Atribuir atalho</footer>
     </dialog>,document.body)}
   </>;
 }

@@ -19,6 +19,8 @@ export function assignCommand(id:string){
 
 // Publish only committed renders. Nested menus may be unmounted when a key fires.
 let active:Map<string,Command>|undefined;
+export function registeredCommand(id:string){ return active?.get(id) }
+
 export function useMenuCommands(blocked:boolean,close:()=>void){
   const keys=useCommandKeys(s=>s.keys);
   const commands=new Map<string,Command>();

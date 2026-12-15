@@ -3,15 +3,17 @@ import { useStudio } from '../store/illustration';
 import { names, panels, useLayoutStore } from '../store/panelLayout';
 import { SHORTCUT_DEFINITIONS, formatShortcutLabel, type ShortcutActionId } from '../utils/shortcuts';
 
-export type Action = {label:string; shortcut?:string; run:()=>void};
-export type SearchProps = {files:Action[]; wheel:()=>void; focus:()=>void; blocked:boolean; prepare:()=>void};
+import { registeredCommand } from './useCommandShortcuts';
+import { useCommandKeys } from './commandKeys';
+type Action = {id:string; label:string; shortcut?:string; run:()=>void; action?:ShortcutActionId};
+export type SearchProps = {wheel:()=>void; focus:()=>void; blocked:boolean; prepare:()=>void};
 export type Command = Action & {category:string};
 
 export function captureMixerSample(){
   window.dispatchEvent(new Event('celsketch:mixer-sample'));
 }
 
-export function editorCommands({files,wheel,focus}:SearchProps):Command[]{
+export function editorCommands({wheel,focus}:SearchProps):Command[]{
   const s=useHarmonyStore.getState();
   function resize(direction:number){
     const delta=(size:number)=>direction*((direction>0?size>=20:size>20)?4:2);
@@ -35,39 +37,54 @@ export function editorCommands({files,wheel,focus}:SearchProps):Command[]{
     toggle_onion:s.toggleOnionSkin,toggle_light_table:s.toggleLightTable,
     toggle_ref:s.toggleReferenceWindow,toggle_notes:s.toggleNotesPanel
   };
-  const commands:Command[]=files.map(action=>({...action,category:'Arquivo'}));
-  function add(category:string,label:string,run:()=>void,shortcut?:string){
-    commands.push({category,label,run,shortcut});
+  const commands:Command[]=[];
+  const keys=useCommandKeys.getState().keys;
+  function add(category:string,key:string,label?:string,fallback?:string){
+    const id=key.startsWith('panel:')?key:'menu:'+key;
+    const entry=registeredCommand(id);
+    if(!entry||entry.disabled)return;
+    commands.push({id,category,label:label??entry.label,run:entry.run,
+      shortcut:keys[id]?formatShortcutLabel(keys[id]):fallback});
   }
-  if(s.undoStack.length)add('Editar','Desfazer',s.undo,'Ctrl+Z');
-  if(s.redoStack.length)add('Editar','Refazer',s.redo,'Ctrl+Shift+Z');
-  add('Editar','Nova camada de desenho',()=>s.addLayer(),'Ctrl+R');
-  add('Editar','Inverter seleção',s.requestInvertSelection,'Ctrl+Shift+I');
-  add('Editar','Máscara de recorte',()=>s.toggleLayerClippingMask(s.activeLayerId),'Ctrl+Alt+G');
-  add('Editar','Configurações e atalhos',()=>s.setSettingsModalOpen(true));
+  add('Arquivo','new',undefined,'Ctrl+N');
+  add('Arquivo','open',undefined,'Ctrl+O');
+  add('Arquivo','recent','Projetos recentes');
+  add('Arquivo','save',undefined,'Ctrl+S');
+  add('Arquivo','saveAs',undefined,'Ctrl+Shift+S');
+  add('Arquivo','artwork','Importar imagem ou ilustração');
+  add('Arquivo','audio');
+  add('Arquivo','export','Exportar animação ou imagem');
+  add('Arquivo','exportView');
+  add('Editar','undo',undefined,'Ctrl+Z');
+  add('Editar','redo',undefined,'Ctrl+Shift+Z');
+  add('Editar','layer',undefined,'Ctrl+R');
+  add('Editar','invert',undefined,'Ctrl+Shift+I');
+  add('Editar','clipping',undefined,'Ctrl+Alt+G');
+  add('Editar','settings');
   for(const {id,label,category} of SHORTCUT_DEFINITIONS){
-    add(category,label,shortcuts[id],formatShortcutLabel(s.customShortcuts[id]));
+    commands.push({id,action:id,label,category,run:shortcuts[id],shortcut:formatShortcutLabel(s.customShortcuts[id])});
   }
   const animation='Animação & Visualização';
-  add(animation,'Próximo quadro',s.nextFrame,'.');
-  add(animation,'Quadro anterior',s.prevFrame,',');
-  add(animation,'Duplicar quadro',s.duplicateFrameToNext,'F6');
-  add(animation,'Estender exposição',s.extendExposureF5,'F5');
-  add(animation,'Reduzir exposição',s.reduceExposureShiftF5,'Shift+F5');
-  add(animation,'Câmera 2D animável',()=>s.addCameraLayer());
-  add(animation,'Mostrar ou ocultar grade',s.toggleGrid);
-  add(animation,'Alternar simetria',s.toggleSymmetry);
-  add(animation,'Escala de cinza',s.toggleGrayscaleMode,'Ctrl+Y');
-  add('Filtros','Matiz e saturação',()=>s.setHsvModalOpen(true),'Ctrl+U');
-  add('Filtros','Níveis',()=>s.setLevelsModalOpen(true),'Ctrl+L');
-  add('Filtros','Desfoque',()=>s.setBlurModalOpen(true),'Ctrl+Shift+B');
+  add(animation,'next',undefined,'.');
+  add(animation,'previous',undefined,',');
+  add(animation,'duplicate',undefined,'F6');
+  add(animation,'extend',undefined,'F5');
+  add(animation,'reduce',undefined,'Shift+F5');
+  add(animation,'camera');
+  add(animation,'grid','Mostrar ou ocultar grade');
+  add(animation,'symmetry','Alternar simetria');
+  add(animation,'gray',undefined,'Ctrl+Y');
+  add('Filtros','hsv',undefined,'Ctrl+U');
+  add('Filtros','levels',undefined,'Ctrl+L');
+  add('Filtros','blur',undefined,'Ctrl+Shift+B');
+  add('Filtros','post');
   const workspace=useStudio.getState().workspace;
   for(const id of panels){
     const hidden=useLayoutStore.getState()[workspace].hidden.includes(id);
-    add('Painéis',(hidden?'Mostrar ':'Ocultar ')+names[id],()=>useLayoutStore.getState().reveal(workspace,id,!hidden));
+    add('Painéis','panel:'+id,(hidden?'Mostrar ':'Ocultar ')+names[id]);
   }
-  add('Layout','Área de animação',()=>useStudio.getState().switchWorkspace('animation'));
-  add('Layout','Área de ilustração',()=>useStudio.getState().switchWorkspace('illustration'));
+  add('Layout','animation','Área de animação');
+  add('Layout','illustration','Área de ilustração');
   return commands;
 }
 

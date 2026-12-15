@@ -13,22 +13,48 @@ import type { Point } from '../types/harmony';
 const names={size:'Tamanho',opacity:'Opacidade',smoothing:'Estabilizador'};
 type Setting=keyof typeof names;
 type Preview={kind:Setting;before:number;value:number;anchor:DOMRect};
+// Replay one short pen gesture in both rows. The two samples have identical
+// coordinates, pressure and timing, with only the stabilization amount changed.
+const offsets=[0,-1,1,3,0,-2,-3,1,2,0,-2,1,4,2,-1,-2,1,3,0,-3,1,2,0,-1,0];
+const gesture=Array.from({length:97},(_,i)=>{
+  const t=i/96, j=Math.floor(i/4), f=i/4-j;
+  const jitter=offsets[j]*(1-f)+(offsets[j+1]??0)*f;
+  // A tapered flick, dipping at the start and sweeping up at the tip.
+  const u=1-t;
+  const x=138*(.36*u*u*t+1.34*u*t*t+t*t*t);
+  const y=-5*u*u*u+54*u*u*t+15*u*t*t-13*t*t*t;
+  return {x,y:y+.76*jitter,pressure:1};
+});
+
 function drawStabilizer(ctx:CanvasRenderingContext2D,value:number){
-  const raw=Array.from({length:101},(_,i)=>({
-    x:10+2*i,y:42+19*Math.sin(i*.07)+7*Math.sin(i*.91)+3*Math.cos(i*1.8),pressure:1
-  }));
-  const filtered:Point[]=[];
-  appendSamples(filtered,raw,value,null);
   ctx.save();
   ctx.scale(2,2);
-  ctx.lineJoin=ctx.lineCap='round';
-  for(const points of [raw,filtered]){
-    ctx.beginPath();
-    ctx.strokeStyle=points===raw?'#888b9e':'#4b44ce';
-    ctx.lineWidth=points===raw?1.4:3;
-    for(const p of points)ctx.lineTo(p.x,p.y);
-    ctx.stroke();
+  const style=getComputedStyle(ctx.canvas);
+  const ink=style.getPropertyValue('--text-main');
+  const muted=style.getPropertyValue('--text-muted');
+  const accent=style.getPropertyValue('--signal');
+  ctx.font='11px "Segoe UI", sans-serif';
+  ctx.textBaseline='middle';
+  ctx.lineCap='round';
+  function row(y:number,label:string,amount:number,color:string){
+    const points:Point[]=[];
+    appendSamples(points,gesture,amount,null);
+    ctx.fillStyle=muted;
+    ctx.fillText(label,10,y);
+    ctx.strokeStyle=color;
+    for(let i=1;i<points.length;i++){
+      const a=points[i-1],b=points[i];
+      ctx.beginPath();
+      ctx.lineWidth=0.65+4.5*Math.sin(Math.PI*Math.pow(i/points.length,.67));
+      ctx.moveTo(71+a.x,y+a.y);
+      ctx.lineTo(71+b.x,y+b.y);
+      ctx.stroke();
+    }
   }
+  row(21,'Original',0,ink);
+  ctx.fillStyle=style.getPropertyValue('--studio-line');
+  ctx.fillRect(10,42,200,0.5);
+  row(63,'Resultado',value,value?accent:ink);
   ctx.restore();
 }
 
@@ -83,7 +109,7 @@ function Sample({size,opacity,anchor,kind,before,value}:Preview & {size:number;o
     top:anchor.bottom+162<innerHeight?anchor.bottom+9:Math.max(4,anchor.top-160)}}>
     <header><strong>{names[kind]}</strong><span>{before}{unit} → <b>{value}{unit}</b></span></header>
     <canvas data-stabilizer={smoothing} width={440} height={168} ref={canvas}/>
-    {smoothing?(value?'Cinza · original　Azul · suavizado':'Desativado · segue o movimento original'):
+    {smoothing?(!value?'Desativado · traço direto':value<35?'Suavização leve · resposta rápida':value<70?'Menos tremores · leve atraso':'Traço mais suave · maior atraso'):
       (kind==='size'?(eraseMode?'Espessura da borracha':'Espessura do pincel'):eraseMode?'Intensidade da borracha':'Transparência da tinta')+(size>60?' · prévia reduzida':'')}
   </div>,document.body);
 }

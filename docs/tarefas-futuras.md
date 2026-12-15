@@ -47,6 +47,10 @@
 
 ## Concluídas
 
+### 1.26.40
+- [x] Atribuir atalhos pelo clique direito na busca e deixar F3 na dica da lupa.
+- [x] Comparar o traço original com o resultado do estabilizador em tempo real.
+
 ### 1.26.39
 - [x] Simplificar Novo projeto e separar tela fixa e infinita.
 - [x] Organizar a Biblioteca por pastas virtuais.

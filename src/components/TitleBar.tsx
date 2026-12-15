@@ -337,6 +337,18 @@ export const TitleBar: React.FC<{
   };
 
   const bindCommand=useMenuCommands(commandsBlocked || showRecents,()=>{setOpenMenu(null);setOpenPopover(null)});
+  // Search-only commands use the same binding, validation and dispatch as menus.
+  bindCommand('menu:search','Pesquisar comandos',()=>window.dispatchEvent(new Event('celsketch:open-search')));
+  bindCommand('menu:invert','Inverter seleção',()=>useHarmonyStore.getState().requestInvertSelection());
+  bindCommand('menu:clipping','Máscara de recorte',()=>{
+    const state=useHarmonyStore.getState();
+    state.toggleLayerClippingMask(state.activeLayerId);
+  });
+  bindCommand('menu:next','Próximo quadro',()=>useHarmonyStore.getState().nextFrame());
+  bindCommand('menu:previous','Quadro anterior',()=>useHarmonyStore.getState().prevFrame());
+  bindCommand('menu:extend','Estender exposição',()=>useHarmonyStore.getState().extendExposureF5());
+  bindCommand('menu:reduce','Reduzir exposição',()=>useHarmonyStore.getState().reduceExposureShiftF5());
+  bindCommand('menu:gray','Escala de cinza',()=>useHarmonyStore.getState().toggleGrayscaleMode());
   return (
     <>
       {/* Native-style Harmony 27.1 Title + Menu Bar */}
@@ -551,17 +563,7 @@ export const TitleBar: React.FC<{
         <div className="no-drag" style={{display:'flex',alignItems:'center'}}>
           <CommandPalette blocked={commandsBlocked || showRecents}
             prepare={()=>{setOpenMenu(null);setOpenPopover(null)}}
-            wheel={onOpenWheel} focus={onToggleFocus}
-            files={[
-              {label:'Novo projeto',shortcut:'Ctrl+N',run:handleNewScene},
-              {label:'Abrir projeto',shortcut:'Ctrl+O',run:handleOpen},
-              {label:'Projetos recentes',run:()=>setShowRecents(true)},
-              {label:'Salvar',shortcut:'Ctrl+S',run:()=>handleSave('save')},
-              {label:'Salvar como…',shortcut:'Ctrl+Shift+S',run:()=>handleSave('saveAs')},
-              {label:'Importar imagem ou ilustração',run:handleImportArtwork},
-              {label:'Importar áudio',run:handleImportAudio},
-              {label:'Exportar animação ou imagem',run:()=>setExportModalOpen(true)}
-            ]}/>
+            wheel={onOpenWheel} focus={onToggleFocus}/>
           <div ref={layoutRef} className="layout-trigger">
             <TitleMenu name="layout" label="Layout" openMenu={openMenu} setOpenMenu={setOpenMenu} width={224}>
               {(['animation','illustration'] as const).map(space => <button role="menuitem" key={space} className="dropdown-item" {...bindCommand('menu:'+space, space==='animation'?'Animação':'Ilustração', () => { useStudio.getState().switchWorkspace(space); setOpenMenu(null); })}>

@@ -39,4 +39,4 @@
 .quick-sample header {display:flex;justify-content:space-between;padding:2px 4px 8px;font-size:12px;font-variant-numeric:tabular-nums}
 .quick-sample header span {color:var(--text-muted)}
 .quick-sample header b {color:var(--text-main)}
-.quick-sample canvas[data-stabilizer=true]{background:#f0f0f7}
+.quick-sample canvas[data-stabilizer=true]{background:var(--bg-input)}

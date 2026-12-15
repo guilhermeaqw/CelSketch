@@ -1,5 +1,5 @@
-.command-trigger{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:58px;-webkit-app-region:no-drag}
-.command-trigger kbd,.command-palette kbd{font:11px "Segoe UI",sans-serif;color:var(--text-muted);padding:2px 5px;border-radius:5px;border:1px solid var(--border-light)}
+.command-trigger{display:inline-flex;align-items:center;justify-content:center;-webkit-app-region:no-drag}
+.command-palette kbd{font:11px "Segoe UI",sans-serif;color:var(--text-muted);padding:2px 5px;border-radius:5px;border:1px solid var(--border-light)}
 .command-palette{width:min(550px,90vw);margin:12vh auto auto;padding:0;overflow:hidden;background:var(--bg-panel);color:var(--text-main);border:1px solid var(--border-light);border-radius:15px;box-shadow:0 18px 64px #0006;font-size:13px}
 .command-palette::backdrop{background:#10101865;backdrop-filter:blur(3px)}
 .command-palette button{background:none;border:0;color:inherit;padding:6px 9px;cursor:pointer;border-radius:7px;font:inherit}
