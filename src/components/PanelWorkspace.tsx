@@ -1,5 +1,5 @@
 import { assignCommand } from './useCommandShortcuts';
-import { useEffect, useState, type ReactNode, type PointerEvent as ReactPointer } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type PointerEvent as ReactPointer } from 'react';
 import { GripHorizontal, X, Undo2 } from 'lucide-react';
 import { useLayoutStore, names, redock, movePanel, type Group, type Side, type Panel } from '../store/panelLayout';
 import { useStudio, type Workspace } from '../store/illustration';
@@ -45,6 +45,14 @@ export function PanelWorkspace({workspace,focused,contents,children,notes}:{
   const [preview,setPreview]=useState<Drop>();
   const [large,maximize]=useState<Panel>();
   const [front,raise]=useState<Panel>();
+  const focusAfterAction=useRef<Panel | 'view'>();
+  useLayoutEffect(()=>{
+    const target=focusAfterAction.current;
+    if(!target)return;
+    focusAfterAction.current=undefined;
+    const selector=target==='view' ? '.menu-btn[data-action="view"]' : '[data-panel-tab="'+target+'"]';
+    document.querySelector<HTMLButtonElement>(selector)?.focus();
+  },[layout]);
   const [,refresh]=useState(0);
   useEffect(()=>{
     const resize=()=>refresh(n=>n+1);
@@ -144,21 +152,30 @@ export function PanelWorkspace({workspace,focused,contents,children,notes}:{
         const big=large===id;
         const w=clamp(g.w,innerWidth,48),h=clamp(g.h,innerHeight-68,80);
         const compact=tabs.length===1 && id==='tools';
-        return <section key={g.tabs.join('-')} data-single={tabs.length===1} data-group={id} data-side={side}
+        return <section key={g.tabs.join('-')} data-single={tabs.length===1} data-group={id} data-side={side} aria-label={names[id]}
           className={'panel-unit'+(big?' expanded':'')+(compact?' compact':'')}
           onPointerDownCapture={()=>{if(floating)raise(id)}}
           style={big?{}:floating?{width:w,height:h,left:clamp(g.x,innerWidth-w),top:clamp(g.y,innerHeight-h,60),zIndex:front===id?49:48}:{flex:(bottom?g.w:g.h)+' 1 0%'}}>
           <div className="panel-handle" onContextMenu={assignCommand('panel:'+id)} onPointerDown={e=>gesture(e,g,id,'move')}
             onDoubleClick={()=>maximize(big?undefined:id)}>
-            {tabs.map(t=><button key={t} onContextMenu={assignCommand('panel:'+t)} aria-pressed={t===id} aria-label={names[t]}
-              title={names[t]+' · Clique direito para atribuir atalho · Arraste para mover · Clique duas vezes para '+(big?'restaurar':'ampliar')}
-              onPointerDown={e=>{e.stopPropagation();gesture(e,g,t,'move')}}
-              onClick={e=>{if(!e.detail)reveal(workspace,t)}}>
-              {compact?<GripHorizontal size={14}/>:names[t]}</button>)}
-            {floating&&!big&&<button className="panel-redock" title="Voltar ao encaixe" aria-label={'Reencaixar '+names[id]}
-              onPointerDown={e=>e.stopPropagation()} onClick={()=>update(workspace,l=>redock(l,id))}><Undo2 size={14}/></button>}
-            {!compact&&<button className="panel-hide" aria-label={'Ocultar '+names[id]} title="Ocultar · Reabra em Exibir → Painéis"
-              onPointerDown={e=>e.stopPropagation()} onClick={()=>{maximize(undefined);reveal(workspace,id,true)}}><X size={13}/></button>}
+            <div className="panel-labels">
+              {tabs.map(t=><button type="button" key={t} data-panel-tab={t} onContextMenu={assignCommand('panel:'+t)} aria-pressed={t===id} aria-label={names[t]}
+                title={names[t]+' · Clique direito para atribuir atalho · Arraste para mover · Clique duas vezes para '+(big?'restaurar':'ampliar')}
+                onPointerDown={e=>{e.stopPropagation();gesture(e,g,t,'move')}}
+                onClick={e=>{if(!e.detail)reveal(workspace,t)}}>
+                {compact?<GripHorizontal size={14} aria-hidden="true"/>:names[t]}</button>)}
+            </div>
+            {floating&&!big&&<button type="button" className="panel-redock" title="Voltar ao encaixe" aria-label={'Reencaixar '+names[id]}
+              onPointerDown={e=>e.stopPropagation()} onClick={e=>{
+                if(!e.detail)focusAfterAction.current=id;
+                update(workspace,l=>redock(l,id));
+              }}><Undo2 size={14} aria-hidden="true"/></button>}
+            {!compact&&<button type="button" className="panel-hide" aria-label={'Ocultar '+names[id]} title="Ocultar · Reabra em Exibir → Painéis"
+              onPointerDown={e=>e.stopPropagation()} onClick={e=>{
+                if(!e.detail)focusAfterAction.current=tabs.find(t=>t!==id)??'view';
+                maximize(undefined);
+                reveal(workspace,id,true);
+              }}><X size={14} aria-hidden="true"/></button>}
           </div>
           <div className="panel-body">{contents[id]}</div>
           {!big&&<div className={'panel-resize '+side} onPointerDown={e=>gesture(e,g,id,floating?'corner':'rail')}/>}

@@ -58,11 +58,11 @@ export function useClientFolders(recents: string[], search: string) {
   const toolbar = <>
     <div className="client-bar">
       <Folder size={16} aria-hidden="true"/>
-      <select aria-label="Filtrar por pasta de cliente" value={filter} onChange={e=>setFilter(e.target.value)}>
+      <select aria-label="Filtrar por pasta" value={filter} onChange={e=>setFilter(e.target.value)}>
         <option value="all">Todos os projetos ({all.length})</option>
         <option value="recent">Recentes ({recents.length})</option>
         <option value="">Sem pasta</option>
-        <optgroup label="Clientes">{options}</optgroup>
+        {options}
       </select>
       <button onClick={()=>setEdit('create')}><FolderPlus size={16}/>Nova pasta</button>
       {selected && <>

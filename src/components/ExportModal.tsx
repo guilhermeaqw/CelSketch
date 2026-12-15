@@ -1,3 +1,4 @@
+import { withPngDensity } from '../utils/pngDensity';
 import {hasTransparentPaper} from '../utils/canvasPaper';
 import { exportImages } from '../utils/layerResolver';
 import React, { useState, useEffect, useMemo } from 'react';
@@ -113,6 +114,8 @@ export const ExportModal: React.FC = () => {
     setBusy(true);
     setIsError(false);
     const images=exportImages();
+    const state = useHarmonyStore.getState();
+    const dpi = state.openScenes.find(scene => scene.id === state.activeSceneId)?.dpi;
     setStatus('Preparando exportação...');
     try {
       if (format === 'png') {
@@ -128,7 +131,7 @@ export const ExportModal: React.FC = () => {
           true,
           postProcess
         );
-        const dataUrl = offscreen.toDataURL('image/png');
+        const dataUrl = withPngDensity(offscreen.toDataURL('image/png'), dpi);
         const pad = String(currentFrame).padStart(4, '0');
         const safeName = (projectName || 'CelSketch').replace(/[<>:"/\\|?*\x00-\x1f]/g, '_');
         const res = await window.harmonyAPI?.exportPng(dataUrl, `${safeName}_${pad}.png`);
@@ -148,7 +151,8 @@ export const ExportModal: React.FC = () => {
           projectName,
           setStatus,
           transparentBg,
-          postProcess
+          postProcess,
+          dpi
         );
         if (res.error) {
           setIsError(true);

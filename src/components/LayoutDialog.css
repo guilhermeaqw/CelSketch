@@ -1,0 +1,36 @@
+.layout-dialog {
+  margin:auto; width:min(354px,92vw); padding:20px; border-radius:14px;
+  border:1px solid var(--studio-line); color:var(--text-main); background:var(--bg-panel);
+  box-shadow:0 18px 55px #0004;
+}
+.layout-dialog::backdrop {background:#09090d80;backdrop-filter:blur(4px)}
+.layout-dialog form,.layout-dialog label {display:grid;gap:14px;min-width:0;font-size:13px}
+.layout-dialog h2 {font-size:18px;margin:0;font-weight:600}
+.layout-dialog label,.layout-dialog p {gap:6px;margin:0;font-size:12px;line-height:1.5;color:var(--text-muted);overflow-wrap:anywhere}
+.layout-dialog input,.layout-dialog button {
+  background:var(--bg-input);border:1px solid var(--studio-line);border-radius:8px;padding:8px 12px;
+  font:inherit;color:var(--text-main);min-width:0;
+}
+.layout-dialog input {user-select:text}
+.layout-dialog button {cursor:pointer;background:transparent;border-color:transparent}
+.layout-dialog button:hover {background:var(--studio-selected)}
+.layout-dialog button[type=submit] {background:var(--accent-gradient);color:var(--bg-app);font-weight:600}
+.layout-dialog button[data-remove=true],.layout-dialog [role=alert] {background:var(--bg-input);color:light-dark(#a52031,#ff9e9e)}
+.layout-dialog footer {display:flex;gap:8px;justify-content:flex-end}
+.layout-trigger .dropdown-item[aria-checked=true] svg {color:var(--signal)}
+.layout-trigger .layout-error {white-space:normal;color:var(--text-main);padding:8px;font-size:12px}
+
+/* The seam above the document tabs is the only hit area while idle. */
+.action-reveal { position:relative; height:0; flex:none; z-index:95; }
+.action-reveal::before { content:""; position:absolute; inset:-1px 0 auto; height:5px; }
+.action-reveal button {
+  position:absolute; left:50%; top:1px; display:flex; align-items:center; gap:7px;
+  font-size:12px; padding:6px 12px; transform:translate(-50%,-3px); opacity:0;
+  color:var(--text-main); background:var(--bg-panel); border:1px solid var(--studio-line);
+  border-radius:0 0 8px 8px; box-shadow:var(--control-shadow); cursor:pointer; pointer-events:none;
+  transition:opacity 120ms,transform 140ms;
+}
+.action-reveal:is(:hover,:focus-within) button { pointer-events:auto;opacity:1;transform:translate(-50%,0) }
+.action-reveal button:hover { background:var(--studio-selected) }
+.app-shell[data-drawing-focus=true] .action-reveal {display:none}
+@media(prefers-reduced-motion:reduce){.action-reveal button{transition:none}}

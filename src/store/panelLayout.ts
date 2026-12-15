@@ -1,12 +1,12 @@
 import { create } from 'zustand';
-import { preference, remember, type Workspace } from './illustration';
+import { preference, remember, useStudio, type Workspace } from './illustration';
 
 export const names = {tools:'Ferramentas', color:'Cor', recent:'Cores recentes', properties:'Propriedades', layers:'Camadas', timeline:'Timeline', post:'Pós-produção'};
 export type Panel = keyof typeof names;
 export const panels = Object.keys(names) as Panel[];
 export type Side = 'left' | 'right' | 'bottom' | 'float';
 export type Group = { tabs:Panel[]; active:Panel; side:Side; x:number; y:number; w:number; h:number };
-export type Layout = { homes?:Partial<Record<Panel,{side:Side;index:number;peer?:Panel}>>; groups:Group[]; hidden:Panel[]; left:number; right:number; bottom:number };
+export type Layout = { toolbar?:boolean; homes?:Partial<Record<Panel,{side:Side;index:number;peer?:Panel}>>; groups:Group[]; hidden:Panel[]; left:number; right:number; bottom:number };
 export function group(id:Panel,side:Side):Group {
   return {tabs:[id],active:id,side,x:80,y:100,w:id==='tools'?54:id==='timeline'?780:286,h:id==='recent'?148:id==='timeline'?230:400};
 }
@@ -38,9 +38,7 @@ function withRecent(space:Workspace){
   if(space==="animation")l.hidden.push("recent");
   return l;
 }
-function load(space:Workspace) {
-  const base=defaults(space,true);
-  const value=preference('layout.v2.'+space,base);
+function validate(space:Workspace,value:Layout) {
   try {
     const ids=value.groups.flatMap(g=>g.tabs);
     if(!ids.includes('recent')){
@@ -66,18 +64,96 @@ function load(space:Workspace) {
   }catch{ /* Ignore a damaged layout, never the project. */ }
   return withRecent(space);
 }
-type State = {
+function load(space:Workspace) {
+  const value=validate(space,preference('layout.v2.'+space,defaults(space,true)));
+  if(space==='illustration') value.toolbar ??= preference('illustrationToolbar',false);
+  return value;
+}
+
+type Profile={id:string;name:string;space:Workspace;layout:Layout};
+type Library={profiles:Profile[];active:string|null};
+const key='layouts.v3';
+function readProfiles():Library {
+  const saved=preference<Library>(key,{profiles:[],active:null});
+  const profiles:Profile[]=[];
+  if(Array.isArray(saved.profiles)) for(const p of saved.profiles){
+    if(!p||typeof p.name!=='string'||!p.name.trim()||typeof p.id!=='string'||!p.id||
+       !['animation','illustration'].includes(p.space)||profiles.some(item=>item.id===p.id))continue;
+    profiles.push({...p,layout:validate(p.space,p.layout)});
+  }
+  const current=profiles.find(p=>p.id===saved.active&&p.space===useStudio.getState().workspace);
+  return {profiles,active:current?.id??null};
+}
+function writeProfiles({profiles,active}:Library) {
+  try {
+    localStorage.setItem('studio.'+key,JSON.stringify({profiles,active}));
+    return true;
+  }catch{return false}
+}
+const library=readProfiles();
+const initial=library.profiles.find(p=>p.id===library.active);
+export type ProfileEdit='create'|'rename'|'delete';
+type State = Library & {
+  saveError:boolean;
+  select:(space:Workspace,id?:string)=>void;
+  edit:(operation:ProfileEdit,name:string)=>string;
+
   illustration:Layout;animation:Layout;
   update:(space:Workspace,change:(layout:Layout)=>Layout,save?:boolean)=>void;
   reset:(space:Workspace)=>void;
   reveal:(space:Workspace,id:Panel,hide?:boolean)=>void;
 };
 export const useLayoutStore=create<State>((set,get)=>({
-  illustration:load('illustration'),animation:load('animation'),
+  ...library,saveError:false,
+  illustration:initial?.space==='illustration'?initial.layout:load('illustration'),
+  animation:initial?.space==='animation'?initial.layout:load('animation'),
+  select(space,id){
+    const {profiles,active}=get();
+    const chosen=profiles.find(p=>p.id===id&&p.space===space);
+    if(id&&!chosen)return;
+    const current=profiles.find(p=>p.id===active);
+    if(current?.id===id && useStudio.getState().workspace===space)return;
+    const next={profiles,active:chosen?.id??null};
+    if(!writeProfiles(next)){set({saveError:true});return}
+    const restore=current?{[current.space]:load(current.space)}:{};
+    set({...restore, [space]:chosen?.layout??load(space),...next,saveError:false});
+    useStudio.getState().switchWorkspace(space);
+  },
+  edit(operation,input){
+    const state=get();
+    const space=useStudio.getState().workspace;
+    const name=input.trim();
+    const current=state.profiles.find(p=>p.id===state.active);
+    if(operation!=='create'&&!current)return 'Selecione um layout.';
+    if(operation!=='delete'){
+      if(!name)return 'Informe um nome.';
+      const taken=['Ilustração','Animação',...state.profiles.filter(p=>operation==='create'||p.id!==state.active).map(p=>p.name)];
+      if(taken.some(n=>n.localeCompare(name,'pt-BR',{sensitivity:'base'})===0))return 'Este nome já está em uso.';
+    }
+    let {profiles,active}=state;
+    if(operation==='create'){
+      active=crypto.randomUUID();
+      profiles=[...profiles,{id:active,name,space,layout:structuredClone(state[space])}];
+    }else if(operation==='rename'){
+      profiles=profiles.map(p=>p.id===active?{...p,name}:p);
+    }else{
+      profiles=profiles.filter(p=>p.id!==active);
+      active=null;
+    }
+    if(!writeProfiles({profiles,active}))return 'Não foi possível salvar os layouts neste computador.';
+    set({profiles,active,saveError:false,[space]:profiles.find(p=>p.id===active)?.layout??load(space)});
+    return '';
+  },
   update(space,change,save=true){
     const next=change(get()[space]);
-    set({[space]:next});
-    if(save)remember('layout.v2.'+space,next);
+    const {active,profiles}=get();
+    if(save && active && profiles.some(p=>p.id===active&&p.space===space)){
+      const revised=profiles.map(p=>p.id===active?{...p,layout:next}:p);
+      set({[space]:next,profiles:revised,saveError:!writeProfiles({active,profiles:revised})});
+    }else{
+      set({[space]:next});
+      if(save)remember('layout.v2.'+space,next);
+    }
   },
   reset:space=>get().update(space,()=>withRecent(space)),
   reveal(space,id,hide=false){

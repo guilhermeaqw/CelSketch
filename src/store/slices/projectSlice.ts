@@ -196,6 +196,7 @@ export const createProjectSlice = (set: HarmonySet, get: HarmonyGet) => ({
         path: filePath,
         isDirty: false,
         symmetryMode:data.symmetryMode==='vertical'?'vertical':'none',infiniteCanvas:data.infiniteCanvas===true,
+        dpi:Math.max(1,Math.min(2400,Math.round(data.dpi??96)||96)),
         layerPaper:data.layerPaper===true,
         width: data.width || 1920,
         height: data.height || 1080,

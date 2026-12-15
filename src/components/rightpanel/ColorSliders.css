@@ -1,56 +1,53 @@
-.cs-color-sliders {
-  flex: none;
-  padding: 0 10px 5px;
+.cs-channel-list {
+  grid-area: channels;
+  min-width: 0;
+  padding: 0 3px;
   font-size: 11px;
   font-variant-numeric: tabular-nums;
-  color: var(--text-main);
 }
-.cs-color-sliders [role=group] {
-  display: flex;
-  padding: 2px;
-  margin-bottom: 4px;
-  border-radius: 6px;
-  background: var(--bg-input);
-}
-.cs-color-sliders button {
-  flex: 1;
-  height: 20px;
-  border: 0;
-  border-radius: 4px;
-  background: transparent;
-  color: var(--text-muted);
-  font: inherit;
-  cursor: pointer;
-}
-.cs-color-sliders button:hover { color: var(--text-main); }
-.cs-color-sliders button[aria-pressed=true] {
-  color: var(--text-main);
-  background: var(--studio-selected, var(--bg-panel-header));
-}
-.cs-color-sliders label {
+.cs-channel-list label {
   display: grid;
-  grid-template-columns: 16px minmax(0, 1fr) 34px;
-  gap: 5px;
+  grid-template-columns: 15px minmax(0, 1fr) 34px;
   align-items: center;
-  height: 21px;
+  gap: 6px;
+  height: 23px;
+  color: var(--text-muted);
 }
-.cs-color-sliders label span:last-child { text-align: right; }
-.cs-color-sliders input[type=range] {
+.cs-channel-list label span:last-child { text-align: right; }
+.cs-channel-list label:is(:hover, :focus-within) span { color: var(--text-main); }
+
+/* The gradient stays slim while the full row remains easy to drag with a pen. */
+.cs-channel-list input[type=range] {
   appearance: none;
+  box-sizing: border-box;
+  min-width: 0;
   width: 100%;
+  height: 22px;
   margin: 0;
-  height: 10px;
-  border-radius: 5px;
-  box-shadow: inset 0 0 0 1px #8886;
+  padding: 0;
+  border: 0;
+  background-color: transparent;
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: 100% 4px;
   cursor: ew-resize;
   touch-action: none;
 }
-.cs-color-sliders input::-webkit-slider-thumb {
+.cs-channel-list input::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 2px;
+  box-shadow: 0 0 0 1px #8884;
+}
+.cs-channel-list input::-webkit-slider-thumb {
   appearance: none;
-  width: 9px;
-  height: 15px;
-  border-radius: 3px;
-  border: 2px solid white;
-  box-shadow: 0 0 0 1px #000b;
-  background: transparent;
+  width: 10px;
+  height: 10px;
+  margin-top: -3px;
+  border-radius: 50%;
+  background: var(--bg-panel);
+  border: 2px solid var(--text-main);
+  box-shadow: 0 0 0 1px #0007;
+}
+.cs-channel-list input:is(:hover, :focus-visible)::-webkit-slider-thumb {
+  transform: scale(1.2);
 }

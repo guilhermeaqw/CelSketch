@@ -47,6 +47,7 @@ export interface AudioTrackData {
 export interface SceneTab {
   symmetryMode?:'vertical'|'none';
   infiniteCanvas?: boolean;
+  dpi?: number;
   layerPaper?: boolean;
   id: string;
   name: string;
@@ -275,7 +276,7 @@ export interface HarmonyState {
   setZoom: (zoom: number) => void;
   setShowWelcome: (show: boolean) => void;
   setNewProjectModalOpen: (open: boolean) => void;
-  createNewScene: (name: string, width: number, height: number, fps: number, totalFrames?: number, infiniteCanvas?: boolean) => void;
+  createNewScene: (name: string, width: number, height: number, fps: number, totalFrames?: number, infiniteCanvas?: boolean, dpi?: number) => void;
   createWarmupScene: () => void;
   switchSceneTab: (id: string) => void;
   closeSceneTab: (id: string) => void;

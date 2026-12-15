@@ -1,0 +1,152 @@
+.cs-color-panel {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  overflow: auto;
+  display: grid;
+  grid-template-columns: auto minmax(72px, 1fr) auto auto;
+  grid-template-areas:
+    "swap hex values settings"
+    "shape shape shape shape"
+    "model model model model"
+    "wheel wheel wheel wheel"
+    "channels channels channels channels";
+  align-content: start;
+  align-items: center;
+  column-gap: 3px;
+  padding: 7px 9px 10px;
+  font-size: 11px;
+  container-type: inline-size;
+}
+
+.cs-color-panel .cs-color-action {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  height: 28px;
+  width: 26px;
+  border: none;
+  padding: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.cs-color-panel .cs-color-action:hover {
+  background: var(--bg-panel-header);
+  color: var(--text-main);
+}
+.cs-color-panel .cs-color-action:is([aria-pressed=true], [aria-expanded=true]) {
+  color: var(--accent-blue);
+  background: var(--studio-selected, var(--bg-input));
+}
+.cs-color-panel :is(button, input):focus-visible {
+  outline: 2px solid var(--accent-blue);
+  outline-offset: 1px;
+}
+.cs-color-values { grid-area: values; }
+.cs-color-settings { grid-area: settings; }
+.cs-color-panel .cs-color-swap {
+  grid-area: swap;
+  position: relative;
+  width: 48px;
+  justify-content: flex-end;
+  padding-right: 2px;
+}
+.cs-color-swap i {
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  left: 11px;
+  top: 8px;
+  border-radius: 4px;
+  box-shadow: 0 0 0 1px #8889;
+}
+.cs-color-swap i + i {
+  left: 3px;
+  top: 2px;
+  box-shadow: 0 0 0 1px #8889, 0 0 0 2px var(--bg-panel);
+}
+
+/* Keep the wheel mounted so toggling preferences retains its hue and HEX draft. */
+.cs-color-wheel,
+.cs-color-wheel > div,
+.cs-color-panel > .cs-color-sliders { display: contents !important; }
+
+.cs-color-wheel canvas {
+  grid-area: wheel;
+  justify-self: center;
+  min-width: 0;
+  margin: 5px 0;
+}
+.cs-color-wheel canvas + div {
+  grid-area: hex;
+  min-width: 0;
+  padding: 0 !important;
+}
+/* The swap button already shows the active swatch and the sliders show values. */
+.cs-color-wheel canvas + div > :is(div, span) { display: none; }
+.cs-color-wheel canvas + div > input.harmony-input {
+  box-sizing: border-box;
+  width: 100% !important;
+  min-width: 0;
+  max-width: 98px;
+  height: 25px !important;
+  font-size: 12px !important;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  color: var(--text-main);
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+}
+.cs-color-wheel canvas + div > input.harmony-input:is(:hover, :focus) {
+  background: var(--bg-input);
+  border-color: var(--studio-line);
+}
+
+.cs-color-wheel [role=group] { grid-area: shape; margin-top: 6px; }
+.cs-color-sliders [role=group] { grid-area: model; }
+.cs-color-panel [role=group] {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  background: var(--bg-input);
+}
+.cs-color-wheel [role=group] { border-radius: 7px 7px 0 0; }
+.cs-color-sliders [role=group] { border-radius: 0 0 7px 7px; }
+.cs-color-panel [role=group]::before {
+  content: "Forma";
+  width: 44px;
+  padding-left: 4px;
+  color: var(--text-muted);
+}
+.cs-color-panel .cs-color-sliders [role=group]::before { content: "Modelo"; }
+.cs-color-panel [role=group] button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  flex: 1 1 0;
+  min-width: 0;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  font: inherit;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.cs-color-panel [role=group] button:hover { color: var(--text-main); }
+.cs-color-panel [role=group] button[aria-pressed=true] {
+  color: var(--text-main);
+  background: var(--studio-selected, var(--bg-panel-header));
+}
+.cs-color-panel[data-expanded=false] [role=group] { display: none !important; }
+
+@container (max-width: 198px) {
+  .cs-color-panel [role=group]::before, .cs-color-swap svg { display: none; }
+  .cs-color-panel .cs-color-swap { width: 32px; }
+}

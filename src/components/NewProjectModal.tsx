@@ -1,7 +1,9 @@
+import { useLayoutStore } from '../store/panelLayout';
 import React, { useLayoutEffect, useRef, useMemo, useState } from 'react';
-import { ArrowLeftRight, ChevronDown, ChevronRight, Infinity as Infinite, Frame } from 'lucide-react';
+import { ArrowLeftRight, ChevronDown, ChevronRight, Infinity as Infinite, Frame, PenTool, Film, PanelsTopLeft } from 'lucide-react';
 import { useHarmonyStore } from '../store/useHarmonyStore';
 
+import { useStudio, type Workspace } from '../store/illustration';
 import './NewProjectModal.css';
 
 import type { NewSceneSettings } from '../../electron/libraryAction';
@@ -54,35 +56,43 @@ function suggestSceneName(existingNames: string[]): string {
   return `Cena_${existingNames.length + 1}`;
 }
 
-export const NewProjectModal: React.FC<{ onCreate?: (settings: NewSceneSettings) => void }> = ({onCreate}) => {
-  const isOpen = useHarmonyStore((s) => s.newProjectModalOpen);
-  const setNewProjectModalOpen = useHarmonyStore((s) => s.setNewProjectModalOpen);
-  const createNewScene = useHarmonyStore((s) => s.createNewScene);
-  const openScenes = useHarmonyStore((s) => s.openScenes);
+const categories = [
+  { id: 'illustration', label: 'Ilustração', icon: PenTool, preset: PRESETS_BY_CATEGORY.animation[0] },
+  { id: 'animation', label: 'Animação', icon: Film, preset: PRESETS_BY_CATEGORY.animation[0] },
+  { id: 'storyboard', label: 'Storyboard', icon: PanelsTopLeft, preset: PRESETS_BY_CATEGORY.animation.find(p => p.id === 'sakuga-12')! }
+] as const;
+type Category = typeof categories[number]['id'];
+type Props = { onCreate?: (settings: NewSceneSettings & { workspace?: Workspace }) => void };
+const presets = Object.values(PRESETS_BY_CATEGORY).flat();
 
-  const [sceneName, setSceneName] = useState('Cena_01');
+export function NewProjectModal(props: Props) {
+  const isOpen = useHarmonyStore(s => s.newProjectModalOpen);
+  return isOpen ? <ProjectForm {...props} /> : null;
+}
+
+function ProjectForm({ onCreate }: Props) {
+  const setNewProjectModalOpen = useHarmonyStore(s => s.setNewProjectModalOpen);
+  const createNewScene = useHarmonyStore(s => s.createNewScene);
+  const [category, setCategory] = useState<Category>(() => useStudio.getState().workspace);
+  const categoryPreset = categories.find(c => c.id === category)!.preset;
+  const [defaultName] = useState(() => suggestSceneName(useHarmonyStore.getState().openScenes.map(sc => sc.name)));
+  const [sceneName, setSceneName] = useState(defaultName);
   const [infiniteCanvas, setInfiniteCanvas] = useState(false);
-  const [widthStr, setWidthStr] = useState('1920');
-  const [heightStr, setHeightStr] = useState('1080');
-  const [fpsStr, setFpsStr] = useState('24');
-  const [framesStr, setFramesStr] = useState('60');
-
+  const [dpi,setDpi] = useState('96');
+  const [widthStr, setWidthStr] = useState(String(categoryPreset.w));
+  const [heightStr, setHeightStr] = useState(String(categoryPreset.h));
+  const [fpsStr, setFpsStr] = useState(String(categoryPreset.fps));
+  const [framesStr, setFramesStr] = useState(String(categoryPreset.frames));
+  const timing = useRef<HTMLDetailsElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const nameInput = useRef<HTMLInputElement>(null);
   useLayoutEffect(() => {
-    const modal = dialog.current;
-    if (!isOpen || !modal) return;
-    const next = suggestSceneName(useHarmonyStore.getState().openScenes.map(sc => sc.name));
-    setSceneName(next);
+    const modal = dialog.current!;
     modal.showModal();
     nameInput.current?.focus();
     nameInput.current?.select();
     return () => modal.close();
-  }, [isOpen]);
-
-  useLayoutEffect(() => {
-    if (isOpen) nameInput.current?.select();
-  }, [isOpen,openScenes]);
+  }, []);
 
   const parsedWidth = useMemo(() => {
     const n = Math.round(Number(widthStr));
@@ -104,10 +114,7 @@ export const NewProjectModal: React.FC<{ onCreate?: (settings: NewSceneSettings)
     return Number.isFinite(n) && n > 0 ? Math.max(1, Math.min(1000, n)) : 60;
   }, [framesStr]);
 
-  if (!isOpen) return null;
-
-  const durationSec = (parsedFrames / parsedFps).toFixed(1).replace('.', ',');
-  const presets = Object.values(PRESETS_BY_CATEGORY).flat();
+  const durationSec = (parsedFrames / parsedFps).toLocaleString('pt-BR', { maximumFractionDigits: 3 });
   const selected = presets.find(p => p.w === parsedWidth && p.h === parsedHeight && p.fps === parsedFps && p.frames === parsedFrames);
 
   const handleApplyPreset = (p: CanvasPreset) => {
@@ -124,17 +131,23 @@ export const NewProjectModal: React.FC<{ onCreate?: (settings: NewSceneSettings)
 
   const handleSubmit = (e?: React.FormEvent) => {
     e?.preventDefault();
-    const name = sceneName.trim() || suggestSceneName(openScenes.map((sc) => sc.name));
+    const name = sceneName.trim() || defaultName;
+    const workspace: Workspace = category === 'illustration' ? 'illustration' : 'animation';
     const settings = {
       name,
       width: infiniteCanvas ? 1920 : parsedWidth,
       height: infiniteCanvas ? 1080 : parsedHeight,
       fps: parsedFps,
       frames: parsedFrames,
-      infiniteCanvas
+      dpi: infiniteCanvas ? 96 : Number(dpi),
+      infiniteCanvas,
+      workspace
     };
     if (onCreate) onCreate(settings);
-    else createNewScene(name, settings.width, settings.height, parsedFps, parsedFrames, infiniteCanvas);
+    else {
+      createNewScene(name, settings.width, settings.height, parsedFps, parsedFrames, infiniteCanvas, settings.dpi);
+      if (useStudio.getState().workspace !== workspace) useLayoutStore.getState().select(workspace);
+    }
     setNewProjectModalOpen(false);
   };
 
@@ -143,11 +156,24 @@ export const NewProjectModal: React.FC<{ onCreate?: (settings: NewSceneSettings)
     <dialog ref={dialog} className="new-project" aria-labelledby="project-title"
       data-new-project-modal="true" onCancel={() => setNewProjectModalOpen(false)}>
       <form className="project-form" onSubmit={handleSubmit}
-        onInvalid={e => e.currentTarget.querySelector('details')?.setAttribute('open', '')}>
+        onInvalid={e => { if (timing.current && e.target instanceof Node && timing.current.contains(e.target)) timing.current.open = true; }}>
         <div className="project-body">
           <h2 id="project-title">Novo projeto</h2>
+          <div className="project-categories" role="radiogroup" aria-label="Categoria do projeto">
+            {categories.map(({id, label, icon: Icon, preset}) => (
+              <label key={id}>
+                <input type="radio" name="category" value={id} data-new-project-category={id}
+                  checked={category === id} onChange={() => {
+                    // Keep custom values when changing the intended workspace.
+                    if (selected === categoryPreset) handleApplyPreset(preset);
+                    setCategory(id);
+                  }} />
+                <Icon size={16} aria-hidden />{label}
+              </label>
+            ))}
+          </div>
           <label>Nome
-            <input ref={nameInput} data-new-project-name="true" value={sceneName}
+            <input ref={nameInput} data-new-project-name="true" placeholder={defaultName} value={sceneName}
               onFocus={e => e.target.select()} onChange={e => setSceneName(e.target.value)} />
           </label>
           <div className="project-modes" role="radiogroup" aria-label="Tipo de tela">
@@ -163,40 +189,43 @@ export const NewProjectModal: React.FC<{ onCreate?: (settings: NewSceneSettings)
             </label>
           </div>
           {infiniteCanvas ? (
-            <p role="status">Desenhe em qualquer direção e escolha a área ao exportar.</p>
+            <p role="status">Desenhe em qualquer direção, sem definir o tamanho da tela.</p>
           ) : (
-            <label>Formato
-              <span className="project-format">
-                <span aria-hidden="true"><i style={{width:Math.min(19,15*ratio),height:Math.min(15,19/ratio)}} /></span>
-                <select value={selected?.id || ''} onChange={e => {
-                  const preset = presets.find(p => p.id === e.target.value);
-                  if (preset) handleApplyPreset(preset);
-                }}>
-                  {!selected && <option value="">Personalizado · {parsedWidth} × {parsedHeight} px</option>}
-                  {Object.entries(PRESETS_BY_CATEGORY).map(([key, group]) => (
-                    <optgroup key={key} label={{ animation: 'Animação', social: 'Redes sociais', illustration: 'Ilustração' }[key]}>
-                      {group.map(p => <option key={p.id} value={p.id}>{p.label} · {p.w} × {p.h} px</option>)}
-                    </optgroup>
-                  ))}
-                </select>
-                <ChevronDown size={15} aria-hidden />
-              </span>
-            </label>
-          )}
-          <details>
-            <summary><ChevronRight size={14} aria-hidden />{infiniteCanvas ? 'Animação' : 'Dimensões e animação'}</summary>
-            {!infiniteCanvas && (
+            <>
+              <label>Predefinição
+                <span className="project-format">
+                  <span aria-hidden="true"><i style={{width:Math.min(19,15*ratio),height:Math.min(15,19/ratio)}} /></span>
+                  <select data-new-project-preset="true" value={selected?.id || ''} onChange={e => {
+                    const preset = presets.find(p => p.id === e.target.value);
+                    if (preset) handleApplyPreset(preset);
+                  }}>
+                    {!selected && <option value="">Personalizado · {parsedWidth} × {parsedHeight} px</option>}
+                    {Object.entries(PRESETS_BY_CATEGORY).map(([key, group]) => (
+                      <optgroup key={key} label={{ animation: 'Animação', social: 'Redes sociais', illustration: 'Ilustração' }[key]}>
+                        {group.map(p => <option key={p.id} value={p.id}>{p.label} · {p.w} × {p.h} px</option>)}
+                      </optgroup>
+                    ))}
+                  </select>
+                  <ChevronDown size={15} aria-hidden />
+                </span>
+              </label>
               <div className="project-fields">
                 <label>Largura (px)<input required type="number" min="64" max="8192" data-new-project-width="true" value={widthStr} onChange={e => setWidthStr(e.target.value)} /></label>
                 <button type="button" onClick={handleSwapOrientation} title="Trocar largura e altura" aria-label="Trocar largura e altura"><ArrowLeftRight size={15} /></button>
                 <label>Altura (px)<input required type="number" min="64" max="8192" data-new-project-height="true" value={heightStr} onChange={e => setHeightStr(e.target.value)} /></label>
               </div>
-            )}
-            <div className="project-fields">
+              <label>Resolução (DPI)<input required type="number" min="1" max="2400" data-new-project-dpi="true" value={dpi} onChange={e=>setDpi(e.target.value)} /></label>
+            </>
+          )}
+          <details key={category} ref={timing} open={category !== 'illustration'}>
+            <summary>
+              <ChevronRight size={14} aria-hidden />Tempo
+              <span>{parsedFps} fps · {parsedFrames} {parsedFrames === 1 ? 'quadro' : 'quadros'} · {durationSec} s</span>
+            </summary>
+            <div className="project-fields project-timing">
               <label>FPS<input required type="number" min="1" max="120" data-new-project-fps="true" value={fpsStr} onChange={e => setFpsStr(e.target.value)} /></label>
               <label>Quadros<input required type="number" min="1" max="1000" data-new-project-frames="true" value={framesStr} onChange={e => setFramesStr(e.target.value)} /></label>
             </div>
-            <p aria-live="polite">Duração de {durationSec} s</p>
           </details>
         </div>
         <footer>

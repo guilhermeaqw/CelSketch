@@ -244,6 +244,20 @@ app.whenReady().then(async () => {
           await sleep(100);
         };
         if (!document.querySelector('.illustration-shelf') || document.querySelector('.top-toolbar, .timeline-pane')) throw Error('Layout inicial de ilustração');
+        for (const label of ['Arquivo','Editar','Exibir','Inserir','Filtros','Opções']) {
+          const button = Array.from(document.querySelectorAll('.menu-btn')).find(el=>el.textContent.trim()===label);
+          button.click(); await sleep(90);
+          const categories = [...button.parentElement.querySelectorAll('.dropdown-item')];
+          if (!categories.length || categories.some(el=>el.getAttribute('aria-haspopup')!=='menu')) throw Error('Comando solto em '+label);
+          if (label==='Exibir') {
+            categories.find(el=>el.textContent.includes('Guias e animação')).click(); await sleep(90);
+            const checks = [...button.parentElement.querySelectorAll('[role=menuitemcheckbox]')];
+            if(checks.length<6 || checks.some(el=>!el.hasAttribute('aria-checked'))) throw Error('Estado das guias');
+            categories.find(el=>el.textContent.includes('Navegação')).click(); await sleep(90);
+            if(!button.parentElement.textContent.includes('Menu radial')) throw Error('Menu radial ausente');
+          }
+          button.click(); await sleep(80);
+        }
         const menuLayout = document.querySelector('[data-action=view]');
         menuLayout.click(); await sleep(100);
         Array.from(document.querySelectorAll('.dropdown-item')).find(el=>el.textContent.includes('Painéis')).click();
@@ -306,9 +320,9 @@ app.whenReady().then(async () => {
         if (!document.querySelector('.layer-pop:popover-open')) throw Error('Menu de camadas');
         layerOptions.click();
         originalLayer.click();
-        await workspaceMenu('Barra de ações');
+        await workspaceMenu('Barra de ações','Painéis');
         if(!document.querySelector('.top-toolbar')) throw Error('Mostrar barra de ações');
-        await workspaceMenu('Barra de ações');
+        await workspaceMenu('Barra de ações','Painéis');
         await workspaceMenu('Animação');
         const menuTexts = Array.from(document.querySelectorAll('.menu-btn')).map(b => (b.textContent || '').trim());
         const toolbarTexts = Array.from(document.querySelectorAll('.top-toolbar button')).map(b => (b.textContent || '').trim()).filter(Boolean);
@@ -317,6 +331,7 @@ app.whenReady().then(async () => {
         const filtrosBtn = Array.from(document.querySelectorAll('.menu-btn')).find(b => b.textContent.trim() === 'Filtros');
         filtrosBtn && filtrosBtn.click();
         await sleep(120);
+        Array.from(document.querySelectorAll('.dropdown-item')).find(b=>b.textContent.includes('Efeitos')).click(); await sleep(100);
         const ppItem = Array.from(document.querySelectorAll('.dropdown-item')).find(b => /Pós-Produção/i.test(b.textContent || ''));
         ppItem && ppItem.click();
         await sleep(300);
@@ -374,6 +389,7 @@ app.whenReady().then(async () => {
         const opcoesBtn = Array.from(document.querySelectorAll('.menu-btn')).find(b => b.textContent.trim() === 'Opções');
         opcoesBtn && opcoesBtn.click();
         await sleep(120);
+        Array.from(document.querySelectorAll('.dropdown-item')).find(b=>b.textContent.includes('Preferências')).click(); await sleep(100);
         const settingsItem = Array.from(document.querySelectorAll('.dropdown-item')).find(b => /Configurações e Atalhos/i.test(b.textContent || ''));
         settingsItem && settingsItem.click();
         await sleep(300);

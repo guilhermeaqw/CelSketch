@@ -1,0 +1,54 @@
+.recent-colors {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(26px, 1fr));
+  align-content: start;
+  padding: 3px 6px;
+  overflow: auto;
+}
+
+/* Keep the space around each sample clickable for pen input. */
+.recent-colors > button {
+  display: grid;
+  place-items: stretch;
+  height: 26px;
+  padding: 3px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.recent-colors > button > span {
+  display:block;
+  height:20px;
+  width:100%;
+  border-radius: 4px;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--text-main) 14%, transparent);
+  pointer-events: none;
+}
+
+.recent-colors > button:hover > span {
+  box-shadow: 0 0 0 1px var(--text-muted);
+}
+
+.recent-colors > button[aria-pressed=true] > span {
+  box-shadow: none;
+  outline: 1px solid var(--text-main);
+  outline-offset: 1px;
+}
+
+.recent-colors > .recent-colors-add {
+  place-items: center;
+}
+
+.recent-colors > .recent-colors-add:hover {
+  background: var(--studio-selected);
+  color: var(--text-main);
+}
+
+.recent-colors > button:focus-visible {
+  outline: 2px solid var(--signal);
+  outline-offset: -1px;
+}

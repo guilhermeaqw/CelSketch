@@ -366,7 +366,7 @@ export const useHarmonyStore = create<HarmonyState>((set, get) => ({
     saveCustomShortcuts(defaults);
     set({ customShortcuts: defaults });
   },
-  createNewScene: (name, width, height, fps, totalFrames = 60, infiniteCanvas=false) =>
+  createNewScene: (name, width, height, fps, totalFrames = 60, infiniteCanvas=false, dpi=96) =>
     set((s) => {
       const id = `scene-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`;
       const newLayers = createDefaultLayers();
@@ -383,6 +383,7 @@ export const useHarmonyStore = create<HarmonyState>((set, get) => ({
         path: null,
         isDirty: false,
         infiniteCanvas,
+        dpi:Math.max(1,Math.min(2400,Math.round(dpi)||96)),
         layerPaper:true,
         width: w,
         height: h,

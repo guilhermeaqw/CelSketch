@@ -42,7 +42,7 @@ export function updateLibrary(data: Library, paths: string[], action: Action): L
       projects = Object.fromEntries(Object.entries(projects).map(([path, folder]) => [path, folder === id ? '' : folder]));
     } else {
       const name = action.name.trim();
-      if (!normalize(name)) throw Error('Informe o nome do cliente.');
+      if (!normalize(name)) throw Error('Informe o nome da pasta.');
       if (clients.some(c => c.id !== id && normalize(c.name) === normalize(name))) {
         throw Error('Já existe uma pasta com esse nome.');
       }

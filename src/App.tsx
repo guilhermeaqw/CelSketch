@@ -290,7 +290,12 @@ export const App: React.FC = () => {
 
     const performAction = (action: LibraryAction|null) => {
       const state = useHarmonyStore.getState();
-      if (action && typeof action === 'object') state.createNewScene(action.name, action.width, action.height, action.fps, action.frames,action.infiniteCanvas);
+      if (action && typeof action === 'object') {
+        if (action.workspace === 'animation' || action.workspace === 'illustration') {
+          if (useStudio.getState().workspace !== action.workspace) useLayoutStore.getState().select(action.workspace);
+        }
+        state.createNewScene(action.name, action.width, action.height, action.fps, action.frames,action.infiniteCanvas,action.dpi);
+      }
       if (action === 'new') state.setNewProjectModalOpen(true);
       if (action === 'warmup') state.createWarmupScene();
     };

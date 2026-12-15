@@ -53,32 +53,34 @@ export function ColorSliders({ hex, onChange, onCommit }: Props) {
       {modes.map(m => <button key={m} type="button" aria-pressed={mode === m}
         onClick={() => select(m)}>{m}</button>)}
     </div>
-    {channels[mode].map(([label, name, min, max, unit], i) => {
-      function withValue(value: number) {
-        const next: Channels = [...draft.values];
-        next[i] = value;
-        return next;
-      }
-      const stops = Array.from({ length: 13 }, (_, j) => {
-        const value = min + (max-min)*j/12;
-        return polar && i === 0 ? toHex([value, 100, 50], 'HSL') : toHex(withValue(value), mode);
-      });
-      const value = Math.round(draft.values[i]);
-      return <label key={label}>
-        <span>{label}</span>
-        <input type="range" min={min} max={max} value={value} aria-label={name}
-          aria-valuetext={value + unit} style={{ backgroundImage: 'linear-gradient(to right,' + stops.join(',') + ')' }}
-          onChange={event => {
-            const values = withValue(event.currentTarget.valueAsNumber);
-            const color = toHex(values, mode);
-            setDraft({ hex: color, values });
-            pending.current = color;
-            onChange(color);
-          }}
-          onPointerUp={commit} onPointerCancel={commit} onKeyUp={commit} onBlur={commit}
-        />
-        <span>{value}{unit}</span>
-      </label>;
-    })}
+    <div className="cs-channel-list">
+      {channels[mode].map(([label, name, min, max, unit], i) => {
+        function withValue(value: number) {
+          const next: Channels = [...draft.values];
+          next[i] = value;
+          return next;
+        }
+        const stops = Array.from({ length: 13 }, (_, j) => {
+          const value = min + (max-min)*j/12;
+          return polar && i === 0 ? toHex([value, 100, 50], 'HSL') : toHex(withValue(value), mode);
+        });
+        const value = Math.round(draft.values[i]);
+        return <label key={label}>
+          <span>{label}</span>
+          <input type="range" min={min} max={max} value={value} aria-label={name}
+            aria-valuetext={value + unit} style={{ backgroundImage: 'linear-gradient(to right,' + stops.join(',') + ')' }}
+            onChange={event => {
+              const values = withValue(event.currentTarget.valueAsNumber);
+              const color = toHex(values, mode);
+              setDraft({ hex: color, values });
+              pending.current = color;
+              onChange(color);
+            }}
+            onPointerUp={commit} onPointerCancel={commit} onKeyUp={commit} onBlur={commit}
+          />
+          <span>{value}{unit}</span>
+        </label>;
+      })}
+    </div>
   </div>;
 }

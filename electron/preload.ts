@@ -79,6 +79,8 @@ contextBridge.exposeInMainWorld('harmonyAPI', {
 
   // Multi-monitor Reference Window APIs
   refOpenPopout: () => ipcRenderer.invoke('ref:openPopout'),
+  refImportImage: (url: string) => ipcRenderer.invoke('ref:importImage', url),
+  refMove: (x: number, y: number) => ipcRenderer.invoke('ref:move', x, y),
   refClosePopout: () => ipcRenderer.invoke('ref:closePopout'),
   refSetAlwaysOnTop: (flag: boolean) => ipcRenderer.invoke('ref:setAlwaysOnTop', flag),
   refSetWindowOpacity: (alpha: number) => ipcRenderer.invoke('ref:setWindowOpacity', alpha),

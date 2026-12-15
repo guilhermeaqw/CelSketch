@@ -1,5 +1,56 @@
 import type { BrowserWindow, IpcMain, IpcMainInvokeEvent } from 'electron';
 import type { RecoveryStore } from './recovery';
+import { lookup } from 'node:dns/promises';
+import { BlockList, isIPv4 } from 'node:net';
+import { get as getHttp } from 'node:http';
+import { get as getHttps } from 'node:https';
+
+const blocked = new BlockList();
+for (const [ip, bits] of [
+  ['0.0.0.0',8], ['10.0.0.0',8], ['100.64.0.0',10], ['127.0.0.0',8],
+  ['169.254.0.0',16], ['172.16.0.0',12], ['192.0.0.0',24], ['192.0.2.0',24],
+  ['192.88.99.0',24], ['192.168.0.0',16], ['198.18.0.0',15], ['198.51.100.0',24],
+  ['203.0.113.0',24], ['224.0.0.0',3]
+] as const) blocked.addSubnet(ip, bits);
+
+async function referenceImage(url: URL, signal: AbortSignal): Promise<string | null> {
+  for (let hop = 0; hop <= 3; hop++) {
+    if (!['https:', 'http:'].includes(url.protocol) || url.port || url.username || url.password ||
+        url.hostname.includes(':') || /(^|\.)(localhost|local|internal)\.?$/i.test(url.hostname)) return null;
+    const { address } = await lookup(url.hostname, { family: 4 });
+    if (!isIPv4(address) || blocked.check(address) || signal.aborted) return null;
+    // Connect only to the checked address. Retain the URL hostname for TLS and Host.
+    const get = url.protocol === 'https:' ? getHttps : getHttp;
+    const response = await new Promise<import('node:http').IncomingMessage>((resolve, reject) => {
+      get(url, {
+        agent: false, family: 4, signal, lookup: (_host, _opts, done) => done(null, address, 4),
+        headers: { Accept: 'image/png,image/jpeg,image/webp,image/gif,image/avif' }
+      }, resolve).on('error', reject);
+    });
+    try {
+      const { statusCode, headers } = response;
+      if (headers.location && [301,302,303,307,308].includes(statusCode ?? 0)) {
+        url = new URL(headers.location, url);
+        continue;
+      }
+      const type = headers['content-type']?.split(';')[0].trim().toLowerCase();
+      const limit = 12 * 1024 * 1024;
+      if (statusCode !== 200 || !type || !/^image\/(png|jpeg|gif|webp|avif)$/.test(type) ||
+          Number(headers['content-length']) > limit) return null;
+      const chunks: Buffer[] = [];
+      let size = 0;
+      for await (const chunk of response) {
+        size += chunk.length;
+        if (size > limit) return null;
+        chunks.push(chunk);
+      }
+      return size ? 'data:' + type + ';base64,' + Buffer.concat(chunks).toString('base64') : null;
+    } finally {
+      response.destroy();
+    }
+  }
+  return null;
+}
 
 type Role = 'editor' | 'launcher' | 'reference';
 interface WindowServices {
@@ -38,6 +89,24 @@ export function registerWindowIpc(ipc: Pick<IpcMain, 'handle'>, services: Window
 
   const all = ['editor', 'launcher', 'reference'] as const;
   const boards = ['editor', 'reference'] as const;
+  let downloads = 0;
+  ipc.handle('ref:importImage', async (event, raw: unknown) => {
+    if (!sender(event, boards) || typeof raw !== 'string' || raw.length > 16384 || downloads >= 3) return null;
+    downloads++;
+    try {
+      return await referenceImage(new URL(raw), AbortSignal.timeout(12000));
+    } catch {
+      return null;
+    } finally {
+      downloads--;
+    }
+  });
+  ipc.handle('ref:move', (event, x: unknown, y: unknown) => {
+    const win = sender(event, ['reference']);
+    if (!win || typeof x !== 'number' || typeof y !== 'number' ||
+        !Number.isFinite(x) || !Number.isFinite(y) || Math.abs(x) > 100000 || Math.abs(y) > 100000) return;
+    win.setPosition(Math.round(x), Math.round(y), false);
+  });
   ipc.handle('window:minimize', event => sender(event, all)?.minimize());
   ipc.handle('window:close', event => sender(event, all)?.close());
   ipc.handle('window:isMaximized', event => sender(event, all)?.isMaximized() ?? false);

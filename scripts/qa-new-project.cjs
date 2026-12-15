@@ -138,12 +138,19 @@ async function scenario(host,width,height,infinite) {
     if(phase==='after') assert.equal(result.control,'radio');
     assert.equal(await js(input('infinite')+'.checked'),false);
     await shot('01-fixed');
+    if (phase==='after') {
+      for (const category of ['animation','storyboard','illustration']) {
+        await js('document.querySelector("[data-new-project-category='+category+']").click()');
+        await until(()=>js(input('fps')+'.value === "'+(category==='storyboard'?12:24)+'"'),category);
+      }
+    }
     if(result.control==='radio') await keyboard(start);
     await mode(true);
     await shot('02-infinite');
     await mode(false);
     await click(field('modal')+' details summary');
     await set('name',name);
+    await set('dpi',300);
     await set('width',960);
     await set('height',540);
     await set('fps',30);
@@ -165,7 +172,7 @@ async function scenario(host,width,height,infinite) {
     await until(()=>js('!'+input('modal')),'close modal');
     if(launcher){
       const action=await until(()=>actions.get(win.webContents.id),'launcher action');
-      assert.deepEqual(action,{name,width:infinite?1920:960,height:infinite?1080:540,fps:30,frames:90,infiniteCanvas:infinite});
+      assert.deepEqual(action,{name,width:infinite?1920:960,height:infinite?1080:540,fps:30,frames:90,infiniteCanvas:infinite,workspace:"illustration",dpi:infinite?96:300});
       win.destroy();
       await open(false,action);
     }

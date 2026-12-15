@@ -74,7 +74,6 @@ interface LibraryHost {
   pickFile:()=>void;
   create:(action:'new'|'warmup')=>void;
   busy:boolean;
-  interact:()=>void;
   controls:React.ReactNode;
   status:React.ReactNode;
   news:React.ReactNode;
@@ -392,7 +391,7 @@ export const WelcomeScreen: React.FC<{host?:LibraryHost}> = ({host}) => {
   }, [host,setNewProjectModalOpen]);
 
   return (
-    <div data-welcome-screen="true" data-launcher-shell={host ? "true" : undefined} className="studio-home project-library" onPointerDownCapture={host?.interact} onKeyDownCapture={host?.interact}>
+    <div data-welcome-screen="true" data-launcher-shell={host ? "true" : undefined} className="studio-home project-library">
       <div className="title-bar drag-region">
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <img
@@ -446,7 +445,7 @@ export const WelcomeScreen: React.FC<{host?:LibraryHost}> = ({host}) => {
           <header><h1>Biblioteca</h1>
             <label className="library-search">
               <Search size={15} aria-hidden="true" />
-              <input type="search" aria-label="Buscar projetos" placeholder="Buscar projeto ou cliente" value={search} onChange={e => setSearch(e.target.value)} />
+              <input type="search" aria-label="Buscar projetos" placeholder="Buscar projeto ou pasta" value={search} onChange={e => setSearch(e.target.value)} />
             </label>
             {library.recentOnly && recentProjects.length > 0 && <button onClick={handleClearRecents}>Limpar recentes</button>}
           </header>

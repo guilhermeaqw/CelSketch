@@ -49,7 +49,12 @@ export function IllustrationShelf() {
         {selected.length>1 && <option value="mixed" disabled>Vários</option>}
         {Object.entries(blendModes).map(([id,name])=><option key={id} value={id}>{name}</option>)}
       </select>
-      <label title="Opacidade da camada"><input aria-label="Opacidade da camada" type="range" min={0} max={100} disabled={selected.some(l=>l.type==='camera')} value={Math.round(active.opacity*100)} onChange={e=>actions.setSelectedLayersOpacity(+e.target.value/100)}/><output>{selected.every(l=>l.opacity===active.opacity)?Math.round(active.opacity*100)+'%':'—'}</output></label>
+      <label className="layer-opacity" title="Opacidade da camada">
+        <input aria-label="Opacidade da camada" type="range" min={0} max={100}
+          disabled={selected.some(l=>l.type==='camera')} value={Math.round(active.opacity*100)}
+          onChange={e=>actions.setSelectedLayersOpacity(+e.target.value/100)}/>
+        <output>{selected.every(l=>l.opacity===active.opacity)?Math.round(active.opacity*100)+'%':'—'}</output>
+      </label>
     </div>}
     <div className="illustration-layers" data-layer-list><div className="layer-stack" style={{'--active-index':activeIndex} as CSSProperties}>
       {activeIndex >= 0 && <i className="layer-highlight" aria-hidden="true"/>}

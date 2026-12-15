@@ -47,6 +47,14 @@
 
 ## Concluídas
 
+### 1.26.41
+- [x] Agrupar comandos por categoria e padronizar os indicadores em Exibir e Opções.
+- [x] Criar layouts pessoais com salvamento automático e revelar a barra de ações oculta.
+- [x] Simplificar Cor, Cores recentes e Camadas, com modelos de cor na engrenagem.
+- [x] Abrir na Biblioteca, sem pasta sugerida de clientes, e organizar Novo projeto por categoria, predefinição e DPI.
+- [x] Arrastar imagens da web para Referências e mover a janela com o botão direito.
+- [x] Limitar o custo de desenho com zoom distante na tela infinita.
+
 ### 1.26.40
 - [x] Atribuir atalhos pelo clique direito na busca e deixar F3 na dica da lupa.
 - [x] Comparar o traço original com o resultado do estabilizador em tempo real.

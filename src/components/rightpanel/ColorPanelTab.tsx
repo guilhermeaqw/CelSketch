@@ -1,15 +1,9 @@
-import { Contrast } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { ArrowLeftRight, Contrast, Settings } from 'lucide-react';
 import { useHarmonyStore } from '../../store/useHarmonyStore';
-import React from 'react';
 import { ColorSliders } from './ColorSliders';
 import { ColorWheel } from '../ColorWheel';
-
-function ValuesButton(){
-  const active=useHarmonyStore(s=>s.grayscaleMode);
-  return <button className="icon-btn" aria-pressed={active} aria-label="Conferir valores em cinza"
-    title="Conferir valores · Ctrl+Y" style={{color:active?'var(--accent-blue)':undefined}}
-    onClick={()=>useHarmonyStore.getState().toggleGrayscaleMode()}><Contrast size={16}/></button>;
-}
+import './ColorPanelTab.css';
 
 export interface ColorPanelTabProps {
   activeColor: string;
@@ -19,71 +13,48 @@ export interface ColorPanelTabProps {
   onSwapColors: () => void;
 }
 
-export const ColorPanelTab: React.FC<ColorPanelTabProps> = ({
+export function ColorPanelTab({
   activeColor,
   secondaryColor,
   onChangeColor,
   onPushRecentColor,
   onSwapColors
-}) => (
-  <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflowY: 'auto' }}>
-    <ColorWheel
-      hex={activeColor}
-      onChange={onChangeColor}
-      onCommit={onPushRecentColor}
-    />
-    <ColorSliders hex={activeColor} onChange={onChangeColor} onCommit={onPushRecentColor} />
+}: ColorPanelTabProps) {
+  const grayscale = useHarmonyStore(s => s.grayscaleMode);
+  const [expanded, setExpanded] = useState(false);
+  const settings = useRef<HTMLButtonElement>(null);
 
-    <div
-      style={{
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        gap: 12,
-        padding: '4px 12px 10px 12px'
-      }}
-    >
-      <div style={{ position: 'relative', width: 42, height: 34 }}>
-        <div
-          onClick={onSwapColors}
-          title={`Cor Secundária (${secondaryColor.toUpperCase()}) — Clique ou aperte X para alternar`}
-          style={{
-            position: 'absolute',
-            right: 0,
-            bottom: 0,
-            width: 24,
-            height: 24,
-            borderRadius: 3,
-            background: secondaryColor,
-            border: '1.5px solid #666',
-            cursor: 'pointer'
-          }}
-        />
-        <div
-          title={`Cor Principal (${activeColor.toUpperCase()})`}
-          style={{
-            position: 'absolute',
-            left: 0,
-            top: 0,
-            width: 24,
-            height: 24,
-            borderRadius: 3,
-            background: activeColor,
-            border: '2px solid #ffffff',
-            boxShadow: '0 2px 6px rgba(0,0,0,0.6)'
-          }}
-        />
-      </div>
-      <button
-        className="icon-btn"
-        onClick={onSwapColors}
-        title="Alternar Cor Principal e Secundária (X)"
-        style={{ fontSize: 11, padding: '2px 8px' }}
-      >
-        ⇄ Alternar (X)
+  return (
+    <section className="cs-color-panel" aria-label="Cor" data-expanded={expanded}
+      onKeyDown={event => {
+        if (event.key !== 'Escape' || !expanded) return;
+        event.stopPropagation();
+        setExpanded(false);
+        settings.current?.focus();
+      }}>
+      <button type="button" className="cs-color-action cs-color-swap"
+        aria-label="Alternar cor principal e secundária (X)" aria-keyshortcuts="X"
+        title={`Alternar cores (X) · ${activeColor.toUpperCase()} / ${secondaryColor.toUpperCase()}`}
+        onClick={onSwapColors}>
+        <i style={{ backgroundColor: secondaryColor }} />
+        <i style={{ backgroundColor: activeColor }} />
+        <ArrowLeftRight size={13} aria-hidden="true" />
       </button>
-      <ValuesButton/>
-    </div>
-
-  </div>
-);
+      <button type="button" className="cs-color-action cs-color-values"
+        aria-pressed={grayscale} aria-label="Conferir valores em cinza"
+        title="Conferir valores · Ctrl+Y"
+        onClick={() => useHarmonyStore.getState().toggleGrayscaleMode()}>
+        <Contrast size={15} />
+      </button>
+      <button type="button" ref={settings} className="cs-color-action cs-color-settings"
+        aria-expanded={expanded} aria-label="Configurar seletor de cores"
+        title="Modelo de cor e formato do seletor" onClick={() => setExpanded(open => !open)}>
+        <Settings size={15} />
+      </button>
+      <div className="cs-color-wheel">
+        <ColorWheel hex={activeColor} onChange={onChangeColor} onCommit={onPushRecentColor} />
+      </div>
+      <ColorSliders hex={activeColor} onChange={onChangeColor} onCommit={onPushRecentColor} />
+    </section>
+  );
+}

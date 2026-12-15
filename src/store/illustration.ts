@@ -11,7 +11,7 @@ export function remember(key: string, value: unknown) {
   try { localStorage.setItem('studio.' + key, JSON.stringify(value)); } catch { /* Storage unavailable. */ }
 }
 
-const initial: Workspace = 'illustration';
+const initial: Workspace = preference<string>('lastWorkspace','illustration')==='animation'?'animation':'illustration';
 const panelState = () => {
   const { rightTab, notesPanelOpen } = useHarmonyStore.getState();
   return { rightTab, notesPanelOpen };
@@ -33,6 +33,7 @@ export const useStudio = create<Studio>((set, get) => ({
   switchWorkspace(space) {
     if (get().workspace === space) return;
     remember('panels.' + get().workspace, panelState());
+    remember('lastWorkspace',space);
     set({ workspace: space });
     restore(space);
   },

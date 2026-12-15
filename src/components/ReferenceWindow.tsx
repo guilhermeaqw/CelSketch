@@ -15,6 +15,19 @@ import { RefVideoCard } from './reference/RefVideoCard';
 import { RefToolbar } from './reference/RefToolbar';
 import { RefGroupFrame } from './reference/RefGroupFrame';
 
+function droppedImageSources(data: DataTransfer) {
+  // A linked thumbnail's URI list often contains the page, not the image.
+  const template = document.createElement('template');
+  template.innerHTML = data.getData('text/html');
+  const img = template.content.querySelector('img');
+  const link = data.getData('text/uri-list').split(/\r?\n/).find(line => line && !line.startsWith('#'));
+  const sources = [img?.getAttribute('src'), img?.getAttribute('data-src'), link,
+    data.getData('text/x-moz-url').split('\n')[0], data.getData('text/plain')];
+  return [...new Set(sources.map(value => value?.trim() || '').map(url => url.startsWith('//') ? 'https:' + url : url)
+    .filter(url => /^https?:\/\//i.test(url) ||
+      (url.length <= 16 * 1024 * 1024 + 64 && /^data:image\/(png|jpeg|gif|webp|avif);base64,/i.test(url))))].slice(0, 3);
+}
+
 export const ReferenceWindow: React.FC<{ standalone?: boolean }> = ({ standalone = false }) => {
   const referenceWindowOpen = useHarmonyStore((s) => s.referenceWindowOpen);
   const toggleReferenceWindow = useHarmonyStore((s) => s.toggleReferenceWindow);
@@ -66,6 +79,7 @@ export const ReferenceWindow: React.FC<{ standalone?: boolean }> = ({ standalone
   const suppressSyncRef = useRef(false);
   const lastPushedJsonRef = useRef<string>('');
   const lastSceneIdRef = useRef<string>(activeSceneId);
+  const boardVersion = useRef(0);
   const pendingSaveRef = useRef<{ sceneId: string; payload: PersistedBoardState; json: string } | null>(null);
   const boardZoomRef = useRef<number>(boardZoom);
   const boardPanRef = useRef(boardPan);
@@ -102,6 +116,7 @@ export const ReferenceWindow: React.FC<{ standalone?: boolean }> = ({ standalone
 
   // Apply an incoming per-scene board snapshot without echoing back as a user edit
   const applyIncomingBoard = useCallback((parsed: PersistedBoardState | null) => {
+    boardVersion.current++;
     suppressSyncRef.current = true;
     const nextItems = Array.isArray(parsed?.items)
       ? parsed!.items.filter((it) => !it.src || !it.src.startsWith('blob:'))
@@ -308,9 +323,13 @@ export const ReferenceWindow: React.FC<{ standalone?: boolean }> = ({ standalone
   }, []);
 
   const addMediaDataUrl = useCallback(
-    (dataUrl: string, kind: 'image' | 'gif', name?: string) => {
+    (dataUrl: string, kind: 'image' | 'gif', name?: string, version = boardVersion.current) => {
       const img = new Image();
+      img.onerror = () => {
+        if (version === boardVersion.current) showToast('Não foi possível abrir a imagem');
+      };
       img.onload = () => {
+        if (version !== boardVersion.current) return;
         const maxDim = 300;
         const scale = Math.min(1, maxDim / Math.max(1, img.naturalWidth, img.naturalHeight));
         const w = Math.max(64, Math.round(img.naturalWidth * scale));
@@ -333,8 +352,28 @@ export const ReferenceWindow: React.FC<{ standalone?: boolean }> = ({ standalone
       };
       img.src = dataUrl;
     },
-    [getSpawnPos]
+    [getSpawnPos, showToast]
   );
+
+  async function importDrop(data: DataTransfer) {
+    const files = Array.from(data.files).filter(file => file.size &&
+      (/^(image|video)\//.test(file.type) || /\.(gif|mp4|webm|mov|m4v)$/i.test(file.name)));
+    if (files.length) return readFiles(files);
+    const version = boardVersion.current;
+    const sources = droppedImageSources(data);
+    if (sources.length) showToast('Importando imagem…');
+    for (const source of sources) {
+      const src = /^data:/i.test(source) ? source :
+        await window.harmonyAPI?.refImportImage?.(source).catch(() => null);
+      if (version !== boardVersion.current) return;
+      if (src) {
+        addMediaDataUrl(src, /^data:image\/gif;/i.test(src) ? 'gif' : 'image', 'Imagem da web', version);
+        showToast('Imagem recebida');
+        return;
+      }
+    }
+    showToast('Imagem indisponível. Tente copiar e colar com Ctrl+V.');
+  }
 
   const addVideoSrc = useCallback(
     (src: string, name?: string) => {
@@ -833,13 +872,22 @@ export const ReferenceWindow: React.FC<{ standalone?: boolean }> = ({ standalone
   };
 
   const startWindowDrag = (e: React.PointerEvent) => {
-    if (standalone || e.button !== 0) return;
+    if (e.button !== 2 && (standalone || e.button !== 0)) return;
     e.preventDefault();
+    const { pointerId, screenX, screenY } = e;
+    const left = window.screenX, top = window.screenY;
+    const handle = e.currentTarget;
+    if (handle.hasPointerCapture(pointerId) === false && e.isTrusted) handle.setPointerCapture(pointerId);
     const startX = e.clientX,
       startY = e.clientY;
     const orig = { ...winPos };
     let poppedOut = false;
     const onMove = (ev: PointerEvent) => {
+      if (ev.pointerId !== pointerId) return;
+      if (standalone) {
+        void window.harmonyAPI?.refMove?.(left + ev.screenX - screenX, top + ev.screenY - screenY);
+        return;
+      }
       if (
         !poppedOut &&
         window.harmonyAPI?.refOpenPopout &&
@@ -859,6 +907,8 @@ export const ReferenceWindow: React.FC<{ standalone?: boolean }> = ({ standalone
       });
     };
     const onUp = () => {
+      window.removeEventListener('blur', onUp);
+      handle.removeEventListener('lostpointercapture', onUp);
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('pointercancel', onUp);
@@ -866,6 +916,8 @@ export const ReferenceWindow: React.FC<{ standalone?: boolean }> = ({ standalone
     };
     activeCleanupRef.current?.();
     activeCleanupRef.current = onUp;
+    window.addEventListener('blur', onUp);
+    handle.addEventListener('lostpointercapture', onUp);
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
     window.addEventListener('pointercancel', onUp);
@@ -903,7 +955,7 @@ export const ReferenceWindow: React.FC<{ standalone?: boolean }> = ({ standalone
     setEditingNoteId(null);
     setEditingGroupId(null);
 
-    if (e.button === 1 || e.button === 2 || (e.button === 0 && spaceHeld)) {
+    if (e.button === 1 || (e.button === 0 && spaceHeld)) {
       e.preventDefault();
       const startX = e.clientX,
         startY = e.clientY;
@@ -1117,6 +1169,12 @@ export const ReferenceWindow: React.FC<{ standalone?: boolean }> = ({ standalone
     <div
       tabIndex={0}
       data-ref-window={isFocused ? 'active' : 'idle'}
+      onPointerDownCapture={e => {
+        if (e.button !== 2) return;
+        e.stopPropagation();
+        startWindowDrag(e);
+      }}
+      onContextMenu={e => e.preventDefault()}
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
       onFocus={() => setIsDomFocused(true)}
@@ -1153,13 +1211,16 @@ export const ReferenceWindow: React.FC<{ standalone?: boolean }> = ({ standalone
       }
       onDragOver={(e) => {
         e.preventDefault();
+        e.stopPropagation();
+        e.dataTransfer.dropEffect = 'copy';
         setIsDragOver(true);
       }}
       onDragLeave={() => setIsDragOver(false)}
       onDrop={(e) => {
         e.preventDefault();
+        e.stopPropagation();
         setIsDragOver(false);
-        if (e.dataTransfer.files?.length) readFiles(e.dataTransfer.files);
+        void importDrop(e.dataTransfer);
       }}
     >
       <RefToolbar
@@ -1213,8 +1274,13 @@ export const ReferenceWindow: React.FC<{ standalone?: boolean }> = ({ standalone
       {/* PureRef Infinite Canvas Board */}
       <div
         ref={boardRef}
+        onPointerDownCapture={e => {
+          if (e.button !== 1) return;
+          e.stopPropagation();
+          if (e.isTrusted) e.currentTarget.setPointerCapture(e.pointerId);
+          handleBoardPointerDown(e);
+        }}
         onPointerDown={handleBoardPointerDown}
-        onContextMenu={(e) => e.preventDefault()}
         style={{
           flex: 1,
           position: 'relative',
@@ -1245,10 +1311,12 @@ export const ReferenceWindow: React.FC<{ standalone?: boolean }> = ({ standalone
           >
             <ImagePlus size={28} style={{ opacity: 0.4 }} />
             <div style={{ fontWeight: 600, color: '#cbd5e1', fontSize: 12.5 }}>
-              Arraste Imagens, GIFs ou Vídeos MP4 — ou dê Ctrl + V
+              Arraste imagens da web, GIFs ou vídeos MP4 ou use Ctrl+V
             </div>
             <div style={{ fontSize: 10.5, lineHeight: 1.5, maxWidth: 340 }}>
-              F1: Espelhar • R+Arrastar ou alça topo: Rotacionar • 5: Centralizar • Espaço/Dir: Mover
+              Botão direito move a janela • Botão do meio ou Espaço + arrastar move o quadro
+              <br />
+              F1: Espelhar • R+Arrastar: Rotacionar • 5: Centralizar
               <br />
               I ou Alt+Clique: Conta-gotas • Ctrl+G: Agrupar • Vídeos/GIFs: , e . quadro a quadro
             </div>

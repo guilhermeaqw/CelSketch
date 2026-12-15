@@ -255,6 +255,7 @@ export interface RefBoardData {
 export interface HarmonyProjectData {
   symmetryMode?:'vertical'|'none';
   infiniteCanvas?: boolean;
+  dpi?: number;
   layerPaper?: boolean;
   version: string;
   name: string;
@@ -403,6 +404,8 @@ declare global {
       refClosePopout?: () => Promise<{ ok: boolean }>;
       refSetAlwaysOnTop?: (flag: boolean) => Promise<{ ok: boolean }>;
       refSetWindowOpacity?: (alpha: number) => Promise<{ ok: boolean }>;
+      refImportImage?: (url: string) => Promise<string | null>;
+      refMove?: (x: number, y: number) => Promise<void>;
       refPickColor?: (hex: string) => Promise<{ ok: boolean }>;
       refSetBoardState?: (json: string) => Promise<{ ok: boolean }>;
       refGetBoardState?: () => Promise<string | null>;
