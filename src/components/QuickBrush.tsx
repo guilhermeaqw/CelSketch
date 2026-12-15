@@ -41,7 +41,7 @@ function Sample({size,opacity,anchor,kind,before,value}:Preview & {size:number;o
   const alpha=useOutputCurve(preset,eraseMode,true);
   const canvas = useRef<HTMLCanvasElement>(null);
   useEffect(()=>{
-    const frame=requestAnimationFrame(()=>{
+    const paint=()=>{
       const ctx=canvas.current?.getContext('2d');
       if(!ctx)return;
       const s=useHarmonyStore.getState();
@@ -66,8 +66,17 @@ function Sample({size,opacity,anchor,kind,before,value}:Preview & {size:number;o
         color:s.activeColor,size,opacity:opacity/100,smoothing:s.brushSmoothing,
         minSizeRatio:s.usePressure||alpha.programs?.sizeCode?(erase?s.eraserMinSize:s.brushMinSize)/100:1,points});
       ctx.restore();
-    });
-    return ()=>cancelAnimationFrame(frame);
+    };
+    let frame=requestAnimationFrame(paint);
+    const refresh=()=>{
+      cancelAnimationFrame(frame);
+      frame=requestAnimationFrame(paint);
+    };
+    if(alpha.programs?.stamp && !smoothing)window.addEventListener('celsketch:image-loaded',refresh);
+    return ()=>{
+      cancelAnimationFrame(frame);
+      window.removeEventListener('celsketch:image-loaded',refresh);
+    };
   },[size,opacity,curve,alpha.curve,alpha.programs,alpha.enabled,smoothing,value]);
   return createPortal(<div className="quick-sample" aria-hidden style={{
     left:Math.max(6,Math.min(innerWidth-240,anchor.left+anchor.width/2-117)),

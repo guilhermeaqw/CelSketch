@@ -1,0 +1,29 @@
+import type { Stroke, Point } from '../types/harmony';
+import type { Stamp } from './stampLibrary';
+import { stampTransform } from './stampTransform';
+import { resampleByDistance } from './brushGeometry';
+import { sizePressure } from './pressureInk';
+import { frameAt } from './stampTiming';
+import { getCachedImage } from './layerResolver';
+
+// Selection and drawing must evaluate identical samples, including the stroke seed.
+export function visitStamp(stroke:Stroke, stamp:Stamp, visit:(
+  img:HTMLImageElement, pt:Point, x:number, y:number, w:number, h:number, angle:number
+)=>void) {
+  const min=stroke.minSizeRatio??.05;
+  const dabs=resampleByDistance(stroke.points,Math.max(1,stroke.size*stamp.spacing/100));
+  for(const pt of dabs){
+    const ms=pt.elapsedMs??0;
+    const img=getCachedImage(stamp.frames[frameAt(stamp,ms)]);
+    const p=pt.pressure??1;
+    const diameter=Math.max(1,stroke.size*(min+(1-min)*sizePressure(stroke,p,pt)));
+    const scale=diameter/Math.max(1,img.naturalWidth,img.naturalHeight);
+    const w=img.naturalWidth*scale||diameter,h=img.naturalHeight*scale||diameter;
+    if(!stamp.modulation){
+      visit(img,pt,pt.x,pt.y,w,h,0);
+      continue;
+    }
+    const t=stampTransform(stamp,p,pt.x,pt.y,stroke.pressureMapping?.seed??0,ms,diameter);
+    visit(img,pt,pt.x+t.dx,pt.y+t.dy,w*t.sx,h*t.sy,t.angle);
+  }
+}

@@ -285,6 +285,22 @@ app.whenReady().then(async()=>{
     })()`);
     await pause(800);
     if(!await js("document.querySelector('.node-board').innerText.includes('2 quadros')"))throw Error('Stamp failed to load');
+    const channels=()=>js("Array.from(document.querySelectorAll('.stamp-slot select'),s=>s.value).join(',')");
+    for(const slot of ['x','y','rotation','aspect']){
+      await js("document.querySelector('.jack[data-source=\"0\"]').click()");
+      await pause(80);
+      await js("document.querySelector('.stamp-slot [data-channel="+slot+"]').click()");
+      await pause(80);
+    }
+    if(await channels()!=='0,0,0,0')throw Error('Pressure fan-out: '+await channels());
+    await js("document.querySelector('.stamp-unlink').click()");
+    await pause(100);
+    if(await channels()!==',0,0,0')throw Error('Unlink affected another channel');
+    await js("document.querySelector('.brush-nodes>header button:last-child').click()");
+    await pause(150);
+    await js("document.querySelector('.curve-open').click()");
+    await pause(350);
+    if(await channels()!==',0,0,0')throw Error('Lost stamp modulation');
     await js("document.querySelector('.brush-nodes>header button:last-child').click()");
     await pause(150);await draw(1);await pause(450);
     if(!await ink())throw Error('Missing stamp');

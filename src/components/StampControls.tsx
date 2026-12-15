@@ -1,13 +1,46 @@
 import { useRef,useState } from 'react';
-import { storeStamp,useStampMedia } from '../utils/stampLibrary';
+import { stampChannels,storeStamp,useStampMedia } from '../utils/stampLibrary';
 import type { BrushNode } from '../store/pressureCurves';
+import { X } from 'lucide-react';
 
-export function StampControls({node,update}:{node:BrushNode;update:(patch:Partial<BrushNode>)=>void}){
+type Slot=typeof stampChannels[number];
+const labels={x:'Posição X',y:'Posição Y',rotation:'Rotação',aspect:'Proporção'};
+export const slotY=(i:number)=>58+i*30;
+
+export function StampControls({node,update,source,names,allowed}:{
+  node:BrushNode;update:(patch:Partial<BrushNode>)=>void;
+  source:number|null;names:string[];allowed:(id:number)=>boolean;
+}){
+  function connect(slot:Slot,id?:number){
+    const modulation={...node.modulation};
+    if(id===undefined)delete modulation[slot];
+    else if(allowed(id))modulation[slot]=id;
+    else return;
+    update({modulation:Object.keys(modulation).length?modulation:undefined});
+  }
   const input=useRef<HTMLInputElement>(null);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
   const media=useStampMedia(node.media);
   return <>
+    {stampChannels.map((slot,i)=>{
+      const value=node.modulation?.[slot];
+      const linked=value!==undefined&&allowed(value);
+      const label=labels[slot];
+      return <div key={slot} className="stamp-slot">
+        <button className="jack" data-channel={slot} style={{top:slotY(i)-10}}
+          title={'Conectar '+label} disabled={source===null||!allowed(source)}
+          onClick={()=>source!==null&&connect(slot,source)}/>
+        {label}
+        <select aria-label={'Entrada de '+label} value={linked?value:''}
+          onChange={e=>connect(slot,e.target.value===''?undefined:Number(e.target.value))}>
+          <option value="">Sem conexão</option>
+          {names.map((name,id)=>allowed(id)&&<option key={id} value={id}>{name}</option>)}
+        </select>
+        <button className="stamp-unlink" title={'Desconectar '+label} disabled={!linked}
+          onClick={()=>connect(slot)}><X size={13}/></button>
+      </div>;
+    })}
     <input hidden type="file" multiple ref={input} accept="image/*,video/mp4" onChange={async e=>{
       const files=Array.from(e.target.files??[]);
       e.target.value='';

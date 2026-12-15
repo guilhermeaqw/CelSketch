@@ -54,3 +54,12 @@
 .node-picker button[data-active=true]{background:color-mix(in srgb,var(--accent-blue) 15%,var(--bg-input))}
 
 .node-board button.jack[data-channel="2"]{top:108px}
+.node-board .stamp-slot{display:grid;grid-template-columns:60px minmax(0,1fr) 22px;gap:4px;align-items:center;height:30px;font-size:11px}
+.node-board header+.stamp-slot{margin-top:5px}
+.node-board .stamp-slot select{width:100%;min-width:0;font-size:11px}
+.node-board .stamp-unlink{padding:0;justify-content:center;height:22px}
+.node-board .stamp-unlink:disabled{visibility:hidden}
+.node-board .stamp-slot~.node-link{height:36px;border-top:1px solid var(--studio-line)}
+.node-board .stamp-slot~small[role=alert]{display:block;max-height:32px;overflow:auto;overflow-wrap:anywhere}
+.node-board .stamp-slot~.route{height:20px}
+.node-board [data-node="3"] .route{height:21px}

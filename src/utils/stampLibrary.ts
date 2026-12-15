@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react';
+import type { Program } from './brushProgram';
+export const stampChannels=['x','y','rotation','aspect'] as const;
+export type StampModulation<T>=Partial<Record<typeof stampChannels[number],T>>;
 export type StampMedia={frames:string[];durations:number[]};
-export type Stamp=StampMedia&{spacing:number;speed:number};
+export type Stamp=StampMedia&{spacing:number;speed:number;modulation?:StampModulation<Program>};
 const cache=new Map<string,StampMedia>();
 const pending=new Map<string,Promise<StampMedia>>();
 function access(id:string,value?:StampMedia){
@@ -41,13 +44,4 @@ export function useStampMedia(id?:string){
     return ()=>{live=false};
   },[id]);
   return id?cache.get(id)??(loaded?.id===id?loaded.media:undefined):undefined;
-}
-export function frameAt(stamp:Stamp,ms:number){
-  const duration=stamp.durations.reduce((a,b)=>a+b,0);
-  let t=(ms*stamp.speed)%duration;
-  for(let i=0;i<stamp.frames.length;i++){
-    t-=stamp.durations[i];
-    if(t<0)return i;
-  }
-  return 0;
 }

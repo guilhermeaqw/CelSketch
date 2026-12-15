@@ -1,4 +1,5 @@
-import { StampControls } from './StampControls';
+import { stampChannels } from '../utils/stampLibrary';
+import { StampControls, slotY } from './StampControls';
 import { dryGraph,dryPreset } from '../utils/dryBrushes';
 import { operations, type Operation } from '../utils/brushProgram';
 import { sumiPositions } from '../utils/sumiGraph';
@@ -42,6 +43,23 @@ export default function BrushNodes({preset,erase,close}:{preset:BrushPresetId;er
   const dialog=useRef<HTMLDialogElement>(null);
   const {graph,save,id}=useGraph(preset,erase);
   const {outputs,nodes}=graph;
+  const numeric=(id:number)=>Number.isInteger(id)&&id>=0&&id<nodes.length+3&&nodes[id-3]?.kind!=='stamp';
+  const height=(i:number,list=nodes)=>[80,210,240,250][i]??(list[i-4]?.kind==='stamp'?310:175);
+  // Keep saved layouts usable when a stamp gains extra rows.
+  function separate(points:Point[],list=nodes){
+    if(!list.some(n=>n.kind==='stamp'))return points;
+    const placed:Point[]=[];
+    points.forEach(({x,y},i)=>{
+      for(;;){
+        const hit=placed.findIndex((p,j)=>x<p.x+(widths[j]??230)+32&&x+(widths[i]??230)+32>p.x&&
+          y<p.y+height(j,list)+16&&y+height(i,list)+16>p.y);
+        if(hit<0)break;
+        y=placed[hit].y+height(hit,list)+16;
+      }
+      placed.push({x,y});
+    });
+    return placed;
+  }
   const layoutKey='graphPositions.'+id;
   const dry=dryPreset(preset);
   const factory=useState(()=>dry?dryGraph(dry):undefined)[0];
@@ -50,7 +68,7 @@ export default function BrushNodes({preset,erase,close}:{preset:BrushPresetId;er
   });
   const [pos,setPos]=useState(()=>{
     const saved=preference(layoutKey,load());
-    return Array.isArray(saved)&&saved.length===nodes.length+4&&saved.every(p=>p&&Number.isFinite(p.x)&&Number.isFinite(p.y))?saved:layout(nodes.length);
+    return separate(Array.isArray(saved)&&saved.length===nodes.length+4&&saved.every(p=>p&&Number.isFinite(p.x)&&Number.isFinite(p.y))?saved:layout(nodes.length));
   });
   const [tip,setTip]=useState<Point|null>(null);
   const cable=useRef<{x:number;y:number;id:number;previous:number|null}>();
@@ -66,7 +84,7 @@ export default function BrushNodes({preset,erase,close}:{preset:BrushPresetId;er
     const box=scroll.current!;
     const left=Math.min(...pos.map(p=>p.x)),top=Math.min(...pos.map(p=>p.y));
     const w=Math.max(...pos.map((p,i)=>p.x+width(i)))-left;
-    const h=Math.max(...pos.map((p,i)=>p.y+([80,210,240,190][i]??175)))-top;
+    const h=Math.max(...pos.map((p,i)=>p.y+height(i)))-top;
     const z=Math.max(.05,Math.min(1,(box.clientWidth-44)/w,(box.clientHeight-44)/h));
     setView({x:(box.clientWidth-w*z)/2-left*z,y:(box.clientHeight-h*z)/2-top*z,z});
   }
@@ -98,7 +116,7 @@ export default function BrushNodes({preset,erase,close}:{preset:BrushPresetId;er
   useLayoutEffect(()=>{
     const node=dialog.current!;
     node.showModal();
-    if(preset==='node_sumi'||nodes.length>1)frame();
+    if(preset==='node_sumi'||nodes.length>1||nodes[0]?.kind==='stamp')frame();
     return ()=>node.close();
   },[]);
   const [source,pick]=useState<number|null>(null);
@@ -111,18 +129,26 @@ export default function BrushNodes({preset,erase,close}:{preset:BrushPresetId;er
   const stampY=graph.shape!==undefined&&!erase?148:118;
   if(graph.stamp!==undefined&&nodes[graph.stamp-3]?.kind==='stamp')links.push([index(graph.stamp),3,stampY]);
   nodes.forEach((node,k)=>{
+    if(node.kind==='stamp')stampChannels.forEach((slot,i)=>{
+      const id=node.modulation?.[slot];
+      if(id!==undefined&&numeric(id))links.push([index(id),k+4,slotY(i)]);
+    });
     if(node.kind==='mix'||node.kind==='math')links.push([index(node.inputs[0]),k+4,58],[index(node.inputs[1]),k+4,88]);
   });
   function add(kind:BrushNode['kind']){
     const node:BrushNode=kind==='time'
       ? {kind,inputs:[0,0],curve:[.7,.92],wave:'sine',frequency:2,percent:50}
-      : {kind,inputs:[source??1,2],curve:[.7,.92],percent:50,scale:kind==='random'?6:24,seed:nodes.length+1};
+      : {kind,inputs:[source!==null&&numeric(source)?source:1,2],curve:[.7,.92],percent:50,scale:kind==='random'?6:24,seed:nodes.length+1};
     save({...graph,stamp:kind==='stamp'?nodes.length+3:graph.stamp,nodes:[...nodes,node]});
     if(!menu)return;
     const box=scroll.current!;
     const x=Math.max(12,Math.min(menu.x,box.clientWidth-242*view.z));
-    const y=Math.max(12,Math.min(menu.y,box.clientHeight-185*view.z));
-    position([...pos,local(x,y)]);
+    const list=[...nodes,node];
+    const y=Math.max(12,Math.min(menu.y,box.clientHeight-(height(pos.length,list)+10)*view.z));
+    const next=separate([...pos,local(x,y)],list);
+    position(next);
+    const bottom=next[pos.length].y+height(pos.length,list);
+    if(bottom*view.z+view.y>box.clientHeight)setView({...view,y:box.clientHeight-12-bottom*view.z});
     pick(null);
     showMenu(null);
     box.focus();
@@ -130,6 +156,7 @@ export default function BrushNodes({preset,erase,close}:{preset:BrushPresetId;er
   const current=useRef(graph);
   current.current=graph;
   function change(k:number,patch:Partial<BrushNode>){
+    if('modulation' in patch)pick(null);
     if(patch.media){
       const latest=current.current;
       const idx=latest.nodes.indexOf(nodes[k]);
@@ -148,7 +175,7 @@ export default function BrushNodes({preset,erase,close}:{preset:BrushPresetId;er
   function port(k:number,channel:0|1){
     const output=k<0;
     const pair=k===-2?[graph.shape??0,0] as [number,number]:output?outputs:nodes[k].inputs;
-    const allowed=(n:number)=>nodes[n-3]?.kind!=='stamp'&&(output||!depends(nodes,n,k+3));
+    const allowed=(n:number)=>numeric(n)&&(output||!depends(nodes,n,k+3));
     const label=k===-2?'Distorção':output?names[channel+1]:channel?'B':'A';
     function connect(n:number){
       if(!allowed(n))return;
@@ -182,7 +209,7 @@ export default function BrushNodes({preset,erase,close}:{preset:BrushPresetId;er
     <header><Workflow size={18}/><strong>{erase?'Borracha':brushLabel(preset)}</strong>
       <button title="Enquadrar todos (Home)" onClick={frame}>{Math.round(view.z*100)}%</button>
       {source!==null?<button onClick={()=>pick(null)}>{names[source]} → escolha uma entrada · Cancelar</button>:<span>Adicionar · Shift+A</span>}
-      <button title="Restaurar posições" onClick={()=>{position(layout(nodes.length));setView({x:0,y:0,z:1})}}><RotateCcw size={15}/></button>
+      <button title="Restaurar posições" onClick={()=>{position(separate(layout(nodes.length)));setView({x:0,y:0,z:1})}}><RotateCcw size={15}/></button>
       <button title="Voltar ao editor comum" onClick={close}><X size={17}/></button>
     </header>
     <div ref={scroll} className="node-scroll" tabIndex={-1}
@@ -228,7 +255,7 @@ export default function BrushNodes({preset,erase,close}:{preset:BrushPresetId;er
               x:p.x+(e.clientX-d.start.x)/view.z,
               y:p.y+(e.clientY-d.start.y)/view.z}));
           }} onPointerUp={e=>{
-            if(drag.current?.id===e.pointerId){remember(layoutKey,pos);drag.current=undefined}
+            if(drag.current?.id===e.pointerId){position(separate(pos));drag.current=undefined}
           }} onLostPointerCapture={()=>{if(drag.current)setPos(drag.current.points);drag.current=undefined}}>
             <GripVertical size={14}/>{title}
           </header>
@@ -272,7 +299,8 @@ export default function BrushNodes({preset,erase,close}:{preset:BrushPresetId;er
             {!linked&&<button className="node-link" onClick={toggleLink}><Link2 size={14}/>Usar curva de tamanho</button>}
           </>}
           {i>=4&&<button className="remove-node" title={'Excluir '+title} onClick={()=>drop(i-4)}><Trash2 size={13}/></button>}
-          {i>=4&&(nodes[i-4].kind==='stamp'?<StampControls node={nodes[i-4]} update={patch=>change(i-4,patch)}/>:nodes[i-4].kind==='mix'?<>
+          {i>=4&&(nodes[i-4].kind==='stamp'?<StampControls node={nodes[i-4]} names={names} source={source}
+            allowed={numeric} update={patch=>change(i-4,patch)}/>:nodes[i-4].kind==='mix'?<>
             {port(i-4,0)}{port(i-4,1)}
             <label className="route">A {100-nodes[i-4].percent}%
               <input type="range" aria-label="Peso de B" style={{width:95}} value={nodes[i-4].percent}

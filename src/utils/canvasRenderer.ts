@@ -1,4 +1,4 @@
-import {frameAt} from './stampLibrary';
+import { visitStamp } from './stampGeometry';
 import {evaluate} from './brushProgram';
 import { isSmudge } from './brushCatalog';
 import { sizePressure, inkPressure, ribbonInk } from './pressureInk';
@@ -691,18 +691,19 @@ export function renderStroke(
 
     const stamp=stroke.pressureMapping?.stamp;
     if(stamp?.frames.length){
-      const dabs=resampleByDistance(pts,Math.max(1,stroke.size*stamp.spacing/100));
-      for(const pt of dabs){
-        const url=stamp.frames[frameAt(stamp,pt.elapsedMs??0)];
-        const img=getCachedImage(url);
-        if(!img.complete||!img.naturalWidth)continue;
-        const p=pt.pressure??1;
-        const diameter=Math.max(1,stroke.size*(minRatio+(1-minRatio)*sizePressure(stroke,p,pt)));
-        const scale=diameter/Math.max(img.naturalWidth,img.naturalHeight);
-        const w=img.naturalWidth*scale,h=img.naturalHeight*scale;
-        ctx.globalAlpha=baseOp*inkPressure(stroke,p,1,pt);
-        ctx.drawImage(img,pt.x-w/2,pt.y-h/2,w,h);
-      }
+      visitStamp(stroke,stamp,(img,pt,x,y,w,h,angle)=>{
+        if(!img.complete||!img.naturalWidth)return;
+        ctx.globalAlpha=baseOp*inkPressure(stroke,pt.pressure??1,1,pt);
+        if(!angle){
+          ctx.drawImage(img,x-w/2,y-h/2,w,h);
+          return;
+        }
+        ctx.save();
+        ctx.translate(x,y);
+        ctx.rotate(angle);
+        ctx.drawImage(img,-w/2,-h/2,w,h);
+        ctx.restore();
+      });
       return;
     }
 

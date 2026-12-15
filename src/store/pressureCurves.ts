@@ -1,4 +1,4 @@
-import {useStampMedia} from '../utils/stampLibrary';
+import {stampChannels,useStampMedia,type Stamp,type StampModulation} from '../utils/stampLibrary';
 import {dryGraph,dryPreset} from '../utils/dryBrushes';
 import { isSmudge } from '../utils/brushCatalog';
 import { compileProgram, operations, type Operation } from '../utils/brushProgram';
@@ -40,7 +40,7 @@ export function usePressureCurve(preset:string,erase=false,alpha=false){
 }
 
 type Pair=[number,number];
-export type BrushNode={name?:string;kind:'mix'|'curve'|'noise'|'random'|'math'|'time'|'stamp';media?:string;spacing?:number;speed?:number;wave?:'sine'|'triangle'|'ramp'|'pulse';frequency?:number;op?:Operation;scale?:number;seed?:number;inputs:Pair;percent:number;curve:ResponseCurve};
+export type BrushNode={modulation?:StampModulation<number>;name?:string;kind:'mix'|'curve'|'noise'|'random'|'math'|'time'|'stamp';media?:string;spacing?:number;speed?:number;wave?:'sine'|'triangle'|'ramp'|'pulse';frequency?:number;op?:Operation;scale?:number;seed?:number;inputs:Pair;percent:number;curve:ResponseCurve};
 export type Graph={stamp?:number;shape?:number;outputs:Pair;nodes:BrushNode[]};
 const graphKey='brushGraph.v1';
 const legacyOutputs=preference<Record<string,Pair>>('brushOutputs.v1',{});
@@ -55,21 +55,29 @@ export function depends(nodes:BrushNode[],source:number,target:number){
     seen.add(id);
     const node=nodes[id-3];
     if(node?.kind==='mix'||node?.kind==='math')stack.push(...node.inputs);
+    if(node?.kind==='stamp'&&node.modulation)stack.push(...Object.values(node.modulation));
   }
   return false;
 }
 
 function valid(g:Graph){
-  const pair=(p:Pair)=>Array.isArray(p)&&p.length===2&&p.every(i=>Number.isInteger(i)&&i>=0&&i<3+g.nodes.length);
-  return g&&Array.isArray(g.nodes)&&pair(g.outputs)&&(g.shape===undefined||pair([g.shape,0]))&&g.nodes.every(n=>n&&
+  const inRange=(i:number)=>Number.isInteger(i)&&i>=0&&i<3+g.nodes.length;
+  const source=(i:number)=>inRange(i)&&g.nodes[i-3]?.kind!=='stamp';
+  const pair=(p:Pair,check=source)=>Array.isArray(p)&&p.length===2&&p.every(check);
+  return g&&Array.isArray(g.nodes)&&pair(g.outputs)&&(g.shape===undefined||source(g.shape))&&
+    (g.stamp===undefined||Number.isInteger(g.stamp)&&g.nodes[g.stamp-3]?.kind==='stamp')&&g.nodes.every(n=>n&&
     ['mix','curve','math','noise','random','time','stamp'].includes(n.kind)&&
+    (n.modulation===undefined||n.kind==='stamp'&&n.modulation!==null&&typeof n.modulation==='object'&&
+      !Array.isArray(n.modulation)&&Object.entries(n.modulation).every(([key,id])=>
+        stampChannels.some(channel=>channel===key)&&source(id)))&&
     (n.speed===undefined||Number.isFinite(n.speed)&&n.speed>=.1&&n.speed<=4)&&
     (n.spacing===undefined||Number.isFinite(n.spacing)&&n.spacing>=10&&n.spacing<=200)&&
     (n.wave===undefined||['sine','triangle','ramp','pulse'].includes(n.wave))&&
     (n.frequency===undefined||Number.isFinite(n.frequency)&&n.frequency>=.1&&n.frequency<=12)&&
     (n.op===undefined||Object.prototype.hasOwnProperty.call(operations,n.op))&&
     (n.scale===undefined||Number.isFinite(n.scale)&&n.scale>=1&&n.scale<=256)&&
-    (n.seed===undefined||Number.isInteger(n.seed))&&pair(n.inputs)&&Number.isFinite(n.percent)&&n.percent>=0&&n.percent<=100&&
+    (n.seed===undefined||Number.isInteger(n.seed))&&pair(n.inputs,n.kind==='mix'||n.kind==='math'?source:inRange)&&
+    Number.isFinite(n.percent)&&n.percent>=0&&n.percent<=100&&
     Array.isArray(n.curve)&&n.curve.length===2&&n.curve.every(v=>Number.isFinite(v)&&v>=0&&v<=1))&&
     g.nodes.every((n,i)=>(n.kind!=='math'&&n.kind!=='mix')||!n.inputs.some(id=>depends(g.nodes,id,i+3)));
 }
@@ -98,12 +106,24 @@ export function useGraph(preset:string,erase:boolean){
 }
 
 export function removeNode(graph:Graph,id:number):Graph{
+  const shift=(x:number,fallback:number)=>x===id?fallback:x>id?x-1:x;
   const remap=(p:Pair):Pair=>{
-    const shift=(x:number,fallback:number)=>x===id?fallback:x>id?x-1:x;
     return [shift(p[0],1),shift(p[1],2)];
   };
   return {stamp:graph.stamp===undefined||graph.stamp===id?undefined:remap([graph.stamp,0])[0],shape:graph.shape===undefined?undefined:remap([graph.shape,0])[0],outputs:remap(graph.outputs),nodes:graph.nodes.filter((_,i)=>i+3!==id)
-    .map(n=>({...n,inputs:remap(n.inputs)}))};
+    .map(n=>{
+      const next={...n,inputs:remap(n.inputs)};
+      if(n.modulation){
+        const modulation:StampModulation<number>={};
+        for(const channel of stampChannels){
+          const source=n.modulation[channel];
+          if(source!==undefined&&source!==id)modulation[channel]=shift(source,0);
+        }
+        if(Object.keys(modulation).length)next.modulation=modulation;
+        else delete next.modulation;
+      }
+      return next;
+    })};
 }
 
 // Compile the graph to a cubic once per edit, outside the stroke loop.
@@ -132,10 +152,19 @@ export function useOutputCurve(preset:string,erase=false,alpha=false){
     const inputs=[linear,size.curve,opacity.curve];
     const sizeCode=compileProgram(graph,graph.outputs[0],inputs);
     const inkCode=compileProgram(graph,graph.outputs[1],inputs);
-    const shapeCode=graph.shape===undefined||erase?undefined:compileProgram(graph,graph.shape,inputs)??[{kind:'curve' as const,curve:resolveCurve(graph,graph.shape,size.curve,opacity.curve)}];
+    const compileChannel=(id:number)=>compileProgram(graph,id,inputs)??[
+      {kind:'curve' as const,curve:resolveCurve(graph,id,size.curve,opacity.curve)}
+    ];
+    const shapeCode=graph.shape===undefined||erase?undefined:compileChannel(graph.shape);
     const sizeOnly=isSmudge(preset)&&
       graph.outputs[1]===2&&!opacity.enabled&&(size.enabled||graph.outputs[0]!==1);
-    const stamp=media&&stampNode?{...media,speed:stampNode.speed??1,spacing:stampNode.spacing??85}:undefined;
+    const stamp:Stamp|undefined=media&&stampNode?{...media,speed:stampNode.speed??1,spacing:stampNode.spacing??85}:undefined;
+    if(stamp&&stampNode?.modulation){
+      for(const channel of stampChannels){
+        const id=stampNode.modulation[channel];
+        if(id!==undefined)(stamp.modulation??={})[channel]=compileChannel(id);
+      }
+    }
     return sizeCode||inkCode||shapeCode||sizeOnly||stamp?{stamp,shapeCode,sizeCode,inkCode,originalInk:sizeOnly}:undefined;
   },[graph,size.curve,opacity.curve,size.enabled,opacity.enabled,preset,erase,media,stampNode]);
   return {curve,programs,enabled:!!programs||source!==2||opacity.enabled};

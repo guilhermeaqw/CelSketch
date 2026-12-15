@@ -1,3 +1,4 @@
+import { visitStamp } from '../utils/stampGeometry';
 import { useOutputCurve } from '../store/pressureCurves';
 import { response } from '../utils/responseCurve';
 import { usePostComparison } from './canvas/postComparison';
@@ -1074,6 +1075,13 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
         if (ty < minY) minY = ty;
         if (tx + tw > maxX) maxX = tx + tw;
         if (ty + th > maxY) maxY = ty + th;
+      } else if(st.pressureMapping?.stamp?.frames.length){
+        visitStamp(st,st.pressureMapping.stamp,(_img,_pt,x,y,w,h,angle)=>{
+          const c=Math.abs(Math.cos(angle)),s=Math.abs(Math.sin(angle));
+          const rx=(w*c+h*s)/2,ry=(w*s+h*c)/2;
+          minX=Math.min(minX,x-rx);maxX=Math.max(maxX,x+rx);
+          minY=Math.min(minY,y-ry);maxY=Math.max(maxY,y+ry);
+        });
       } else {
         for (const p of st.points) {
           if (p.x < minX) minX = p.x;

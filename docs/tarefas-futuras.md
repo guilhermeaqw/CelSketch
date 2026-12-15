@@ -3,9 +3,9 @@
 ## Pendentes
 
 ### Próximo passo · Pincéis
-- [ ] Ramificar e recombinar pressão, carimbo, opacidade e cálculos com múltiplas entradas e saídas.
-- [ ] Distorcer a posição e a forma do carimbo ao longo do tempo.
+- [ ] Combinar vários carimbos no mesmo pincel com mistura por nós.
 - [ ] Capturar uma área por atalho para carimbar e misturar cores com o Mixer Brush.
+- [ ] Validar exportação com mais de 480 imagens de carimbos e espelhamento de pontas animadas.
 
 ### Acesso e cores
 - [ ] Buscar e executar comandos por atalho global, com categorias e teclas visíveis.
@@ -58,6 +58,11 @@
 ---
 
 ## Concluídas
+
+### 1.26.33
+
+- [x] Ramificar e recombinar pressão, curvas, tempo e cálculos entre tamanho, opacidade e carimbo.
+- [x] Animar posição X e Y, rotação e proporção da ponta com nós.
 
 ### 1.26.31
 
