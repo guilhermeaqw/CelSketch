@@ -72,6 +72,15 @@ test('live bands retain only unchanged media and respect active solo, clipping a
     // Picking a layer changes the split without mutating the stack.
     stack=['a','b','c','d','e','f','g'].map(layer);
     for(const id of ['d','f','c','a','g','e'])render(id);
+    stack=['a','b','c','d','e','f','g'].map(layer);
+    stack[2].clippingMask=stack[3].clippingMask=true;
+    render('g');
+    assert.deepEqual(render('g'),[6]);
+    for(const id of ['b','c','d']){
+      render(id);
+      const calls=render(id);
+      for(const i of [1,2,3])assert.ok(calls.includes(i),'must not split the live clip group');
+    }
     comp.clear();
   } finally{global.document=prev}
 });

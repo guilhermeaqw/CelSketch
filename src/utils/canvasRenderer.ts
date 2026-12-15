@@ -688,9 +688,10 @@ export function renderStroke(
   ctx: CanvasRenderingContext2D,
   stroke: Stroke,
   tintColor?: string,
-  opacityMultiplier = 1
+  opacityMultiplier = 1,
+  liveInk = false
 ) {
-  paintStroke(ctx, stroke, tintColor, opacityMultiplier, false);
+  paintStroke(ctx, stroke, tintColor, opacityMultiplier, false,liveInk);
 }
 
 function paintStroke(
@@ -698,7 +699,8 @@ function paintStroke(
   stroke: Stroke,
   tintColor: string | undefined,
   opacityMultiplier: number,
-  exactPath: boolean
+  exactPath: boolean,
+  liveInk = false
 ) {
   if (stroke.points.length === 0 && stroke.tool !== 'image') return;
 
@@ -817,7 +819,7 @@ function paintStroke(
     };
 
     if (stroke.pressureMapping && ['sai_pen','sai_inkpen','node_sumi','node_kuro'].includes(preset)) {
-      ribbonInk(ctx,curvePts,stroke.size,tipColor,stroke.pressureMapping);
+      ribbonInk(ctx,curvePts,stroke.size,tipColor,stroke.pressureMapping,liveInk);
       renderVariableWidthRibbon(ctx,curvePts,calcRadius, undefined, stroke.smoothEdges);
       return;
     }

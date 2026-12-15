@@ -18,7 +18,7 @@ export function inkPressure(s:Stroke,p:number,original:number,pt?:Point){
 // A hard nib must not accumulate opacity where neighbouring segments overlap.
 // Paint a bounded alpha field once, then use it as the ribbon's fill.
 let field:HTMLCanvasElement|undefined;
-export function ribbonInk(ctx:CanvasRenderingContext2D,points:Point[],size:number,color:string,mapping:Mapping){
+export function ribbonInk(ctx:CanvasRenderingContext2D,points:Point[],size:number,color:string,mapping:Mapping,live=false){
   const first=points[0];
   if(!first)return;
   let x=first.x,y=first.y,right=x,bottom=y;
@@ -34,20 +34,26 @@ export function ribbonInk(ctx:CanvasRenderingContext2D,points:Point[],size:numbe
   const pad=size+5;
   x-=pad;y-=pad;
   const width=right+pad-x,height=bottom+pad-y;
-  const scale=Math.min(1,2048/Math.max(width,height));
+  // Only the internal opacity texture can use lower resolution. The nib's
+  // edge stays at canvas resolution and the released stroke uses full detail.
+  const preview=live && points.length>100 && size>=12;
+  const scale=Math.min(preview ? .5 : 1,2048/Math.max(width,height));
   field??=document.createElement('canvas');
   const w=Math.ceil(width*scale),h=Math.ceil(height*scale);
   if(field.width<w)field.width=Math.ceil(w/128)*128;
   if(field.height<h)field.height=Math.ceil(h/128)*128;
   const c=field.getContext('2d')!;
   c.setTransform(1,0,0,1,0,0);
-  c.clearRect(0,0,field.width,field.height);
+  c.clearRect(0,0,w,h);
   c.setTransform(scale,0,0,scale,-x*scale,-y*scale);
   c.lineWidth=pad*2;
   c.strokeStyle=color;
   c.lineCap='round';
   let a=first;
-  const step=Math.min(size/8,4);
+  // Only thin the opacity field during long previews. Keep the full
+  // pressure outline, sharp pressure changes and the exact committed ink.
+  const spacing=Math.min(size/8,4);
+  const step=live && points.length>100 ? Math.max(spacing,Math.min(size*.5,18,spacing*points.length/100)) : spacing;
   for(let i=1;i<points.length;i++){
     const b=points[i];
     if(i<points.length-1 && (b.x-a.x)**2+(b.y-a.y)**2<step*step && Math.abs((a.pressure??1)-(b.pressure??1))<.025)continue;

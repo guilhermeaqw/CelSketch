@@ -1,3 +1,4 @@
+import {useStudio} from '../store/illustration';
 import {importImages} from './canvasImages';
 import { LiveComposition } from './canvas/liveComposition';
 import {useLayerSelectionTarget} from './useLayerSelection';
@@ -260,6 +261,7 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
   const stabilizerTipRef = useRef<Point | null>(null);
   const paperAlpha = useHarmonyStore(paperOpacity);
   const transparentPaper = paperAlpha < 1;
+  const animationWorkspace=useStudio(s=>s.workspace==='animation');
   const infiniteCanvas = useHarmonyStore(s=>s.infiniteCanvas);
   const drawStageRef = useRef<(() => void) | null>(null);
   const liveRafRef = useRef<number | null>(null);
@@ -2022,7 +2024,8 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
               lctx.drawImage(baseBmp, 0, 0);
             }
             if (view || symmetryMode !== 'none' || !previewRoundEraser(lctx, effectiveDraft)) {
-              paint(lctx, effectiveDraft);
+              if(view)paint(lctx,effectiveDraft);
+              else renderStroke(lctx,effectiveDraft,undefined,1,true);
             }
             if (symmetryMode !== 'none') {
               for (const copy of symmetryCopies(effectiveDraft,symmetrySettings,worldWidth,worldHeight)) paint(lctx,copy);
@@ -4087,6 +4090,7 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
       Boolean(levelsPreview) ||
       Boolean(blurPreview) ||
       lightTable ||
+      !animationWorkspace || infiniteCanvas || transparentPaper ||
       !graphics.playbackCache ||
       study || totalFrames <= 1
     ) {
@@ -4215,7 +4219,7 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
     activeLayerId,
     currentFrame,
     totalFrames,
-    clearPlaybackCache, study
+    clearPlaybackCache, study, animationWorkspace, infiniteCanvas, transparentPaper
   ]);
 
   // Keep live brush cursor ring concentrically centered when resizing via [ / ] without moving pointer

@@ -7,7 +7,7 @@ const { layerCacheCapacity, playbackCacheLayout, studyPreviewSize } = require('.
 const MiB = 1024 ** 2;
 const modes = [
   { eco: true, layers: 32, entries: 8, playback: 48, edge: 960, study: 1024 },
-  { eco: false, layers: 96, entries: 14, playback: 200, edge: 1280, study: 1536 }
+  { eco: false, layers: 96, entries: 32, playback: 200, edge: 1280, study: 1536 }
 ];
 
 // Check both safety and maximal utilization without allocating pixel buffers.

@@ -7,7 +7,7 @@ function bitmapCapacity(width: number, height: number, budgetMiB: number, limit:
 }
 
 export function layerCacheCapacity(width: number, height: number, eco: boolean) {
-  return bitmapCapacity(width, height, eco ? 32 : 96, eco ? 8 : 14);
+  return bitmapCapacity(width, height, eco ? 32 : 96, eco ? 8 : 32);
 }
 
 export function playbackCacheLayout(width: number, height: number, eco: boolean) {

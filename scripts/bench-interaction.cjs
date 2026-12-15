@@ -1,0 +1,158 @@
+// electron scripts/bench-interaction.cjs [path to app.asar or compiled project]
+const {app, BrowserWindow, ipcMain}=require('electron');
+const fs=require('node:fs'), path=require('node:path'), os=require('node:os');
+const root=path.resolve(__dirname,'..');
+const target=path.resolve(process.argv.slice(2).find(arg=>!arg.startsWith('--')) || path.join(root,'release-celsketch/win-unpacked/resources/app.asar'));
+const version=JSON.parse(fs.readFileSync(path.join(target,'package.json'),'utf8')).version;
+if(process.argv.includes('--software-only')) app.disableHardwareAcceleration();
+for(const flag of ['enable-gpu-rasterization','enable-accelerated-2d-canvas','disable-renderer-backgrounding'])app.commandLine.appendSwitch(flag);
+const profile=fs.mkdtempSync(path.join(os.tmpdir(),'celsketch-perf-'));
+app.setPath('userData',profile);
+const pause=ms=>new Promise(r=>setTimeout(r,ms));
+for(const [key,value] of Object.entries({
+  'file:getLaunchFile':null,'file:listRecoveries':[],'file:checkRecovery':{exists:false},
+  'app:getInfo':{version,installMode:'installed',platform:process.platform,editorOpen:false},
+  'launcher:takeAction':null,'launcher:getPrefs':{autoLaunchIfUpToDate:false},
+  'updater:check':{updateAvailable:false,currentVersion:version,latestVersion:version},
+  'updater:getLastCheck':null,'window:setDirty':null,'system:listFonts':['Segoe UI','Arial'],
+  'ref:setBoardState':{ok:true},'ref:getBoardState':null,'file:autoSave':{ok:true}
+})) ipcMain.handle(key,()=>value);
+const fixture=process.env.CEL_TEST_FILE;
+if(fixture){
+  const bytes=fs.readFileSync(fixture);
+  const filePath=path.join(profile,'test.celsketch');
+  ipcMain.removeHandler('file:getLaunchFile');
+  ipcMain.handle('file:getLaunchFile',()=>filePath);
+  ipcMain.handle('file:openProjectByPath',()=>({filePath,bytes}));
+}
+const output=path.join(profile,'interaction.json');
+const report={version,target,blocks:[],unresponsive:0};
+const save=()=>fs.writeFileSync(output,JSON.stringify(report,null,2));
+const fail=error=>{report.error=String(error);save();console.error(error);app.exit(1)};
+const watchdog=setTimeout(()=>fail('timeout 95s'),95000);
+console.log(version,output);
+app.commandLine.appendSwitch('force-device-scale-factor','1');
+app.whenReady().then(async()=>{
+  const win=new BrowserWindow({width:1850,height:980,useContentSize:true,show:false,
+    webPreferences:{preload:path.join(target,'dist-electron/preload.js'),backgroundThrottling:false,
+      contextIsolation:true,nodeIntegration:false,sandbox:true}});
+  const wc=win.webContents, js=q=>wc.executeJavaScript(q);
+  wc.on('render-process-gone',(_,d)=>fail(d.reason));
+  win.on('unresponsive',()=>{report.unresponsive++;save()});
+  if(fixture){
+    await win.loadFile(path.join(target,'dist/index.html'),{query:{mode:'reference'}});
+    await js("localStorage.setItem('celsketch_user_prefs',JSON.stringify({activeBrushPreset:'node_kuro',brushSize:28,brushSmoothing:.42}))");
+  }
+  win.showInactive();
+  await win.loadFile(path.join(target,'dist/index.html'));
+  async function wait(q){
+    for(let i=0;i<100;i++){const v=await js(q);if(v)return v;await pause(50)}
+    throw Error(q);
+  }
+  const click=async s=>wait('(()=>{const b=document.querySelector('+JSON.stringify(s)+');if(b){b.click();return true}})()');
+  if(!fixture){
+  await click('[data-welcome-new]');
+  await click('[data-new-project-category=illustration]');
+  await click('[data-new-project-fixed]');
+  await click('[data-new-project-create]');
+  await wait("document.querySelector('.scene-title')?.textContent.match(/1920.?.?1080/)?.[0]");
+  }
+  const rows="document.querySelectorAll('.panel-layers .layer-entry').length";
+  await wait(rows+'>0');
+  await pause(2000);
+  await pause(500);
+  const {x,y}=await js(`(()=>{
+    const c=document.querySelector('[data-drawing-canvas]'),r=c.getBoundingClientRect();
+    window.stalls=[];window.moves=0;
+    new PerformanceObserver(l=>stalls.push(...l.getEntries().map(e=>e.duration))).observe({type:'longtask'});
+    c.addEventListener('pointermove',e=>{if(e.buttons&1)window.moves++},true);
+    return {x:Math.round(r.left+r.width/2),y:Math.round(r.top+r.height/2)};
+  })()`);
+
+  console.log(await js("[document.querySelector('.stage-status')?.innerText,document.querySelector('.quick-brush')?.innerText]"));const status=app.getGPUFeatureStatus();
+  report.acceleration={canvas:status.canvas??status['2d_canvas'],compositing:status.gpu_compositing,webgl:status.webgl,renderer:(await app.getGPUInfo('basic')).gpuDevice.map(d=>[d.deviceId,d.active])};
+  console.log(report.acceleration);
+  await js(`(()=>{
+    const c=document.querySelector('[data-drawing-canvas]');
+    window.frames=[];window.events=[];window.counts={};
+    for(const k of ['getImageData','putImageData','drawImage','clearRect','stroke','fill']){
+      const proto=CanvasRenderingContext2D.prototype,fn=proto[k];
+      proto[k]=function(...a){counts[k]=(counts[k]||0)+1;return fn.apply(this,a)};
+    }
+    let last=performance.now();
+    function frame(t){frames.push(t-last);last=t;requestAnimationFrame(frame)}
+    requestAnimationFrame(frame);
+    c.addEventListener('pointermove',e=>events.push(performance.now()-e.timeStamp),true);
+  })()`);
+  function metrics(){const all=app.getAppMetrics(),r=all.find(m=>m.pid===wc.getOSProcessId()),g=all.find(m=>m.type==='GPU');
+    return [r.cpu.cumulativeCPUUsage,g?.cpu.cumulativeCPUUsage,Math.round(r.memory.workingSetSize/1024)]}
+  const send=(type,i,held)=>wc.sendInputEvent({type,button:'left',clickCount:1,
+    modifiers:held?['leftButtonDown']:[],x:x+Math.round(270*Math.sin(i/67)),y:y+Math.round(110*Math.sin(i/24))});
+  async function run(name,n,stroke=0){
+    await pause(300);
+    await js('frames=[];events=[];moves=0;stalls=[];counts={};void 0');
+    const before=metrics(),start=performance.now();
+    if(!n)await pause(1200);
+    for(let i=0;i<n;i++){
+      const t=start+i*8;
+      if(performance.now()<t)await pause(t-performance.now());
+      if(stroke&&i%stroke===0)send('mouseDown',i,true);
+      send('mouseMove',i,!!stroke);
+      if(stroke&&(i%stroke===stroke-1||i===n-1))send('mouseUp',i,false);
+    }
+    await js('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(true))))');
+    const end=performance.now(),after=metrics();
+    const d=await js(`(()=>{
+      function pct(a){a.sort((a,b)=>a-b);return [a.length,...[.5,.95,1].map(x=>Math.round(a[Math.ceil(a.length*x)-1]||0))]}
+      return {frames:pct(frames),events:pct(events),moves,stalls:pct(stalls),counts};
+    })()`);
+    const block={name,ms:Math.round(end-start),cpu:Math.round((after[0]-before[0])*1000),gpuProcessCpu:Math.round((after[1]-before[1])*1000),MiB:after[2],...d};
+    report.blocks.push(block);save();console.log(JSON.stringify(block));
+  }
+  if(process.argv.includes('--compare')){
+    await js("window.read=()=>{const c=document.querySelector('[data-drawing-canvas]');return c.getContext('2d').getImageData(0,0,c.width,c.height).data};window.original=read();void 0");
+    await run('mark',20,20);
+    await pause(400);
+    wc.sendInputEvent({type:'keyDown',keyCode:'Z',modifiers:['control']});
+    wc.sendInputEvent({type:'keyUp',keyCode:'Z'});
+    await pause(900);
+    const delta=await js("(()=>{const b=read();let d=0;for(let i=0;i<b.length;i++)d=Math.max(d,Math.abs(original[i]-b[i]));return d})()");
+    console.log('pixel delta after undo',delta);
+    if(delta>2)throw Error('Pixel mismatch');
+    app.exit(0);return;
+  }
+  if(process.argv.includes('--stress')){
+    await run('short',75,15);
+    await run('pauseAfterStroke',0);
+    await run('waitForIdle',0);
+    const c=await js("document.querySelector('[data-drawing-canvas]').toDataURL()");
+    console.log('initial',require('crypto').createHash('sha256').update(c).digest('hex'));
+    await js('frames=[];counts={};stalls=[];void 0');
+    for(let i=0;i<30;i++){
+      wc.sendInputEvent({type:'mouseWheel',x,y,deltaX:0,deltaY:i<15?100:-100});
+      await pause(35);
+    }
+    await pause(400);
+    console.log('zoom',await js("JSON.stringify([Math.max(...frames),stalls,counts])"));
+    app.exit(0);return;
+  }
+  if(process.argv.includes('--ink')){
+    await run('long',650,650);
+    await run('long',650,650);
+    app.exit(0);return;
+  }
+  await run('idle',0);
+  await run('hover',200);
+  await run('short',300,15);
+  await run('long',650,650);
+  wc.sendInputEvent({type:'keyDown',keyCode:'E'});wc.sendInputEvent({type:'keyUp',keyCode:'E'});
+  await run('erase',650,650);
+  if(fixture){
+    const start=performance.now();
+    wc.sendInputEvent({type:'keyDown',keyCode:'Z',modifiers:['control']});
+    wc.sendInputEvent({type:'keyUp',keyCode:'Z'});
+    await js('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(true))))');
+    console.log('undo',Math.round(performance.now()-start));
+  }
+  clearTimeout(watchdog);app.exit(0);
+}).catch(fail);

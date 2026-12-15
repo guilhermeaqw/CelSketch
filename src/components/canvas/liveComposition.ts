@@ -35,21 +35,22 @@ export class LiveComposition {
       return;
     }
     const matrix = target.getTransform();
-    // Keep at most one contiguous run per side. Leave the complete clipping
-    // group (including its base) in the ordinary pass, even if it spans active.
+    // A complete source-over clip group is independent of the backdrop.
+    // Never cache half a group, including when editing one of its children.
     function longest(start: number, end: number) {
       let from = start, length = 0, run = 0;
-      for (let i = start; i < end; i++) {
-        const layer = layers[i];
-        if (layer.adjustment || layer.maskLayerId || layer.clippingMask ||
-            layers[i + 1]?.clippingMask || (layer.blendMode && layer.blendMode !== 'source-over')) {
-          run = 0;
-          continue;
+      for (let i = start; i < end;) {
+        const base = layers[i];
+        let next=i+1;
+        while(next<end && layers[next].clippingMask)next++;
+        let safe=!base.clippingMask && !layers[next]?.clippingMask &&
+          (!base.blendMode || base.blendMode==='source-over');
+        for(let k=i;safe && k<next;k++){
+          if(layers[k].adjustment || layers[k].maskLayerId)safe=false;
         }
-        if (++run > length) {
-          length = run;
-          from = i + 1 - run;
-        }
+        run=safe?run+next-i:0;
+        if(run>length){length=run;from=next-run}
+        i=next;
       }
       return { from, length };
     }
