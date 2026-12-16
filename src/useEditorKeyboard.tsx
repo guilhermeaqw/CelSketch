@@ -1,3 +1,4 @@
+import { handleFrameShortcut } from './frameShortcuts';
 import { openProject } from './utils/openProject';
 import { copyLayer, pasteLayer } from './components/editorClipboard';
 import { switchBrush } from './store/useHarmonyStore';
@@ -283,28 +284,7 @@ export function useEditorKeyboard(pointer: React.RefObject<{x:number;y:number}>,
         case 'm': s.activateSelectionGroup(e.shiftKey); break;
         case 'g': if (e.shiftKey) s.setTool('lassofill'); break;
         case 'u': if (e.shiftKey) s.activateShapeGroup(true); break;
-        case ',':
-        case '<':
-        case '.':
-        case '>': {
-          if (e.defaultPrevented || e.isComposing || e.ctrlKey || e.metaKey) return;
-          if (!warmup && workspace !== 'animation') return;
-          e.preventDefault();
-          const forward = lower === '.' || lower === '>';
-          if (warmup) s.setCurrentFrame(s.currentFrame + (forward ? 1 : -1));
-          else if (forward) s.nextFrame();
-          else s.prevFrame();
-          return;
-        }
-        case 'f5':
-          e.preventDefault();
-          if (e.shiftKey) s.reduceExposureShiftF5();
-          else s.extendExposureF5();
-          break;
-        case 'f6':
-          e.preventDefault();
-          s.duplicateFrameToNext();
-          break;
+        default: handleFrameShortcut(e, s, workspace, warmup);
       }
     };
     window.addEventListener('keydown', onKeyDown);

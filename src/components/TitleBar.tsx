@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom';
 import { LayoutDialog } from './LayoutDialog';
 import { Check, Images, Video } from 'lucide-react';
 import { useMenuCommands } from './useCommandShortcuts';
-import { names, panels, useLayoutStore,type ProfileEdit } from '../store/panelLayout';
+import { useLayoutStore,type ProfileEdit } from '../store/panelLayout';
 import './SceneActions.css';
 import { RecentProjectsDialog } from './RecentProjectsDialog';
 import { TitleMenu } from './TitleMenu';
@@ -20,12 +20,12 @@ import {
 } from 'lucide-react';
 import { TitleBarPopovers } from './TitleBarPopovers';
 import { useHarmonyStore } from '../store/useHarmonyStore';
-import { exportInfiniteView } from '../utils/exportInfiniteView';
+import { renderProjectMenus } from './renderProjectMenus';
+import { renderWorkspaceMenus } from './renderWorkspaceMenus';
 
 import { useTitleBarStatus } from './useTitleBarStatus';
 import { useStudio } from '../store/illustration';
 
-import { formatShortcutLabel } from '../utils/shortcuts';
 import { useTitleBarMenus } from './useTitleBarMenus';
 import { useTitleProjectFiles } from './useTitleProjectFiles';
 
@@ -47,21 +47,17 @@ export const TitleBar: React.FC<{
   const timelapseBusy = recProgress !== null;
 
   const hidden = useLayoutStore(s=>s[workspace].hidden);
-  const showPost = (visible:boolean)=>useLayoutStore.getState().reveal(workspace,'post',!visible);
 
+  const status = useTitleBarStatus();
   const {
-    projectName, projectPath, infiniteCanvas, canvasWidth, canvasHeight,
-    showGrid, perspectiveMode, symmetryMode, showCameraFrame, showSafeArea,
-    cameraViewMode, hasCameraLayer, postProcessActive, lightTable, onionSkin,
-    rotation, autoSaveEnabled, autoSaveIntervalSec, timelapseRecording,
-    timelapseRootDir, timelapseCount, referenceWindowOpen, notesPanelOpen,
-    pendingSceneTasks, canUndo, canRedo
-  } = useTitleBarStatus();
+    projectName, infiniteCanvas, canvasWidth, canvasHeight, showGrid, perspectiveMode,
+    symmetryMode, rotation, timelapseRecording, timelapseRootDir, timelapseCount,
+    referenceWindowOpen, notesPanelOpen, pendingSceneTasks, canUndo, canRedo
+  } = status;
 
   const {
     undo,
     redo,
-    setAutoSaveEnabled,
     toggleTimelapseRecording,
     setTimelapseRootDir,
     toggleReferenceWindow,
@@ -70,23 +66,6 @@ export const TitleBar: React.FC<{
     setPerspectiveMode,
     resetRotation,
     toggleGrid,
-    toggleCameraFrame,
-    toggleSafeArea,
-    toggleCameraViewMode,
-    addCameraLayer,
-    toggleLightTable,
-    toggleOnionSkin,
-    setHsvModalOpen,
-    setLevelsModalOpen,
-    setBlurModalOpen,
-    setSettingsModalOpen,
-    setExportModalOpen,
-    setNewProjectModalOpen,
-    resetView,
-    clearCurrentFrame,
-    duplicateFrameToNext,
-    addLayer,
-    togglePlay
   } = useHarmonyStore.getState();
 
   const {
@@ -94,21 +73,10 @@ export const TitleBar: React.FC<{
     referenceButton, restoreButton, recordingButton, refMenu, refDelay,
     hideRefs, revealRefs, leaveRefs, toggleRecordingMenu, referenceAction
   } = useTitleBarMenus(actionsHost, commandsBlocked, referenceWindowOpen);
-  const {
-    recentProjects, showRecents, setShowRecents, handleSave, handleOpen,
-    handleOpenRecent, handleImportAudio, handleImportArtwork
-  } = useTitleProjectFiles(openMenu, () => setOpenMenu(null));
+  const files = useTitleProjectFiles(openMenu, () => setOpenMenu(null));
+  const { recentProjects, showRecents, setShowRecents, handleOpenRecent } = files;
 
   const editLayout=(operation:ProfileEdit)=>{ setOpenMenu(null); setEditingLayout(operation) };
-  const requestImage = (detail: 'open' | 'layer') => {
-    setOpenMenu(null);
-    window.dispatchEvent(new CustomEvent('celsketch:image', { detail }));
-  };
-
-  const handleNewScene = () => {
-    setOpenMenu(null);
-    setNewProjectModalOpen(true);
-  };
 
   const [preview,setPreview]=useState(false);
   useEffect(()=>{setPreview(false)},[projectName]);
@@ -126,6 +94,7 @@ export const TitleBar: React.FC<{
   bindCommand('menu:extend','Estender exposição',()=>useHarmonyStore.getState().extendExposureF5());
   bindCommand('menu:reduce','Reduzir exposição',()=>useHarmonyStore.getState().reduceExposureShiftF5());
   bindCommand('menu:gray','Escala de cinza',()=>useHarmonyStore.getState().toggleGrayscaleMode());
+  const bindings = { openMenu, setOpenMenu, bindCommand };
   return (
     <>
       {/* Native-style Harmony 27.1 Title + Menu Bar */}
@@ -140,237 +109,8 @@ export const TitleBar: React.FC<{
             CelSketch
           </span>
 
-          {/* File Menu */}
-          <TitleMenu name="file" label="Arquivo" openMenu={openMenu} setOpenMenu={setOpenMenu}>
-            <TitleMenu label="Projetos">
-              <button role="menuitem" className="dropdown-item" {...bindCommand('menu:new', 'Novo projeto', handleNewScene)}>
-                <span>Novo projeto</span><span style={{ color: '#888' }}>Ctrl+N</span>
-              </button>
-              <button role="menuitem" className="dropdown-item" {...bindCommand('menu:open', 'Abrir projeto…', handleOpen)}>
-                <span>Abrir projeto…</span><span style={{ color: '#888' }}>Ctrl+O</span>
-              </button>
-            </TitleMenu>
-            <TitleMenu label="Projetos recentes">
-              <button role="menuitem" className="dropdown-item" {...bindCommand('menu:recent', 'Ver todos os projetos…', () => { setOpenMenu(null); setShowRecents(true); })}>
-                <span>Ver todos os projetos…</span>
-              </button>
-              {recentProjects.length > 0 && <div className="dropdown-sep" />}
-              {recentProjects.map(fp => (
-                <button role="menuitem" key={fp} className="dropdown-item" title={fp} aria-label={fp}
-                  onClick={() => handleOpenRecent(fp)}>
-                  <span>{fp.split(/[\\/]/).pop() || fp}</span>
-                </button>
-              ))}
-            </TitleMenu>
-            <div className="dropdown-sep" />
-            <TitleMenu label="Importar">
-              <button role="menuitem" className="dropdown-item"
-                {...bindCommand('menu:openImage', 'Abrir imagem…', () => requestImage('open'))}>
-                <span>Abrir imagem…</span>
-              </button>
-              <button role="menuitem" className="dropdown-item"
-                {...bindCommand('menu:insertImage', 'Inserir imagem como camada…', () => requestImage('layer'))}>
-                <span>Inserir imagem como camada…</span>
-              </button>
-              <button role="menuitem" className="dropdown-item" {...bindCommand('menu:artwork', 'Importar desenho…', handleImportArtwork)}>
-                <span>Importar desenho…</span>
-              </button>
-              <button role="menuitem" className="dropdown-item" {...bindCommand('menu:audio', 'Importar áudio…', handleImportAudio)}>
-                <span>Importar áudio…</span>
-              </button>
-            </TitleMenu>
-
-            <TitleMenu label="Salvar e exportar">
-              <button role="menuitem" className="dropdown-item" {...bindCommand('menu:save', 'Salvar', () => handleSave('save'))}>
-                <span>Salvar</span><span style={{ color: '#888' }}>Ctrl+S</span>
-              </button>
-              <button role="menuitem" className="dropdown-item" {...bindCommand('menu:saveAs', 'Salvar como…', () => handleSave('saveAs'))}>
-                <span>Salvar como…</span><span style={{ color: '#888' }}>Ctrl+Shift+S</span>
-              </button>
-              <button role="menuitem" className="dropdown-item" {...bindCommand('menu:saveCopy', 'Salvar cópia do quadro em PNG ou JPEG', () => handleSave('copy'))}>
-                <span>Salvar cópia PNG ou JPEG…</span>
-              </button>
-              <div className="dropdown-sep" />
-              <button role="menuitem"
-                className="dropdown-item"
-                {...bindCommand('menu:export', 'Exportar…', () => {
-                  setOpenMenu(null);
-                  setExportModalOpen(true);
-                })}
-              >
-                <span>Exportar…</span>
-              </button>
-              {infiniteCanvas && (
-                <button role="menuitem" className="dropdown-item"
-                  {...bindCommand('menu:exportView', 'Exportar área visível em PNG…', () => {
-                    setOpenMenu(null);
-                    void exportInfiniteView(projectName);
-                  })}>
-                  <span>Exportar área visível em PNG…</span>
-                </button>
-              )}
-            </TitleMenu>
-          </TitleMenu>
-
-          {/* Edit Menu */}
-          <TitleMenu name="edit" label="Editar" openMenu={openMenu} setOpenMenu={setOpenMenu}>
-            <TitleMenu label="Histórico">
-              <button role="menuitem"
-                className="dropdown-item"
-                disabled={!canUndo}
-                style={{ opacity: canUndo ? 1 : 0.45 }}
-                {...bindCommand('menu:undo', 'Desfazer', () => { undo(); setOpenMenu(null); }, !canUndo)}
-              >
-                <span>Desfazer</span><span style={{ color: '#888' }}>Ctrl+Z</span>
-              </button>
-              <button role="menuitem"
-                className="dropdown-item"
-                disabled={!canRedo}
-                style={{ opacity: canRedo ? 1 : 0.45 }}
-                {...bindCommand('menu:redo', 'Refazer', () => { redo(); setOpenMenu(null); }, !canRedo)}
-              >
-                <span>Refazer</span><span style={{ color: '#888' }}>Ctrl+Shift+Z</span>
-              </button>
-            </TitleMenu>
-
-            <TitleMenu label="Quadros">
-              <button role="menuitem" className="dropdown-item" {...bindCommand('menu:clear', 'Limpar quadro atual', () => { clearCurrentFrame(); setOpenMenu(null); })}>
-                <span>Limpar quadro atual</span>
-              </button>
-              <button role="menuitem" className="dropdown-item" {...bindCommand('menu:duplicate', 'Duplicar quadro', () => { duplicateFrameToNext(); setOpenMenu(null); })}>
-                <span>Duplicar quadro</span><span style={{ color: '#888' }}>F6</span>
-              </button>
-            </TitleMenu>
-          </TitleMenu>
-
-          {/* View Menu */}
-          <TitleMenu name="view" label="Exibir" openMenu={openMenu} setOpenMenu={setOpenMenu} width={254}>
-            <TitleMenu label="Painéis">
-
-              {panels.map(id=><button key={id} data-panel-toggle={id} role="menuitemcheckbox"
-                className="dropdown-item" aria-checked={!hidden.includes(id)}
-                {...bindCommand('panel:'+id, names[id], ()=>useLayoutStore.getState().reveal(workspace,id,!hidden.includes(id)))}>
-                <span>{names[id]}</span><span>{!hidden.includes(id)&&'✓'}</span>
-              </button>)}
-            </TitleMenu>
-
-            <TitleMenu label="Guias e animação">
-              <button role="menuitemcheckbox" aria-checked={onionSkin} className="dropdown-item" {...bindCommand('menu:toggle_onion', 'Onion Skin', () => { toggleOnionSkin(); setOpenMenu(null); }, false, 'toggle_onion')}>
-                <span>Onion Skin</span><span>{onionSkin ? '✓' : ''}</span>
-              </button>
-              <button role="menuitemcheckbox" aria-checked={lightTable} className="dropdown-item" {...bindCommand('menu:toggle_light_table', 'Light Table', () => { toggleLightTable(); setOpenMenu(null); }, false, 'toggle_light_table')}>
-                <span>Light Table</span><span>{lightTable ? '✓' : ''}</span>
-              </button>
-              <button role="menuitemcheckbox" aria-checked={showGrid} className="dropdown-item" {...bindCommand('menu:grid', 'Grade 12-Field', () => { toggleGrid(); setOpenMenu(null); })}>
-                <span>Grade 12-Field</span><span>{showGrid ? '✓' : ''}</span>
-              </button>
-              <button role="menuitemcheckbox" aria-checked={symmetryMode === 'vertical'} className="dropdown-item" {...bindCommand('menu:symmetry', 'Simetria', () => { toggleSymmetry(); setOpenMenu(null); })}>
-                <span>Simetria</span><span>{symmetryMode === 'vertical' ? '✓' : ''}</span>
-              </button>
-              <button role="menuitem"
-                className="dropdown-item"
-                {...bindCommand('menu:perspective', 'Régua de Perspectiva', () => {
-                  setPerspectiveMode(((perspectiveMode + 1) % 5) as 0 | 1 | 2 | 3 | 4);
-                  setOpenMenu(null);
-                })}
-              >
-                <span>Régua de Perspectiva</span>
-                <span style={{ color: perspectiveMode > 0 ? '#60a5fa' : '#888' }}>
-                  {perspectiveMode === 0 ? 'Off' : perspectiveMode === 4 ? 'Fisheye' : `${perspectiveMode}P`}
-                </span>
-              </button>
-              <div className="dropdown-sep" />
-              <button role="menuitemcheckbox" className="dropdown-item"
-                aria-checked={hasCameraLayer && cameraViewMode} disabled={!hasCameraLayer}
-                {...bindCommand('menu:cameraView', 'Visão da câmera', () => {
-                  toggleCameraViewMode();
-                  setOpenMenu(null);
-                }, !hasCameraLayer)}>
-                <span>Visão da câmera</span><span>{hasCameraLayer && cameraViewMode ? '✓' : ''}</span>
-              </button>
-              <button role="menuitemcheckbox" aria-checked={showCameraFrame} className="dropdown-item" {...bindCommand('menu:cameraFrame', 'Moldura de Câmera', () => { toggleCameraFrame(); setOpenMenu(null); })}>
-                <span>Moldura de Câmera</span><span>{showCameraFrame ? '✓' : ''}</span>
-              </button>
-              <button role="menuitemcheckbox" className="dropdown-item"
-                disabled={infiniteCanvas} aria-checked={!infiniteCanvas && showSafeArea}
-                {...bindCommand('menu:safeArea', 'Área segura (90%)', () => {
-                  toggleSafeArea();
-                  setOpenMenu(null);
-                }, infiniteCanvas)}>
-                <span>Área segura (90%)</span><span aria-hidden="true">{!infiniteCanvas && showSafeArea ? '✓' : ''}</span>
-              </button>
-            </TitleMenu>
-            <TitleMenu label="Referências e notas">
-              <button role="menuitem" className="dropdown-item" data-action="reference" {...bindCommand('menu:study', 'Referência 3D', () => { window.dispatchEvent(new Event('celsketch:edit-study')); setOpenMenu(null); })}>{hasStudy ? 'Editar referência 3D…' : 'Adicionar referência 3D…'}</button>
-              <button role="menuitemcheckbox" aria-checked={referenceWindowOpen} className="dropdown-item" {...bindCommand('menu:toggle_ref', 'Janela de Referência (Cena)', () => { toggleReferenceWindow(); setOpenMenu(null); }, false, 'toggle_ref')}>
-                <span>Janela de Referência (Cena)</span><span>{referenceWindowOpen ? '✓' : ''}</span>
-              </button>
-              <button role="menuitemcheckbox" aria-checked={notesPanelOpen} className="dropdown-item" {...bindCommand('menu:toggle_notes', 'Notas', () => { toggleNotesPanel(); setOpenMenu(null); }, false, 'toggle_notes')}>
-                <span>Notas ({formatShortcutLabel(shortcuts.toggle_notes)})</span><span>{notesPanelOpen ? '✓' : ''}</span>
-              </button>
-            </TitleMenu>
-            <TitleMenu label="Navegação">
-              <button role="menuitem" className="dropdown-item" {...bindCommand('menu:tool_wheel', 'Menu radial', () => { setOpenMenu(null); onOpenWheel(); }, false, 'tool_wheel')}><span>Menu radial</span><span>{formatShortcutLabel(shortcuts.tool_wheel)}</span></button>
-              <button role="menuitem" className="dropdown-item" {...bindCommand('menu:reset_view', 'Restaurar visualização', () => { resetView(); setOpenMenu(null); }, false, 'reset_view')}>
-                <span>Restaurar visualização</span><span style={{ color: '#888' }}>{formatShortcutLabel(shortcuts.reset_view)}</span>
-              </button>
-            </TitleMenu>
-          </TitleMenu>
-
-          {/* Insert / Scene Menu */}
-          <TitleMenu name="insert" label="Inserir" openMenu={openMenu} setOpenMenu={setOpenMenu} width={215}>
-            <TitleMenu label="Camadas e câmera">
-              <button role="menuitem" className="dropdown-item" {...bindCommand('menu:layer', 'Nova Camada de Desenho', () => { addLayer(); setOpenMenu(null); })}>
-                <span>Nova Camada de Desenho</span><span style={{ color: '#888' }}>Ctrl+R</span>
-              </button>
-              <button role="menuitem" className="dropdown-item" {...bindCommand('menu:camera', 'Câmera 2D Animável', () => { addCameraLayer(); setOpenMenu(null); })}>
-                <span>Câmera 2D Animável</span><span style={{ color: '#888' }}>{hasCameraLayer ? 'Selecionar' : '+'}</span>
-              </button>
-            </TitleMenu>
-
-            <TitleMenu label="Reprodução">
-              <button role="menuitem" className="dropdown-item" {...bindCommand('menu:toggle_play', 'Reproduzir / parar', () => { togglePlay(); setOpenMenu(null); }, false, 'toggle_play')}>
-                <span>Reproduzir / parar</span><span style={{ color: '#888' }}>{formatShortcutLabel(shortcuts.toggle_play)}</span>
-              </button>
-            </TitleMenu>
-          </TitleMenu>
-
-          {/* Filtros & Efeitos Menu */}
-          <TitleMenu name="filters" label="Filtros" openMenu={openMenu} setOpenMenu={setOpenMenu} width={260}>
-            <TitleMenu label="Cor e luz">
-              <button role="menuitem" className="dropdown-item" {...bindCommand('menu:hsv', 'Matiz e saturação…', () => { setHsvModalOpen(true); setOpenMenu(null); })}>
-                <span>Matiz e saturação…</span><span className="filter-shortcut">Ctrl+U</span>
-              </button>
-              <button role="menuitem" className="dropdown-item" {...bindCommand('menu:levels', 'Níveis…', () => { setLevelsModalOpen(true); setOpenMenu(null); })}>
-                <span>Níveis…</span><span className="filter-shortcut">Ctrl+L</span>
-              </button>
-            </TitleMenu>
-            <TitleMenu label="Efeitos">
-              <button role="menuitem" className="dropdown-item" {...bindCommand('menu:blur', 'Desfoque…', () => { setBlurModalOpen(true); setOpenMenu(null); })}>
-                <span>Desfoque…</span><span className="filter-shortcut">Ctrl+Shift+B</span>
-              </button>
-
-              <button role="menuitem" className="dropdown-item" {...bindCommand('menu:post', 'Pós-produção', () => { showPost(true); setOpenMenu(null); })}>
-                <span>Pós-produção</span>
-                <span style={{ color: postProcessActive ? '#60a5fa' : '#888', fontWeight: postProcessActive ? 600 : 400 }}>
-                  {postProcessActive ? 'Ativa' : ''}
-                </span>
-              </button>
-            </TitleMenu>
-          </TitleMenu>
-
-          <TitleMenu name="options" label="Opções" openMenu={openMenu} setOpenMenu={setOpenMenu} width={260}>
-            <TitleMenu label="Preferências">
-              <button role="menuitem" className="dropdown-item" {...bindCommand('menu:settings', 'Configurações e atalhos…', () => { setSettingsModalOpen(true); setOpenMenu(null); })}>
-                <span>Configurações e atalhos…</span>
-              </button>
-              <button role="menuitemcheckbox" aria-checked={autoSaveEnabled} className="dropdown-item"
-                {...bindCommand('menu:autoSave', 'Salvamento automático', () => { setAutoSaveEnabled(!autoSaveEnabled); setOpenMenu(null); })}>
-                <span>Salvamento automático ({autoSaveIntervalSec} s)</span>
-                <span aria-hidden="true">{autoSaveEnabled && '✓'}</span>
-              </button>
-            </TitleMenu>
-          </TitleMenu>
+          {renderProjectMenus(bindings, status, files)}
+          {renderWorkspaceMenus(bindings, status, workspace, hidden, shortcuts, hasStudy, onOpenWheel)}
         </div>
 
         {/* Center Scene Title */}

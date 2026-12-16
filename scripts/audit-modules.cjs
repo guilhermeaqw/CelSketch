@@ -149,12 +149,12 @@ if (require.main === module) {
   const files = inventory(root);
   files.sort((a, b) => b.lines - a.lines);
   for (const {file, lines} of files) {
-    if (lines < 300) break;
+    if (lines <= 300) break;
     const level = lines > 1000 ? 'priority' : lines >= 500 ? 'review' : 'check';
     console.log(level.padEnd(9), String(lines).padStart(5), file);
   }
   const cycles = findCycles(root, files);
   for (const cycle of cycles) console.error('Static cycle:', cycle);
   console.log(files.length, 'files checked,', cycles.length, 'static cycles');
-  if (cycles.length) process.exitCode = 1;
+  if (cycles.length || files.some(({ lines }) => lines > 300)) process.exitCode = 1;
 }

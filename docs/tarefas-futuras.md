@@ -2,9 +2,6 @@
 
 ## Pendentes
 
-### Arquitetura
-- [ ] Limitar cada arquivo a 300 linhas, separando responsabilidades e validando comportamento.
-
 ### Prioridade · Desempenho
 - [ ] Ampliar QA entre ferramentas e fluxos completos, incluindo seleção de camadas, sessões longas, falhas e uso de memória.
 - [ ] Validar sessões longas com mesa física, borracha e pincéis por nós.
@@ -98,6 +95,8 @@
 ---
 
 ## Concluídas
+
+- [x] Modularizar os arquivos acima de 300 linhas e validar o limite na auditoria e nos testes.
 
 - [x] Separar efeitos e composição final do renderizador de camadas.
 - [x] Mover recortes em várias camadas com Ctrl+T e desfazer em uma etapa.

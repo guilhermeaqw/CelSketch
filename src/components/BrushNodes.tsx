@@ -1,10 +1,11 @@
+import { useBrushNodeViewport } from './useBrushNodeViewport';
 import { stampChannels } from '../utils/stampLibrary';
 import { StampControls, slotY } from './StampControls';
 import { operations, type Operation } from '../utils/brushProgram';
 import { NodeParameter } from './NodeParameter';
 import { useBrushNodeLayout, wire } from './useBrushNodeLayout';
 import { AddBrushNode } from './AddBrushNode';
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Trash2, GripVertical, Link2, RotateCcw, Workflow, X } from 'lucide-react';
 import { useGraph, depends, removeNode, type BrushNode, usePressureCurve } from '../store/pressureCurves';
@@ -39,55 +40,11 @@ export default function BrushNodes({preset,erase,close}:{preset:BrushPresetId;er
   const [tip,setTip]=useState<Point|null>(null);
   const cable=useRef<{x:number;y:number;id:number;previous:number|null}>();
   const movedCable=useRef(false);
-  const scroll=useRef<HTMLDivElement>(null);
-  const [view,setView]=useState({x:0,y:0,z:1});
-  const [menu,showMenu]=useState<Point|null>(null);
-  const pan=useRef<{id:number;x:number;y:number}>();
-  function endPan(box:HTMLDivElement,id:number){
-    if(pan.current?.id!==id)return;
-    pan.current=undefined;
-    delete box.dataset.panning;
-    if(box.hasPointerCapture(id))box.releasePointerCapture(id);
-  }
-  const pointer=useRef<Point>();
-  const local=(x:number,y:number)=>({x:(x-view.x)/view.z,y:(y-view.y)/view.z});
-  function frame(){
-    const box=scroll.current!;
-    const left=Math.min(...pos.map(p=>p.x)),top=Math.min(...pos.map(p=>p.y));
-    const w=Math.max(...pos.map((p,i)=>p.x+width(i)))-left;
-    const h=Math.max(...pos.map((p,i)=>p.y+height(i)))-top;
-    const z=Math.max(.05,Math.min(1,(box.clientWidth-44)/w,(box.clientHeight-44)/h));
-    setView({x:(box.clientWidth-w*z)/2-left*z,y:(box.clientHeight-h*z)/2-top*z,z});
-  }
-  useLayoutEffect(()=>{
-    const box=scroll.current!;
-    function wheel(e:WheelEvent){
-      if((e.target as HTMLElement).closest('.node-picker'))return;
-      e.preventDefault();
-      if(pan.current||drag.current||cable.current)return;
-      const r=box.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;
-      setView(v=>{
-        const z=Math.max(.05,Math.min(3,v.z*Math.exp(-Math.sign(e.deltaY)*.14)));
-        return {z,x:x-(x-v.x)*z/v.z,y:y-(y-v.y)*z/v.z};
-      });
-    }
-    const releaseSpace=(e:KeyboardEvent)=>{
-      if(e.code==='Space')delete box.dataset.hand;
-    };
-    const reset=()=>{
-      delete box.dataset.hand;
-      if(pan.current)endPan(box,pan.current.id);
-    };
-    box.addEventListener('wheel',wheel,{passive:false});
-    window.addEventListener('keyup',releaseSpace,true);
-    window.addEventListener('blur',reset);
-    return ()=>{
-      box.removeEventListener('wheel',wheel);
-      window.removeEventListener('keyup',releaseSpace,true);
-      window.removeEventListener('blur',reset);
-    };
-  },[]);
   const drag=useRef<{id:number;start:Point;points:Point[]}>();
+  const isDragging = useCallback(() => Boolean(drag.current || cable.current), []);
+  const { scroll, pointer, pan, view, setView, menu, showMenu, local, frame, scrollEvents } =
+    useBrushNodeViewport({ pos, width, height, isDragging });
+
   const {linked,toggleLink}=usePressureCurve(preset,erase,true);
   const size=useHarmonyStore(s=>erase?s.eraserSize:s.brushSize);
   const opacity=useHarmonyStore(s=>erase?s.eraserOpacity:s.brushOpacity);
@@ -198,33 +155,7 @@ export default function BrushNodes({preset,erase,close}:{preset:BrushPresetId;er
     </header>
     <div ref={scroll} className="node-scroll" tabIndex={-1}
       style={{backgroundPosition:view.x+'px '+view.y+'px',backgroundSize:Math.max(7,17*view.z)+'px '+Math.max(7,17*view.z)+'px'}}
-      onContextMenu={e=>{
-        e.preventDefault();e.stopPropagation();
-        if((e.target as HTMLElement).closest('section,.node-picker'))return;
-        const r=e.currentTarget.getBoundingClientRect();
-        showMenu({x:e.clientX-r.left,y:e.clientY-r.top});
-      }}
-      onPointerDownCapture={e=>{
-        if(menu||pan.current||drag.current||cable.current)return;
-        const box=e.currentTarget;
-        const blank=!(e.target as Element).closest('section,.node-picker');
-        const primary=e.button===0&&e.isPrimary;
-        if(e.button!==1&&!(primary&&(box.dataset.hand||(blank&&e.pointerType==='pen'))))return;
-        e.preventDefault();e.stopPropagation();
-        box.focus({preventScroll:true});
-        box.setPointerCapture(e.pointerId);
-        pan.current={id:e.pointerId,x:e.clientX-view.x,y:e.clientY-view.y};
-        box.dataset.panning='true';
-      }}
-      onPointerMove={e=>{
-        const r=e.currentTarget.getBoundingClientRect();
-        pointer.current={x:e.clientX-r.left,y:e.clientY-r.top};
-        const p=pan.current;
-        if(p?.id===e.pointerId)setView({...view,x:e.clientX-p.x,y:e.clientY-p.y});
-      }}
-      onPointerUp={e=>endPan(e.currentTarget,e.pointerId)}
-      onPointerCancel={e=>endPan(e.currentTarget,e.pointerId)}
-      onLostPointerCapture={e=>endPan(e.currentTarget,e.pointerId)}>
+      {...scrollEvents}>
       <div className="node-board" style={{transform:'translate('+view.x+'px,'+view.y+'px) scale('+view.z+')'}}>
       <svg width="830" height="540" style={{overflow:"visible"}} aria-hidden>{links.map(([a,b,y],i)=>
         <path key={i} d={wire({x:pos[a].x+width(a),y:pos[a].y+19},

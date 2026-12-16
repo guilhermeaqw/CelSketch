@@ -1,3 +1,5 @@
+import { usePrimaryPointer } from './usePrimaryPointer';
+import { useSceneStrip } from './useSceneStrip';
 import { useAutoSave } from './useAutoSave';
 import { watchImages } from './components/canvasImages';
 import { watchCopies } from './components/editorClipboard';
@@ -8,15 +10,15 @@ import { RecentColors } from './components/RecentColors';
 import { QuickBrush } from './components/QuickBrush';
 import { EditorUpdateOffer } from './components/UpdateOffer';
 import { useActivityClock } from './store/useActivityClock';
+import { SceneTabs } from './SceneTabs';
 import { isWarmup } from './store/isWarmup';
-import { discardSceneRecovery } from './utils/projectSave';
 import type { RecoveryEntry } from './types/harmony';
 import { useStudio } from './store/illustration';
 import { IllustrationShelf } from './components/IllustrationShelf';
 import { FocusBrushControls } from './components/FocusBrushControls';
 import React, { Suspense, lazy, useEffect, useState } from 'react';
 import './DrawingChrome.css';
-import { Maximize2, Plus, X } from 'lucide-react';
+import { Maximize2 } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { TitleBar } from './components/TitleBar';
 import { ToolsBar } from './components/ToolsBar';
@@ -63,7 +65,6 @@ export const App: React.FC = () => {
   React.useEffect(watchRecordings,[]);
   const warmup = useHarmonyStore(isWarmup);
   const workspace = useStudio(s => s.workspace);
-  const pointer = React.useRef<{ x: number; y: number } | null>(null);
   const shortcutEditor=useCommandShortcuts();
   const [graphOpen,setGraphOpen]=useState(false);
   useEffect(()=>{
@@ -72,22 +73,8 @@ export const App: React.FC = () => {
     return ()=>window.removeEventListener('celsketch:layer-graph',show);
   },[]);
   const [wheelOrigin,setWheelOrigin] = useState<WheelOrigin | null>(null);
-  useEffect(() => {
-    const track = (e: PointerEvent) => {
-      if (e.isPrimary) pointer.current = { x:e.clientX, y:e.clientY };
-    };
-    const leave = (e: PointerEvent) => {
-      if (e.isPrimary && !e.relatedTarget) pointer.current = null;
-    };
-    window.addEventListener('pointermove',track,true);
-    window.addEventListener('pointerout',leave,true);
-    return () => {
-      window.removeEventListener('pointermove',track,true);
-      window.removeEventListener('pointerout',leave,true);
-    };
-  }, []);
+  const pointer = usePrimaryPointer();
   const [actionsHost,setActionsHost] = React.useState<HTMLDivElement|null>(null);
-  const sceneStrip = React.useRef<HTMLDivElement>(null);
   const [focused, setFocused] = useState(false);
   const [recoveries, setRecoveries] = useState<RecoveryEntry[]>([]);
   const [recovering, setRecovering] = useState(false);
@@ -127,22 +114,7 @@ export const App: React.FC = () => {
     }))
   );
 
-  React.useLayoutEffect(() => {
-    const strip = sceneStrip.current;
-    const active = strip?.querySelector<HTMLElement>('.panel-tab.active');
-    if (!strip || !active || focused) return;
-
-    const position = () => {
-      strip.style.setProperty('--scene-x', active.offsetLeft + 'px');
-      strip.style.setProperty('--scene-width', active.offsetWidth + 'px');
-      active.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-    };
-    position();
-    const observer = new ResizeObserver(position);
-    observer.observe(strip);
-    strip.querySelectorAll('.panel-tab').forEach(tab => observer.observe(tab));
-    return () => observer.disconnect();
-  }, [activeSceneId, focused, openScenes.length, showWelcome]);
+  const sceneStrip = useSceneStrip(activeSceneId, focused, openScenes.length, showWelcome);
 
   useReferenceSync(showWelcome, activeSceneId);
 
@@ -208,63 +180,15 @@ export const App: React.FC = () => {
       )}>
         <div className="center-pane">
           <div className="panel-tabs scene-header">
-            <div className="scene-strip" ref={sceneStrip} role="group" aria-label="Cenas abertas">
-              {openScenes.map((scene) => {
-                const isActive = scene.id === activeSceneId;
-                const tabDirty = isActive ? isDirty : scene.isDirty;
-                return (
-                  <div
-                    key={scene.id}
-                    onClick={() => switchSceneTab(scene.id)}
-                    className={`panel-tab ${isActive ? 'active' : ''}`}
-                  >
-                    <button
-                      className="scene-name"
-                      aria-pressed={isActive}
-                      title={scene.name + '.celsketch'}
-                    >
-                      <span>{scene.name}</span>
-                      {tabDirty && <b aria-label="Alterações não salvas">*</b>}
-                    </button>
-                    <button
-                      className="scene-close"
-                      aria-label={'Fechar cena ' + scene.name}
-                      onClick={async (e) => {
-                        e.stopPropagation();
-                        if (tabDirty) {
-                          const ok = window.confirm(
-                            `A cena "${scene.name}" tem alterações não salvas. Deseja fechar mesmo assim?`
-                          );
-                          if (!ok) return;
-                        }
-                        const api = window.harmonyAPI;
-                        const last = openScenes.length === 1 && api?.openLauncher && api.confirmClose;
-                        if (last) setReturningToLibrary(true);
-                        await (await import('./components/canvas/useTimelapseCapture')).flushRecording();
-                        closeSceneTab(scene.id);
-                        void discardSceneRecovery(scene.id).catch(console.warn).then(async () => {
-                          if (!last || useHarmonyStore.getState().openScenes.length) return;
-                          const result = await api.openLauncher!();
-                          if (result.ok && !useHarmonyStore.getState().openScenes.length) {
-                            await api.confirmClose!(false);
-                          }
-                        }).catch(console.warn).finally(() => setReturningToLibrary(false));
-                      }}
-                      title="Fechar cena"
-                    >
-                      <X size={11} />
-                    </button>
-                  </div>
-                );
-              })}
-              <button
-                onClick={() => useHarmonyStore.getState().setNewProjectModalOpen(true)}
-                title="Nova cena em nova aba (Ctrl+N)"
-                className="scene-add"
-              >
-                <Plus size={13} />
-              </button>
-            </div>
+            <SceneTabs
+              sceneStrip={sceneStrip}
+              openScenes={openScenes}
+              activeSceneId={activeSceneId}
+              isDirty={isDirty}
+              switchSceneTab={switchSceneTab}
+              closeSceneTab={closeSceneTab}
+              setReturningToLibrary={setReturningToLibrary}
+            />
             <div className="scene-actions" ref={setActionsHost}/>
             {!focused && <QuickBrush />}
             <button className="icon-btn focus-enter" onClick={() => setFocused(true)} title="Modo de desenho focado (F8)">
@@ -279,7 +203,6 @@ export const App: React.FC = () => {
             if (!state.showWelcome && !hasAnyBlockingModal(state) && !closeConfirmOpen) setWheelOrigin(origin);
           }} />
         </div>
-
       </PanelWorkspace>
       <Suspense fallback={null}>
         <LazyModalHost closeConfirmOpen={closeConfirmOpen} onCloseConfirm={() => setCloseConfirmOpen(false)} />

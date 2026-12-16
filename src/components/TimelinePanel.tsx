@@ -7,11 +7,11 @@ import { TimelineToolbar } from './timeline/TimelineToolbar';
 import { TimelineLayerHeader } from './timeline/TimelineLayerHeader';
 import { TimelineAudioRow } from './timeline/TimelineAudioRow';
 import { useTimelineViewport } from './timeline/useTimelineViewport';
-import { compositionOrder } from '../utils/adjustmentStack';
+import { useFollowPlayhead, useTimelineWheelZoom } from './timeline/useTimelineScroll';
+import { useTimelineRows } from './timeline/useTimelineRows';
 import { useStudio } from '../store/illustration';
 import { useLayoutStore } from '../store/panelLayout';
 import { useLayerDrag } from './useLayerDrag';
-import { usePanelLayers } from './LayerThumbnail';
 import './TimelinePanel.css';
 import { TimelineRuler, RULER_HEIGHT } from './timeline/TimelineRuler';
 import { useTimelineSelection } from './timeline/useTimelineSelection';
@@ -48,21 +48,7 @@ export const TimelinePanel = React.memo(function TimelinePanel({ hidden = false 
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const rulerRef = useRef<HTMLDivElement>(null);
 
-  const layers = usePanelLayers('timeline');
-  const clips = React.useMemo(() => {
-    const byChild = new Map<string, (typeof layers)[number]>();
-    const bases = new Set<string>();
-    let base: (typeof layers)[number] | undefined;
-    for (const item of compositionOrder(layers.filter(l => l.type !== 'camera').reverse())) {
-      if (!item.clippingMask) {
-        base = item.type === 'drawing' && !item.adjustment ? item : undefined;
-      } else if (base) {
-        byChild.set(item.id, base);
-        bases.add(base.id);
-      }
-    }
-    return { byChild, bases };
-  }, [layers]);
+  const { layers, clips, visibleRows } = useTimelineRows();
   const previewLayer = useHarmonyStore(s => hoverPreview
     ? s.layers.find(layer => layer.id === hoverPreview.layerId)
     : undefined);
@@ -106,27 +92,11 @@ export const TimelinePanel = React.memo(function TimelinePanel({ hidden = false 
     }))
   );
 
-
-  const { setTimelineCellWidth } = useHarmonyStore.getState();
-
   const activeLayer = layers.find((l) => l.id === activeLayerId);
 
   const { audioRef, triggerAudioScrub } = useTimelinePlayback({ audioTrack, currentFrame, fps, isPlaying });
 
-  // Native non-passive wheel listener for Ctrl+Wheel horizontal Timeline zoom (prevents Chromium page zoom)
-  useEffect(() => {
-    const scroller = scrollContainerRef.current;
-    if (!scroller) return;
-    const onWheel = (e: WheelEvent) => {
-      if (e.ctrlKey || e.metaKey) {
-        e.preventDefault();
-        const cur = useHarmonyStore.getState().timelineCellWidth;
-        setTimelineCellWidth(cur + (e.deltaY < 0 ? 3 : -3));
-      }
-    };
-    scroller.addEventListener('wheel', onWheel, { passive: false });
-    return () => scroller.removeEventListener('wheel', onWheel);
-  }, [setTimelineCellWidth]);
+  useTimelineWheelZoom(scrollContainerRef);
 
   const gestures = useTimelineGestures({
     hidden, rulerRef, currentFrame, totalFrames, timelineCellWidth, triggerAudioScrub,
@@ -136,24 +106,9 @@ export const TimelinePanel = React.memo(function TimelinePanel({ hidden = false 
     beginRuler, isScrubbing, draggingOnion, playStart, playEnd, resizingCel, movingCel
   } = gestures;
 
-  // Auto-Scroll Timeline horizontally via rAF to keep the red Playhead visible with ZERO synchronous layout thrash
-  useEffect(() => {
-    if (isScrubbing) return;
-    const id = window.requestAnimationFrame(() => {
-      const scroller = scrollContainerRef.current;
-      if (!scroller) return;
-      const playheadX = (currentFrame - 1) * timelineCellWidth;
-      const visibleTrackWidth = Math.max(60, scroller.clientWidth - layerColumnWidth);
-      const margin = Math.min(48, visibleTrackWidth * 0.2);
-
-      if (playheadX < scroller.scrollLeft + margin) {
-        scroller.scrollLeft = Math.max(0, playheadX - margin);
-      } else if (playheadX + timelineCellWidth > scroller.scrollLeft + visibleTrackWidth - margin) {
-        scroller.scrollLeft = playheadX + timelineCellWidth - visibleTrackWidth + margin;
-      }
-    });
-    return () => window.cancelAnimationFrame(id);
-  }, [currentFrame, timelineCellWidth, isScrubbing, layerColumnWidth]);
+  useFollowPlayhead({
+    scrollContainerRef, currentFrame, timelineCellWidth, isScrubbing, layerColumnWidth
+  });
 
   // Clear timeline focus when user clicks outside the Timeline panel
   useEffect(() => {
@@ -170,12 +125,6 @@ export const TimelinePanel = React.memo(function TimelinePanel({ hidden = false 
     scrollContainerRef, hidden, layerColumnWidth, timelineCellWidth, totalFrames
   });
   const { gridWidth, leftSpacerPx, visibleFrames } = viewport;
-
-  // Filter out children of collapsed folders
-  const visibleRows = React.useMemo(() => {
-    const collapsed = new Set(layers.filter(l => l.type === 'folder' && l.collapsed).map(l => l.id));
-    return layers.filter(layer => !layer.parentId || !collapsed.has(layer.parentId));
-  }, [layers]);
 
   const dragDuration = resizingCel?.duration ?? 0;
   return (

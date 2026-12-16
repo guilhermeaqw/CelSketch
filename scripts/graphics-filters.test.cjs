@@ -99,7 +99,7 @@ test('stage selection, fill and export resolve to their defining modules',()=>{
     }
     return imports;
   }
-  const stage = new Map(['createToolPress.tsx','createPaintPress.tsx','usePointerRelease.tsx','useStageBucket.ts']
+  const stage = new Map(['createToolPress.tsx','createPaintPress.tsx','usePointerRelease.tsx','finishStageFill.ts','useStageBucket.ts']
     .flatMap(name => [...importsOf('components/stage/' + name)]));
   for (const fn of ['performMagicWandPolygon','performFloodFill'])
     assert.equal(stage.get(fn),'../../utils/floodFill');

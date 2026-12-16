@@ -8,13 +8,10 @@ import type { useStageFeedback } from './useStageFeedback';
 import type { useStageRulers } from './useStageRulers';
 import { sameQuad } from '../canvas/perspectiveTransform';
 import { commitLiquifySessionToStroke } from '../../utils/liquifyUtils';
-import { interpolatePressure, taperedEndPressure } from '../canvas/penPressure';
-import { symmetryCopies } from '../../utils/symmetry';
+import { commitDraftStroke } from './commitDraftStroke';
 import { cloneQuad } from '../canvas/transformHelpers';
 import React, { useEffect, useCallback } from 'react';
-import { Stroke } from '../../types/harmony';
-import { performEncloseAndFill, performSmartBrushFill } from '../../utils/smartFill';
-import { getCachedImage } from '../../utils/layerResolver';
+import { finishStageFill } from './finishStageFill';
 type Inputs = {
   gesture: ReturnType<typeof useStrokeSession>;
   transformState: ReturnType<typeof useStageTransform>;
@@ -55,8 +52,7 @@ export function usePointerRelease({
     encloseActiveRef,
     enclosePointsRef,
     draftStrokeRef,
-    stabilizerCursorRef,
-    shiftLineAxisRef
+    stabilizerCursorRef
   } = gesture;
   const {
     transformActive,
@@ -73,40 +69,13 @@ export function usePointerRelease({
     cropMode,
     activeTool,
     setFrameStrokes,
-    captureTimelapseStep,
-    encloseMode,
-    layers,
-    activeLayerId,
-    bucketReference,
-    currentFrame,
-    canvasWidth,
-    canvasHeight,
-    activeColor,
-    bucketTolerance,
-    bucketExpand,
-    bucketCloseGap,
-    encloseBridgeLines,
-    encloseAutoRescueGap,
-    pushRecentColor,
-    addStroke,
-    activeArtLayer,
-    activeSwatch,
-    brushOpacity,
-    bucketBehind,
-    brushSmoothing,
-    usePressure,
-    symmetryMode,
-    symmetrySettings,
-    addStrokesBatch
+    captureTimelapseStep
   } = scene;
   const { setActiveCropHandle, setCropDragStart } = crop;
   const {
     isDraggingSelection,
     setIsDraggingSelection,
     setDragLastPt,
-    lassoClosed,
-    selectionPolys,
-    lassoInverted,
     freeLasso,
     setLassoPoints,
     setLassoClosed,
@@ -116,9 +85,8 @@ export function usePointerRelease({
     closeLassoAndSelect,
     commitPolyFill
   } = selection;
-  const { layerBitmapCacheRef, scheduleLivePaint, liveStrokeIdRef, liveStrokeRenderedCountRef } = surfaces;
-  const { showFillToast } = feedback;
-  const { connecting, lineAnchor, ellipseRuler } = ruler;
+  const { scheduleLivePaint, liveStrokeIdRef, liveStrokeRenderedCountRef } = surfaces;
+  const { ellipseRuler } = ruler;
 
   const handlePointerUp = (event: React.PointerEvent<HTMLCanvasElement>) => {
     if (activePointer.current !== event.pointerId) return;
@@ -175,122 +143,8 @@ export function usePointerRelease({
       setIsDrawing(false);
       return;
     }
-    if (activeTool === 'enclosefill' && encloseActiveRef.current) {
-      const poly = enclosePointsRef.current;
-      enclosePointsRef.current = [];
-      encloseActiveRef.current = false;
-      setIsDrawing(false);
-      if (poly.length >= 1) {
-        const outcome =
-          encloseMode === 'brush'
-            ? performSmartBrushFill(
-                layers,
-                activeLayerId,
-                bucketReference,
-                currentFrame,
-                canvasWidth,
-                canvasHeight,
-                poly,
-                activeColor,
-                bucketTolerance,
-                bucketExpand,
-                bucketCloseGap,
-                lassoClosed && selectionPolys.length > 0 ? selectionPolys : null,
-                lassoInverted
-              )
-            : poly.length >= 3
-              ? performEncloseAndFill(
-                  layers,
-                  activeLayerId,
-                  bucketReference,
-                  currentFrame,
-                  canvasWidth,
-                  canvasHeight,
-                  poly,
-                  activeColor,
-                  bucketTolerance,
-                  bucketExpand,
-                  bucketCloseGap,
-                  encloseBridgeLines,
-                  lassoClosed && selectionPolys.length > 0 ? selectionPolys : null,
-                  lassoInverted,
-                  encloseAutoRescueGap
-                )
-              : performSmartBrushFill(
-                  layers,
-                  activeLayerId,
-                  bucketReference,
-                  currentFrame,
-                  canvasWidth,
-                  canvasHeight,
-                  poly,
-                  activeColor,
-                  bucketTolerance,
-                  bucketExpand,
-                  bucketCloseGap,
-                  lassoClosed && selectionPolys.length > 0 ? selectionPolys : null,
-                  lassoInverted
-                );
-        if (outcome.fill) {
-          const fillRes = outcome.fill;
-          getCachedImage(fillRes.dataUrl);
-          for (const key of Array.from(layerBitmapCacheRef.current.keys())) {
-            if (key.startsWith(`${activeLayerId}:`)) {
-              layerBitmapCacheRef.current.delete(key);
-            }
-          }
-          pushRecentColor(activeColor);
-          addStroke(
-            {
-              id: `st-enclose-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-              tool: 'image',
-              artLayer: activeArtLayer,
-              swatchId: activeSwatch.id,
-              color: activeColor,
-              size: 1,
-              opacity: brushOpacity,
-              smoothing: 0,
-              points: [{ x: fillRes.x, y: fillRes.y }],
-              imageDataUrl: fillRes.dataUrl,
-              imageX: fillRes.x,
-              imageY: fillRes.y,
-              imageW: fillRes.w,
-              imageH: fillRes.h
-            },
-            bucketBehind
-          );
-          captureTimelapseStep();
-          showFillToast(outcome.message, true);
-        } else {
-          showFillToast(outcome.message, false);
-        }
-      }
-      scheduleLivePaint();
-      return;
-    }
-    if (activeTool === 'lassofill' && isDrawing) {
-      const polygon = freeLasso.current ?? [];
-      freeLasso.current = null;
-      setIsDrawing(false);
-      if (polygon.length >= 3) {
-        pushRecentColor(activeColor);
-        addStroke({
-          id: `st-lfill-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-          tool: 'fill',
-          artLayer: activeArtLayer,
-          swatchId: activeSwatch.id,
-          color: activeColor,
-          size: 1,
-          opacity: brushOpacity,
-          smoothing: 0,
-          points: polygon.map((p) => ({ x: p.x, y: p.y })),
-          filled: true
-        });
-        captureTimelapseStep();
-      }
-      setLassoPoints([]);
-      setLassoClosed(false);
-      return;
+    if ((activeTool === 'enclosefill' && encloseActiveRef.current) || (activeTool === 'lassofill' && isDrawing)) {
+      return finishStageFill(scene, gesture, selection, surfaces, feedback.showFillToast, activeTool);
     }
     if ((activeTool === 'lasso' || activeTool === 'rectselect' || activeTool === 'ellipseselect') && isDrawing) {
       setIsDrawing(false);
@@ -304,58 +158,7 @@ export function usePointerRelease({
     }
     const activeDraft = draftStrokeRef.current;
     if (isDrawing && activeDraft) {
-      // Smooth Stabilizer tail catch-up on pen-up: if EMA stabilizer lagged behind a fast flick,
-      // gently pull the final 3 tapered points toward the actual lift-off cursor so the tip lands where the artist intended!
-      const finalPoints = [...activeDraft.points];
-      const endTarget = stabilizerCursorRef.current;
-      if (
-        endTarget &&
-        brushSmoothing > 0 &&
-        !shiftLineAxisRef.current &&
-        (activeDraft.tool === 'brush' || activeDraft.tool === 'pencil' || activeDraft.tool === 'eraser') &&
-        finalPoints.length >= 2
-      ) {
-        const lastEmitted = finalPoints[finalPoints.length - 1];
-        const lagDist = Math.hypot(endTarget.x - lastEmitted.x, endTarget.y - lastEmitted.y);
-        if (lagDist > 1.5 && lagDist < 180) {
-          // Pull up to 65% of remaining stabilizer string with smoothly tapering pressure
-          const steps = Math.max(2, Math.min(6, Math.ceil((lagDist * 0.65) / 5)));
-          const p0 = lastEmitted.pressure ?? 1;
-          const pEnd = taperedEndPressure(p0, endTarget.pressure, usePressure);
-          for (let s = 1; s <= steps; s++) {
-            const frac = (s / steps) * 0.65;
-            finalPoints.push({
-              x: lastEmitted.x + (endTarget.x - lastEmitted.x) * frac,
-              y: lastEmitted.y + (endTarget.y - lastEmitted.y) * frac,
-              elapsedMs:
-                lastEmitted.elapsedMs === undefined
-                  ? undefined
-                  : lastEmitted.elapsedMs +
-                    ((endTarget.elapsedMs ?? lastEmitted.elapsedMs) - lastEmitted.elapsedMs) * frac,
-              pressure: interpolatePressure(p0, pEnd, s / steps)
-            });
-          }
-        }
-      }
-      // Freeze a clean copy before committing to store
-      const committed: Stroke = { ...activeDraft, points: finalPoints };
-      connecting.current = null;
-      lineAnchor.current =
-        finalPoints.length && ['brush', 'pencil', 'eraser'].includes(committed.tool)
-          ? { id: committed.id, point: finalPoints[finalPoints.length - 1] }
-          : null;
-      if (committed.tool !== 'eraser') {
-        pushRecentColor(committed.color);
-      }
-      // One undo step for the entire gesture.
-      const copies =
-        symmetryMode === 'none' ? [] : symmetryCopies(committed, symmetrySettings, canvasWidth, canvasHeight);
-      if (copies.length) {
-        addStrokesBatch([committed, ...copies], committed.tool === 'eraser');
-      } else {
-        addStroke(committed);
-      }
-      captureTimelapseStep();
+      commitDraftStroke(activeDraft, gesture, ruler, scene);
       ellipseRuler.append.current = null;
       draftStrokeRef.current = null;
       stabilizerCursorRef.current = null;

@@ -98,9 +98,9 @@ test('a class used only as a type is erased, extending it at runtime is not', t 
   assert.equal(findCycles(root).length, 1);
 });
 
-test('large modules require a documented responsibility review', () => {
+test('each source module stays within 300 lines', () => {
   const {inventory} = require('./audit-modules.cjs');
   const files = inventory(path.resolve(__dirname,'..'));
-  const unreviewed = files.filter(({lines}) => lines >= 500);
-  assert.deepEqual(unreviewed, [], 'Extract a responsibility or document the reviewed exception: '+JSON.stringify(unreviewed));
+  const unreviewed = files.filter(({lines}) => lines > 300);
+  assert.deepEqual(unreviewed, [], 'Extract a responsibility before merging: '+JSON.stringify(unreviewed));
 });
