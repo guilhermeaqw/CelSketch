@@ -3,10 +3,9 @@ import type { useStageSurfaces } from './useStageSurfaces';
 import type { createLayerPainter } from './createLayerPainter';
 import { viewportLayer } from '../canvas/infiniteView';
 import { applyAdjustment } from '../../utils/adjustmentStack';
-import { indexFrames, lowerBound } from '../../utils/frameIndex';
+import { onionFrames } from './onionFrames';
 import { Stroke, type DrawingLayer } from '../../types/harmony';
 import {
-  getEffectiveCelSourceFrame,
   isLayerEffectivelyVisible,
   getInterpolatedLayerTransform,
   withLayerMasks
@@ -79,11 +78,7 @@ export function createBandPainter(
       }
       if (!snapshot && onionSkin && !isPlaying && !layer.holdFrames) {
         // Drawing-aware Onion Skin: step through distinct drawn cels (works cleanly on 2s/3s & celDurations!)
-        const { drawn } = indexFrames(layer.frames);
-        const start = getEffectiveCelSourceFrame(layer, currentFrame) || currentFrame;
-        const pos = lowerBound(drawn, start);
-        const next = drawn[pos] === start ? pos + 1 : pos;
-        const prevSlice = drawn.slice(Math.max(0, pos - onionPrev), pos);
+        const { prevSlice, nextSlice } = onionFrames(layer, currentFrame, onionPrev, onionNext);
         for (let i = 0; i < prevSlice.length; i++) {
           const f = prevSlice[i];
           const stepDist = prevSlice.length - i;
@@ -107,7 +102,6 @@ export function createBandPainter(
           stageCtx.drawImage(bmp, -canvasWidth / 2, -canvasHeight / 2);
           stageCtx.restore();
         }
-        const nextSlice = drawn.slice(next, next + onionNext);
         for (let i = 0; i < nextSlice.length; i++) {
           const f = nextSlice[i];
           const stepDist = i + 1;

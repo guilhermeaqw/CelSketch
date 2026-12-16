@@ -144,7 +144,7 @@ function findCycles(base = root, files = inventory(base)) {
   return cycles;
 }
 
-module.exports = { findCycles };
+module.exports = { findCycles, inventory };
 if (require.main === module) {
   const files = inventory(root);
   files.sort((a, b) => b.lines - a.lines);

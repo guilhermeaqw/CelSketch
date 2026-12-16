@@ -11,7 +11,7 @@ process.chdir(path.resolve(__dirname,'..'));
 const base=process.argv[2]?require('node:child_process').execFileSync('git',['show',process.argv[2]+':'+file],{encoding:'utf8'}):fs.readFileSync('scripts/fixtures/ribbon-baseline.ts.txt','utf8');
 const current=fs.readFileSync(file,'utf8');
 const sources={};
-for(const name of ['brushGeometry','responseCurve','brushProgram']){
+for(const name of ['brushColor','brushTips','variableRibbon','brushGeometry','responseCurve','brushProgram']){
   sources[name]=fs.readFileSync('src/utils/'+name+'.ts','utf8');
 }
 sources.base=base;

@@ -1,7 +1,6 @@
-import {openProject} from '../utils/openProject';
 import {deleteReel} from '../store/recordings';
 import './TimelapseStudio.css';
-import { createPortal, flushSync } from 'react-dom';
+import { createPortal } from 'react-dom';
 import { LayoutDialog } from './LayoutDialog';
 import { Check, Images, Video } from 'lucide-react';
 import { useMenuCommands } from './useCommandShortcuts';
@@ -10,7 +9,7 @@ import './SceneActions.css';
 import { RecentProjectsDialog } from './RecentProjectsDialog';
 import { TitleMenu } from './TitleMenu';
 import { CommandPalette } from './CommandPalette';
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Minus,
   Square,
@@ -20,18 +19,15 @@ import {
   CheckSquare
 } from 'lucide-react';
 import { TitleBarPopovers } from './TitleBarPopovers';
-import { useShallow } from 'zustand/react/shallow';
 import { useHarmonyStore } from '../store/useHarmonyStore';
-import { hasActivePostProcess } from '../utils/postProcessUtils';
-import { parseExternalArtwork } from '../utils/importer';
 import { exportInfiniteView } from '../utils/exportInfiniteView';
 
-import { decodeAudioBufferTrack } from '../utils/appUtils';
-import { countPendingTasks } from '../utils/notesUtils';
-import { loadRecentPaths, saveProject, saveRecentPath } from '../utils/projectSave';
+import { useTitleBarStatus } from './useTitleBarStatus';
 import { useStudio } from '../store/illustration';
 
 import { formatShortcutLabel } from '../utils/shortcuts';
+import { useTitleBarMenus } from './useTitleBarMenus';
+import { useTitleProjectFiles } from './useTitleProjectFiles';
 
 const TimelapseStudio=React.lazy(()=>import('./TimelapseStudio'));
 export const TitleBar: React.FC<{
@@ -40,121 +36,27 @@ export const TitleBar: React.FC<{
   actionsHost: HTMLDivElement | null;
   commandsBlocked: boolean;
 }> = ({ onOpenWheel, onToggleFocus, commandsBlocked, actionsHost }) => {
-  const referenceButton = useRef<HTMLButtonElement>(null);
-  const restoreButton = useRef<HTMLButtonElement>(null);
-  const recordingButton=useRef<HTMLButtonElement>(null);
-  const [refMenu,setRefMenu]=useState<{left:number;top:number;focus:boolean}|null>(null);
-  const refDelay=useRef<number>();
-  function hideRefs(){
-    clearTimeout(refDelay.current);
-    setRefMenu(null);
-  }
-  function leaveRefs(){
-    clearTimeout(refDelay.current);
-    refDelay.current=window.setTimeout(()=>{
-      if (!document.activeElement?.closest('.scene-reference-options')) setRefMenu(null);
-    },180);
-  }
-  function revealRefs(button:HTMLButtonElement,delay:number){
-    if (commandsBlocked) return;
-    clearTimeout(refDelay.current);
-    if (!delay && restoreButton.current) {
-      restoreButton.current.focus();
-      return;
-    }
-    const rect=button.getBoundingClientRect();
-    refDelay.current=window.setTimeout(()=>{
-      setOpenMenu(null);
-      setOpenPopover(null);
-      setRefMenu({left:Math.max(8,Math.min(rect.right-184,window.innerWidth-192)),top:rect.bottom+4,focus:delay===0});
-    },delay);
-  }
   const shortcuts = useHarmonyStore(s => s.customShortcuts);
   const hasStudy = useHarmonyStore(s => Boolean(s.study));
   const [editingLayout,setEditingLayout] = useState<ProfileEdit>();
   const profiles=useLayoutStore(s=>s.profiles);
   const activeLayout=useLayoutStore(s=>s.active);
   const saveError=useLayoutStore(s=>s.saveError);
-  const editLayout=(operation:ProfileEdit)=>{ setOpenMenu(null); setEditingLayout(operation) };
   const workspace = useStudio(s => s.workspace);
-  const [openMenu, setOpenMenu] = useState<string | null>(null);
-  const [openPopover, setOpenPopover] = useState<{ kind: 'rec'; left: number; top: number } | null>(null);
-  const [recentProjects, setRecentProjects] = useState<string[]>(() => loadRecentPaths());
-  const [showRecents, setShowRecents] = useState(false);
   const [recProgress, setRecProgress] = useState<number | null>(null);
   const timelapseBusy = recProgress !== null;
-  const layoutRef = useRef<HTMLDivElement>(null);
 
   const hidden = useLayoutStore(s=>s[workspace].hidden);
   const showPost = (visible:boolean)=>useLayoutStore.getState().reveal(workspace,'post',!visible);
-  const menuRef = useRef<HTMLDivElement>(null);
-
-  const savingRef = useRef(false);
-
-  // Refresh Recent Projects whenever File menu opens so Ctrl+S / Ctrl+O / Explorer opens show up immediately
-  useEffect(() => {
-    if (openMenu === 'file') {
-      setRecentProjects(loadRecentPaths());
-    }
-  }, [openMenu]);
 
   const {
-    projectName,
-    projectPath,
-    infiniteCanvas,
-    canvasWidth,
-    canvasHeight,
-    showGrid,
-    perspectiveMode,
-    symmetryMode,
-    showCameraFrame,
-    showSafeArea,
-    cameraViewMode,
-    hasCameraLayer,
-    postProcessActive,
-    lightTable,
-    onionSkin,
-    rotation,
-    autoSaveEnabled,
-    autoSaveIntervalSec,
-    timelapseRecording,
-    timelapseRootDir,
-    timelapseCount,
-    referenceWindowOpen,
-    notesPanelOpen,
-    pendingSceneTasks,
-    canUndo,
-    canRedo
-  } = useHarmonyStore(
-    useShallow((s) => ({
-      projectName: s.projectName,
-      projectPath: s.projectPath,
-      infiniteCanvas: s.infiniteCanvas,
-      canvasWidth: s.canvasWidth,
-      canvasHeight: s.canvasHeight,
-      showGrid: s.showGrid,
-      perspectiveMode: s.perspectiveMode,
-      symmetryMode: s.symmetryMode,
-      showCameraFrame: s.showCameraFrame,
-      showSafeArea: s.showSafeArea,
-      cameraViewMode: s.cameraViewMode,
-      hasCameraLayer: s.layers.some((l) => l.type === 'camera' && l.visible),
-      postProcessActive: hasActivePostProcess(s.postProcess),
-      lightTable: s.lightTable,
-      onionSkin: s.onionSkin,
-      rotation: s.rotation,
-      autoSaveEnabled: s.autoSaveEnabled,
-      autoSaveIntervalSec: s.autoSaveIntervalSec,
-      timelapseRecording: s.timelapseRecording,
-      timelapseRootDir: s.timelapseRootDir,
-      timelapseCount: s.timelapseCount,
-      referenceWindowOpen: s.referenceWindowOpen,
-      notesPanelOpen: s.notesPanelOpen,
-      pendingSceneTasks: countPendingTasks(s.sceneNotes),
-      canUndo: s.undoStack.length > 0,
-      canRedo: s.redoStack.length > 0
-    }))
-  );
+    projectName, projectPath, infiniteCanvas, canvasWidth, canvasHeight,
+    showGrid, perspectiveMode, symmetryMode, showCameraFrame, showSafeArea,
+    cameraViewMode, hasCameraLayer, postProcessActive, lightTable, onionSkin,
+    rotation, autoSaveEnabled, autoSaveIntervalSec, timelapseRecording,
+    timelapseRootDir, timelapseCount, referenceWindowOpen, notesPanelOpen,
+    pendingSceneTasks, canUndo, canRedo
+  } = useTitleBarStatus();
 
   const {
     undo,
@@ -166,7 +68,6 @@ export const TitleBar: React.FC<{
     toggleNotesPanel,
     toggleSymmetry,
     setPerspectiveMode,
-    setAudioTrack,
     resetRotation,
     toggleGrid,
     toggleCameraFrame,
@@ -184,80 +85,24 @@ export const TitleBar: React.FC<{
     resetView,
     clearCurrentFrame,
     duplicateFrameToNext,
-    loadProjectData,
     addLayer,
-    importArtworkLayersBatch,
     togglePlay
   } = useHarmonyStore.getState();
 
-  useEffect(() => {
-    const handleClickOutside = (e: MouseEvent) => {
-      const target = e.target as HTMLElement | null;
-      if(!target?.closest('[data-ref-btn],.scene-reference-options')) hideRefs();
-      if (menuRef.current && target && !menuRef.current.contains(target) && !layoutRef.current?.contains(target)) {
-        setOpenMenu(null);
-      }
-      if (
-        target &&
-        !target.closest('[data-tb-popover]') &&
-        !target.closest('.scene-actions, .scene-reference-options')
-      ) {
-        setOpenPopover(null);
-      }
-    };
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        hideRefs();
-        setOpenMenu(null);
-        setOpenPopover(null);
-      }
-    };
-    window.addEventListener('mousedown', handleClickOutside);
-    window.addEventListener('keydown', handleKeyDown);
-    return () => {
-      window.removeEventListener('mousedown', handleClickOutside);
-      window.removeEventListener('keydown', handleKeyDown);
-    };
-  }, []);
+  const {
+    openMenu, setOpenMenu, openPopover, setOpenPopover, menuRef, layoutRef,
+    referenceButton, restoreButton, recordingButton, refMenu, refDelay,
+    hideRefs, revealRefs, leaveRefs, toggleRecordingMenu, referenceAction
+  } = useTitleBarMenus(actionsHost, commandsBlocked, referenceWindowOpen);
+  const {
+    recentProjects, showRecents, setShowRecents, handleSave, handleOpen,
+    handleOpenRecent, handleImportAudio, handleImportArtwork
+  } = useTitleProjectFiles(openMenu, () => setOpenMenu(null));
 
-  useEffect(() => {
-    const dismiss = () => { hideRefs(); setOpenPopover(null); };
-    if (!actionsHost || commandsBlocked) dismiss();
-    window.addEventListener('resize',dismiss);
-    return () => { clearTimeout(refDelay.current); window.removeEventListener('resize',dismiss); };
-  }, [actionsHost, commandsBlocked]);
-
-  const toggleRecordingMenu = () => {
-    hideRefs();
-    const rect = recordingButton.current?.getBoundingClientRect();
-    if (!rect) return;
-    setOpenMenu(null);
-    setOpenPopover(current => current ? null : {
-      kind: 'rec', left: Math.max(8, Math.min(rect.right - 250, window.innerWidth - 260)), top: rect.bottom + 5
-    });
-  };
-
+  const editLayout=(operation:ProfileEdit)=>{ setOpenMenu(null); setEditingLayout(operation) };
   const requestImage = (detail: 'open' | 'layer') => {
     setOpenMenu(null);
     window.dispatchEvent(new CustomEvent('celsketch:image', { detail }));
-  };
-
-  const referenceAction = async (restore: boolean) => {
-    hideRefs();
-    const api = window.harmonyAPI;
-    if (referenceWindowOpen || !api?.refOpenPopout) {
-      // The embedded board starts centered on mount.
-      if (restore && referenceWindowOpen) flushSync(() => toggleReferenceWindow());
-      if (restore || referenceWindowOpen) toggleReferenceWindow();
-      return;
-    }
-    try {
-      const result = restore ? await api.refOpenPopout() : await api.refClosePopout?.();
-      if (result?.ok) return;
-    } catch {
-      // A disconnected editor may no longer have a reference window.
-    }
-    window.alert(restore ? 'Não foi possível restaurar a janela de referências.' : 'Não foi possível fechar a janela de referências.');
   };
 
   const handleNewScene = () => {
@@ -267,111 +112,6 @@ export const TitleBar: React.FC<{
 
   const [preview,setPreview]=useState(false);
   useEffect(()=>{setPreview(false)},[projectName]);
-
-  const handleSave = async (mode: 'save' | 'saveAs' | 'copy') => {
-    setOpenMenu(null);
-    if (!window.harmonyAPI || savingRef.current) return;
-    savingRef.current = true;
-    try {
-      const result = await saveProject(mode);
-      if (result.status === 'error') window.alert('Erro ao salvar: ' + result.error);
-      if (result.status === 'saved' && result.recentPaths) setRecentProjects(result.recentPaths);
-    } catch (err) {
-      console.error(mode === 'saveAs' ? 'Save As failed:' : 'Save failed:', err);
-      window.alert('Falha ao salvar o arquivo.');
-    } finally {
-      savingRef.current = false;
-    }
-  };
-
-  const restoreProjectAudio = async (sceneId: string, wasAlreadyOpen: boolean, audioTrackPath?: string | null) => {
-    if (wasAlreadyOpen || !audioTrackPath || !window.harmonyAPI?.readAudioByPath) return;
-    const audioRes = await window.harmonyAPI.readAudioByPath(audioTrackPath);
-    if (!audioRes.canceled && audioRes.bytes && audioRes.name) {
-      const track = await decodeAudioBufferTrack(audioRes.bytes, audioRes.name, audioRes.filePath);
-      if (track) {
-        useHarmonyStore.getState().attachLoadedAudio(sceneId, track);
-      }
-    }
-  };
-
-  const handleOpen = async () => {
-    setOpenMenu(null);
-    if (window.harmonyAPI) {
-      const res = await window.harmonyAPI.openProject();
-      if (res.error) {
-        window.alert(`Erro ao abrir projeto: ${res.error}`);
-        return;
-      }
-      if (!res.canceled && (res.content || res.bytes)) {
-        try {
-          const parsed = await openProject(res);
-          const loaded = loadProjectData(parsed, res.filePath || null);
-          if (res.filePath) setRecentProjects(saveRecentPath(res.filePath));
-          await restoreProjectAudio(loaded.sceneId, loaded.wasAlreadyOpen, parsed.audioTrackPath);
-        } catch (err) {
-          console.error('Failed to parse project file', err);
-          window.alert('Arquivo de projeto inválido ou corrompido.');
-        }
-      }
-    }
-  };
-
-  const handleOpenRecent = async (filePath: string) => {
-    setOpenMenu(null);
-    if (!window.harmonyAPI) return;
-    const res = await window.harmonyAPI.openProjectByPath(filePath);
-    if (res.error) {
-      window.alert(`Não foi possível abrir o arquivo:\n${res.error}`);
-      return;
-    }
-    if (!res.canceled && (res.content || res.bytes)) {
-      try {
-        const parsed = await openProject(res);
-        const loaded = loadProjectData(parsed, filePath);
-        setRecentProjects(saveRecentPath(filePath));
-        setShowRecents(false);
-        await restoreProjectAudio(loaded.sceneId, loaded.wasAlreadyOpen, parsed.audioTrackPath);
-      } catch (err) {
-        console.error('Failed to parse recent project', err);
-        window.alert('Arquivo de projeto inválido ou corrompido.');
-      }
-    }
-  };
-
-  const handleImportAudio = async () => {
-    setOpenMenu(null);
-    if (!window.harmonyAPI) return;
-    const res = await window.harmonyAPI.importAudio();
-    if (!res.canceled && res.bytes && res.name) {
-      const track = await decodeAudioBufferTrack(res.bytes, res.name, res.filePath);
-      if (track) {
-        setAudioTrack(track);
-      } else {
-        window.alert('Não foi possível decodificar o arquivo de áudio selecionado.');
-      }
-    }
-  };
-
-  const handleImportArtwork = async () => {
-    setOpenMenu(null);
-    if (!window.harmonyAPI) return;
-    const res = await window.harmonyAPI.importExternal();
-    if (!res.canceled && res.bytes && res.ext && res.filePath) {
-      const fileName = res.filePath.split(/[\\/]/).pop() || 'Imported';
-      try {
-        const items = await parseExternalArtwork(fileName, res.ext, res.bytes);
-        if (items.length === 0) {
-          window.alert('Nenhuma camada/imagem encontrada nesse arquivo.');
-          return;
-        }
-        importArtworkLayersBatch(items);
-      } catch (err: any) {
-        console.error('Failed to import external artwork', err);
-        window.alert(`Erro ao importar arquivo: ${err?.message || 'formato não suportado'}`);
-      }
-    }
-  };
 
   const bindCommand=useMenuCommands(commandsBlocked || showRecents,()=>{setOpenMenu(null);setOpenPopover(null)});
   // Search-only commands use the same binding, validation and dispatch as menus.

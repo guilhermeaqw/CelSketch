@@ -1,34 +1,5 @@
-/* Desktop palette. Artwork, swatches and the red playhead keep their own colors. */
-:root {
-  --signal:#7eb7ff;
-  --violet:#b78dff;
-  --accent-gradient:linear-gradient(105deg,var(--signal),var(--violet));
-  --accent-marker:linear-gradient(180deg,var(--signal),var(--violet));
-  --selection-wash:color-mix(in srgb,var(--signal) 17%,transparent);
-  --violet-wash:color-mix(in srgb,var(--violet) 17%,transparent);
-  --selection-edge:color-mix(in srgb,var(--violet) 48%,transparent);
-  --selection-gradient:linear-gradient(105deg,var(--selection-wash),var(--violet-wash));
-}
-:root:not([data-theme=light]) {
-  --bg-app:#121214;
-  --bg-panel:#202023;
-  --bg-panel-header:#27272a;
-  --bg-toolbar:#19191c;
-  --bg-input:#151516;
-  --border-dark:#121213;
-  --border-light:#39393a;
-  --text-main:#f2f2ef;
-  --text-muted:#acacaf;
-  --accent-blue:#8ba6ff;
-  --studio-line:#333334;
-  --studio-selected:#333337;
-}
-:root[data-theme=light] {
-  --signal:#1f59c6;
-  --violet:#7031c9;
-  --accent-blue:#4452c0;
-  --studio-selected:#e5e5fb;
-}
+@import './styles/graphitePalette.css';
+
 :root :is(button,input,select,summary,[tabindex]):focus-visible { outline-color:var(--signal); }
 :root .title-bar, :root .status-bar, :root .tools-rail { background:var(--bg-toolbar); color:var(--text-main); }
 :root .title-bar { border-bottom-color:var(--studio-line); }

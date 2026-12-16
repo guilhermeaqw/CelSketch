@@ -7,17 +7,13 @@ const { stripTypeScriptTypes } = require('node:module');
 const { nextRecordingStep } = require('../electron/recordingSteps.ts');
 
 // Exercise the actual IPC callbacks without starting Electron or reading dist.
-const source = require('node:fs').readFileSync(require.resolve('../electron/main.ts'), 'utf8');
+const source = require('node:fs').readFileSync(require.resolve('../electron/fileIpc.ts'), 'utf8');
 const handlers = {};
-for (const name of ['file:getNextStepNumber', 'file:writeFrameToDir']) {
-  const start = source.indexOf("ipcMain.handle('" + name + "'");
-  assert.notEqual(start, -1);
-  const handler = source.slice(start, source.indexOf('\n});', start) + 4);
-  const sanitize = source.match(/function sanitizeFilename\([^]*?\n\}/)[0];
-  const register = new Function('ipcMain','nextRecordingStep','fsp','path',
-    stripTypeScriptTypes(sanitize + '\n' + handler));
-  register({handle: (key, fn) => handlers[key] = fn}, nextRecordingStep, fs, path);
-}
+const frames = require('node:fs').readFileSync(require.resolve('../electron/frameIpc.ts'), 'utf8');
+const sanitize = source.match(/function sanitizeFilename\([^]*?\n\}/)[0];
+const register = new Function('ipcMain','nextRecordingStep','fsp','path',
+  stripTypeScriptTypes(sanitize + '\n' + frames.slice(frames.indexOf('function registerFrameIpc')) + '\nregisterFrameIpc(sanitizeFilename);'));
+register({handle: (key, fn) => handlers[key] = fn}, nextRecordingStep, fs, path);
 
 async function setup(t) {
   const dirPath = await fs.mkdtemp(path.join(os.tmpdir(), 'rec-steps-'));

@@ -4,7 +4,7 @@ const {registerHooks} = require('node:module');
 const hook = registerHooks({
   resolve(spec, context, next) {
     if (spec === '../../utils/canvasRenderer') return next('data:text/javascript,export function renderStroke(ctx,s){ctx.drawn.push(s)}', context);
-    if (['./visualStroke','../../utils/brushGeometry'].includes(spec)) return next(spec+'.ts',context);
+    if (['./visualStroke','./brushColor','./brushTips','./variableRibbon','../../utils/brushGeometry'].includes(spec)) return next(spec+'.ts',context);
     return next(spec,context);
   }
 });

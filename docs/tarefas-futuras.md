@@ -2,7 +2,11 @@
 
 ## Pendentes
 
+### Próxima etapa após publicar a 1.26.65
+- [ ] Limitar cada arquivo a 300 linhas, separando responsabilidades e validando comportamento.
+
 ### Prioridade · Desempenho
+- [ ] Ampliar QA entre ferramentas e fluxos completos, incluindo seleção de camadas, sessões longas, falhas e uso de memória.
 - [ ] Validar sessões longas com mesa física, borracha e pincéis por nós.
 - [ ] Verificar salvamento e REC em disco físico lento.
 - [ ] Reduzir espera do balde 4K sem prévia.
@@ -13,6 +17,7 @@
 - [ ] Simplificar a lateral de pincéis, propriedades e cor. Ampliar editor, usar ícone para nós e tirar texto e pincéis irrelevantes da borracha.
 - [ ] Revisar pistas visuais de interação e permitir configurar atalhos e favoritos da roda pelo botão direito.
 - [ ] Listar camadas vazias sob demanda e mostrar a base do recorte na própria linha.
+- [ ] Prioridade após modularização — usar o gradiente azul e roxo do CelSketch na seleção e nos controles ativos de Camadas, com contraste discreto nos dois temas.
 - [ ] Usar miniaturas quadradas, seleção discreta e menu de contexto para alternar conteúdo ou tela inteira. Expor duplicar e retirar reticências.
 - [ ] Excluir pasta com conteúdo e separar Desagrupar, avaliando Ctrl+U sem conflito com ajustes.
 - [ ] Restringir preenchimento inteligente ao laço ou pincel.

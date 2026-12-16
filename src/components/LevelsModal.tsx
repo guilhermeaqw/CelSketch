@@ -1,41 +1,25 @@
-import React, { useEffect, useState, useRef, useCallback } from 'react';
+import { LevelsControls } from './LevelsControls';
+import { useFilterShortcuts } from './useFilterShortcuts';
+import React, { useEffect, useState, useCallback } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { SlidersHorizontal, X, Check, RotateCcw, Eye, EyeOff, Lock } from 'lucide-react';
 import { useHarmonyStore } from '../store/useHarmonyStore';
-import { getEffectiveFrameStrokes, renderStroke } from '../utils/canvasRenderer';
+import { useFilterTarget } from './useFilterTarget';
+import { useFilterPanelDrag } from './useFilterPanelDrag';
 import { applyLevelsToCanvas, DEFAULT_LEVELS, isNoopLevels } from '../utils/levelsUtils';
-import { getSelectionBounds, traceSelectionPath } from '../utils/selectionUtils';
 
 export const LevelsModal: React.FC = () => {
   const {
     levelsModalOpen,
     setLevelsModalOpen,
     setLevelsPreview,
-    applyLayerLevels,
-    layers,
-    activeLayerId,
-    currentFrame,
-    canvasWidth,
-    canvasHeight,
-    activeSelectionPoly,
-    activeSelectionPolys,
-    activeSelectionInverted,
-    addStrokesBatch
+    applyLayerLevels
   } = useHarmonyStore(
     useShallow((s) => ({
       levelsModalOpen: s.levelsModalOpen,
       setLevelsModalOpen: s.setLevelsModalOpen,
       setLevelsPreview: s.setLevelsPreview,
-      applyLayerLevels: s.applyLayerLevels,
-      layers: s.layers,
-      activeLayerId: s.activeLayerId,
-      currentFrame: s.currentFrame,
-      canvasWidth: s.canvasWidth,
-      canvasHeight: s.canvasHeight,
-      activeSelectionPoly: s.activeSelectionPoly,
-      activeSelectionPolys: s.activeSelectionPolys,
-      activeSelectionInverted: s.activeSelectionInverted,
-      addStrokesBatch: s.addStrokesBatch
+      applyLayerLevels: s.applyLayerLevels
     }))
   );
 
@@ -46,13 +30,12 @@ export const LevelsModal: React.FC = () => {
   const [contrast, setContrast] = useState(DEFAULT_LEVELS.contrast);
   const [previewEnabled, setPreviewEnabled] = useState(true);
   const [allFrames, setAllFrames] = useState(false);
-  const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
-  const dragRef = useRef<{ startX: number; startY: number; origX: number; origY: number } | null>(null);
-  const panelRef = useRef<HTMLDivElement | null>(null);
+  const { pos, panelRef, handleHeaderPointerDown, handleHeaderPointerMove, handleHeaderPointerUp } =
+    useFilterPanelDrag(332, 120);
 
-  const activeLayer = layers.find((l) => l.id === activeLayerId);
+  const { activeLayer, currentFrame, hasSelection, activeSelectionInverted, applySelection } =
+    useFilterTarget(allFrames);
   const isBlocked = !activeLayer || activeLayer.locked || activeLayer.type === 'folder' || activeLayer.type === 'camera';
-  const hasSelection = Boolean(activeSelectionPoly && activeSelectionPoly.length >= 3 && !allFrames);
   const adj = { blackPoint, gamma, whitePoint, brightness, contrast };
   const isNoop = isNoopLevels(adj);
 
@@ -98,141 +81,28 @@ export const LevelsModal: React.FC = () => {
       return;
     }
 
-    const selPolys =
-      activeSelectionPolys && activeSelectionPolys.length > 0
-        ? activeSelectionPolys
-        : activeSelectionPoly && activeSelectionPoly.length >= 3
-          ? [activeSelectionPoly]
-          : [];
-
-    if (hasSelection && selPolys.length > 0 && activeLayer) {
-      const strokes = getEffectiveFrameStrokes(activeLayer, currentFrame);
-      const full = document.createElement('canvas');
-      full.width = canvasWidth;
-      full.height = canvasHeight;
-      const fctx = full.getContext('2d');
-      if (fctx) {
-        for (const st of strokes) renderStroke(fctx, st);
-        const filtered = document.createElement('canvas');
-        applyLevelsToCanvas(full, filtered, { blackPoint, gamma, whitePoint, brightness, contrast });
-
-        const bounds = getSelectionBounds(selPolys, activeSelectionInverted, canvasWidth, canvasHeight);
-        if (bounds) {
-          const bx = Math.max(0, Math.floor(bounds.minX) - 2);
-          const by = Math.max(0, Math.floor(bounds.minY) - 2);
-          const bw = Math.min(canvasWidth - bx, Math.ceil(bounds.maxX - bx) + 4);
-          const bh = Math.min(canvasHeight - by, Math.ceil(bounds.maxY - by) + 4);
-          if (bw > 0 && bh > 0) {
-            const cut = document.createElement('canvas');
-            cut.width = bw;
-            cut.height = bh;
-            const cctx = cut.getContext('2d');
-            if (cctx) {
-              cctx.save();
-              traceSelectionPath(cctx, selPolys, activeSelectionInverted, canvasWidth, canvasHeight, bx, by);
-              cctx.clip('evenodd');
-              cctx.drawImage(filtered, -bx, -by);
-              cctx.restore();
-              const dataUrl = cut.toDataURL('image/png');
-              const eraseMask = {
-                id: `lvl-erase-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-                tool: 'erase_poly' as const,
-                artLayer: 'LA' as const,
-                swatchId: 'sw-black',
-                color: '#000000',
-                size: 1,
-                opacity: 1,
-                smoothing: 0,
-                points: selPolys[0].map((p) => ({ x: p.x, y: p.y })),
-                extraPolys: selPolys.length > 1 ? selPolys.slice(1).map((poly) => poly.map((p) => ({ x: p.x, y: p.y }))) : undefined,
-                inverted: activeSelectionInverted || undefined
-              };
-              const filteredImg = {
-                id: `lvl-img-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-                tool: 'image' as const,
-                artLayer: 'LA' as const,
-                swatchId: 'sw-black',
-                color: '#000000',
-                size: 1,
-                opacity: 1,
-                smoothing: 0,
-                points: [],
-                imageDataUrl: dataUrl,
-                imageX: bx,
-                imageY: by,
-                imageW: bw,
-                imageH: bh
-              };
-              addStrokesBatch([eraseMask, filteredImg], true, true);
-            }
-          }
-        }
-      }
-      setLevelsPreview(null);
-      setLevelsModalOpen(false);
-      return;
+    if (hasSelection) {
+      applySelection('lvl', (source, output) => applyLevelsToCanvas(source, output, { blackPoint, gamma, whitePoint, brightness, contrast }));
+    } else {
+      applyLayerLevels({ blackPoint, gamma, whitePoint, brightness, contrast }, allFrames);
     }
-
-    applyLayerLevels({ blackPoint, gamma, whitePoint, brightness, contrast }, allFrames);
-    setLevelsPreview(null);
-    setLevelsModalOpen(false);
+    handleClose();
   }, [
     isBlocked,
     isNoop,
     hasSelection,
-    activeSelectionPoly,
-    activeSelectionPolys,
-    activeSelectionInverted,
-    activeLayer,
-    currentFrame,
-    canvasWidth,
-    canvasHeight,
+    applySelection,
     blackPoint,
     gamma,
     whitePoint,
     brightness,
     contrast,
     allFrames,
-    addStrokesBatch,
     applyLayerLevels,
-    setLevelsPreview,
-    setLevelsModalOpen,
     handleClose
   ]);
 
-  useEffect(() => {
-    if (!levelsModalOpen) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        e.stopPropagation();
-        handleClose();
-      } else if (e.key === 'Enter') {
-        e.preventDefault();
-        e.stopPropagation();
-        handleApply();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown, true);
-    return () => window.removeEventListener('keydown', onKeyDown, true);
-  }, [levelsModalOpen, handleClose, handleApply]);
-
-  const handleHeaderPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if ((e.target as HTMLElement).closest('button')) return;
-    const rect = panelRef.current?.getBoundingClientRect();
-    if (!rect) return;
-    dragRef.current = { startX: e.clientX, startY: e.clientY, origX: rect.left, origY: rect.top };
-    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-  };
-  const handleHeaderPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!dragRef.current) return;
-    const nextX = Math.max(8, Math.min(window.innerWidth - 332, dragRef.current.origX + (e.clientX - dragRef.current.startX)));
-    const nextY = Math.max(40, Math.min(window.innerHeight - 120, dragRef.current.origY + (e.clientY - dragRef.current.startY)));
-    setPos({ x: nextX, y: nextY });
-  };
-  const handleHeaderPointerUp = () => {
-    dragRef.current = null;
-  };
+  useFilterShortcuts(levelsModalOpen, handleClose, handleApply);
 
   if (!levelsModalOpen) return null;
 
@@ -330,92 +200,18 @@ export const LevelsModal: React.FC = () => {
           )}
         </div>
 
-        {/* Sombras (Black Point) */}
-        <div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 3 }}>
-            <span>Sombras (Preto)</span>
-            <span style={{ fontFamily: 'monospace', color: '#fbbf24' }}>{blackPoint}</span>
-          </div>
-          <input
-            type="range"
-            min={0}
-            max={Math.max(0, whitePoint - 5)}
-            value={blackPoint}
-            onChange={(e) => setBlackPoint(Number(e.target.value))}
-            onDoubleClick={() => setBlackPoint(0)}
-            style={{ width: '100%', accentColor: '#f59e0b' }}
-          />
-        </div>
-
-        {/* Meios-tons (Gamma) */}
-        <div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 3 }}>
-            <span>Meios-tons (Gamma)</span>
-            <span style={{ fontFamily: 'monospace', color: '#fbbf24' }}>{gamma.toFixed(2)}</span>
-          </div>
-          <input
-            type="range"
-            min={25}
-            max={300}
-            value={Math.round(gamma * 100)}
-            onChange={(e) => setGamma(Number(e.target.value) / 100)}
-            onDoubleClick={() => setGamma(1)}
-            style={{ width: '100%', accentColor: '#f59e0b' }}
-          />
-        </div>
-
-        {/* Altas Luzes (White Point) */}
-        <div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 3 }}>
-            <span>Altas Luzes (Branco)</span>
-            <span style={{ fontFamily: 'monospace', color: '#fbbf24' }}>{whitePoint}</span>
-          </div>
-          <input
-            type="range"
-            min={Math.min(255, blackPoint + 5)}
-            max={255}
-            value={whitePoint}
-            onChange={(e) => setWhitePoint(Number(e.target.value))}
-            onDoubleClick={() => setWhitePoint(255)}
-            style={{ width: '100%', accentColor: '#f59e0b' }}
-          />
-        </div>
-
-        <div style={{ height: 1, background: '#323640', margin: '2px 0' }} />
-
-        {/* Brilho */}
-        <div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 3 }}>
-            <span>Brilho</span>
-            <span style={{ fontFamily: 'monospace', color: '#93c5fd' }}>{brightness > 0 ? `+${brightness}` : brightness}</span>
-          </div>
-          <input
-            type="range"
-            min={-100}
-            max={100}
-            value={brightness}
-            onChange={(e) => setBrightness(Number(e.target.value))}
-            onDoubleClick={() => setBrightness(0)}
-            style={{ width: '100%', accentColor: '#3b82f6' }}
-          />
-        </div>
-
-        {/* Contraste */}
-        <div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 3 }}>
-            <span>Contraste</span>
-            <span style={{ fontFamily: 'monospace', color: '#93c5fd' }}>{contrast > 0 ? `+${contrast}` : contrast}</span>
-          </div>
-          <input
-            type="range"
-            min={-100}
-            max={100}
-            value={contrast}
-            onChange={(e) => setContrast(Number(e.target.value))}
-            onDoubleClick={() => setContrast(0)}
-            style={{ width: '100%', accentColor: '#3b82f6' }}
-          />
-        </div>
+        <LevelsControls
+          blackPoint={blackPoint}
+          gamma={gamma}
+          whitePoint={whitePoint}
+          brightness={brightness}
+          contrast={contrast}
+          setBlackPoint={setBlackPoint}
+          setGamma={setGamma}
+          setWhitePoint={setWhitePoint}
+          setBrightness={setBrightness}
+          setContrast={setContrast}
+        />
 
         <label style={{ display: 'flex', alignItems: 'center', gap: 7, cursor: 'pointer', color: '#d1d5db' }}>
           <input type="checkbox" checked={allFrames} onChange={(e) => setAllFrames(e.target.checked)} />

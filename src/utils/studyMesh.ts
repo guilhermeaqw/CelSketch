@@ -1,61 +1,17 @@
 import type { Limb, Study, Vec } from '../types/study';
+import {
+  add, createStudyGeometry, cross, dot, mul, rad, sub, turn, unit, type Ring
+} from './studyGeometry';
 
-const rad = Math.PI / 180;
-const add = (a: Vec, b: Vec): Vec => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
-const mul = (a: Vec, k: number): Vec => [a[0] * k, a[1] * k, a[2] * k];
-const sub = (a: Vec, b: Vec) => add(a, mul(b, -1));
-const dot = (a: Vec, b: Vec) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const cross = (a: Vec, b: Vec): Vec => [
-  a[1] * b[2] - a[2] * b[1],
-  a[2] * b[0] - a[0] * b[2],
-  a[0] * b[1] - a[1] * b[0],
-];
-const unit = (a: Vec) => mul(a, 1 / (Math.hypot(...a) || 1));
-function turn([x, y, z]: Vec, yaw: number, pitch: number): Vec {
-  const a = yaw * rad,
-    b = pitch * rad,
-    depth = z * Math.cos(a) - x * Math.sin(a);
-  return [
-    x * Math.cos(a) + z * Math.sin(a),
-    y * Math.cos(b) - depth * Math.sin(b),
-    y * Math.sin(b) + depth * Math.cos(b),
-  ];
-}
 export function dragVector(dx: number, dy: number, s: Study): Vec {
   return turn(turn([dx, dy, 0], 0, -s.pitch), -s.yaw, 0);
 }
-type Ring = [number, number, number, number]; // height, width, depth, forward offset
-type Face = { points: Vec[]; tone: number };
+
 type Anchor = { id: Limb | 'head' | 'torso'; pos: Vec };
 export function studyMesh(s: Study) {
-  const faces: Face[] = [],
-    handles: Anchor[] = [];
-  function rings(
-    rows: Ring[],
-    origin: Vec,
-    scale: number,
-    tone: number,
-    angle = 0,
-    segments = 12,
-  ) {
-    const loops = rows.map(([y, w, d, z]) =>
-      Array.from({ length: segments }, (_, i) => {
-        const a = (2 * Math.PI * i) / segments;
-        return add(
-          origin,
-          mul(turn([Math.sin(a) * w, y, z + Math.cos(a) * d], angle, 0), scale),
-        );
-      }),
-    );
-    for (let r = 1; r < loops.length; r++)
-      for (let i = 0; i < segments; i++) {
-        const n = (i + 1) % segments;
-        faces.push({
-          points: [loops[r - 1][i], loops[r - 1][n], loops[r][n], loops[r][i]],
-          tone,
-        });
-      }
-  }
+  const { faces, rings, segment } = createStudyGeometry();
+  const handles: Anchor[] = [];
+
   function head(origin: Vec, k: number, angle: number) {
     const part = (
       rows: Ring[],
@@ -183,35 +139,7 @@ export function studyMesh(s: Study) {
       178,
     );
   }
-  function segment(a: Vec, b: Vec, width: number, end: number, tone: number) {
-    const axis = unit(sub(b, a)),
-      u = unit(cross(axis, Math.abs(axis[2]) > 0.9 ? [0, 1, 0] : [0, 0, 1])),
-      v = cross(axis, u);
-    const loops = [
-      [0, width * 0.72],
-      [0.18, width],
-      [0.72, (width + end) / 2],
-      [1, end],
-    ].map(([t, r]) =>
-      Array.from({ length: 10 }, (_, i) =>
-        add(
-          add(a, mul(sub(b, a), t)),
-          add(
-            mul(u, r * Math.cos((i * Math.PI) / 5)),
-            mul(v, r * Math.sin((i * Math.PI) / 5)),
-          ),
-        ),
-      ),
-    );
-    for (let j = 1; j < loops.length; j++)
-      for (let i = 0; i < 10; i++) {
-        const n = (i + 1) % 10;
-        faces.push({
-          points: [loops[j - 1][i], loops[j][i], loops[j][n], loops[j - 1][n]],
-          tone,
-        });
-      }
-  }
+
   if (s.model === 'head') head([0, 0.08, 0], 1, 0);
   else {
     const lean = s.lean * rad;

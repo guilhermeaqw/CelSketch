@@ -1,16 +1,13 @@
+import { RefWindowHeading, type WindowHeadingProps } from './RefWindowHeading';
 import React from 'react';
 import {
   ImagePlus,
   Pipette,
   Trash2,
-  X,
   FlipHorizontal2,
   RotateCcw,
   RotateCw,
   Type,
-  ExternalLink,
-  Pin,
-  PinOff,
   Group,
   Ungroup,
   LayoutGrid,
@@ -19,9 +16,7 @@ import {
   Pencil,
   Spline,
   ListChecks,
-  Contrast,
-  Minus,
-  Square
+  Contrast
 } from 'lucide-react';
 import { NOTE_PALETTE, type RefItem } from './types';
 
@@ -33,22 +28,17 @@ const boardTools = [
   { id: 'connect', label: 'Conectar', Icon: Spline }
 ] as const;
 
-export interface RefToolbarProps {
+export interface RefToolbarProps extends WindowHeadingProps {
   onChecklist: () => void;
   boardTool: BoardTool;
   onBoardTool: (t: BoardTool) => void;
-  standalone: boolean;
-  sceneName?: string;
   selectedCount: number;
   selectedHasGrouped: boolean;
   selectedRotation: number | null;
   singleSelectedText: RefItem | null;
   dropperMode: boolean;
   grayscaleBoard: boolean;
-  winOpacity: number;
-  alwaysOnTop: boolean;
   fileInputRef: React.RefObject<HTMLInputElement>;
-  onStartWindowDrag: (e: React.PointerEvent) => void;
   onReadFiles: (files: FileList) => void;
   onAddTextNote: () => void;
   onToggleDropper: () => void;
@@ -61,10 +51,6 @@ export interface RefToolbarProps {
   onDeleteSelected: () => void;
   onAutoPackGrid: () => void;
   onFitAll: () => void;
-  onChangeOpacity: (v: number) => void;
-  onToggleAlwaysOnTop: () => void;
-  onPopOut: () => void;
-  onCloseDocked: () => void;
   onUpdateTextNote: (id: string, patch: Partial<RefItem>) => void;
 }
 
@@ -103,74 +89,17 @@ export const RefToolbar: React.FC<RefToolbarProps> = ({
   onUpdateTextNote
 }) => (
   <>
-    <div
-      className={standalone ? 'ref-heading drag-region' : 'ref-heading'}
-      onPointerDown={onStartWindowDrag}
-    >
-      <strong>Referências</strong>
-      {sceneName && <span className="ref-scene" title={sceneName}>{sceneName}</span>}
-      <div className="ref-window-actions no-drag" onPointerDown={e => e.stopPropagation()}>
-        <input
-          type="range"
-          min={25}
-          max={100}
-          value={Math.round(winOpacity * 100)}
-          onChange={(e) => onChangeOpacity(Number(e.target.value) / 100)}
-          title={`Opacidade da Janela: ${Math.round(winOpacity * 100)}%`}
-          aria-label="Opacidade da janela"
-        />
-
-        {standalone ? (
-          <>
-            <button
-              className={`icon-btn ${alwaysOnTop ? 'active' : ''}`}
-              onClick={onToggleAlwaysOnTop}
-              title={alwaysOnTop ? 'Sempre no topo: ATIVO' : 'Sempre no topo: OFF'}
-            >
-              {alwaysOnTop ? <Pin size={12} /> : <PinOff size={12} />}
-            </button>
-            <button
-              className="icon-btn"
-              onClick={() => window.harmonyAPI?.minimize()}
-              title="Minimizar"
-            >
-              <Minus size={12} />
-            </button>
-            <button
-              className="icon-btn"
-              onClick={() => window.harmonyAPI?.maximize()}
-              title="Maximizar"
-            >
-              <Square size={10} />
-            </button>
-            <button
-              className="icon-btn"
-              onClick={() => window.harmonyAPI?.close()}
-              title="Fechar janela de referência"
-            >
-              <X size={13} />
-            </button>
-          </>
-        ) : (
-          <>
-            <button
-              className="icon-btn"
-              onClick={onPopOut}
-              title="Destacar para janela livre (arraste até para outro monitor!)"
-            >
-              <ExternalLink size={12} />
-            </button>
-            <button
-              className="icon-btn"
-              onClick={onCloseDocked}
-              title="Fechar Janela de Referência"
-            >
-              <X size={13} />
-            </button>
-          </>
-        )}
-      </div>
-    </div>
+    <RefWindowHeading
+      standalone={standalone}
+      sceneName={sceneName}
+      winOpacity={winOpacity}
+      alwaysOnTop={alwaysOnTop}
+      onStartWindowDrag={onStartWindowDrag}
+      onChangeOpacity={onChangeOpacity}
+      onToggleAlwaysOnTop={onToggleAlwaysOnTop}
+      onPopOut={onPopOut}
+      onCloseDocked={onCloseDocked}
+    />
     <div className="ref-rail no-drag" role="group" aria-label="Ferramentas de referência">
       <div className="ref-rail-scroll">
         <div className="ref-tools" role="group" aria-label="Modos do quadro">

@@ -1,5 +1,5 @@
 import { pushHistory } from '../store/historyBudget';
-import { useEffect, useRef, type PointerEvent as ReactPointer } from 'react';
+import { useCallback, useEffect, useRef, type PointerEvent as ReactPointer } from 'react';
 import { layerBlock, layerDestination, planLayerMove } from '../store/layerMove';
 import { makeSnapshot } from '../store/storeHelpers';
 import { useHarmonyStore } from '../store/useHarmonyStore';
@@ -8,7 +8,7 @@ import './LayerDrag.css';
 export function useLayerDrag() {
   const cleanup = useRef<()=>void>();
   useEffect(()=>()=>cleanup.current?.(),[]);
-  return (e:ReactPointer<HTMLDivElement>)=>{
+  return useCallback((e:ReactPointer<HTMLDivElement>)=>{
     if (e.button!==0 || !e.isPrimary || cleanup.current) return;
     const node=e.currentTarget;
     const control=(e.target as Element).closest('button,input,select,textarea');
@@ -21,7 +21,7 @@ export function useLayerDrag() {
     if(!source)return;
     const selection=new Set([...selectedLayerIds,activeLayerId]);
     const ids=selection.has(id)?[...selection]:[id];
-    const {moving}=layerBlock(layers,ids);
+
     // Capture on the original button so a pen tap still selects the row.
     const penTarget=e.pointerType==='pen' ? control ?? node : null;
     try { penTarget?.setPointerCapture(e.pointerId); } catch { /* Window fallback below. */ }
@@ -82,6 +82,7 @@ export function useLayerDrag() {
       if(!dragging){
         if(Math.hypot(x-initialX,y-initialY)<(penTarget?3:5))return;
         dragging=true;
+        const {moving}=layerBlock(layers,ids);
         document.body.append(badge);
         list!.dataset.layerDragging='true';
         for(const n of rowNodes()){
@@ -125,8 +126,10 @@ export function useLayerDrag() {
       cancelAnimationFrame(raf);
       badge.remove();
       if(marked)delete marked.dataset.dropEdge;
-      delete list!.dataset.layerDragging;
-      for(const n of rowNodes())delete n.dataset.moving;
+      if (dragging) {
+        delete list!.dataset.layerDragging;
+        for(const n of rowNodes())delete n.dataset.moving;
+      }
       window.removeEventListener('pointermove',move,true);
       window.removeEventListener('pointerup',finish,true);
       window.removeEventListener('pointercancel',finish,true);
@@ -144,5 +147,5 @@ export function useLayerDrag() {
     window.addEventListener('pointercancel',finish,true);
     window.addEventListener('blur',cancel);
     window.addEventListener('keydown',key,true);
-  };
+  }, []);
 }

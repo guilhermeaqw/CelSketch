@@ -1,8 +1,7 @@
-import {openProject} from '../utils/openProject';
 import './WelcomeScreen.css';
 import { SidebarHighlight } from './SidebarHighlight';
 import { useClientFolders } from './ClientFolders';
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   FilePlus,
   FolderOpen,
@@ -18,47 +17,9 @@ import {
   Search
 } from 'lucide-react';
 import { useHarmonyStore } from '../store/useHarmonyStore';
-import { unpackProjectPayload } from '../utils/projectCodec';
-import { decodeAudioBufferTrack } from '../utils/appUtils';
-import {
-  buildProjectPreviewFrames,
-  clearAllCachedPreviews,
-  deleteCachedPreview,
-  getCachedPreview,
-  saveCachedPreview,
-  type CachedAnimPreview
-} from '../utils/previewCache';
-
-const RECENT_KEY = 'celsketch_recent_projects';
-const THUMBS_KEY = 'celsketch_recent_thumbs';
-
-function loadRecentThumbs(): Record<string, string> {
-  try {
-    return JSON.parse(localStorage.getItem(THUMBS_KEY) || '{}');
-  } catch {
-    return {};
-  }
-}
-
-function loadRecentPaths(): string[] {
-  try {
-    const raw = localStorage.getItem(RECENT_KEY);
-    return raw ? JSON.parse(raw) : [];
-  } catch {
-    return [];
-  }
-}
-
-function saveRecentPath(filePath: string): string[] {
-  const existing = loadRecentPaths().filter((p) => p !== filePath);
-  const updated = [filePath, ...existing].slice(0, 12);
-  try {
-    localStorage.setItem(RECENT_KEY, JSON.stringify(updated));
-  } catch {
-    // ignore
-  }
-  return updated;
-}
+import { openEditorProject } from './openEditorProject';
+import { useWelcomeRecents } from './useWelcomeRecents';
+import { useRecentDrag } from './useRecentDrag';
 
 function formatProjectTitle(fp: string): string {
   const base = fp.split(/[\\/]/).pop() || fp;
@@ -87,7 +48,12 @@ export const WelcomeScreen: React.FC<{host?:LibraryHost}> = ({host}) => {
   const searchInput = useRef<HTMLInputElement>(null);
   const launchNew = () => { if (!host) setNewProjectModalOpen(true); else if (!host.busy) host.create('new'); };
   const { createWarmupScene, loadProjectData, setShowWelcome, setNewProjectModalOpen } = useHarmonyStore();
-  const [recentProjects, setRecentProjects] = useState<string[]>(() => loadRecentPaths());
+  const {
+    recentProjects, recentThumbs, recentAnimData, hoveredPath, setHoveredPath,
+    loadingHoverPath, hoverFrameIdx, handleRemoveRecent, handleClearRecents,
+    rememberRecent, moveRecent
+  } = useWelcomeRecents();
+  const { draggingIdx, dragOverIdx, cardRefs, didDragRef, startRecentDrag } = useRecentDrag(moveRecent);
   const library = useClientFolders(recentProjects, search);
   const searching = search.trim().length > 0;
   const filtered = searching || library.recentOnly || !library.sortable;
@@ -101,232 +67,7 @@ export const WelcomeScreen: React.FC<{host?:LibraryHost}> = ({host}) => {
     }
     searchInput.current?.focus();
   };
-  useEffect(() => {
-    const refresh = (e: StorageEvent) => {
-      if (e.key === RECENT_KEY || e.key === null) setRecentProjects(loadRecentPaths());
-    };
-    window.addEventListener('storage', refresh);
-    return () => window.removeEventListener('storage', refresh);
-  }, []);
-  const [recentThumbs, setRecentThumbs] = useState<Record<string, string>>(() => loadRecentThumbs());
-  const [recentAnimData, setRecentAnimData] = useState<Record<string, CachedAnimPreview>>({});
-  const [hoveredPath, setHoveredPath] = useState<string | null>(null);
-  const [loadingHoverPath, setLoadingHoverPath] = useState<string | null>(null);
-  const [hoverFrameIdx, setHoverFrameIdx] = useState(0);
-
   const shortcuts = useRef<HTMLDialogElement>(null);
-  const [draggingIdx, setDraggingIdx] = useState<number | null>(null);
-  const [dragOverIdx, setDragOverIdx] = useState<number | null>(null);
-
-  const cardRefs = useRef<Map<number, HTMLDivElement>>(new Map());
-  const didDragRef = useRef(false);
-  const inflightRef = useRef<Set<string>>(new Set());
-  const loadedFullRef = useRef<Set<string>>(new Set());
-
-  // Shared preview builder: reads from disk once, streams early frames, persists to IndexedDB for 0ms next time!
-  const loadPreviewForPath = useCallback(async (fp: string, isCancelled?: () => boolean) => {
-    if (!window.harmonyAPI || inflightRef.current.has(fp) || loadedFullRef.current.has(fp)) return;
-    inflightRef.current.add(fp);
-    try {
-      const res = await window.harmonyAPI.openProjectByPath(fp);
-      if (isCancelled?.() || res.canceled || (!res.content && !res.bytes)) return;
-      const parsed = await unpackProjectPayload(res);
-      if (isCancelled?.() || !parsed.layers || !parsed.width || !parsed.height) return;
-
-      const finalPreview = await buildProjectPreviewFrames(parsed, {
-        isCancelled,
-        onPartial: (partial) => {
-          if (isCancelled?.()) return;
-          setRecentAnimData((prev) => ({ ...prev, [fp]: partial }));
-          if (partial.poster) {
-            setRecentThumbs((prev) => (prev[fp] ? prev : { ...prev, [fp]: partial.poster }));
-          }
-        }
-      });
-
-      if (isCancelled?.() || !finalPreview || finalPreview.frames.length === 0) return;
-      loadedFullRef.current.add(fp);
-      setRecentAnimData((prev) => ({ ...prev, [fp]: finalPreview }));
-      saveCachedPreview(fp, finalPreview).catch(() => {});
-
-      const thumbs = loadRecentThumbs();
-      thumbs[fp] = finalPreview.poster;
-      try {
-        localStorage.setItem(THUMBS_KEY, JSON.stringify(thumbs));
-      } catch {
-        // ignore storage quota
-      }
-      setRecentThumbs(prev => ({ ...prev, [fp]: finalPreview.poster }));
-    } catch {
-      // skip unreadable files
-    } finally {
-      inflightRef.current.delete(fp);
-    }
-  }, []);
-
-  // 1) Instant hydration from IndexedDB cache on mount + gentle background idle pre-warming for uncached recents!
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      if (recentProjects.length === 0) return;
-
-      // Fast IndexedDB hit (~2ms) so hover plays INSTANTLY with zero wait!
-      const cachedEntries: Record<string, CachedAnimPreview> = {};
-      const thumbUpdates: Record<string, string> = {};
-      const missing: string[] = [];
-
-      await Promise.all(
-        recentProjects.map(async (fp) => {
-          const hit = await getCachedPreview(fp);
-          if (hit && hit.frames.length > 0) {
-            cachedEntries[fp] = hit;
-            loadedFullRef.current.add(fp);
-            thumbUpdates[fp] = hit.poster;
-          } else {
-            missing.push(fp);
-          }
-        })
-      );
-
-      if (cancelled) return;
-      if (Object.keys(cachedEntries).length > 0) {
-        setRecentAnimData((prev) => ({ ...cachedEntries, ...prev }));
-        setRecentThumbs((prev) => ({ ...prev, ...thumbUpdates }));
-      }
-
-      // Gently pre-warm top 6 uncached cards in background so hovering any of them is instant!
-      if (!window.harmonyAPI || missing.length === 0) return;
-      for (const fp of missing.slice(0, 6)) {
-        if (cancelled) return;
-        await new Promise((r) => setTimeout(r, 80));
-        if (cancelled) return;
-        await loadPreviewForPath(fp, () => cancelled);
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [recentProjects, loadPreviewForPath]);
-
-  // 2) Priority hover load if user hovers an uncached card before background pre-warm reaches it
-  useEffect(() => {
-    if (!hoveredPath) {
-      setLoadingHoverPath(null);
-      return;
-    }
-    if (loadedFullRef.current.has(hoveredPath)) {
-      setLoadingHoverPath(null);
-      return;
-    }
-    let cancelled = false;
-    const fp = hoveredPath;
-    setLoadingHoverPath(fp);
-    loadPreviewForPath(fp, () => cancelled).finally(() => {
-      if (!cancelled) setLoadingHoverPath((curr) => (curr === fp ? null : curr));
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [hoveredPath, loadPreviewForPath]);
-
-  // 3) Real-FPS hover playback matching each project's exact FPS!
-  useEffect(() => {
-    if (!hoveredPath) return;
-    const data = recentAnimData[hoveredPath];
-    if (!data || data.frames.length <= 1) return;
-    setHoverFrameIdx(0);
-    const intervalMs = Math.max(24, Math.round((1000 / Math.max(1, data.fps)) * data.step));
-    const id = window.setInterval(() => {
-      setHoverFrameIdx((prev) => (prev + 1) % data.frames.length);
-    }, intervalMs);
-    return () => window.clearInterval(id);
-  }, [hoveredPath, recentAnimData]);
-
-  const handleRemoveRecent = (e: React.MouseEvent, fp: string) => {
-    e.stopPropagation();
-    const updated = recentProjects.filter((p) => p !== fp);
-    setRecentProjects(updated);
-    loadedFullRef.current.delete(fp);
-    deleteCachedPreview(fp).catch(() => {});
-    try {
-      localStorage.setItem(RECENT_KEY, JSON.stringify(updated));
-      const thumbs = loadRecentThumbs();
-      delete thumbs[fp];
-      localStorage.setItem(THUMBS_KEY, JSON.stringify(thumbs));
-      setRecentThumbs(thumbs);
-    } catch {
-      // ignore
-    }
-  };
-
-  const startRecentDrag = (idx: number, e: React.PointerEvent<HTMLDivElement>) => {
-    if (e.button !== 0) return;
-    const startX = e.clientX;
-    const startY = e.clientY;
-    let active = false;
-    let currentOver = idx;
-
-    const onMove = (ev: PointerEvent) => {
-      if (!active && Math.hypot(ev.clientX - startX, ev.clientY - startY) > 6) {
-        active = true;
-        didDragRef.current = true;
-        setDraggingIdx(idx);
-        setDragOverIdx(idx);
-      }
-      if (!active) return;
-
-      for (const [i, el] of cardRefs.current.entries()) {
-        const r = el.getBoundingClientRect();
-        if (ev.clientX >= r.left && ev.clientX <= r.right && ev.clientY >= r.top && ev.clientY <= r.bottom) {
-          currentOver = i;
-          setDragOverIdx(i);
-          break;
-        }
-      }
-    };
-
-    const onUp = () => {
-      window.removeEventListener('pointermove', onMove);
-      window.removeEventListener('pointerup', onUp);
-      window.removeEventListener('pointercancel', onUp);
-      if (active && currentOver !== idx) {
-        setRecentProjects((prev) => {
-          const next = [...prev];
-          const [moved] = next.splice(idx, 1);
-          next.splice(currentOver, 0, moved);
-          try {
-            localStorage.setItem(RECENT_KEY, JSON.stringify(next));
-          } catch {
-            // ignore
-          }
-          return next;
-        });
-      }
-      setDraggingIdx(null);
-      setDragOverIdx(null);
-      if (active) {
-        window.setTimeout(() => {
-          didDragRef.current = false;
-        }, 60);
-      }
-    };
-
-    window.addEventListener('pointermove', onMove);
-    window.addEventListener('pointerup', onUp);
-    window.addEventListener('pointercancel', onUp);
-  };
-
-  const restoreAudioIfSaved = async (sceneId: string, wasAlreadyOpen: boolean, audioTrackPath?: string | null) => {
-    if (wasAlreadyOpen || !audioTrackPath || !window.harmonyAPI?.readAudioByPath) return;
-    const audioRes = await window.harmonyAPI.readAudioByPath(audioTrackPath);
-    if (!audioRes.canceled && audioRes.bytes && audioRes.name) {
-      const track = await decodeAudioBufferTrack(audioRes.bytes, audioRes.name, audioRes.filePath);
-      if (track) {
-        useHarmonyStore.getState().attachLoadedAudio(sceneId, track);
-      }
-    }
-  };
 
   const handleOpenExisting = async () => {
     if(host){if(!host.busy)host.pickFile();return;}
@@ -336,18 +77,10 @@ export const WelcomeScreen: React.FC<{host?:LibraryHost}> = ({host}) => {
       window.alert(`Erro ao abrir projeto: ${res.error}`);
       return;
     }
-    if (!res.canceled && (res.content || res.bytes)) {
-      try {
-        const parsed = await openProject(res);
-        const loaded = loadProjectData(parsed, res.filePath || null);
-        if (res.filePath) setRecentProjects(saveRecentPath(res.filePath));
-        setShowWelcome(false);
-        await restoreAudioIfSaved(loaded.sceneId, loaded.wasAlreadyOpen, parsed.audioTrackPath);
-      } catch (err) {
-        console.error('Failed to open project', err);
-        window.alert('Arquivo de projeto inválido ou corrompido.');
-      }
-    }
+    await openEditorProject(res, res.filePath || null, loadProjectData, () => {
+      if (res.filePath) rememberRecent(res.filePath);
+      setShowWelcome(false);
+    }, 'Failed to open project');
   };
 
   const handleOpenRecent = async (filePath: string) => {
@@ -359,27 +92,9 @@ export const WelcomeScreen: React.FC<{host?:LibraryHost}> = ({host}) => {
       window.alert(`Não foi possível abrir este projeto:\n${res.error}`);
       return;
     }
-    if (!res.canceled && (res.content || res.bytes)) {
-      try {
-        const parsed = await openProject(res);
-        const loaded = loadProjectData(parsed, filePath);
-        setShowWelcome(false);
-        await restoreAudioIfSaved(loaded.sceneId, loaded.wasAlreadyOpen, parsed.audioTrackPath);
-      } catch (err) {
-        console.error('Failed to open recent project', err);
-        window.alert('Arquivo de projeto inválido ou corrompido.');
-      }
-    }
-  };
-
-  const handleClearRecents = () => {
-    localStorage.removeItem(RECENT_KEY);
-    localStorage.removeItem(THUMBS_KEY);
-    loadedFullRef.current.clear();
-    clearAllCachedPreviews().catch(() => {});
-    setRecentProjects([]);
-    setRecentThumbs({});
-    setRecentAnimData({});
+    await openEditorProject(res, filePath, loadProjectData, () => {
+      setShowWelcome(false);
+    }, 'Failed to open recent project');
   };
 
   useEffect(() => {

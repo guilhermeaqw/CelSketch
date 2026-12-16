@@ -29,17 +29,16 @@ export const IllustrationShelf = memo(function IllustrationShelf() {
   const [adjustId, setAdjustId] = useState<string | null>(null);
   const [editing,setEditing] = useState<string | null>(null);
   const selectedIds = useHarmonyStore(s=>s.selectedLayerIds);
-  const selected = layers.filter(l=>selectedIds.includes(l.id) || l.id===activeId);
+  const names = useMemo(()=>new Map(layers.map(l=>[l.id,l.name])),[layers]);
+  const selectedSet = useMemo(()=>new Set(selectedIds),[selectedIds]);
+  const selected = layers.filter(l=>selectedSet.has(l.id) || l.id===activeId);
   const [size,setSize] = useState(()=>Number(localStorage.getItem(sizeKey)??1));
-  const select = (id:string,e:React.MouseEvent)=>actions.toggleSelectLayer(id,e.ctrlKey||e.metaKey,e.shiftKey);
+
   const rows = useMemo(()=>layerTree(layers).filter(row=>!row.hidden),[layers]);
   const activeIndex = rows.findIndex(row => row.layer.id === activeId);
 
   const drawing = selected.every(l=>l.type==='drawing');
-  function rename(id:string,name:string) {
-    if (name.trim()) actions.renameLayer(id,name.trim());
-    setEditing(null);
-  }
+
   return <section className="illustration-shelf panel-layers" data-size={size} aria-label="Camadas">
     <header><strong>Camadas{selected.length>1 && <small>{selected.length}</small>}</strong><div className="layer-actions" role="group" aria-label="Ações de camada">
       <div className="layer-create">
@@ -65,11 +64,41 @@ export const IllustrationShelf = memo(function IllustrationShelf() {
       <button className="icon-btn" title="Contrair seleção em 1 px" aria-label="Contrair seleção em 1 px" onClick={()=>void selectPixels({expand:false})}>−1 px</button>
       <button className="icon-btn" title="Expandir seleção em 1 px" aria-label="Expandir seleção em 1 px" onClick={()=>void selectPixels({expand:true})}>+1 px</button>
     </div>}
-    <div className="illustration-layers" data-layer-list><div className="layer-stack" style={{'--active-index':activeIndex} as CSSProperties}>
-      {activeIndex >= 0 && <i className="layer-highlight" aria-hidden="true"/>}
-      {rows.map(({layer,depth}) => <div style={{'--layer-depth':depth} as CSSProperties} className="layer-entry" key={layer.id} data-selected={selectedIds.includes(layer.id)} data-folder={layer.type==='folder'} data-visible={layer.visible} data-active={layer.id===activeId}
+    <div className="illustration-layers" data-layer-list><div className="layer-stack">
+      {activeIndex >= 0 && <i className="layer-highlight" style={{'--active-index':activeIndex} as CSSProperties} aria-hidden="true"/>}
+      {rows.map(({layer,depth}) => <LayerEntry key={layer.id} layer={layer} depth={depth}
+        active={layer.id===activeId} selected={selectedSet.has(layer.id)} editing={editing===layer.id}
+        maskName={layer.maskLayerId ? names.get(layer.maskLayerId) : undefined} canSelect={canSelect}
+        beginMove={editing===null?beginMove:undefined} setEditing={setEditing} setAdjustId={setAdjustId}/>)}
+    </div></div>
+  {adjustId && <LayerAdjustments key={adjustId} id={adjustId} close={() => setAdjustId(null)} />}
+  </section>;
+});
+
+interface EntryProps {
+  layer: ReturnType<typeof usePanelLayers>[number];
+  depth: number;
+  active: boolean;
+  selected: boolean;
+  editing: boolean;
+  maskName?: string;
+  canSelect: boolean;
+  beginMove?: ReturnType<typeof useLayerDrag>;
+  setEditing: (id:string|null)=>void;
+  setAdjustId: (id:string|null)=>void;
+}
+
+// Keep the unchanged controls and thumbnails mounted across selection changes.
+const LayerEntry = memo(function LayerEntry({layer,depth,active,selected,editing,maskName,canSelect,beginMove,setEditing,setAdjustId}: EntryProps) {
+  const actions = useHarmonyStore.getState();
+  const select = (id:string,e:React.MouseEvent)=>actions.toggleSelectLayer(id,e.ctrlKey||e.metaKey,e.shiftKey);
+  function rename(id:string,name:string) {
+    if (name.trim()) actions.renameLayer(id,name.trim());
+    setEditing(null);
+  }
+  return <div style={{'--layer-depth':depth} as CSSProperties} className="layer-entry" key={layer.id} data-selected={selected} data-folder={layer.type==='folder'} data-visible={layer.visible} data-active={active}
         data-move-layer={layer.id} data-child={depth>0} onDragStart={e=>e.preventDefault()}
-        onPointerDown={editing===null?beginMove:undefined}>
+        onPointerDown={beginMove}>
         <button className="icon-btn" title={(layer.visible?'Ocultar · ':'Mostrar · ')+layer.name} aria-pressed={layer.visible} onClick={()=>actions.toggleLayerVisibility(layer.id)}>{layer.visible?<Eye size={14}/>:<EyeOff size={14}/>}</button>
         <button className="icon-btn layer-lock" title={(layer.locked?'Desbloquear · ':'Bloquear · ')+layer.name} aria-pressed={layer.locked} onClick={()=>actions.toggleLayerLock(layer.id)}>{layer.locked?<Lock size={12}/>:<Unlock size={12}/>}</button>
         {depth>0 && <i className="layer-indent" aria-hidden="true"/>}
@@ -84,7 +113,7 @@ export const IllustrationShelf = memo(function IllustrationShelf() {
                 else select(layer.id,e);
               }}><LayerThumbnail layer={layer}/></button>
           </>:<Layers size={14}/>}
-        {layer.maskLayerId && layers.some(l=>l.id===layer.maskLayerId) && <span title={'Máscara · '+layers.find(l=>l.id===layer.maskLayerId)?.name}><Blend size={12}/></span>}
+        {layer.maskLayerId && maskName !== undefined && <span title={'Máscara · '+maskName}><Blend size={12}/></span>}
         {layer.type==='drawing' && <>
           <button className="icon-btn layer-quick" aria-pressed={!!layer.alphaLock}
             title={layer.alphaLock?'Destravar alfa':'Travar alfa'} aria-label={'Travar alfa · '+layer.name}
@@ -98,11 +127,8 @@ export const IllustrationShelf = memo(function IllustrationShelf() {
           title={layer.type==='folder'?'Excluir pasta e manter camadas':'Excluir '+layer.name+' · Ctrl+Z para desfazer'}
           onPointerDown={e=>e.stopPropagation()}
           onClick={e=>{e.stopPropagation();actions.deleteLayer(layer.id)}}><Trash2 size={14}/></button>
-        {editing===layer.id?<input className="layer-name-input" aria-label="Nome da camada" autoFocus defaultValue={layer.name} onFocus={e=>e.target.select()}
+        {editing?<input className="layer-name-input" aria-label="Nome da camada" autoFocus defaultValue={layer.name} onFocus={e=>e.target.select()}
           onBlur={e=>rename(layer.id,e.target.value)} onKeyDown={e=>{e.stopPropagation();if(e.key==='Escape'){e.currentTarget.value=layer.name;setEditing(null);}if(e.key==='Enter')e.currentTarget.blur();}}/>:
-          <button className="layer-name" title={layer.name + (layer.adjustment ? ' · Duplo clique para editar o ajuste · Alt + duplo clique para renomear' : ' · Duplo clique para renomear')} aria-pressed={selectedIds.includes(layer.id)} onClick={e=>select(layer.id,e)} onDoubleClick={e=>layer.adjustment && !layer.locked && !e.altKey ? setAdjustId(layer.id) : setEditing(layer.id)}>{layer.name}</button>}
-      </div>)}
-    </div></div>
-  {adjustId && <LayerAdjustments key={adjustId} id={adjustId} close={() => setAdjustId(null)} />}
-  </section>;
+          <button className="layer-name" title={layer.name + (layer.adjustment ? ' · Duplo clique para editar o ajuste · Alt + duplo clique para renomear' : ' · Duplo clique para renomear')} aria-pressed={selected} onClick={e=>select(layer.id,e)} onDoubleClick={e=>layer.adjustment && !layer.locked && !e.altKey ? setAdjustId(layer.id) : setEditing(layer.id)}>{layer.name}</button>}
+      </div>;
 });

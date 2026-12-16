@@ -1,3 +1,4 @@
+import type { EditorToolState } from './toolTypes';
 import type { SymmetrySettings } from '../types/harmony';
 import type { PerformanceMode, GraphicsSettings } from '../utils/graphicsProfiles';
 import type { SavedStudy } from '../types/study';
@@ -6,82 +7,23 @@ import type { LevelsAdjustment } from '../utils/levelsUtils';
 import type { BlurSettings } from '../utils/blurUtils';
 import type { ShortcutActionId, ShortcutMap } from '../utils/shortcuts';
 import type {
-  ArtLayerId,
-  BrushPresetId,
   CameraEffect,
   CameraEffectType,
   CameraKeyframe,
   ColourSwatch,
   DrawingLayer,
   HarmonyProjectData,
-  KeyframeEasing,
   LayerEffects,
   LayerTransformKeyframe,
-  Point,
   PoseTag,
   PostProcessSettings,
   RefBoardData,
   SceneNotesData,
   Stroke,
-  ToolId
 } from '../types/harmony';
+import type { AudioTrackData, HistorySnapshot, SceneTab } from './sceneTypes';
 
-export interface HistorySnapshot {
-  study?: SavedStudy;
-  layers: DrawingLayer[];
-  activeLayerId?: string;
-  selectedLayerIds?: string[];
-  canvasWidth?: number;
-  canvasHeight?: number;
-  totalFrames?: number;
-  playStart?: number;
-  playEnd?: number;
-}
-
-export interface AudioTrackData {
-  name: string;
-  filePath?: string;
-  objectUrl: string;
-  peaks: number[];
-  duration: number;
-}
-
-export interface SceneTab {
-  symmetrySettings?: SymmetrySettings;
-  symmetryMode?:'vertical'|'none';
-  infiniteCanvas?: boolean;
-  dpi?: number;
-  layerPaper?: boolean;
-  id: string;
-  name: string;
-  path: string | null;
-  isDirty: boolean;
-  width: number;
-  height: number;
-  fps: number;
-  totalFrames: number;
-  playStart: number;
-  playEnd: number;
-  currentFrame: number;
-  /**
-   * Populated only for inactive tabs. The active tab keeps an empty array here
-   * to avoid retaining evicted artwork. Read HarmonyState.layers for the active
-   * scene, including saves and recovery. syncActiveTabInList parks it on switch.
-   */
-  layers: DrawingLayer[];
-  activeLayerId: string;
-  selectedLayerIds: string[];
-  swatches: ColourSwatch[];
-  activeSwatchId: string;
-  timelineMarkers: Record<number, string>;
-  audioTrack: AudioTrackData | null;
-  postProcess?: PostProcessSettings;
-  referenceBoard: RefBoardData;
-  study?: SavedStudy;
-  sceneNotes: SceneNotesData;
-  undoStack: HistorySnapshot[];
-  redoStack: HistorySnapshot[];
-}
+export type { AudioTrackData, HistorySnapshot, SceneTab };
 
 export interface ImportedLayerSpec {
   name: string;
@@ -99,7 +41,7 @@ export interface ImportedLayerSpec {
   visible?: boolean;
 }
 
-export interface HarmonyState {
+export interface HarmonyState extends EditorToolState {
   // Multi-scene tabs
   openScenes: SceneTab[];
   activeSceneId: string;
@@ -127,56 +69,6 @@ export interface HarmonyState {
   currentFrame: number;
   isPlaying: boolean;
   loopPlayback: boolean;
-
-  // Tool state
-  activeTool: ToolId;
-  lastSelectionTool: ToolId;
-  lastShapeTool: ToolId;
-  lastFillTool: ToolId;
-  activeBrushPreset: BrushPresetId;
-  activeArtLayer: ArtLayerId;
-  activeColor: string;
-  secondaryColor: string;
-  brushSize: number;
-  brushMinSize: number;
-  usePressure: boolean;
-  brushOpacity: number;
-  brushSmoothing: number;
-  eraserSize: number;
-  eraserMinSize: number;
-  eraserOpacity: number;
-  eraserPreset: BrushPresetId;
-  textFontFamily: string;
-  textFontSize: number;
-  textBold: boolean;
-  textItalic: boolean;
-  activeSelectionPoly: Point[] | null;
-  activeSelectionPolys: Point[][] | null;
-  activeSelectionInverted: boolean;
-  invertSelectionTrigger: number;
-  shapeFilled: boolean;
-  polygonSides: number;
-  gradientMode: 'linear' | 'radial';
-  gradientToTransparent: boolean;
-  bucketReference: string; // 'all' | 'active' | specific drawing layer ID
-  bucketTolerance: number;
-  bucketExpand: number;
-  bucketCloseGap: number;
-  bucketBehind: boolean;
-  bucketProbe: 'pick' | {x: number; y: number} | null;
-  setBucketProbe: (probe: HarmonyState['bucketProbe']) => void;
-  encloseMode: 'silhouette' | 'lasso' | 'brush';
-  encloseBridgeLines: boolean;
-  encloseAutoRescueGap: boolean;
-  autoFillSilhouetteTrigger: number;
-  liquifyMode: 'push' | 'expand' | 'pinch' | 'twirl_cw' | 'twirl_ccw';
-  liquifySize: number;
-  liquifyStrength: number;
-  referenceWindowOpen: boolean;
-  referenceBoard: RefBoardData;
-  notesPanelOpen: boolean;
-  study?: SavedStudy;
-  sceneNotes: SceneNotesData;
 
   // Timelapse recording
   timelapseRecording: boolean;
@@ -237,50 +129,6 @@ export interface HarmonyState {
   redoStack: HistorySnapshot[];
 
   // Actions
-  setTool: (tool: ToolId) => void;
-  activateSelectionGroup: (cycle?: boolean) => void;
-  activateShapeGroup: (cycle?: boolean) => void;
-  selectBrushPreset: (preset: BrushPresetId) => void;
-  setActiveColor: (hex: string) => void;
-  setSecondaryColor: (hex: string) => void;
-  swapColors: () => void;
-  pushRecentColor: (hex: string) => void;
-  setArtLayer: (artLayer: ArtLayerId) => void;
-  setBrushSize: (size: number) => void;
-  setBrushMinSize: (minPct: number) => void;
-  setUsePressure: (use: boolean) => void;
-  setBrushOpacity: (opacity: number) => void;
-  setBrushSmoothing: (smoothing: number) => void;
-  setEraserSize: (size: number) => void;
-  setEraserMinSize: (minPct: number) => void;
-  setEraserOpacity: (opacity: number) => void;
-  setEraserPreset: (preset: BrushPresetId) => void;
-  setTextFontFamily: (family: string) => void;
-  setTextFontSize: (size: number) => void;
-  setTextBold: (bold: boolean) => void;
-  setTextItalic: (italic: boolean) => void;
-  setActiveSelectionPoly: (poly: Point[] | null, inverted?: boolean, polys?: Point[][] | null) => void;
-  requestInvertSelection: () => void;
-  setShapeFilled: (filled: boolean) => void;
-  setPolygonSides: (sides: number) => void;
-  setGradientMode: (mode: 'linear' | 'radial') => void;
-  setGradientToTransparent: (toTransparent: boolean) => void;
-  setBucketReference: (ref: string) => void;
-  setBucketTolerance: (tol: number) => void;
-  setBucketExpand: (px: number) => void;
-  setBucketCloseGap: (px: number) => void;
-  setBucketBehind: (behind: boolean) => void;
-  setEncloseMode: (mode: 'silhouette' | 'lasso' | 'brush') => void;
-  setEncloseBridgeLines: (bridge: boolean) => void;
-  setEncloseAutoRescueGap: (rescue: boolean) => void;
-  requestAutoFillSilhouette: () => void;
-  setLiquifyMode: (mode: 'push' | 'expand' | 'pinch' | 'twirl_cw' | 'twirl_ccw') => void;
-  setLiquifySize: (size: number) => void;
-  setLiquifyStrength: (strength: number) => void;
-  toggleReferenceWindow: () => void;
-  setReferenceBoard: (board: RefBoardData, markDirty?: boolean) => void;
-  toggleNotesPanel: () => void;
-  setSceneNotes: (notes: SceneNotesData, markDirty?: boolean) => void;
 
   setZoom: (zoom: number) => void;
   setShowWelcome: (show: boolean) => void;

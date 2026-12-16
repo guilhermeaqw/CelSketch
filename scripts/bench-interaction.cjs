@@ -1,6 +1,8 @@
 // electron scripts/bench-interaction.cjs [path to app.asar or compiled project]
 const {app, BrowserWindow, ipcMain}=require('electron');
 const fs=require('node:fs'), path=require('node:path'), os=require('node:os');
+const { fixtureBytes } = require('./interaction/fixture.cjs');
+const { createMeasurement } = require('./interaction/measurement.cjs');
 const root=path.resolve(__dirname,'..');
 const target=path.resolve(process.argv.slice(2).find(arg=>!arg.startsWith('--')) || path.join(root,'release-celsketch/win-unpacked/resources/app.asar'));
 const version=JSON.parse(fs.readFileSync(path.join(target,'package.json'),'utf8')).version;
@@ -9,39 +11,12 @@ for(const flag of ['enable-gpu-rasterization','enable-accelerated-2d-canvas','di
 const profile=fs.mkdtempSync(path.join(os.tmpdir(),'celsketch-perf-'));
 app.setPath('userData',profile);
 const pause=ms=>new Promise(r=>setTimeout(r,ms));
-for(const [key,value] of Object.entries({
-  'file:getLaunchFile':null,'file:listRecoveries':[],'file:checkRecovery':{exists:false},
-  'app:getInfo':{version,installMode:'installed',platform:process.platform,editorOpen:false},
-  'launcher:takeAction':null,'launcher:getPrefs':{autoLaunchIfUpToDate:false},
-  'updater:check':{updateAvailable:false,currentVersion:version,latestVersion:version},
-  'updater:getLastCheck':null,'window:setDirty':null,'system:listFonts':['Segoe UI','Arial'],
-  'ref:setBoardState':{ok:true},'ref:getBoardState':null,'file:autoSave':{ok:true}
-})) ipcMain.handle(key,()=>value);
+require('./bench-shell.cjs').registerBenchmarkShell(ipcMain, version);
 const fixture=process.env.CEL_TEST_FILE;
 const stack=Number(process.argv.find(v=>v.startsWith('--stack='))?.split('=')[1]||0);
-async function fixtureBytes(){
-  const bytes=fs.readFileSync(fixture);
-  if(!stack)return bytes;
-  const zip=await require('jszip').loadAsync(bytes);
-  const p=JSON.parse(await zip.file('scene.json').async('string'));
-  if(process.argv.includes('--post'))p.postProcess={enabled:true,bloomIntensity:0,bloomRadius:14,bloomThreshold:175,chromaticAberration:0,vignette:25,motionBlur:0,motionBlurAngle:0,filmGrain:0};
-  const base=p.layers.find(l=>l.frames[1]?.[0]?.points?.length);
-  const mark=process.argv.includes('--proof') ? {tool:'brush',preset:'sai_pen',color:'#236789',opacity:1,smoothing:0,minSizeRatio:1,smoothEdges:true} : base.frames[1][0];
-  if(process.argv.includes('--proof')){
-    p.layers=[{id:'background',name:'Background',type:'drawing',visible:true,locked:false,solo:false,opacity:1,frames:{1:[]}}];
-    p.activeLayerId='background';
-  }
-  for(let i=0;i<stack;i++){
-    const strokes=Array.from({length:3},(_,j)=>({...mark,id:'stress-'+i+'-'+j,size:4,points:
-      Array.from({length:50},(_,k)=>({x:(.1+.75*((i*17+j*23)%100)/100+.002*k)*p.width,
-        y:(.5+.39*Math.sin(i+j)+.04*Math.sin(k/9))*p.height,pressure:.6,elapsedMs:8*k}))}));
-    p.layers.push({id:'stress-'+i,name:'Stress '+i,type:'drawing',visible:true,locked:false,solo:false,opacity:process.argv.includes('--proof') ? .1 : .65,frames:{1:strokes}});
-  }
-  zip.file('scene.json',JSON.stringify(p));
-  return zip.generateAsync({type:'nodebuffer'});
-}
-if(fixture){
-  const bytes=fixtureBytes();
+const selectLayers = process.argv.includes('--select-layers');
+if(fixture && !selectLayers){
+  const bytes=fixtureBytes(fixture, stack);
   const filePath=path.join(profile,'test.celsketch');
   ipcMain.removeHandler('file:getLaunchFile');
   ipcMain.handle('file:getLaunchFile',()=>filePath);
@@ -61,6 +36,22 @@ app.whenReady().then(async()=>{
   const wc=win.webContents, js=q=>wc.executeJavaScript(q);
   wc.on('render-process-gone',(_,d)=>fail(d.reason));
   win.on('unresponsive',()=>{report.unresponsive++;save()});
+  if (selectLayers) {
+    const { runLayerSelection } = require('./interaction/select-layers.cjs');
+    await win.loadFile(path.join(target, "dist/index.html"), {query:{mode:"reference"}});
+    win.showInactive();
+    await runLayerSelection({
+      ipcMain, fixture, profile, stack, js, pause,
+      load: () => win.loadFile(path.join(target, 'dist/index.html')),
+      record(block) {
+        report.blocks.push(block);
+        save();
+        console.log(JSON.stringify(block));
+      }
+    });
+    clearTimeout(watchdog);
+    return app.exit(0);
+  }
   if(fixture){
     await win.loadFile(path.join(target,'dist/index.html'),{query:{mode:'reference'}});
     await js(`localStorage.setItem('celsketch_user_prefs',JSON.stringify({activeBrushPreset:'node_kuro',activeColor:'${process.argv.includes('--proof')?'#ff00fe':'#141414'}',brushSize:28,brushSmoothing:.42}))`);
@@ -132,65 +123,7 @@ app.whenReady().then(async()=>{
     requestAnimationFrame(frame);
     window.addEventListener('pointermove',e=>events.push(performance.now()-e.timeStamp),true);
   })()`);
-  function metrics(){const all=app.getAppMetrics(),r=all.find(m=>m.pid===wc.getOSProcessId()),g=all.find(m=>m.type==='GPU');
-    return [r.cpu.cumulativeCPUUsage,g?.cpu.cumulativeCPUUsage,Math.round(r.memory.workingSetSize/1024)]}
-  const send=(type,i,held)=>wc.sendInputEvent({type,button:'left',clickCount:1,
-    modifiers:held?['leftButtonDown']:[],x:x+Math.round(270*Math.sin(i/67)),y:y+Math.round(110*Math.sin(i/24))});
-  async function run(name,n,stroke=0){
-    await pause(300);
-    await js('inStroke=[];frames=[];releases=[];events=[];window.dispatchTimes=[];moves=0;stalls=[];counts={};void 0');
-    await js('performance.mark('+JSON.stringify(name)+');void 0');
-    const before=metrics(),startMs=Date.now(),start=performance.now();
-    let peak=before[2];
-    const sampler=setInterval(()=>{peak=Math.max(peak,metrics()[2])},150);
-    if(!n)await pause(1200);
-    if(n && stroke>0 && process.argv.includes('--pen')){
-      const result=await js(`(async()=>{
-        const c=document.querySelector('[data-drawing-canvas]');
-        const start=performance.now();
-        const send=(type,i,from)=>{
-          const sample=j=>new PointerEvent(type,{pointerId:91,isPrimary:true,pointerType:'pen',
-            button:type==='pointermove'?-1:0,buttons:type==='pointerup'?0:1,
-            clientX:${x}+270*Math.sin(j/67),clientY:${y}+110*Math.sin(j/24),
-            pressure:type==='pointerup'?0:${process.argv.includes('--constant-pressure')?'.52':'.52+.44*Math.sin(j/35)'},bubbles:true,cancelable:true});
-          const e=sample(i);
-          if(type==='pointermove')Object.defineProperty(e,'getCoalescedEvents',{value:()=>Array.from({length:i-from+1},(_,k)=>sample(from+k))});
-          const sent = performance.now();
-          c.dispatchEvent(e);
-          dispatchTimes.push(performance.now() - sent);
-        };
-        for(let i=0;i<${n};){
-          if(i%${stroke}===0)send('pointerdown',i,i);
-          do {
-            await new Promise(requestAnimationFrame);
-          } while(Math.floor((performance.now()-start)/8)<i);
-          const last=Math.min(Math.floor((performance.now()-start)/8),i+${stroke}-1-i%${stroke});
-          send('pointermove',last,i);
-          i=last+1;
-          if(i%${stroke}===0)send('pointerup',last,last);
-        }
-        return true;
-      })()`);
-      if(!result)throw Error('Missing pen input');
-    }else for(let i=0;i<n;i++){
-      const t=start+i*8;
-      if(performance.now()<t)await pause(t-performance.now());
-      if(stroke&&i%stroke===0)send('mouseDown',i,true);
-      send('mouseMove',i,!!stroke);
-      if(stroke&&(i%stroke===stroke-1||i===n-1))send('mouseUp',i,false);
-    }
-    await js('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(true))))');
-    const end=performance.now(),endMs=Date.now(),after=metrics();
-    const d=await js(`(()=>{
-      function pct(a){a.sort((a,b)=>a-b);return [a.length,...[.5,.95,1].map(x=>Math.round(a[Math.ceil(a.length*x)-1]||0))]}
-      return {during:pct(inStroke),over50:inStroke.filter(ms=>ms>50).length,release:pct(releases),frames:pct(frames),eventAgeMs:pct(events),syntheticDispatchMs:pct(dispatchTimes),moves,stalls:pct(stalls),counts};
-    })()`);
-    clearInterval(sampler);
-    const block={name,startMs,endMs,peak:Math.max(peak,after[2]),ms:Math.round(end-start),cpu:Math.round((after[0]-before[0])*1000),gpuProcessCpu:Math.round((after[1]-before[1])*1000),MiB:after[2],...d};
-    if(process.argv.includes('--memory'))block.heapMiB=await js('Math.round(performance.memory.usedJSHeapSize/1048576)');
-    if(stroke && (d.release[0]!==n/stroke || !d.moves || !d.counts.drawImage))throw Error('Invalid input batch '+JSON.stringify(block));
-    report.blocks.push(block);save();console.log(JSON.stringify(block));
-  }
+  const { metrics, send, run } = createMeasurement({ app, wc, js, pause, x, y, report, save });
   async function navigate(){
     console.log('navigation',await js(rows),app.getAppMetrics().find(m=>m.type==='GPU')?.pid);
     for(const pan of [false,true]){

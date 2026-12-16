@@ -13,48 +13,16 @@ import {
   Trash2,
   X
 } from 'lucide-react';
-import { useShallow } from 'zustand/react/shallow';
-import { useHarmonyStore } from '../store/useHarmonyStore';
-import type { ChecklistGroup, ChecklistItem, SceneNotesData, TaskCategory } from '../types/harmony';
-import {
-  CATEGORY_COLOR_SWATCHES,
-  countPendingTasks,
-
-  normalizeSceneNotes
-} from '../utils/notesUtils';
-
-const GLOBAL_NOTES_KEY = 'celsketch_global_notes_v1';
-
-function loadGlobalNotes(): SceneNotesData {
-  try {
-    const raw = localStorage.getItem(GLOBAL_NOTES_KEY);
-    if (!raw) return normalizeSceneNotes(null);
-    return normalizeSceneNotes(JSON.parse(raw));
-  } catch {
-    return normalizeSceneNotes(null);
-  }
-}
-
-function saveGlobalNotes(data: SceneNotesData): void {
-  try {
-    localStorage.setItem(GLOBAL_NOTES_KEY, JSON.stringify(data));
-  } catch {
-    // ignore storage errors
-  }
-}
+import type { TaskCategory } from '../types/harmony';
+import { CATEGORY_COLOR_SWATCHES, countPendingTasks } from '../utils/notesUtils';
+import { useNotesScope } from './useNotesScope';
+import { useChecklistGroups } from './useChecklistGroups';
+import { useChecklistTasks } from './useChecklistTasks';
 
 export const NotesChecklistPanel: React.FC = () => {
-  const { activeSceneId, projectName, rawSceneNotes, setSceneNotes } = useHarmonyStore(
-    useShallow((s) => ({
-      activeSceneId: s.activeSceneId,
-      projectName: s.projectName,
-      rawSceneNotes: s.sceneNotes,
-      setSceneNotes: s.setSceneNotes
-    }))
-  );
-
-  const [scope, setScope] = useState<'scene' | 'global'>('scene');
-  const [globalData, setGlobalData] = useState<SceneNotesData>(() => loadGlobalNotes());
+  const { activeSceneId, projectName, scope, setScope, currentData, updateCurrentData } = useNotesScope();
+  const categories = currentData.categories || [];
+  const checklists = currentData.checklists || [];
   const [activeCategoryFilter, setActiveCategoryFilter] = useState<string>('all');
 
   // Inline creators
@@ -62,19 +30,18 @@ export const NotesChecklistPanel: React.FC = () => {
   const [newCatName, setNewCatName] = useState('');
   const [newCatColor, setNewCatColor] = useState(CATEGORY_COLOR_SWATCHES[0]);
 
-  const [creatingList, setCreatingList] = useState(false);
-  const [newListTitle, setNewListTitle] = useState('');
-  const [newListCatId, setNewListCatId] = useState('geral');
+  const {
+    creatingList, setCreatingList, newListTitle, setNewListTitle, newListCatId, setNewListCatId,
+    editingListId, setEditingListId, editingListTitle, setEditingListTitle,
+    handleCreateChecklist, toggleGroupCollapse, cycleGroupCategory,
+    commitListRename, deleteChecklistGroup, clearDoneInGroup
+  } = useChecklistGroups({ categories, checklists, activeCategoryFilter, setActiveCategoryFilter, updateCurrentData });
 
-  // Per-checklist task input drafts
-  const [taskDrafts, setTaskDrafts] = useState<Record<string, string>>({});
-  const [taskTagDrafts, setTaskTagDrafts] = useState<Record<string, string>>({});
-
-  // Inline edits (task text or checklist title)
-  const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
-  const [editingTaskText, setEditingTaskText] = useState('');
-  const [editingListId, setEditingListId] = useState<string | null>(null);
-  const [editingListTitle, setEditingListTitle] = useState('');
+  const {
+    taskDrafts, setTaskDrafts, taskTagDrafts, setTaskTagDrafts,
+    editingTaskId, setEditingTaskId, editingTaskText, setEditingTaskText,
+    handleAddTask, toggleTask, cycleTaskCategory, deleteTask, commitTaskEdit
+  } = useChecklistTasks(categories, activeCategoryFilter, updateCurrentData);
 
   const [tasks, setTasks] = useState(false);
   const [filters, setFilters] = useState(false);
@@ -90,20 +57,6 @@ export const NotesChecklistPanel: React.FC = () => {
     setNewListCatId('geral');
     setTaskDrafts({}); setTaskTagDrafts({}); setNewListTitle(''); setNewCatName('');
   }, [activeSceneId, scope]);
-
-  const sceneData = useMemo(() => normalizeSceneNotes(rawSceneNotes), [rawSceneNotes]);
-  const currentData = scope === 'global' ? globalData : sceneData;
-  const categories = currentData.categories || [];
-  const checklists = currentData.checklists || [];
-
-  const updateCurrentData = (updater: (prev: SceneNotesData) => SceneNotesData, markDirty = true) => {
-    const next = normalizeSceneNotes(updater(currentData));
-    if (scope === 'global') {
-      saveGlobalNotes(next); setGlobalData(next);
-    } else {
-      setSceneNotes(next, markDirty);
-    }
-  };
 
   const getCategory = (catId?: string): TaskCategory => {
     return (
@@ -147,190 +100,6 @@ export const NotesChecklistPanel: React.FC = () => {
       }
       return next;
     });
-  };
-
-  // --- Checklist Group actions ---
-  const handleCreateChecklist = () => {
-    const title = newListTitle.trim() || `Checklist ${checklists.length + 1}`;
-    const targetCat = categories.some((c) => c.id === newListCatId)
-      ? newListCatId
-      : activeCategoryFilter !== 'all' && categories.some((c) => c.id === activeCategoryFilter)
-        ? activeCategoryFilter
-        : categories[0]?.id || 'geral';
-    const grp: ChecklistGroup = {
-      id: `chk-grp-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
-      title,
-      categoryId: targetCat,
-      collapsed: false,
-      items: []
-    };
-    updateCurrentData((prev) => ({
-      ...prev,
-      checklists: [...(prev.checklists || []), grp]
-    }));
-    if (activeCategoryFilter !== 'all') setActiveCategoryFilter(targetCat);
-    setNewListTitle('');
-    setCreatingList(false);
-  };
-
-  const toggleGroupCollapse = (groupId: string) => {
-    updateCurrentData(
-      (prev) => ({
-        ...prev,
-        checklists: (prev.checklists || []).map((g) =>
-          g.id === groupId ? { ...g, collapsed: !g.collapsed } : g
-        )
-      }),
-      false
-    );
-  };
-
-  const cycleGroupCategory = (groupId: string) => {
-    if (categories.length <= 1) return;
-    updateCurrentData((prev) => ({
-      ...prev,
-      checklists: (prev.checklists || []).map((g) => {
-        if (g.id !== groupId) return g;
-        const idx = categories.findIndex((c) => c.id === g.categoryId);
-        const nextCat = categories[(idx + 1) % categories.length];
-        return { ...g, categoryId: nextCat.id };
-      })
-    }));
-  };
-
-  const commitListRename = () => {
-    if (!editingListId) return;
-    const trimmed = editingListTitle.trim();
-    if (trimmed) {
-      updateCurrentData((prev) => ({
-        ...prev,
-        checklists: (prev.checklists || []).map((g) =>
-          g.id === editingListId ? { ...g, title: trimmed } : g
-        )
-      }));
-    }
-    setEditingListId(null);
-  };
-
-  const deleteChecklistGroup = (groupId: string) => {
-    updateCurrentData((prev) => {
-      const remaining = (prev.checklists || []).filter((g) => g.id !== groupId);
-      if (remaining.length === 0) {
-        return {
-          ...prev,
-          checklists: [
-            {
-              id: 'chk-main',
-              title: 'Checklist Principal',
-              categoryId: categories[0]?.id || 'geral',
-              collapsed: false,
-              items: []
-            }
-          ]
-        };
-      }
-      return { ...prev, checklists: remaining };
-    });
-  };
-
-  const clearDoneInGroup = (groupId: string) => {
-    updateCurrentData((prev) => ({
-      ...prev,
-      checklists: (prev.checklists || []).map((g) => {
-        if (g.id !== groupId) return g;
-        const filterActive = activeCategoryFilter !== 'all' && g.categoryId !== activeCategoryFilter;
-        return {
-          ...g,
-          items: g.items.filter((it) => {
-            if (!it.done) return true;
-            if (filterActive && it.tag !== activeCategoryFilter) return true;
-            return false;
-          })
-        };
-      })
-    }));
-  };
-
-  // --- Task Item actions ---
-  const handleAddTask = (groupId: string, defaultCatId?: string) => {
-    const text = (taskDrafts[groupId] || '').trim();
-    if (!text) return;
-    const chosenCat =
-      taskTagDrafts[groupId] ||
-      (activeCategoryFilter !== 'all' ? activeCategoryFilter : defaultCatId) ||
-      categories[0]?.id ||
-      'geral';
-    const item: ChecklistItem = {
-      id: `chk-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      text,
-      done: false,
-      tag: chosenCat
-    };
-    updateCurrentData((prev) => ({
-      ...prev,
-      checklists: (prev.checklists || []).map((g) =>
-        g.id === groupId ? { ...g, collapsed: false, items: [...g.items, item] } : g
-      )
-    }));
-    setTaskDrafts((d) => ({ ...d, [groupId]: '' }));
-  };
-
-  const toggleTask = (groupId: string, itemId: string) => {
-    updateCurrentData((prev) => ({
-      ...prev,
-      checklists: (prev.checklists || []).map((g) =>
-        g.id === groupId
-          ? { ...g, items: g.items.map((it) => (it.id === itemId ? { ...it, done: !it.done } : it)) }
-          : g
-      )
-    }));
-  };
-
-  const cycleTaskCategory = (groupId: string, itemId: string) => {
-    if (categories.length <= 1) return;
-    updateCurrentData((prev) => ({
-      ...prev,
-      checklists: (prev.checklists || []).map((g) => {
-        if (g.id !== groupId) return g;
-        return {
-          ...g,
-          items: g.items.map((it) => {
-            if (it.id !== itemId) return it;
-            const idx = categories.findIndex((c) => c.id === it.tag);
-            const nextCat = categories[(idx + 1) % categories.length];
-            return { ...it, tag: nextCat.id };
-          })
-        };
-      })
-    }));
-  };
-
-  const deleteTask = (groupId: string, itemId: string) => {
-    updateCurrentData((prev) => ({
-      ...prev,
-      checklists: (prev.checklists || []).map((g) =>
-        g.id === groupId ? { ...g, items: g.items.filter((it) => it.id !== itemId) } : g
-      )
-    }));
-  };
-
-  const commitTaskEdit = (groupId: string) => {
-    if (!editingTaskId) return;
-    const trimmed = editingTaskText.trim();
-    if (trimmed) {
-      updateCurrentData((prev) => ({
-        ...prev,
-        checklists: (prev.checklists || []).map((g) =>
-          g.id === groupId
-            ? {
-                ...g,
-                items: g.items.map((it) => (it.id === editingTaskId ? { ...it, text: trimmed } : it))
-              }
-            : g
-        )
-      }));
-    }
-    setEditingTaskId(null);
   };
 
   const pending = countPendingTasks(currentData);

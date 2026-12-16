@@ -97,3 +97,10 @@ test('a class used only as a type is erased, extending it at runtime is not', t 
   fs.writeFileSync(path.join(root, 'src/a.ts'), "import { Base } from './b'; export class Child extends Base {}");
   assert.equal(findCycles(root).length, 1);
 });
+
+test('large modules require a documented responsibility review', () => {
+  const {inventory} = require('./audit-modules.cjs');
+  const files = inventory(path.resolve(__dirname,'..'));
+  const unreviewed = files.filter(({lines}) => lines >= 500);
+  assert.deepEqual(unreviewed, [], 'Extract a responsibility or document the reviewed exception: '+JSON.stringify(unreviewed));
+});
