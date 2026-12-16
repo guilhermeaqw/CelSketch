@@ -35,7 +35,7 @@ type Inputs = {
     | 'transformQuad'
     | 'transformSubMode'
     | 'transformOrigStrokes'
-    | 'transformCutEraseMask'
+    | 'transformCuts'
     | 'transformOrigBounds'
     | 'mapStrokesToQuad'
   >;
@@ -128,7 +128,7 @@ export function useStagePaint({
     selection.lassoClosed,
     selection.lassoInverted,
     selection.lassoCursor,
-    scene.activeTool,
+    scene.activeTool === 'polylasso' && !selection.lassoPoints.length ? 'lasso' : scene.activeTool,
     scene.encloseMode,
     scene.cropMode,
     crop.cropRect,
@@ -137,7 +137,7 @@ export function useStagePaint({
     transformState.activeTransformHandle,
     transformState.transformSubMode,
     transformState.transformOrigStrokes,
-    transformState.transformCutEraseMask,
+    transformState.transformCuts,
     transformState.transformOrigBounds,
     transformState.mapStrokesToQuad,
     surfaces.imageTick,
@@ -250,5 +250,5 @@ export function useStagePaint({
       window.addEventListener('celsketch:export-view', exportView);
       return () => window.removeEventListener('celsketch:export-view', exportView);
     }
-  }, [revision, scene.activeLayerId, independentStack, hasOnion]);
+  }, [revision, scene.activeTool, scene.activeLayerId, independentStack, hasOnion]);
 }

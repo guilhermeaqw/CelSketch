@@ -35,7 +35,7 @@ export const CanvasStage: React.FC<{ onOpenWheel: (origin: { x: number; y: numbe
   const studyView = useStudyPreview({ scene, surfaces });
   const selection = useStageSelection({ scene });
   const crop = useStageCrop({ scene });
-  const transformState = useStageTransform({ selection, scene });
+  const transformState = useStageTransform({ selection, scene, surfaces });
   useStageShortcuts({ transformState, selection, scene, gesture, feedback });
   const ruler = useStageRulers({ scene, gesture, transformState, studyView, surfaces, feedback });
   useStageLifecycle({ surfaces, feedback, gesture, selection, ruler, transformState, scene });

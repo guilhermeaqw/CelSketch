@@ -1,8 +1,10 @@
+import type { useStageSurfaces } from './useStageSurfaces';
 import type { useStageSelection } from './useStageSelection';
 import type { useStageScene } from './useStageScene';
 import { useLayerSelectionTarget } from '../useLayerSelection';
 import { nearestQuadHandle, sameQuad, validQuad } from '../canvas/perspectiveTransform';
-import { cutTransformSelection, frameTransformBounds } from './transformSource';
+import { collectCuts, applyCuts, type TransformCuts } from './transformCuts';
+import { frameTransformBounds } from './transformSource';
 import {
   cloneQuad,
   isPointInPolygon,
@@ -13,9 +15,9 @@ import {
 import { useEffect, useState, useCallback } from 'react';
 import { Point, Stroke } from '../../types/harmony';
 import { getEffectiveFrameStrokes } from '../../utils/canvasRenderer';
-type Inputs = { selection: ReturnType<typeof useStageSelection>; scene: ReturnType<typeof useStageScene> };
+type Inputs = { surfaces: ReturnType<typeof useStageSurfaces>; selection: ReturnType<typeof useStageSelection>; scene: ReturnType<typeof useStageScene> };
 
-export function useStageTransform({ selection, scene }: Inputs) {
+export function useStageTransform({ selection, scene, surfaces }: Inputs) {
   const {
     setSelectionPolys,
     setLassoPoints,
@@ -37,9 +39,6 @@ export function useStageTransform({ selection, scene }: Inputs) {
     currentFrame,
     cropMode,
     setCropMode,
-    activeArtLayer,
-    activeSwatch,
-    addStrokesBatch,
     replaceStrokes,
     captureTimelapseStep,
     zoom
@@ -52,7 +51,7 @@ export function useStageTransform({ selection, scene }: Inputs) {
   );
   const [transformSubMode, setTransformSubMode] = useState<'scale' | 'perspective'>('scale');
   const [transformOrigStrokes, setTransformOrigStrokes] = useState<Stroke[]>([]);
-  const [transformCutEraseMask, setTransformCutEraseMask] = useState<Stroke | null>(null);
+  const [transformCuts, setTransformCuts] = useState<TransformCuts | null>(null);
   const [transformOrigBounds, setTransformOrigBounds] = useState<{
     minX: number;
     minY: number;
@@ -74,21 +73,15 @@ export function useStageTransform({ selection, scene }: Inputs) {
   );
 
   const openTransform = useCallback(() => {
-    const activeLayer = layers.find((l) => l.id === activeLayerId);
-    if (!activeLayer || activeLayer.adjustment || activeLayer.locked || activeLayer.type === 'folder') return;
-    const frameStrokes = getEffectiveFrameStrokes(activeLayer, currentFrame);
-    if (frameStrokes.length === 0) return;
-
     // Never allow Crop Mode and Free Transform to overlap
     if (cropMode) setCropMode(false);
 
     let bounds;
     if (lassoClosed && selectionPolys.length > 0) {
-      const cut = cutTransformSelection(
-        frameStrokes, selectionPolys, lassoInverted, canvasWidth, canvasHeight, activeArtLayer, activeSwatch
-      );
+      const cuts = collectCuts(selectionPolys, lassoInverted);
+      const cut = cuts.items.values().next().value;
       if (!cut) return;
-      const { floatingStroke, eraseMask, bx, by, bw, bh } = cut;
+      const { bx, by, bw, bh } = cut;
       // Save selection polygons + inverted flag so Esc restores them cleanly!
       transformSavedLassoRef.current = selectionPolys.map((poly) => poly.map((p) => ({ ...p })));
       transformSavedLassoInvertedRef.current = lassoInverted;
@@ -98,17 +91,18 @@ export function useStageTransform({ selection, scene }: Inputs) {
       setLassoInverted(false);
       setLassoCursor(null);
       setSelectedStrokeIds([]);
-      setTransformCutEraseMask(eraseMask);
-      setTransformOrigStrokes([floatingStroke]);
+      setTransformCuts(cuts);
+      setTransformOrigStrokes([]);
       bounds = { minX: bx, minY: by, maxX: bx + bw, maxY: by + bh };
     } else {
+      const activeLayer = layers.find(l => l.id === activeLayerId);
+      if (!activeLayer || activeLayer.adjustment || activeLayer.locked || activeLayer.type === 'folder') return;
+      const frameStrokes = getEffectiveFrameStrokes(activeLayer, currentFrame);
       bounds = frameTransformBounds(frameStrokes, canvasWidth, canvasHeight);
       if (!bounds) return;
       transformSavedLassoRef.current = null;
-      setTransformCutEraseMask(null);
-      setTransformOrigStrokes(
-        typeof structuredClone === 'function' ? structuredClone(frameStrokes) : JSON.parse(JSON.stringify(frameStrokes))
-      );
+      setTransformCuts(null);
+      setTransformOrigStrokes(frameStrokes);
     }
     const { minX, minY, maxX, maxY } = bounds;
     setTransformOrigBounds({ minX, minY, maxX, maxY });
@@ -132,8 +126,6 @@ export function useStageTransform({ selection, scene }: Inputs) {
     lassoClosed,
     selectionPolys,
     lassoInverted,
-    activeArtLayer,
-    activeSwatch.id,
     canvasWidth,
     canvasHeight
   ]);
@@ -153,7 +145,7 @@ export function useStageTransform({ selection, scene }: Inputs) {
     setTransformQuadRedo([]);
     setTransformOrigBounds(null);
     setTransformOrigStrokes([]);
-    setTransformCutEraseMask(null);
+    setTransformCuts(null);
     setTransformMenuPos(null);
     setActiveTransformHandle(null);
     setTransformDragStart(null);
@@ -175,8 +167,8 @@ export function useStageTransform({ selection, scene }: Inputs) {
       return;
     }
     const mapped = mapStrokesToQuad(transformOrigStrokes, transformOrigBounds, transformQuad);
-    if (transformCutEraseMask) {
-      addStrokesBatch([transformCutEraseMask, ...mapped], true, true);
+    if (transformCuts) {
+      applyCuts(transformCuts, surfaces, stroke => mapStrokesToQuad([stroke], transformOrigBounds, transformQuad));
     } else {
       replaceStrokes(mapped);
     }
@@ -188,20 +180,20 @@ export function useStageTransform({ selection, scene }: Inputs) {
     setTransformQuadRedo([]);
     setTransformOrigBounds(null);
     setTransformOrigStrokes([]);
-    setTransformCutEraseMask(null);
+    setTransformCuts(null);
     setTransformMenuPos(null);
     setActiveTransformHandle(null);
     setTransformDragStart(null);
     captureTimelapseStep();
   }, [
     cancelTransform,
+    surfaces.imageTick,
     transformActive,
     transformOrigBounds,
     transformQuad,
     transformOrigStrokes,
-    transformCutEraseMask,
+    transformCuts,
     mapStrokesToQuad,
-    addStrokesBatch,
     replaceStrokes,
     captureTimelapseStep
   ]);
@@ -285,7 +277,7 @@ export function useStageTransform({ selection, scene }: Inputs) {
     setTransformQuadHistory,
     setTransformQuadRedo,
     activeTransformHandle,
-    transformCutEraseMask,
+    transformCuts,
     transformOrigBounds,
     mapStrokesToQuad,
     transformOrigStrokes,

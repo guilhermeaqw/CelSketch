@@ -1,6 +1,6 @@
 import { paintPerspectiveImage } from './perspectiveImage';
 import { Stroke } from '../types/harmony';
-import { getCachedImage } from './layerResolver';
+import { getCachedImage, pendingCrop } from './layerResolver';
 import { getFilteredImage } from './filteredImageCache';
 import { getOnionTintCanvas } from './brushSurfaces';
 
@@ -8,15 +8,18 @@ export function paintImageStroke(ctx:CanvasRenderingContext2D, stroke:Stroke, ti
 if(!stroke.imageDataUrl)return;
 const pts=stroke.points;
     const img = getCachedImage(stroke.imageDataUrl);
-    if (img.complete && img.naturalWidth > 0) {
+    const crop = pendingCrop(img);
+    const width = crop?.width ?? img.naturalWidth;
+    const height = crop?.height ?? img.naturalHeight;
+    if (crop || (img.complete && width > 0)) {
       // Optional Onion-Skin tinting for image strokes (Paint Bucket fills, cutouts, etc.)
-      let drawSource: CanvasImageSource = img;
+      let drawSource: CanvasImageSource = crop ?? img;
       if (tintColor) {
-        const tw = img.naturalWidth;
-        const th = img.naturalHeight;
+        const tw = width;
+        const th = height;
         const tintBuf = getOnionTintCanvas(tw, th);
         if (tintBuf) {
-          tintBuf.ctx.drawImage(img, 0, 0);
+          tintBuf.ctx.drawImage(drawSource, 0, 0);
           tintBuf.ctx.globalCompositeOperation = 'source-in';
           tintBuf.ctx.fillStyle = tintColor;
           tintBuf.ctx.fillRect(0, 0, tw, th);
@@ -35,14 +38,14 @@ const pts=stroke.points;
               : [];
         const lvlSteps = stroke.levelsFilters || [];
         if (hsvSteps.length > 0 || lvlSteps.length > 0) {
-          drawSource = getFilteredImage(img, hsvSteps, lvlSteps);
+          if (!crop) drawSource = getFilteredImage(img, hsvSteps, lvlSteps);
         }
       }
       if (stroke.imageQuad) {
         // Exact quad rendering (supports rotation, flip H/V, skew, and 4-corner perspective!)
         const { tl, tr, br, bl } = stroke.imageQuad;
-        const sw = img.naturalWidth;
-        const sh = img.naturalHeight;
+        const sw = width;
+        const sh = height;
         // Check if quad is affine (parallelogram: tl + br ≈ tr + bl) -> single exact affine transform (zero seam!)
         const affineErr =
           Math.hypot(tl.x + br.x - (tr.x + bl.x), tl.y + br.y - (tr.y + bl.y));
@@ -66,8 +69,8 @@ const pts=stroke.points;
           drawSource,
           stroke.imageX ?? 0,
           stroke.imageY ?? 0,
-          stroke.imageW ?? img.naturalWidth,
-          stroke.imageH ?? img.naturalHeight
+          stroke.imageW ?? width,
+          stroke.imageH ?? height
         );
       }
     }

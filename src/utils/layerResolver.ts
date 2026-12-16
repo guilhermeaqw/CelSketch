@@ -70,7 +70,15 @@ export function exportImages(){
 const MAX_IMAGE_CACHE = 480;
 const imageCache = new Map<string, HTMLImageElement>();
 
-export function getCachedImage(dataUrl: string): HTMLImageElement {
+// Keep freshly cropped pixels available only until the matching PNG decodes.
+// The canvas is already valid, so decoding it must not invalidate every cel.
+const pendingCrops = new WeakMap<HTMLImageElement, HTMLCanvasElement>();
+let pendingBytes = 0;
+export function pendingCrop(image: HTMLImageElement) {
+  return pendingCrops.get(image);
+}
+
+export function getCachedImage(dataUrl: string, crop?: HTMLCanvasElement): HTMLImageElement {
   for(const held of exportsInProgress){
     const cached=held.get(dataUrl);
     if(cached)return cached;
@@ -83,9 +91,20 @@ export function getCachedImage(dataUrl: string): HTMLImageElement {
     return img;
   }
   img = new Image();
-  img.onload = () => {
-    window.dispatchEvent(new Event('celsketch:image-loaded'));
-  };
+  const bytes = crop ? crop.width * crop.height * 4 : 0;
+  if (crop && pendingBytes + bytes <= 16 * 1024 * 1024) {
+    const image = img;
+    pendingCrops.set(image, crop);
+    pendingBytes += bytes;
+    image.onload = image.onerror = () => {
+      pendingCrops.delete(image);
+      pendingBytes -= bytes;
+      crop.width = 0;
+      image.onload = image.onerror = null;
+    };
+  } else {
+    img.onload = () => window.dispatchEvent(new Event('celsketch:image-loaded'));
+  }
   img.src = dataUrl;
   imageCache.set(dataUrl, img);
   while (imageCache.size > MAX_IMAGE_CACHE) {

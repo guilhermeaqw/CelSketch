@@ -143,6 +143,41 @@ async function check(store, mount, flushSync, composition) {
   const start = draws;
   update({ activeLayerId: 'layer8', zoom: 0.8 });
   expect(draws > start, 'simultaneous view change skipped');
+  update({ activeTool: 'lasso', activeLayerId: 'layer0', selectedLayerIds: ['layer0','layer1','layer2'],
+    layers: stack.map((l, i) => i === 2 ? { ...l, locked: true } : l), zoom: 1 });
+  const toolDraws = draws;
+  update({ activeTool: 'polylasso' });
+  expect(draws === toolDraws, 'idle polygon tool recomposed');
+  update({ activeTool: 'rectselect' });
+  for (const [type, delta] of [['pointerdown', 0], ['pointermove', 120], ['pointerup', 120]]) {
+    canvas.dispatchEvent(new PointerEvent(type, {
+      pointerId: 2, pointerType: 'mouse', isPrimary: true, bubbles: true, button: 0,
+      buttons: type === 'pointerup' ? 0 : 1, clientX: innerWidth / 2 - 320 + delta, clientY: innerHeight / 2 - 240 + delta
+    }));
+    await wait();
+  }
+  expect(store.getState().activeSelectionPolys?.length, 'missing rectangle');
+  const original = store.getState().layers;
+  const key = async key => {
+    window.dispatchEvent(new KeyboardEvent('keydown', { key, ctrlKey: key === 't', bubbles:true }));
+    await wait();
+  };
+  await key('t');
+  await key('Escape');
+  expect(store.getState().layers === original && store.getState().activeSelectionPolys?.length, 'cancel lost selection');
+  await key('t');
+  await key('ArrowRight');
+  await key('Enter');
+  const moved = store.getState().layers;
+  const movedPixels = pixels();
+  expect(moved[0].frames[1][2].imageX === moved[0].frames[1][1].points[0].x + 1, 'wrong move distance');
+  expect(moved.every((l,i) => i < 2 ? l.frames[1].length === 3 : l === original[i]), 'wrong transform targets');
+  store.getState().undo();
+  await wait();
+  expect(store.getState().layers.every((l,i) => l.frames[1].length === original[i].frames[1].length), 'undo split');
+  store.getState().redo();
+  await wait();
+  expect(pixels() === movedPixels, 'redo changed committed pixels');
   timings.sort((a, b) => a - b);
   return { initialDraws: count, switches: timings.length, p95: timings[47], peak: timings[49] };
 }

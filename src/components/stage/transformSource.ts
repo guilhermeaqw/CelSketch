@@ -1,3 +1,4 @@
+import { getCachedImage, pendingCrop } from '../../utils/layerResolver';
 import { visitStamp } from '../../utils/stampGeometry';
 import { Point, Stroke } from '../../types/harmony';
 import { renderStroke } from '../../utils/canvasRenderer';
@@ -23,22 +24,63 @@ export function cutTransformSelection(
   const bh = ey - by;
   if (bw < 2 || bh < 2) return;
 
-  const full = document.createElement('canvas');
-  full.width = canvasWidth;
-  full.height = canvasHeight;
-  const fctx = full.getContext('2d');
-  if (!fctx) return;
-  for (const st of frameStrokes) renderStroke(fctx, st);
+  let prepared: HTMLCanvasElement | undefined;
+  let encoded: string | undefined;
+  let revision = -1;
+  function remember(source: HTMLCanvasElement, tick: number) {
+    if (prepared && revision === tick) return;
+    prepared = crop(source);
+    revision = tick;
+    encoded = undefined;
+    const pixels = prepared;
+    // Encode the stationary source while the user moves the selection.
+    if (!pixels) return;
+    requestIdleCallback(() => {
+      if (prepared !== pixels) return;
+      pixels.toBlob(blob => {
+        if (!blob || prepared !== pixels) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          if (prepared === pixels && typeof reader.result === 'string') encoded = reader.result;
+        };
+        reader.readAsDataURL(blob);
+      }, 'image/png');
+    });
+  }
+  function crop(resident?: HTMLCanvasElement) {
+    const full = resident ?? document.createElement('canvas');
+    if (!resident) {
+      full.width = canvasWidth;
+      full.height = canvasHeight;
+      const fctx = full.getContext('2d');
+      if (!fctx) return;
+      for (const st of frameStrokes) renderStroke(fctx, st);
+    }
 
-  const cropCanvas = document.createElement('canvas');
-  cropCanvas.width = bw;
-  cropCanvas.height = bh;
-  const cctx = cropCanvas.getContext('2d');
-  if (!cctx) return;
-  traceSelectionPath(cctx, selectionPolys, lassoInverted, canvasWidth, canvasHeight, bx, by);
-  cctx.clip('evenodd');
-  cctx.drawImage(full, bx, by, bw, bh, 0, 0, bw, bh);
+    const cropCanvas = document.createElement('canvas');
+    cropCanvas.width = bw;
+    cropCanvas.height = bh;
+    const cctx = cropCanvas.getContext('2d');
+    if (!cctx) return;
+    traceSelectionPath(cctx, selectionPolys, lassoInverted, canvasWidth, canvasHeight, bx, by);
+    cctx.clip('evenodd');
+    cctx.drawImage(full, bx, by, bw, bh, 0, 0, bw, bh);
 
+    if (!resident) full.width = 0;
+    return cropCanvas;
+  }
+  function materialize(resident?: HTMLCanvasElement, tick?: number) {
+    const cropCanvas = prepared && tick === revision ? prepared : crop(resident);
+    const ready = prepared === cropCanvas ? encoded : undefined;
+    prepared = undefined;
+    encoded = undefined;
+    if (!cropCanvas) return;
+    const url = ready ?? cropCanvas.toDataURL('image/png');
+    if (url === 'data:,') throw new Error('Falha ao codificar recorte');
+    const image = getCachedImage(url, cropCanvas);
+    if (pendingCrop(image) !== cropCanvas) cropCanvas.width = 0;
+    return url;
+  }
   const floatingStroke: Stroke = {
     id: `st-tf-sel-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
     tool: 'image',
@@ -49,7 +91,7 @@ export function cutTransformSelection(
     opacity: 1,
     smoothing: 0,
     points: [{ x: bx, y: by }],
-    imageDataUrl: cropCanvas.toDataURL('image/png'),
+
     imageX: bx,
     imageY: by,
     imageW: bw,
@@ -78,7 +120,12 @@ export function cutTransformSelection(
     filled: true,
     inverted: lassoInverted || undefined
   };
-  return { floatingStroke, eraseMask, bx, by, bw, bh };
+  function image(resident?: HTMLCanvasElement, tick?: number) {
+    if (!floatingStroke.imageDataUrl) floatingStroke.imageDataUrl = materialize(resident, tick);
+    if (!floatingStroke.imageDataUrl) throw new Error('Falha ao preparar recorte');
+    return floatingStroke;
+  }
+  return { image, remember, eraseMask, bx, by, bw, bh };
 }
 
 export function frameTransformBounds(frameStrokes: Stroke[], canvasWidth: number, canvasHeight: number) {

@@ -202,7 +202,7 @@ export function paintStageScene(
     // same static bands instead of replaying every layer at this transition.
     const isolatedPost =
       useLivePostProcess && stageCtx !== destination && !viewport && !isThroughCamera && !canUsePlaybackCache;
-    if (snapshot || scene.isPlaying || (!isolatedPost && (destination !== ctx || useOffscreenStage))) {
+    if ((transformState.transformActive && transformState.transformCuts) || snapshot || scene.isPlaying || (!isolatedPost && (destination !== ctx || useOffscreenStage))) {
       paintRange(stageCtx, 0, ordered.length);
     } else {
       const nativeBands = !viewport && !isThroughCamera && stageCtx === destination && ordered.length >= 3;

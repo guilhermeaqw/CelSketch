@@ -32,7 +32,7 @@ type Inputs = {
   transformState: Pick<
     ReturnType<typeof useStageTransform>,
     | 'transformActive'
-    | 'transformCutEraseMask'
+    | 'transformCuts'
     | 'transformOrigBounds'
     | 'transformQuad'
     | 'mapStrokesToQuad'
@@ -94,7 +94,7 @@ export function createLayerPainter(
   const { liquifySessionRef, shiftLineAxisRef } = gesture;
   const {
     transformActive,
-    transformCutEraseMask,
+    transformCuts,
     transformOrigBounds,
     transformQuad,
     mapStrokesToQuad,
@@ -120,6 +120,7 @@ export function createLayerPainter(
     compositeOp: GlobalCompositeOperation,
     asMask: boolean
   ) => {
+    const cut = transformCuts?.items.get(layer.id);
     const isCurrent = layer.id === activeLayerId;
     const strokes = getEffectiveFrameStrokes(layer, currentFrame);
     const preview = !snapshot && isCurrent && activeTool === 'paint' && !isPlaying ? bucketMask : null;
@@ -134,20 +135,38 @@ export function createLayerPainter(
     let sourceCanvas: HTMLCanvasElement;
     if (isCurrent && liquifySessionRef.current) {
       sourceCanvas = liquifySessionRef.current.canvas;
-    } else if (isCurrent && transformActive) {
+    } else if (transformActive && (transformCuts ? !!cut : isCurrent)) {
       lctx.clearRect(0, 0, canvasWidth, canvasHeight);
       // Selection transforms float a new image over the unchanged cel.
       // Reuse its committed bitmap, including the viewport and image revision.
       // Whole-cel transforms replace every stroke, so no background is needed.
-      if (transformCutEraseMask) {
-        lctx.drawImage(base(), 0, 0);
-        paint(lctx, transformCutEraseMask);
-      }
-      if (transformOrigBounds && transformQuad) {
-        const previewStrokes = mapStrokesToQuad(transformOrigStrokes, transformOrigBounds, transformQuad);
-        for (const st of previewStrokes) {
-          paint(lctx, st);
+      if (cut && transformCuts && transformQuad && transformOrigBounds) {
+        const original = base();
+        // Retain only small selections, within a single shared budget for all target layers.
+        if (!view && cut.bw * cut.bh * 4 * transformCuts.items.size <= 16 * 1024 * 1024) {
+          cut.remember(original, imageTick);
         }
+        const { tl, tr, bl, br } = transformQuad;
+        const translated = !view && tr.x === tl.x + cut.bw && tr.y === tl.y &&
+          bl.x === tl.x && bl.y === tl.y + cut.bh && br.x === tr.x && br.y === bl.y;
+        lctx.drawImage(original, 0, 0);
+        if (!translated || tl.x !== cut.bx || tl.y !== cut.by) {
+          paint(lctx, cut.eraseMask);
+          if (translated) {
+            // A move needs only a clipped copy, never a PNG round trip.
+            lctx.save();
+            lctx.translate(tl.x - cut.bx, tl.y - cut.by);
+            traceSelectionPath(lctx, transformCuts.polygons, transformCuts.inverted, canvasWidth, canvasHeight, 0, 0);
+            lctx.clip('evenodd');
+            lctx.drawImage(original, 0, 0);
+            lctx.restore();
+          } else {
+            const image = cut.image(view ? undefined : original, imageTick);
+            paint(lctx, mapStrokesToQuad([image], transformOrigBounds, transformQuad)[0]);
+          }
+        }
+      } else if (transformOrigBounds && transformQuad) {
+        for (const st of mapStrokesToQuad(transformOrigStrokes, transformOrigBounds, transformQuad)) paint(lctx, st);
       }
       sourceCanvas = layerBuffer;
     } else if (isCurrent && draftStroke) {
