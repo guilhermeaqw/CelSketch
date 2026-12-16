@@ -45,6 +45,17 @@ ipcMain.handle('window:setDirty', () => {});
 ipcMain.handle('system:listFonts', () => ['Segoe UI', 'Arial']);
 let sharedBoard = null;
 let lastSavedPayload = null;
+const copies=[];
+ipcMain.handle('file:pickSaveTarget', (_,name,imageOnly)=>{
+  const format=imageOnly?(copies.length?'jpeg':'png'):'project';
+  return {filePath:'C:/Temp/test_scene.'+(imageOnly?format:'celsketch'),format};
+});
+ipcMain.handle('file:saveImageCopy', (_,file,url)=>{
+  const bytes=Buffer.from(url.split(',')[1],'base64');
+  copies.push(file.endsWith('.png') && bytes.readUInt32BE()===0x89504e47?'png':
+    file.endsWith('.jpeg') && bytes.readUInt16BE()===0xffd8?'jpeg':'invalid');
+  return {ok:true};
+});
 let lastAutoSavePath = null;
 let lastExportedGifBytes = null;
 ipcMain.handle('file:saveProject', (_e, { content }) => {
@@ -919,6 +930,11 @@ app.whenReady().then(async () => {
 
         // v1.8.1 Test: GIF Export 0-100% Optimization Slider + Full-Res 256-color GIF89a export!
         let gifOptSliderWorked = false;
+        for(let i=0;i<2;i++){
+          await fileMenu('Salvar e exportar');
+          Array.from(document.querySelectorAll('.dropdown-item')).find(b=>b.textContent.includes('Salvar cópia PNG')).click();
+          await sleep(400);
+        }
         await fileMenu('Salvar e exportar');
         const exportBtn = Array.from(document.querySelectorAll('.dropdown-item')).find(b => b.textContent.trim()==='Exportar…');
         if (exportBtn) {
@@ -1208,7 +1224,9 @@ app.whenReady().then(async () => {
       byteLength: lastExportedGifBytes ? lastExportedGifBytes.length : 0
     };
 
+    report.copies=copies;
     report.ok =
+      copies.join(',')==='png,jpeg' &&
       report.errors.length === 0 &&
       report.launcher.hasTitle &&
       report.launcher.hasOpenBtn &&

@@ -4,6 +4,7 @@ import { editorPlacement, rememberEditor } from './editorPlacement';
 import { referenceBounds, referencePlacements } from './referencePlacement';
 import { pathToFileURL } from 'node:url';
 import { registerWindowIpc } from './windowIpc';
+import { imageBytes, saveFormat } from './saveTarget';
 import { writeFileAtomic } from './atomicFileWriter';
 import { RecoveryStore } from './recovery';
 import type { LibraryAction } from './libraryAction';
@@ -596,6 +597,47 @@ function isZipBuffer(buf: Buffer): boolean {
 function toWritableBuffer(content: string | Uint8Array): string | Buffer {
   return typeof content === 'string' ? content : Buffer.from(content);
 }
+
+// Select the destination before encoding. Only the exact confirmed path may receive a copy.
+const copyTargets = new Map<string, number>();
+ipcMain.handle('file:pickSaveTarget', async (event, name: string, imageOnly: boolean) => {
+  try {
+    if (!mainWindow || !isEditor(event) || forceClosing) return { error: 'Editor indisponível.' };
+    const base = sanitizeFilename(name).replace(/\.(celsketch|nexo|hrm|png|jpe?g)$/i, '');
+    const filters = [
+      { name: 'Cópia PNG do quadro', extensions: ['png'] },
+      { name: 'Cópia JPEG do quadro', extensions: ['jpg', 'jpeg'] }
+    ];
+    if (!imageOnly) filters.unshift({ name: 'Projeto CelSketch', extensions: ['celsketch'] });
+    const { canceled, filePath } = await dialog.showSaveDialog(mainWindow, {
+      title: imageOnly ? 'Salvar cópia do quadro' : 'Salvar como',
+      defaultPath: base + (imageOnly ? '.png' : '.celsketch'),
+      filters
+    });
+    if (canceled || !filePath) return {};
+    const format = saveFormat(filePath, imageOnly);
+    if (format !== 'project') {
+      for (const [key, expiry] of copyTargets) if (expiry < Date.now()) copyTargets.delete(key);
+      copyTargets.set(filePath, Date.now() + 300000);
+    }
+    return { filePath, format };
+  } catch (err: any) {
+    return { error: err.message };
+  }
+});
+
+ipcMain.handle('file:saveImageCopy', async (event, filePath: string, dataUrl: string) => {
+  try {
+    if (!isEditor(event) || forceClosing || (copyTargets.get(filePath) ?? 0) < Date.now()) {
+      return { ok: false, error: 'Destino da cópia indisponível.' };
+    }
+    copyTargets.delete(filePath);
+    await writeFileAtomic(filePath, imageBytes(filePath, dataUrl));
+    return { ok: true };
+  } catch (err: any) {
+    return { ok: false, error: err.message };
+  }
+});
 
 // Save Project (.celsketch) — Atomic write (supports binary ZIP v2 or legacy JSON string)
 ipcMain.handle(

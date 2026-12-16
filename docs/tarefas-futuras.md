@@ -8,6 +8,28 @@
 - [ ] Medir pausas do salvamento e do REC em disco lento.
 - [ ] Avaliar histórico em disco para ultrapassar o limite de memória.
 
+- [ ] Medir o balde, a pós-produção e sessões com 500+ camadas, incluindo picos de memória.
+
+### Anotações de 15/12 · Ferramentas e interface
+- [ ] Criar pincel a partir de camada ou seleção e organizar pontas por textura.
+- [ ] Simplificar a lateral de pincéis, propriedades e cor. Ampliar editor, usar ícone para nós e tirar texto e pincéis irrelevantes da borracha.
+- [ ] Revisar pistas visuais de interação e permitir configurar atalhos e favoritos da roda pelo botão direito.
+- [ ] Listar camadas vazias sob demanda e mostrar a base do recorte na própria linha.
+- [ ] Usar miniaturas quadradas, seleção discreta e menu de contexto para alternar conteúdo ou tela inteira. Expor duplicar e retirar reticências.
+- [ ] Excluir pasta com conteúdo e separar Desagrupar, avaliando Ctrl+U sem conflito com ajustes.
+- [ ] Restringir preenchimento inteligente ao laço ou pincel.
+- [ ] Suavizar tremor com intensidade ajustável e pressão preservada.
+- [ ] Oferecer paleta regional opcional no conta-gotas com amostra central ao soltar.
+- [ ] Comparar e restaurar estados do projeto pela linha do tempo do histórico.
+- [ ] Incluir desenho colaborativo por convite e aceite.
+- [ ] Transformar perspectiva com quatro ou mais pontos e misturar pigmentos na tela.
+- [ ] Mapear massas, equilíbrio, contraste e pontos focais por calor.
+- [ ] Ver o desenho e ampliações simultâneas em [múltiplas vistas](https://images.openai.com/static-rsc-4/QVCBMM8qYmYFmE0gVL8dSAvrSCZ19lpyCpXz_5lQNlXY5qaJl7m7DVSiXHkV7esndmQjNwGShFI098Mmq-nFzuEAgpvWEw4Z_wYjICehPyzSyDl9eFDG-geJK4ypbz5onbrsXk8uF12KeCRb1HH8I_sb3OcwakSx9SqnAjZgeoeki0Ibq0Y9WY-qva1N8p0x?purpose=fullsize).
+- [ ] Modelar primitivas e posicionar câmera num espaço de referência 3D.
+- [ ] Construir formas por interseção com destaque, união por arraste, subtração, preenchimento, seleção e novas camadas. Preservar originais e ajustar tolerância.
+- [ ] Simplificar pós-produção, incluir mais presets e ponto focal opcional móvel.
+- [ ] Compactar projetos recentes com cartões retos, pasta discreta e FPS só ao passar sobre animação.
+
 ### Revisão de interface e arquivos
 - [ ] Validar Referências em dois monitores físicos e alternando projetos.
 - [ ] Validar arquivos CLIP reais e continuar importação de camadas editáveis.
@@ -68,6 +90,12 @@
 ---
 
 ## Concluídas
+
+### 1.26.56
+- [x] Reutilizar a pintura pronta em miniaturas e reduzir buscas em pilhas grandes.
+- [x] Manter camadas visíveis até a conclusão da mesclagem por Ctrl+E.
+- [x] Ajustar controles rápidos de caneta e selecionar ao soltar F2.
+- [x] Salvar cópia em PNG ou JPEG preservando o projeto editável.
 
 ### 1.26.45
 - [x] Evitar redesenhar a pilha de camadas a cada traço e otimizar borracha, carimbos e transformação.

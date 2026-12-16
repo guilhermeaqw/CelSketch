@@ -1,6 +1,6 @@
 import { pushHistory } from '../historyBudget';
 import { layerTree } from '../layerMove';
-import { renderFrameToCanvas } from '../../utils/canvasRenderer';
+import { ensureVisibleMerge, rasterMerge } from './rasterMerge';
 import { CAMERA_EFFECT_PRESETS, getInterpolatedCamera } from '../../utils/cameraUtils';
 import type { CameraEffect, CameraKeyframe, DrawingLayer, KeyframeEasing, Stroke } from '../../types/harmony';
 import type { HarmonyGet, HarmonySet, HarmonyState } from '../types';
@@ -66,7 +66,101 @@ function insertAboveActiveLayer(
   return next;
 }
 
-export const createLayerSlice = (set: HarmonySet, _get: HarmonyGet) => ({
+async function mergeLayers(set: HarmonySet, s: HarmonyState, chosen: DrawingLayer[], down = false) {
+  const bottom = chosen[chosen.length - 1];
+  const span = s.layers.slice(s.layers.indexOf(chosen[0]), s.layers.indexOf(bottom));
+  if (span.some(layer => layer.adjustment)) return;
+  const upperLayers = chosen.slice(0, -1);
+  const upperIds = new Set(upperLayers.map((l) => l.id));
+
+  const needsRaster = upperLayers.some(
+    (top) =>
+      Boolean(top.clippingMask) ||
+      top.opacity < 0.999 ||
+      Boolean(top.blendMode && top.blendMode !== 'source-over') ||
+      Boolean(top.effects && (top.effects.curvePoints?.length || (top.effects.curveMid??128)!==128 || top.effects.blur > 0 || top.effects.glow > 0 || top.effects.dropShadow)) ||
+      Boolean(top.keyframes && Object.keys(top.keyframes).length > 0) ||
+      Object.values(top.frames).some((sts) =>
+        sts.some((st) => st.tool === 'eraser' || st.tool === 'erase_poly' || st.alphaLock)
+      )
+  );
+
+  const frameSet = new Set<number>();
+  for (const l of chosen) {
+    for (const k of Object.keys(l.frames)) frameSet.add(Number(k));
+  }
+  const sortedFrames = Array.from(frameSet).sort((a, b) => a - b);
+
+  const mergedDur: Record<number, number> = { ...(bottom.celDurations || {}) };
+  for (const top of upperLayers) {
+    for (const [k, d] of Object.entries(top.celDurations || {})) {
+      const f = Number(k);
+      mergedDur[f] = Math.max(mergedDur[f] || 1, d);
+    }
+  }
+
+  let mergedFrames: Record<number, Stroke[]> = {};
+  if (needsRaster) {
+    try {
+      mergedFrames = await rasterMerge(chosen, sortedFrames, s.canvasWidth, s.canvasHeight);
+      await ensureVisibleMerge({ ...bottom, frames: mergedFrames, celDurations: mergedDur }, s.currentFrame);
+    } catch (error) {
+      console.warn('Layer merge cancelled', error);
+      return;
+    }
+  } else if (down) {
+    const top = chosen[0];
+    mergedFrames = cloneLayers([bottom])[0].frames;
+    for (const [fKey, strokes] of Object.entries(top.frames)) {
+      const f = Number(fKey);
+      const botBase =
+        mergedFrames[f] !== undefined
+          ? mergedFrames[f]
+          : cloneStrokesWithNewIds(resolveEffectiveStrokes(bottom, f), 'st-mrg-b');
+      const clonedTop = cloneStrokesWithNewIds(strokes, 'st-mrg');
+      mergedFrames[f] = [...botBase, ...clonedTop];
+    }
+  } else {
+    // Vector-preserving bottom-to-top concatenation across all selected drawing layers
+    const bottomToTop = [...chosen].reverse();
+    for (const f of sortedFrames) {
+      const combined: Stroke[] = [];
+      for (const l of bottomToTop) {
+        const eff = resolveEffectiveStrokes(l, f);
+        if (eff.length > 0) {
+          combined.push(...cloneStrokesWithNewIds(eff, 'st-mrgs'));
+        }
+      }
+      mergedFrames[f] = combined;
+    }
+  }
+
+  set(current => {
+    // Decoding can overlap an edit, undo, selection change or scene switch.
+    if (current.layers !== s.layers || current.activeSceneId !== s.activeSceneId ||
+        current.currentFrame !== s.currentFrame ||
+        current.canvasWidth !== s.canvasWidth || current.canvasHeight !== s.canvasHeight ||
+        current.activeLayerId !== s.activeLayerId || current.selectedLayerIds !== s.selectedLayerIds ||
+        current.undoStack !== s.undoStack || current.redoStack !== s.redoStack) return current;
+    const cleanMergedDur = normalizeCelDurations(mergedFrames, mergedDur);
+    const next = s.layers
+      .map((l) => (l.id === bottom.id ? { ...l, frames: mergedFrames, celDurations: cleanMergedDur } : l))
+      .filter((l) => !upperIds.has(l.id));
+    const nextBucketRef = upperIds.has(current.bucketReference) ? bottom.id : current.bucketReference;
+
+    return {
+      undoStack: pushHistory(s.undoStack, makeSnapshot(current)),
+      redoStack: [],
+      layers: next,
+      activeLayerId: bottom.id,
+      selectedLayerIds: [bottom.id],
+      bucketReference: nextBucketRef,
+      isDirty: true
+    };
+  });
+}
+
+export const createLayerSlice = (set: HarmonySet, get: HarmonyGet) => ({
   addAdjustmentLayer: () => {
     const id=crypto.randomUUID();
     set(s=>{
@@ -437,225 +531,22 @@ export const createLayerSlice = (set: HarmonySet, _get: HarmonyGet) => ({
       };
     }),
 
-  mergeLayerDown: (id) =>
-    set((s) => {
-      const idx = s.layers.findIndex((l) => l.id === id);
-      if (idx === -1 || idx >= s.layers.length - 1) return s;
-      const top = s.layers[idx];
-      const bottom = s.layers[idx + 1];
-      // Prevent merging folders, cameras, or locked layers
-      if (
-        top.type === 'folder' ||
-        bottom.type === 'folder' ||
-        top.type === 'camera' ||
-        bottom.type === 'camera' ||
-        top.adjustment || bottom.adjustment || top.locked ||
-        bottom.locked
-      ) {
-        return s;
-      }
+  mergeLayerDown: (id) => {
+    const s = get();
+    const idx = s.layers.findIndex(layer => layer.id === id);
+    if (idx < 0 || idx + 1 >= s.layers.length) return;
+    const pair = s.layers.slice(idx, idx + 2);
+    if (pair.some(l => l.type === 'folder' || l.type === 'camera' || l.adjustment || l.locked)) return;
+    return mergeLayers(set, s, pair, true);
+  },
 
-      // Check if safe vector append is possible or if raster compositing is required
-      // (erasers, alphaLock, clippingMask, blendMode, opacity < 1, effects, or keyframes require pixel compositing so top erasers never erase bottom!)
-      const topHasDestructiveOrMasked =
-        Boolean(top.clippingMask) ||
-        top.opacity < 0.999 ||
-        Boolean(top.blendMode && top.blendMode !== 'source-over') ||
-        Boolean(top.effects && (top.effects.curvePoints?.length || (top.effects.curveMid??128)!==128 || top.effects.blur > 0 || top.effects.glow > 0 || top.effects.dropShadow)) ||
-        Boolean(top.keyframes && Object.keys(top.keyframes).length > 0) ||
-        Object.values(top.frames).some((sts) =>
-          sts.some((st) => st.tool === 'eraser' || st.tool === 'erase_poly' || st.alphaLock)
-        );
-
-      let mergedFrames: Record<number, Stroke[]>;
-      let mergedDur: Record<number, number>;
-
-      if (topHasDestructiveOrMasked && typeof document !== 'undefined') {
-        const frameSet = new Set<number>();
-        for (const k of Object.keys(bottom.frames)) frameSet.add(Number(k));
-        for (const k of Object.keys(top.frames)) frameSet.add(Number(k));
-        const sortedFrames = Array.from(frameSet).sort((a, b) => a - b);
-        const compCanvas = document.createElement('canvas');
-        compCanvas.width = s.canvasWidth;
-        compCanvas.height = s.canvasHeight;
-        // Render strictly [top, bottom] with solo cleared & bottom effects/keyframes excluded so they aren't double-applied!
-        const pairLayers: DrawingLayer[] = [
-          { ...top, visible: true, solo: false, parentId: null },
-          { ...bottom, visible: true, solo: false, parentId: null, opacity: 1, effects: undefined, keyframes: undefined }
-        ];
-        mergedFrames = {};
-        for (const f of sortedFrames) {
-          const topEff = resolveEffectiveStrokes(top, f);
-          const botEff = resolveEffectiveStrokes(bottom, f);
-          if (topEff.length === 0 && botEff.length === 0) {
-            mergedFrames[f] = [];
-            continue;
-          }
-          renderFrameToCanvas(compCanvas, pairLayers, f, s.canvasWidth, s.canvasHeight, 'transparent', false);
-          mergedFrames[f] = [
-            {
-              id: `st-mrg-${Date.now()}-${f}-${Math.random().toString(36).slice(2, 5)}`,
-              tool: 'image',
-              artLayer: 'LA',
-              swatchId: 'sw-black',
-              color: '#ffffff',
-              size: 1,
-              opacity: 1,
-              smoothing: 0,
-              points: [{ x: 0, y: 0 }],
-              imageDataUrl: compCanvas.toDataURL('image/png'),
-              imageX: 0,
-              imageY: 0,
-              imageW: s.canvasWidth,
-              imageH: s.canvasHeight
-            }
-          ];
-        }
-        mergedDur = { ...(bottom.celDurations || {}) };
-        for (const [k, d] of Object.entries(top.celDurations || {})) {
-          const f = Number(k);
-          mergedDur[f] = Math.max(mergedDur[f] || 1, d);
-        }
-      } else {
-        mergedFrames = cloneLayers([bottom])[0].frames;
-        for (const [fKey, strokes] of Object.entries(top.frames)) {
-          const f = Number(fKey);
-          const botBase =
-            mergedFrames[f] !== undefined
-              ? mergedFrames[f]
-              : cloneStrokesWithNewIds(resolveEffectiveStrokes(bottom, f), 'st-mrg-b');
-          const clonedTop = cloneStrokesWithNewIds(strokes, 'st-mrg');
-          mergedFrames[f] = [...botBase, ...clonedTop];
-        }
-        mergedDur = { ...(bottom.celDurations || {}) };
-        for (const [k, d] of Object.entries(top.celDurations || {})) {
-          const f = Number(k);
-          mergedDur[f] = Math.max(mergedDur[f] || 1, d);
-        }
-      }
-
-      const cleanMergedDur = normalizeCelDurations(mergedFrames, mergedDur);
-      const next = s.layers
-        .map((l, i) => (i === idx + 1 ? { ...l, frames: mergedFrames, celDurations: cleanMergedDur } : l))
-        .filter((_, i) => i !== idx);
-      const nextBucketRef =
-        s.bucketReference === top.id ? bottom.id : s.bucketReference;
-      return {
-        undoStack: pushHistory(s.undoStack, makeSnapshot(s)),
-        redoStack: [],
-        layers: next,
-        activeLayerId: bottom.id,
-        selectedLayerIds: [bottom.id],
-        bucketReference: nextBucketRef,
-        isDirty: true
-      };
-    }),
-
-  mergeSelectedLayers: () =>
-    set((s) => {
-      const selSet = new Set(s.selectedLayerIds.length > 0 ? s.selectedLayerIds : [s.activeLayerId]);
-      // Preserve exact top-to-bottom stack order from s.layers
-      const chosen = s.layers.filter((l) => selSet.has(l.id) && l.type === 'drawing' && !l.locked);
-      if (chosen.some(l=>l.adjustment)||chosen.length < 2) return s;
-
-      const bottom = chosen[chosen.length - 1];
-      if(s.layers.slice(s.layers.indexOf(chosen[0]),s.layers.indexOf(bottom)).some(l=>l.adjustment))return s;
-      const upperLayers = chosen.slice(0, -1);
-      const upperIds = new Set(upperLayers.map((l) => l.id));
-
-      const needsRaster = upperLayers.some(
-        (top) =>
-          Boolean(top.clippingMask) ||
-          top.opacity < 0.999 ||
-          Boolean(top.blendMode && top.blendMode !== 'source-over') ||
-          Boolean(top.effects && (top.effects.curvePoints?.length || (top.effects.curveMid??128)!==128 || top.effects.blur > 0 || top.effects.glow > 0 || top.effects.dropShadow)) ||
-          Boolean(top.keyframes && Object.keys(top.keyframes).length > 0) ||
-          Object.values(top.frames).some((sts) =>
-            sts.some((st) => st.tool === 'eraser' || st.tool === 'erase_poly' || st.alphaLock)
-          )
-      );
-
-      const frameSet = new Set<number>();
-      for (const l of chosen) {
-        for (const k of Object.keys(l.frames)) frameSet.add(Number(k));
-      }
-      const sortedFrames = Array.from(frameSet).sort((a, b) => a - b);
-
-      let mergedFrames: Record<number, Stroke[]> = {};
-      if (needsRaster && typeof document !== 'undefined') {
-        const compCanvas = document.createElement('canvas');
-        compCanvas.width = s.canvasWidth;
-        compCanvas.height = s.canvasHeight;
-        const renderList: DrawingLayer[] = chosen.map((l, idx) =>
-          idx === chosen.length - 1
-            ? { ...l, visible: true, solo: false, parentId: null, opacity: 1, effects: undefined, keyframes: undefined }
-            : { ...l, visible: true, solo: false, parentId: null }
-        );
-        for (const f of sortedFrames) {
-          const anyStrokes = chosen.some((l) => resolveEffectiveStrokes(l, f).length > 0);
-          if (!anyStrokes) {
-            mergedFrames[f] = [];
-            continue;
-          }
-          renderFrameToCanvas(compCanvas, renderList, f, s.canvasWidth, s.canvasHeight, 'transparent', false);
-          mergedFrames[f] = [
-            {
-              id: `st-mrg-sel-${Date.now()}-${f}-${Math.random().toString(36).slice(2, 5)}`,
-              tool: 'image',
-              artLayer: 'LA',
-              swatchId: 'sw-black',
-              color: '#ffffff',
-              size: 1,
-              opacity: 1,
-              smoothing: 0,
-              points: [{ x: 0, y: 0 }],
-              imageDataUrl: compCanvas.toDataURL('image/png'),
-              imageX: 0,
-              imageY: 0,
-              imageW: s.canvasWidth,
-              imageH: s.canvasHeight
-            }
-          ];
-        }
-      } else {
-        // Vector-preserving bottom-to-top concatenation across all selected drawing layers
-        const bottomToTop = [...chosen].reverse();
-        for (const f of sortedFrames) {
-          const combined: Stroke[] = [];
-          for (const l of bottomToTop) {
-            const eff = resolveEffectiveStrokes(l, f);
-            if (eff.length > 0) {
-              combined.push(...cloneStrokesWithNewIds(eff, 'st-mrgs'));
-            }
-          }
-          mergedFrames[f] = combined;
-        }
-      }
-
-      const mergedDur: Record<number, number> = { ...(bottom.celDurations || {}) };
-      for (const top of upperLayers) {
-        for (const [k, d] of Object.entries(top.celDurations || {})) {
-          const f = Number(k);
-          mergedDur[f] = Math.max(mergedDur[f] || 1, d);
-        }
-      }
-
-      const cleanMergedDur = normalizeCelDurations(mergedFrames, mergedDur);
-      const next = s.layers
-        .map((l) => (l.id === bottom.id ? { ...l, frames: mergedFrames, celDurations: cleanMergedDur } : l))
-        .filter((l) => !upperIds.has(l.id));
-      const nextBucketRef = upperIds.has(s.bucketReference) ? bottom.id : s.bucketReference;
-
-      return {
-        undoStack: pushHistory(s.undoStack, makeSnapshot(s)),
-        redoStack: [],
-        layers: next,
-        activeLayerId: bottom.id,
-        selectedLayerIds: [bottom.id],
-        bucketReference: nextBucketRef,
-        isDirty: true
-      };
-    }),
+  mergeSelectedLayers: () => {
+    const s = get();
+    const ids = new Set(s.selectedLayerIds.length ? s.selectedLayerIds : [s.activeLayerId]);
+    const chosen = s.layers.filter(l => ids.has(l.id) && l.type === 'drawing' && !l.locked);
+    if (chosen.length < 2 || chosen.some(l => l.adjustment)) return;
+    return mergeLayers(set, s, chosen);
+  },
 
   importImageLayer: (name, dataUrl, x, y, w, h, opacity = 1) =>
     set((s) => {

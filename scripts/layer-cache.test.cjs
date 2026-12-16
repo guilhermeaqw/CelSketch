@@ -105,3 +105,19 @@ test('live bands retain only unchanged media and respect active solo, clipping a
     comp.clear();
   } finally{global.document=prev}
 });
+
+test('thumbnail only borrows a matching resident cel without holding evicted pixels',()=>{
+  const {exposeStageBitmaps,thumbnailSource}=require('../src/utils/layerHistoryCache.ts');
+  const cache=new Map(), detach=exposeStageBitmaps(cache);
+  const strokes=[{tool:'brush'}], canvas={width:32,height:32,getContext:()=>({})};
+  const entry={canvas,width:32,height:32,strokesRef:strokes};
+  const read=(s=strokes)=>thumbnailSource('a',1,s,32,32);
+  cache.set('a:1:base',entry);
+  assert.equal(read(),canvas);
+  assert.equal(read([...strokes]),undefined);
+  cache.clear();
+  assert.equal(read(),undefined);
+  cache.set('a:1:base',entry);
+  detach();
+  assert.equal(read(),undefined);
+});

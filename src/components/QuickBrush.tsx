@@ -122,6 +122,31 @@ function Scrub({amount,kind,erase,commit,preview}:{amount:number;kind:Setting;er
   const [draft,setDraft]=useState<string|null>(null);
   const drag=useRef<{x:number;y:number;axis?:'x'|'y';start:number;id:number;rect:DOMRect;value?:number}>();
   const clamp=(v:number)=>Math.max(min,Math.min(max,Math.round(v)));
+  function updateDrag(e:React.PointerEvent<HTMLInputElement>){
+    const d=drag.current;
+    if(!d||d.id!==e.pointerId)return;
+    const dx=e.clientX-d.x, dy=d.y-e.clientY;
+    const pen=e.pointerType==='pen';
+    if(!d.axis){
+      const x=Math.abs(dx), y=pen?Math.abs(dy):0;
+      // Give a wobbly pen landing time to resolve into a deliberate direction.
+      if(Math.max(x,y)<(pen?5:3) || (pen && Math.abs(x-y)<2 && Math.max(x,y)<9))return;
+      d.axis=y>x?'y':'x';
+    }
+    const step=percent ? 0.5 : 1;
+    const raw=d.start+(d.axis==='y'?dy:dx)*step;
+    const value=clamp(raw);
+    // Discard overshoot so reversing the pen responds immediately at either end.
+    if(pen && (raw<min || raw>max)){
+      d.start=value;
+      d.x=e.clientX;
+      d.y=e.clientY;
+    }
+    if(value===d.value)return;
+    d.value=value;
+    setDraft(String(value));
+    preview(value,d.rect);
+  }
   function cancel(){
     drag.current=undefined;
     setDraft(null);
@@ -145,34 +170,21 @@ function Scrub({amount,kind,erase,commit,preview}:{amount:number;kind:Setting;er
         const start=shown;
         if(document.activeElement instanceof HTMLElement)document.activeElement.blur();
         e.currentTarget.setPointerCapture(e.pointerId);
-        preview(amount,e.currentTarget.getBoundingClientRect());
-        drag.current={id:e.pointerId,x:e.clientX,y:e.clientY,start,rect:e.currentTarget.getBoundingClientRect()};
+        const rect=e.currentTarget.getBoundingClientRect();
+        preview(start,rect);
+        drag.current={id:e.pointerId,x:e.clientX,y:e.clientY,start,rect};
       }}
-      onPointerMove={e=>{
-        const d=drag.current;
-        if(!d||d.id!==e.pointerId)return;
-        const dx=e.clientX-d.x;
-        const dy=d.y-e.clientY;
-        // Lock the pen to its first deliberate direction to avoid jumps on diagonal drags.
-        if(!d.axis){
-          const vertical=e.pointerType==='pen' && Math.abs(dy)>Math.abs(dx);
-          if(Math.abs(vertical?dy:dx)<3)return;
-          d.axis=vertical?'y':'x';
-        }
-        const delta=d.axis==='y'?dy:dx;
-        d.value=clamp(d.start+delta*(percent ? 0.5 : 1));
-        setDraft(String(d.value));
-        preview(d.value,d.rect);
-      }}
+      onPointerMove={updateDrag}
       onPointerUp={e=>{
         const d=drag.current;
         if(!d||d.id!==e.pointerId)return;
+        if(e.pointerType==='pen')updateDrag(e);
         cancel();
         if(d.value===undefined){e.currentTarget.focus();e.currentTarget.select();}
         else commit(d.value);
       }}
       onLostPointerCapture={e=>{if(drag.current?.id===e.pointerId)cancel()}}
-      onPointerCancel={cancel}
+      onPointerCancel={e=>{if(drag.current?.id===e.pointerId)cancel()}}
       onChange={e=>{
         const value=e.currentTarget.value;
         if(!/^\d{0,3}$/.test(value))return;

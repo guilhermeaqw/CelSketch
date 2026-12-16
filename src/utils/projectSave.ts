@@ -1,3 +1,6 @@
+import { paperColor } from './canvasPaper';
+import { exportImages } from './layerResolver';
+import { withPngDensity } from './pngDensity';
 import { projectData } from '../store/projectData';
 import { useHarmonyStore } from '../store/useHarmonyStore';
 import { preloadFrameImages, renderFrameToCanvas } from './canvasRenderer';
@@ -96,12 +99,13 @@ export function matchesSave(snapshot: SaveSnapshot, state: State): boolean {
 }
 
 type SaveResult =
+  | { status: 'exported'; filePath: string }
   | { status: 'saved'; recentPaths?: string[] }
   | { status: 'auto'; snapshot: SaveSnapshot; savedToProject: boolean }
   | { status: 'canceled' }
   | { status: 'error'; error: string };
 
-type SaveMode = 'save' | 'saveAs' | 'auto' | 'close';
+type SaveMode = 'save' | 'saveAs' | 'copy' | 'auto' | 'close';
 const recoveryIds = new Map<string, string>();
 const pending = new Map<string, Promise<SaveResult>>();
 
@@ -132,6 +136,28 @@ export async function saveProject(mode: SaveMode): Promise<SaveResult> {
   }
 }
 
+async function saveCopy(state: State, filePath: string, format: 'png' | 'jpeg'): Promise<SaveResult> {
+  const { layers, currentFrame, canvasWidth, canvasHeight, postProcess } = state;
+  const images = exportImages();
+  try {
+    await images.preload(layers, currentFrame, currentFrame, true);
+    const canvas = document.createElement('canvas');
+    renderFrameToCanvas(canvas, layers, currentFrame, canvasWidth, canvasHeight,
+      format === 'png' ? paperColor(state) : '#ffffff', true, postProcess);
+    const dpi = state.openScenes.find(scene => scene.id === state.activeSceneId)?.dpi;
+    const url = format === 'png'
+      ? withPngDensity(canvas.toDataURL('image/png'), dpi)
+      : canvas.toDataURL('image/jpeg', 0.95);
+    const result = await window.harmonyAPI!.saveImageCopy(filePath, url);
+    return result.ok ? { status: 'exported', filePath }
+      : { status: 'error', error: result.error || 'Falha ao salvar a cópia.' };
+  } catch (err) {
+    return { status: 'error', error: String(err) };
+  } finally {
+    images.release();
+  }
+}
+
 async function writeScene(mode: SaveMode): Promise<SaveResult> {
   const api = window.harmonyAPI;
   if (!api) return { status: 'canceled' };
@@ -139,6 +165,15 @@ async function writeScene(mode: SaveMode): Promise<SaveResult> {
   const snapshot = capture(state);
   const { activeSceneId, projectPath } = snapshot;
   const projectName = snapshot.data.name;
+  let destination = projectPath;
+  if (mode === 'copy' || mode === 'saveAs' || (mode === 'save' && !projectPath)) {
+    const target = await api.pickSaveTarget(projectName, mode === 'copy');
+    if (target.error) return { status: 'error', error: target.error };
+    if (!target.filePath || !target.format) return { status: 'canceled' };
+    if (target.format !== 'project') return saveCopy(state, target.filePath, target.format);
+    if (mode === 'copy') return { status: 'canceled' };
+    destination = target.filePath;
+  }
   const data = await packProjectToZip(snapshot.data);
 
   let path: string;
@@ -162,9 +197,7 @@ async function writeScene(mode: SaveMode): Promise<SaveResult> {
     }
     path = projectPath;
   } else {
-    const result = mode === 'saveAs'
-      ? await api.saveProjectAs(data, projectName)
-      : await api.saveProject(data, projectPath, projectName);
+    const result = await api.saveProject(data, destination, projectName);
     if (result.error) return { status: 'error', error: result.error };
     if (result.canceled || !result.filePath) return { status: 'canceled' };
     path = result.filePath;

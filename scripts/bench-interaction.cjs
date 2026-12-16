@@ -18,12 +18,29 @@ for(const [key,value] of Object.entries({
   'ref:setBoardState':{ok:true},'ref:getBoardState':null,'file:autoSave':{ok:true}
 })) ipcMain.handle(key,()=>value);
 const fixture=process.env.CEL_TEST_FILE;
-if(fixture){
+const stack=Number(process.argv.find(v=>v.startsWith('--stack='))?.split('=')[1]||0);
+async function fixtureBytes(){
   const bytes=fs.readFileSync(fixture);
+  if(!stack)return bytes;
+  const zip=await require('jszip').loadAsync(bytes);
+  const p=JSON.parse(await zip.file('scene.json').async('string'));
+  const base=p.layers.find(l=>l.frames[1]?.[0]?.points?.length);
+  const mark=base.frames[1][0];
+  for(let i=0;i<stack;i++){
+    const strokes=Array.from({length:3},(_,j)=>({...mark,id:'stress-'+i+'-'+j,size:4,points:
+      Array.from({length:50},(_,k)=>({x:(.1+.75*((i*17+j*23)%100)/100+.002*k)*p.width,
+        y:(.5+.39*Math.sin(i+j)+.04*Math.sin(k/9))*p.height,pressure:.6,elapsedMs:8*k}))}));
+    p.layers.push({id:'stress-'+i,name:'Stress '+i,type:'drawing',visible:true,locked:false,solo:false,opacity:.65,frames:{1:strokes}});
+  }
+  zip.file('scene.json',JSON.stringify(p));
+  return zip.generateAsync({type:'nodebuffer'});
+}
+if(fixture){
+  const bytes=fixtureBytes();
   const filePath=path.join(profile,'test.celsketch');
   ipcMain.removeHandler('file:getLaunchFile');
   ipcMain.handle('file:getLaunchFile',()=>filePath);
-  ipcMain.handle('file:openProjectByPath',()=>({filePath,bytes}));
+  ipcMain.handle('file:openProjectByPath',async()=>({filePath,bytes:await bytes}));
 }
 const output=path.join(profile,'interaction.json');
 const report={version,target,blocks:[],unresponsive:0};
@@ -59,13 +76,13 @@ app.whenReady().then(async()=>{
   }
   const rows="document.querySelectorAll('.panel-layers .layer-entry').length";
   await wait(rows+'>0');
-  await pause(2000);
+  await pause(stack ? 6500 : 2000);
   await pause(500);
   const {x,y}=await js(`(()=>{
     const c=document.querySelector('[data-drawing-canvas]'),r=c.getBoundingClientRect();
     window.stalls=[];window.moves=0;
     new PerformanceObserver(l=>stalls.push(...l.getEntries().map(e=>e.duration))).observe({type:'longtask'});
-    c.addEventListener('pointermove',e=>{if(e.buttons&1)window.moves++},true);
+    window.addEventListener('pointermove',e=>{if(e.buttons&1)window.moves++},true);
     return {x:Math.round(r.left+r.width/2),y:Math.round(r.top+r.height/2)};
   })()`);
 
@@ -87,7 +104,7 @@ app.whenReady().then(async()=>{
     let last=performance.now();
     function frame(t){frames.push(t-last);last=t;requestAnimationFrame(frame)}
     requestAnimationFrame(frame);
-    c.addEventListener('pointermove',e=>events.push(performance.now()-e.timeStamp),true);
+    window.addEventListener('pointermove',e=>events.push(performance.now()-e.timeStamp),true);
   })()`);
   function metrics(){const all=app.getAppMetrics(),r=all.find(m=>m.pid===wc.getOSProcessId()),g=all.find(m=>m.type==='GPU');
     return [r.cpu.cumulativeCPUUsage,g?.cpu.cumulativeCPUUsage,Math.round(r.memory.workingSetSize/1024)]}
@@ -97,8 +114,35 @@ app.whenReady().then(async()=>{
     await pause(300);
     await js('frames=[];releases=[];events=[];moves=0;stalls=[];counts={};void 0');
     const before=metrics(),start=performance.now();
+    let peak=before[2];
+    const sampler=setInterval(()=>{peak=Math.max(peak,metrics()[2])},150);
     if(!n)await pause(1200);
-    for(let i=0;i<n;i++){
+    if(n && process.argv.includes('--pen')){
+      const result=await js(`(async()=>{
+        const c=document.querySelector('[data-drawing-canvas]');
+        const start=performance.now();
+        const send=(type,i,from)=>{
+          const sample=j=>new PointerEvent(type,{pointerId:91,isPrimary:true,pointerType:'pen',
+            button:type==='pointermove'?-1:0,buttons:type==='pointerup'?0:1,
+            clientX:${x}+270*Math.sin(j/67),clientY:${y}+110*Math.sin(j/24),
+            pressure:type==='pointerup'?0:.52+.44*Math.sin(j/35),bubbles:true,cancelable:true});
+          const e=sample(i);
+          if(type==='pointermove')Object.defineProperty(e,'getCoalescedEvents',{value:()=>Array.from({length:i-from+1},(_,k)=>sample(from+k))});
+          c.dispatchEvent(e);
+        };
+        for(let i=0;i<${n};){
+          if(i%${stroke}===0)send('pointerdown',i,i);
+          await new Promise(requestAnimationFrame);
+          const last=Math.min(Math.floor((performance.now()-start)/8),i+${stroke}-1-i%${stroke});
+          if(last<i)continue;
+          send('pointermove',last,i);
+          i=last+1;
+          if(i%${stroke}===0)send('pointerup',last,last);
+        }
+        return true;
+      })()`);
+      if(!result)throw Error('Missing pen input');
+    }else for(let i=0;i<n;i++){
       const t=start+i*8;
       if(performance.now()<t)await pause(t-performance.now());
       if(stroke&&i%stroke===0)send('mouseDown',i,true);
@@ -111,8 +155,10 @@ app.whenReady().then(async()=>{
       function pct(a){a.sort((a,b)=>a-b);return [a.length,...[.5,.95,1].map(x=>Math.round(a[Math.ceil(a.length*x)-1]||0))]}
       return {release:pct(releases),frames:pct(frames),events:pct(events),moves,stalls:pct(stalls),counts};
     })()`);
-    const block={name,ms:Math.round(end-start),cpu:Math.round((after[0]-before[0])*1000),gpuProcessCpu:Math.round((after[1]-before[1])*1000),MiB:after[2],...d};
+    clearInterval(sampler);
+    const block={name,peak:Math.max(peak,after[2]),ms:Math.round(end-start),cpu:Math.round((after[0]-before[0])*1000),gpuProcessCpu:Math.round((after[1]-before[1])*1000),MiB:after[2],...d};
     if(process.argv.includes('--memory'))block.heapMiB=await js('Math.round(performance.memory.usedJSHeapSize/1048576)');
+    if(stroke && (d.release[0]!==n/stroke || !d.moves || !d.counts.drawImage))throw Error('Invalid input batch '+JSON.stringify(block));
     report.blocks.push(block);save();console.log(JSON.stringify(block));
   }
   async function navigate(){
@@ -138,7 +184,8 @@ app.whenReady().then(async()=>{
   if(process.argv.includes('--nav')&&!process.argv.includes('--layers'))return navigate();
   if(process.argv.includes('--layers')){
     const count=await js(rows);
-    for(let i=0;i<40;i++){
+    if(count<stack)throw Error("Missing stress layers");
+    for(let i=stack?39:0;i<40;i++){
       if(i===39 && process.argv.includes('--adjust')){
         await js("Array.from(document.querySelectorAll('#layer-options button')).find(b=>b.textContent.includes('Nova camada de ajuste')).click()");
         await pause(200);
@@ -147,18 +194,18 @@ app.whenReady().then(async()=>{
         await pause(150);
       }
       await click('.panel-layers [title="Nova camada"]');
-      await wait(rows+'>'+ (count+i+(i===39 && process.argv.includes('--adjust')?1:0)));
+      await wait(rows+'>'+ (count+(stack?0:i)+(i===39 && process.argv.includes('--adjust')?1:0)));
       send('mouseDown',i*13,true);
       send('mouseMove',i*13+5,true);
       send('mouseUp',i*13+5,false);
       await pause(50);
     }
     console.log('layers',await js(rows));
-    if(process.argv.includes('--adjust') && await js(rows)!==count+41)throw Error('Missing adjustment');
+    if(process.argv.includes('--adjust') && await js(rows)!==count+(stack?2:41))throw Error('Missing adjustment');
     await pause(1500);
     if(process.argv.includes("--nav"))return navigate();
     await run('short',300,15);
-    await run('long',650,650);
+    for(let i=0;i<(process.argv.includes('--repeat')?3:1);i++)await run('long',650,650);
     await run('short',300,15);
     if(process.argv.includes('--memory')){
       for(let i=0;i<4;i++)await run('idle',0);

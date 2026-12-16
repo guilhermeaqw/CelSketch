@@ -9,6 +9,7 @@ const isolated = spawnSync(process.execPath, [
   'scripts/updateResume.test.cjs',
   'scripts/infiniteView.test.cjs',
   'scripts/layer-cache.test.cjs',
+  'scripts/layerResolverPerf.test.cjs',
   'scripts/ref-layout.test.cjs',
   'scripts/clip.test.cjs',
   'scripts/history-budget.test.cjs',
@@ -24,6 +25,7 @@ const isolated = spawnSync(process.execPath, [
   'scripts/graphicsProfiles.test.cjs',
   'scripts/recovery.test.cjs',
   'scripts/persistence.test.cjs',
+  'scripts/saveCopy.test.cjs',
   'scripts/editorCommands.test.cjs',
   'scripts/windowIpc.test.cjs'
 ], { cwd: rootDir, stdio: 'inherit' });

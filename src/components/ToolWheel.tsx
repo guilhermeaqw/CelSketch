@@ -5,7 +5,10 @@ import { currentSceneCommands } from '../commands/harmonyCommands';
 import { normalizeWheels, wheelActions, wheelCatalog, type Wheel, type WheelSettings } from '../utils/toolWheels';
 import './toolWheel.css';
 
-export interface WheelOrigin { x: number; y: number; pointerId?: number }
+export interface WheelOrigin {
+  x: number; y: number; pointerId?: number;
+  heldKey?: { code:string; key:string; cursor:()=>{x:number;y:number} | null };
+}
 function point(radius:number, degrees:number) {
   const angle = degrees * Math.PI/180;
   return [150 + Math.sin(angle)*radius, 150 - Math.cos(angle)*radius];
@@ -32,27 +35,47 @@ export function ToolWheel({ origin, onClose }: { origin:WheelOrigin; onClose:()=
   const pages = Math.max(1,Math.ceil(wheel.items.length/8));
   const visiblePage = Math.min(page,pages-1);
   const items = wheel.items.slice(visiblePage*8,visiblePage*8+8);
+  const held = !!origin.heldKey || origin.pointerId!==undefined;
   useLayoutEffect(()=>{
     const el=dialog.current!;
     el.showModal();
     return ()=>el.close();
   },[]);
   useLayoutEffect(()=>{
-    if(origin.pointerId===undefined || editing) return;
+    if(!held || editing) return;
     const cancel=()=>onClose();
+    const release=(x:number,y:number)=>{
+      // At window edges the clamped wheel can place a sector under a stationary cursor.
+      const target=Math.hypot(x-origin.x,y-origin.y)>5
+        ? document.elementFromPoint(x,y)?.closest('[data-wheel-action]') : null;
+      const id=target?.getAttribute('data-wheel-action');
+      const action=target && id && dialog.current?.contains(target) && items.includes(id)
+        ? wheelCatalog.get(id) : undefined;
+      onClose();
+      if(action) execute(action);
+    };
     const finish=(e:PointerEvent)=>{
       if(e.pointerId!==origin.pointerId) return;
-      if(e.type==='pointerup' && e.button===2 && Math.hypot(e.clientX-origin.x,e.clientY-origin.y)>5){
-        const sector=document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-wheel-action]');
-        const id=sector?.getAttribute('data-wheel-action');
-        if(sector && id && dialog.current?.contains(sector) && items.includes(id)){
-          onClose();
-          execute(wheelCatalog.get(id)!);
-          return;
-        }
-      }
-      cancel();
+      if(e.type==='pointerup' && e.button===2) release(e.clientX,e.clientY);
+      else cancel();
     };
+    const key=origin.heldKey;
+    if(key){
+      const keyUp=(e:KeyboardEvent)=>{
+        const matches=key.code && e.code ? key.code===e.code : key.key===e.key.toLowerCase();
+        if(!matches) return;
+        e.preventDefault();
+        const cursor=key.cursor();
+        if(cursor) release(cursor.x,cursor.y);
+        else cancel();
+      };
+      window.addEventListener('keyup',keyUp,true);
+      window.addEventListener('blur',cancel);
+      return ()=>{
+        window.removeEventListener('keyup',keyUp,true);
+        window.removeEventListener('blur',cancel);
+      };
+    }
     window.addEventListener('pointerup',finish,true);
     window.addEventListener('pointercancel',finish,true);
     window.addEventListener('blur',cancel);
@@ -61,7 +84,7 @@ export function ToolWheel({ origin, onClose }: { origin:WheelOrigin; onClose:()=
       window.removeEventListener('pointercancel',finish,true);
       window.removeEventListener('blur',cancel);
     };
-  },[origin,editing,items,execute,onClose]);
+  },[origin,held,editing,items,execute,onClose]);
   function save(next:WheelSettings) {
     remember('wheels.v1',next);
     setSettings(next);
@@ -88,7 +111,10 @@ export function ToolWheel({ origin, onClose }: { origin:WheelOrigin; onClose:()=
     style={editing?undefined:{left:`clamp(0px, calc(${origin.x}px - var(--wheel-size)/2), calc(100vw - var(--wheel-size)))`,
       top:`clamp(0px, calc(${origin.y}px - var(--wheel-size)/2), calc(100vh - var(--wheel-size)))`}}
     onContextMenu={e=>{if(!editing){e.preventDefault();if(origin.pointerId===undefined)onClose();}}}
-    onCancel={e=>{e.preventDefault();onClose();}} onKeyDown={e=>e.stopPropagation()}
+    onCancel={e=>{e.preventDefault();onClose();}} onKeyDown={e=>{
+      e.stopPropagation();
+      if(origin.heldKey && e.repeat && !editing) e.preventDefault();
+    }}
     onPointerDown={e=>{if(e.target===dialog.current){const r=dialog.current.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)onClose();}}}>
     {editing ? <>
       <header><strong>Menus radiais</strong><button title="Fechar" onClick={onClose}><X size={16}/></button></header>
@@ -119,13 +145,14 @@ export function ToolWheel({ origin, onClose }: { origin:WheelOrigin; onClose:()=
           const a=wheelCatalog.get(id)!;
           const [x,y]=point(99,i*360/items.length);
           const run=()=>{onClose();execute(a);};
-          return <g key={id} data-wheel-action={id} tabIndex={origin.pointerId===undefined?0:-1} role="button" aria-label={a.label} onPointerLeave={()=>setHover(undefined)} onPointerEnter={()=>setHover(a.label)} onFocus={()=>{if(origin.pointerId===undefined)setHover(a.label);}}
+          return <g key={id} data-wheel-action={id} tabIndex={held?-1:0} role="button" aria-label={a.label} onPointerLeave={()=>setHover(undefined)} onPointerEnter={()=>setHover(a.label)} onFocus={()=>{if(!held)setHover(a.label);}}
             onClick={run} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();run();}}}>
             <title>{a.label}</title><path d={sector(i,items.length)}/><a.icon x={x-12} y={y-12} width={24} height={24} pointerEvents="none"/></g>;
         })}
       </svg>
       <div className="wheel-hub"><button title="Escolher ou personalizar modelo" onClick={()=>{setEditing(true);setHover(undefined);}}>
-        <Settings2 size={15}/><span>{hover??wheel.name}</span></button>
+        <Settings2 size={15}/><span>{hover??wheel.name}</span>
+        {held && <small>{hover?'Solte para usar':'Aponte e solte'}</small>}</button>
         {pages>1 && <div className="wheel-pages"><button title="Página anterior" onClick={()=>{setPage((visiblePage+pages-1)%pages);setHover(undefined);}}><ChevronLeft size={13}/></button>{visiblePage+1}/{pages}<button title="Próxima página" onClick={()=>{setPage((visiblePage+1)%pages);setHover(undefined);}}><ChevronRight size={13}/></button></div>}
       </div>
     </>}

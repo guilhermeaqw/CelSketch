@@ -268,17 +268,17 @@ export const TitleBar: React.FC<{
   const [preview,setPreview]=useState(false);
   useEffect(()=>{setPreview(false)},[projectName]);
 
-  const handleSave = async (mode: 'save' | 'saveAs') => {
+  const handleSave = async (mode: 'save' | 'saveAs' | 'copy') => {
     setOpenMenu(null);
     if (!window.harmonyAPI || savingRef.current) return;
     savingRef.current = true;
     try {
       const result = await saveProject(mode);
-      if (result.status === 'error') window.alert('Erro ao salvar projeto: ' + result.error);
+      if (result.status === 'error') window.alert('Erro ao salvar: ' + result.error);
       if (result.status === 'saved' && result.recentPaths) setRecentProjects(result.recentPaths);
     } catch (err) {
       console.error(mode === 'saveAs' ? 'Save As failed:' : 'Save failed:', err);
-      window.alert('Falha ao salvar o projeto.');
+      window.alert('Falha ao salvar o arquivo.');
     } finally {
       savingRef.current = false;
     }
@@ -446,6 +446,9 @@ export const TitleBar: React.FC<{
               </button>
               <button role="menuitem" className="dropdown-item" {...bindCommand('menu:saveAs', 'Salvar como…', () => handleSave('saveAs'))}>
                 <span>Salvar como…</span><span style={{ color: '#888' }}>Ctrl+Shift+S</span>
+              </button>
+              <button role="menuitem" className="dropdown-item" {...bindCommand('menu:saveCopy', 'Salvar cópia do quadro em PNG ou JPEG', () => handleSave('copy'))}>
+                <span>Salvar cópia PNG ou JPEG…</span>
               </button>
               <div className="dropdown-sep" />
               <button role="menuitem"

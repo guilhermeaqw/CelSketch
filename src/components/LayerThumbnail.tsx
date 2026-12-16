@@ -1,3 +1,4 @@
+import { thumbnailSource } from '../utils/layerHistoryCache';
 import { viewportLayer } from './canvas/infiniteView';
 import { SlidersHorizontal } from 'lucide-react';
 import './LayerThumbnail.css';
@@ -104,6 +105,16 @@ function DrawingThumbnail({ layer }: { layer: DrawingLayer }) {
       ctx.beginPath();
       ctx.rect(0, 0, width, height);
       ctx.clip();
+      // A long pressure stroke otherwise builds the entire opacity field twice.
+      const live = !infinite && strokes[strokes.length - 1].points.length > 100 && currentLayer(state.layers, id);
+      const source = live && thumbnailSource(id, getEffectiveCelSourceFrame(live, state.currentFrame), strokes, width, height);
+      if (source) {
+        if (append) ctx.clearRect(0, 0, width, height);
+        ctx.drawImage(source, 0, 0);
+        ctx.restore();
+        previous = { strokes, width, height, infinite };
+        return;
+      }
       const view = infinite ? viewportLayer(ctx.getTransform(),width,height,{x:0,y:0,rotation:0,scale:1}) : null;
       for (let i = append ? last.strokes.length : 0; i < strokes.length; i++) {
         const st = strokes[i];

@@ -156,7 +156,20 @@ export const App: React.FC = () => {
     return ()=>window.removeEventListener('celsketch:layer-graph',show);
   },[]);
   const [wheelOrigin,setWheelOrigin] = useState<WheelOrigin | null>(null);
-  const openWheel = () => setWheelOrigin(pointer.current ?? { x: window.innerWidth/2, y: window.innerHeight/2 });
+  useEffect(() => {
+    const track = (e: PointerEvent) => {
+      if (e.isPrimary) pointer.current = { x:e.clientX, y:e.clientY };
+    };
+    const leave = (e: PointerEvent) => {
+      if (e.isPrimary && !e.relatedTarget) pointer.current = null;
+    };
+    window.addEventListener('pointermove',track,true);
+    window.addEventListener('pointerout',leave,true);
+    return () => {
+      window.removeEventListener('pointermove',track,true);
+      window.removeEventListener('pointerout',leave,true);
+    };
+  }, []);
   const [actionsHost,setActionsHost] = React.useState<HTMLDivElement|null>(null);
   const sceneStrip = React.useRef<HTMLDivElement>(null);
   const [focused, setFocused] = useState(false);
@@ -436,7 +449,10 @@ export const App: React.FC = () => {
       if (isTextEditingTarget(e.target) && !(history && e.target instanceof HTMLSelectElement)) return;
       if (matchesShortcutCombo(e,s.customShortcuts.tool_wheel)) {
         e.preventDefault();
-        if (!e.repeat) openWheel();
+        if (!e.repeat) setWheelOrigin({
+          ...(pointer.current ?? { x:window.innerWidth/2, y:window.innerHeight/2 }),
+          heldKey: { code:e.code, key:e.key.toLowerCase(), cursor:()=>pointer.current }
+        });
         return;
       }
 
@@ -852,7 +868,7 @@ export const App: React.FC = () => {
             </Suspense>
           </DockablePanel>
       )}>
-        <div className="center-pane" onPointerMove={e => { if (!e.buttons) pointer.current = { x:e.clientX,y:e.clientY }; }}>
+        <div className="center-pane">
           <div className="panel-tabs scene-header">
             <div className="scene-strip" ref={sceneStrip} role="group" aria-label="Cenas abertas">
               {openScenes.map((scene) => {

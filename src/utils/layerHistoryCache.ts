@@ -14,6 +14,24 @@ interface Bitmap {
 
 export type LayerBitmapCache = Map<string, Bitmap>;
 
+// Borrow the current bitmap synchronously. Never retain an evictable surface.
+const mounted = new Set<LayerBitmapCache>();
+export function exposeStageBitmaps(cache: LayerBitmapCache) {
+  mounted.add(cache);
+  return () => { mounted.delete(cache); };
+}
+
+export function thumbnailSource(id: string, frame: number, strokes: Stroke[], width: number, height: number) {
+  for (const cache of mounted) {
+    const entry = cache.get(id + ':' + frame + ':base');
+    if (entry?.strokesRef === strokes && entry.width === width && entry.height === height &&
+        entry.canvas.width === width && entry.canvas.height === height &&
+        !entry.canvas.getContext('2d')?.isContextLost?.() && !strokes.some(s => s.tool === 'image' || s.pressureMapping?.stamp)) {
+      return entry.canvas;
+    }
+  }
+}
+
 const accesses = new WeakMap<LayerBitmapCache, number>();
 
 function matchesPrefix(prefix: Stroke[], strokes: Stroke[]) {

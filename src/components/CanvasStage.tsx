@@ -18,7 +18,7 @@ import { resolveGraphics } from '../utils/graphicsProfiles';
 import { createPointerMapper, samplePointer, appendSamples } from './canvas/pointerInput';
 import { useTimelapseCapture } from './canvas/useTimelapseCapture';
 import { isWarmup } from '../store/isWarmup';
-import { cachedLayer, type LayerBitmapCache } from '../utils/layerHistoryCache';
+import { exposeStageBitmaps, cachedLayer, type LayerBitmapCache } from '../utils/layerHistoryCache';
 import { layerCacheCapacity, playbackCacheLayout } from '../utils/bitmapBudget';
 import { indexFrames, lowerBound } from '../utils/frameIndex';
 import {
@@ -191,6 +191,7 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
   const liveStrokeRenderedCountRef = useRef<number>(0);
   const [liveComposition] = useState(() => new LiveComposition());
   const layerBitmapCacheRef = useRef<LayerBitmapCache>(new Map());
+  useEffect(() => exposeStageBitmaps(layerBitmapCacheRef.current), []);
   const transformSavedLassoRef = useRef<Point[][] | null>(null);
   const transformSavedLassoInvertedRef = useRef<boolean>(false);
   const selectionOpModeRef = useRef<'replace' | 'add' | 'subtract'>('replace');
@@ -1685,6 +1686,9 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
 
   // Main render loop (also exposed via drawStageRef for zero-React-re-render rAF pen painting!)
   useEffect(() => {
+    // The same immutable stack is painted for every sample of a live stroke.
+    const ordered = compositionOrder([...layers].reverse().filter(l => l.type !== 'camera'));
+    const soloActive = layers.some(l => l.solo && l.type !== 'folder');
     const paintStage = (snapshot?: (canvas:HTMLCanvasElement)=>void) => {
     const draftStroke = draftStrokeRef.current;
     const stabilizerCursor = stabilizerCursorRef.current;
@@ -1908,7 +1912,7 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
       }
       const destination=stageCtx;
       stageCtx=beginAdjustmentStack(destination,layers,canvasWidth,canvasHeight);
-      const ordered = compositionOrder([...layers].reverse().filter((l) => l.type !== 'camera'));
+
       const drawRawLayer = (
         targetCtx: CanvasRenderingContext2D,
         layer: (typeof ordered)[number],
@@ -2161,7 +2165,7 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
           let look = idx + 1;
           while (look < end && ordered[look].clippingMask) look++;
 
-          if (!isLayerEffectivelyVisible(layer, layers)) {
+          if (!isLayerEffectivelyVisible(layer, layers, soloActive)) {
             idx = look;
             continue;
           }
@@ -2216,7 +2220,7 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
           // Collect visible consecutive clippingMask layers directly above this base layer (WYSIWYG with export!)
           const clippedChildren: typeof ordered = [];
           for (let k = idx + 1; k < look; k++) {
-            if (isLayerEffectivelyVisible(ordered[k], layers)) {
+            if (isLayerEffectivelyVisible(ordered[k], layers, soloActive)) {
               clippedChildren.push(ordered[k]);
             }
           }

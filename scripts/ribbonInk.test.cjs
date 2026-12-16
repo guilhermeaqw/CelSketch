@@ -1,0 +1,71 @@
+// Run with node_modules/.bin/electron scripts/ribbonInk.test.cjs [baseline revision]
+const {app,BrowserWindow}=require('electron');
+const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
+const ts=require('typescript');
+const profile=fs.mkdtempSync(path.join(os.tmpdir(),'ribbon-test-'));
+app.setPath('userData',profile);
+app.setPath('sessionData',profile);
+app.commandLine.appendSwitch('disable-renderer-backgrounding');
+const file='src/utils/pressureInk.ts';
+process.chdir(path.resolve(__dirname,'..'));
+const base=require('node:child_process').execFileSync('git',['show',(process.argv[2]||'f1dbadb')+':'+file],{encoding:'utf8'});
+const current=fs.readFileSync(file,'utf8');
+const sources={};
+for(const name of ['brushGeometry','responseCurve','brushProgram']){
+  sources[name]=fs.readFileSync('src/utils/'+name+'.ts','utf8');
+}
+sources.base=base;
+sources.current=current;
+for(const name in sources) sources[name]=ts.transpile(sources[name],{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS});
+function compare(sources){
+  const modules={};
+  for(const name in sources){
+    modules[name]={};
+    new Function('exports','require',sources[name])(modules[name],id=>modules[id.slice(2)]);
+  }
+  const {renderVariableWidthRibbon}=modules.brushGeometry;
+  const canvas=document.createElement('canvas');
+  canvas.width=1000;canvas.height=600;
+  const ctx=canvas.getContext('2d');
+  const results=[];
+  for(const [size,n,turns,pulse] of [[12,3000,4,false],[42,4000,6,false],[24,6000,8,true]]){
+    const points=Array.from({length:n},(_,i)=>{
+      const t=i/(n-1);
+      return {x:70+860*t,y:300+210*Math.sin(turns*t*6.28),pressure:.55+.4*Math.cos(i*.031),elapsedMs:i};
+    });
+    const mapping={opacity:[.2,.9],inkCode:pulse?[{kind:'time',wave:'pulse',frequency:3,amount:1}]:undefined};
+    function render(name,outline=false){
+      ctx.clearRect(0,0,1000,600);
+      ctx.save();
+      modules[name].ribbonInk(ctx,points,size,'#285596',mapping,false);
+      if(outline)renderVariableWidthRibbon(ctx,points,p=>size*(.1+.4*p),undefined,true);
+      else ctx.fillRect(0,0,1000,600);
+      ctx.restore();
+      return ctx.getImageData(0,0,1000,600).data;
+    }
+    render('base');render('current');
+    const ref=render('base',true), actual=render('current',true);
+    if(!ref.some(v=>v))throw Error('Empty reference');
+    // Time the opacity pattern and synchronous readback separately from outline geometry.
+    let diff=0;
+    for(let i=0;i<ref.length;i+=4)if(ref[i]!==actual[i]||ref[i+1]!==actual[i+1]||ref[i+2]!==actual[i+2]||ref[i+3]!==actual[i+3])diff++;
+    const times={base:[],current:[]};
+    for(let j=0;j<14;j++){
+      for(const name of j%2?['base','current']:['current','base']){
+        const start=performance.now();
+        render(name);
+        if(j>=3)times[name].push(performance.now()-start);
+      }
+    }
+    const median=a=>+a.sort((a,b)=>a-b)[5].toFixed(2);
+    results.push({size,n,pulse,diff,base:median(times.base),current:median(times.current)});
+  }
+  return results;
+}
+app.whenReady().then(async()=>{
+  const win=new BrowserWindow({show:false,webPreferences:{backgroundThrottling:false}});
+  await win.loadURL('about:blank');
+  const result=await win.webContents.executeJavaScript('('+compare.toString()+')('+JSON.stringify(sources)+')');
+  console.log(JSON.stringify(result));
+  app.exit(result.some(r=>r.diff)?1:0);
+}).catch(e=>{console.error(e);app.exit(1)});

@@ -49,7 +49,11 @@ export function exportImages(){
   const held=new Map<string,HTMLImageElement>();
   exportsInProgress.add(held);
   return {
-    preload:(layers:DrawingLayer[],start:number,end:number)=>preloadFrameImages(layers,start,end,held),
+    preload:(layers:DrawingLayer[],start:number,end:number,strict=false)=>preloadFrameImages(layers,start,end,held).then(()=>{
+      if(strict)for(const image of held.values()){
+        if(!image.complete || !image.naturalWidth)throw Error('Não foi possível carregar uma das imagens.');
+      }
+    }),
     release(){exportsInProgress.delete(held);held.clear()}
   };
 }
@@ -135,37 +139,87 @@ export async function preloadFrameImages(
   );
 }
 
-function* ancestors(layer: DrawingLayer, allLayers: DrawingLayer[]) {
-  if (!layer.parentId) return;
-  // Imported projects can contain cycles. Apply each ancestor only once.
-  const seen = new Set([layer.id]);
-  let parentId: string | null | undefined = layer.parentId;
-  while (parentId && !seen.has(parentId)) {
-    const parent = allLayers.find(candidate => candidate.id === parentId);
-    if (!parent) return;
-    seen.add(parent.id);
-    yield parent;
-    parentId = parent.parentId;
+function parentIndex(layers: DrawingLayer[], id: string): number {
+  for (let i = 0; i < layers.length; i++) {
+    if (layers[i].id === id) return i;
+  }
+  return -1;
+}
+
+// Only nested groups need cycle tracking. For deep imports, stop scanning
+// the stack at every level. Both collections live only for this traversal.
+function* outerAncestors(layer: DrawingLayer, parent: DrawingLayer, layers: DrawingLayer[]) {
+  const seen = new Set([layer.id, parent.id]);
+  let id = parent.parentId;
+  let byId: Map<string, DrawingLayer> | undefined;
+  // A deep chain near the front is cheap to scan. Build an index only
+  // after doing the equivalent of eight full scans.
+  let scanBudget = 8 * layers.length;
+  while (id && !seen.has(id)) {
+    if (!byId && scanBudget <= 0) {
+      byId = new Map();
+      // Match the first occurrence, as parentIndex does for duplicate IDs.
+      for (let i = layers.length - 1; i >= 0; i--) byId.set(layers[i].id, layers[i]);
+    }
+    let next: DrawingLayer | undefined;
+    if (byId) {
+      next = byId.get(id);
+    } else {
+      const index = parentIndex(layers, id);
+      if (index < 0) return;
+      scanBudget -= index + 1;
+      next = layers[index];
+    }
+    if (!next) return;
+    seen.add(id);
+    yield next;
+    id = next.parentId;
   }
 }
 
-export function isLayerEffectivelyVisible(layer: DrawingLayer, allLayers: DrawingLayer[]): boolean {
-  if (layer.type === 'folder') return false;
-  if (!layer.visible) return false;
-  for (const parent of ancestors(layer, allLayers)) {
-    if (!parent.visible) return false;
+export function isLayerEffectivelyVisible(layer: DrawingLayer, allLayers: DrawingLayer[], soloActive?: boolean): boolean {
+  if (layer.type === 'folder' || !layer.visible) return false;
+  const id = layer.parentId;
+  let parent: DrawingLayer | undefined;
+  if (!id || id === layer.id) {
+    return !!layer.solo || !(soloActive ?? allLayers.some(candidate => candidate.solo && candidate.type !== 'folder'));
   }
-  // If any layer is Soloed, only Soloed layers render!
-  const anySolo = allLayers.some((l) => l.type !== 'folder' && l.solo);
-  if (anySolo && !layer.solo) return false;
+  if (soloActive && !layer.solo) return false;
+  if (layer.solo || soloActive === false) {
+    parent = allLayers[parentIndex(allLayers, id)];
+  } else {
+    // Look for the immediate parent during the mandatory solo scan.
+    for (let i = 0; i < allLayers.length; i++) {
+      const candidate = allLayers[i];
+      if (candidate.solo && candidate.type !== 'folder') return false;
+      if (!parent && candidate.id === id) {
+        if (!candidate.visible) return false;
+        parent = candidate;
+      }
+    }
+  }
+  if (!parent) return true;
+  if (!parent.visible) return false;
+  if (parent.parentId) {
+    for (const ancestor of outerAncestors(layer, parent, allLayers)) {
+      if (!ancestor.visible) return false;
+    }
+  }
   return true;
 }
 
 export function getLayerEffectiveOpacity(layer: DrawingLayer, allLayers: DrawingLayer[], frame: number,
   baseOpacity = getInterpolatedLayerTransform(layer, frame).opacity): number {
   let opacity = baseOpacity;
-  for (const parent of ancestors(layer, allLayers)) {
+  const id = layer.parentId;
+  const parent = id && id !== layer.id ? allLayers[parentIndex(allLayers, id)] : undefined;
+  if (parent) {
     opacity *= parent.opacity;
+    if (parent.parentId) {
+      for (const ancestor of outerAncestors(layer, parent, allLayers)) {
+        opacity *= ancestor.opacity;
+      }
+    }
   }
   return Math.max(0, Math.min(1, opacity));
 }

@@ -7,6 +7,7 @@
 }
 .quick-scrub:is(:hover,:focus-within) { color:var(--text-main); background:var(--studio-selected); }
 .quick-scrub:focus-within { outline:1px solid var(--accent-blue); }
+.quick-scrub > span { pointer-events:none; }
 .center-pane .quick-brush .quick-scrub input {
   position:absolute; inset:0; width:100%; height:100%; box-sizing:border-box; border:0; outline:none;
   padding:0 17px 0 19px; background:transparent; color:var(--text-main); text-align:center;

@@ -337,6 +337,10 @@ declare global {
       onRequestClose?: (callback: () => void) => () => void;
       getLaunchFile: () => Promise<string | null>;
       onOpenExternalFile: (callback: (filePath: string) => void) => () => void;
+      pickSaveTarget: (name: string, imageOnly: boolean) => Promise<{
+        filePath?: string; format?: 'project' | 'png' | 'jpeg'; error?: string;
+      }>;
+      saveImageCopy: (filePath: string, dataUrl: string) => Promise<{ ok: boolean; error?: string }>;
       saveProject: (
         content: string | Uint8Array,
         currentPath?: string | null,
