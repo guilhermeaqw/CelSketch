@@ -60,6 +60,7 @@ function fixture() {
   const exports = {};
   const modules = {
     react,
+    './stage/postProjection': { borrowPost:()=>undefined },
     'react/jsx-runtime': { jsx() {}, jsxs() {} },
     'zustand/react/shallow': { useShallow: fn => fn },
     '../store/useHarmonyStore': { useHarmonyStore: store },

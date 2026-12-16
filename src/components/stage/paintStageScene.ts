@@ -209,12 +209,11 @@ export function paintStageScene(
         worldHeight
       }
     );
-    // The adjustment stack is transparent and in document coordinates even
-    // when its destination switches to post-processing on pen-up. Keep the
-    // same static bands instead of replaying every layer at this transition.
-    const isolatedPost =
-      useLivePostProcess && stageCtx !== destination && !viewport && !isThroughCamera && !canUsePlaybackCache;
-    if ((transformState.transformActive && transformState.transformCuts) || snapshot || scene.isPlaying || (!isolatedPost && (destination !== ctx || useOffscreenStage))) {
+    // Reuse the same document-space bands on pen-up. The post-process
+    // destination is cleared each time, but the underlying layer pixels
+    // have the same scale and ordering as during the stroke.
+    const nativePost = useLivePostProcess && !viewport && !isThroughCamera && !canUsePlaybackCache;
+    if ((transformState.transformActive && transformState.transformCuts) || snapshot || scene.isPlaying || (!nativePost && (destination !== ctx || useOffscreenStage))) {
       paintRange(stageCtx, 0, ordered.length);
     } else {
       const nativeBands = !viewport && !isThroughCamera && stageCtx === destination && ordered.length >= 3;

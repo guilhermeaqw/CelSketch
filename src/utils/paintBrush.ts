@@ -8,6 +8,7 @@ import { sketchPaperImg, getSketchScratch, getTintedSutTip } from './brushSurfac
 import { globalEcoMode } from './renderQuality';
 import { paintCommittedDabs } from './paintCommittedDabs';
 import { strokeCurve } from './strokeCurve';
+import { kuroPreview } from './kuroPreview';
 import { paintOpacityPen } from './opacityPen';
 
 export function paintBrush(ctx:CanvasRenderingContext2D,stroke:Stroke,activeColor:string,opacityMultiplier:number,exactPath:boolean,liveInk:boolean) {
@@ -56,9 +57,11 @@ if(!pts.length)return;
     }
 
     const smoothing = stroke.smoothing ?? 35;
-    const curvePts = exactPath ? pts : liveInk
+    const preview = liveInk && !exactPath && preset === 'node_kuro' && stroke.pressureMapping
+      ? kuroPreview(stroke, smoothing) : undefined;
+    const curvePts = preview?.points ?? (exactPath ? pts : liveInk
       ? subdivideCurve(smoothPoints(pts, smoothing))
-      : strokeCurve(pts, smoothing);
+      : strokeCurve(pts, smoothing));
 
     const calcRadius = (pressure: number, _idx: number, _total: number, point=curvePts[_idx]) => {
       // Uniform single size when pen pressure is disabled (minRatio >= 0.99)
@@ -74,7 +77,8 @@ if(!pts.length)return;
 
     if (stroke.pressureMapping && ['sai_pen','sai_inkpen','node_sumi','node_kuro'].includes(preset)) {
       ribbonInk(ctx,curvePts,stroke.size,tipColor,stroke.pressureMapping,liveInk);
-      renderVariableWidthRibbon(ctx,curvePts,calcRadius, undefined, stroke.smoothEdges);
+      const radius = preview ? preview.cacheRadius(calcRadius) : calcRadius;
+      renderVariableWidthRibbon(ctx,curvePts,radius, undefined, stroke.smoothEdges);
       return;
     }
     if (preset === 'csp_sketch') {

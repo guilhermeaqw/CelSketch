@@ -142,9 +142,14 @@ function midpoint(a: Point, b: Point): Point {
 export function subdivideCurve(pts: Point[]): Point[] {
   if (pts.length < 3) return pts;
   const result: Point[] = [pts[0]];
-  let p0 = pts[0];
+  appendCurveSegments(pts, result, 1);
+  return result;
+}
 
-  for (let i = 1; i < pts.length - 1; i++) {
+/** Resume at a control point, recording exclusive output offsets for live previews. */
+export function appendCurveSegments(pts: Point[], result: Point[], start: number, ends?: number[]) {
+  let p0 = start === 1 ? pts[0] : midpoint(pts[start - 1], pts[start]);
+  for (let i = start; i < pts.length - 1; i++) {
     const p1 = pts[i];
     const p2 = i === pts.length - 2 ? pts[i + 1] : midpoint(p1, pts[i + 1]);
 
@@ -169,8 +174,8 @@ export function subdivideCurve(pts: Point[]): Point[] {
       result.push(point);
     }
     p0 = p2;
+    if (ends) ends[i] = result.length;
   }
-  return result;
 }
 
 /**

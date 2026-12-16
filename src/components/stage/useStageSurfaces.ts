@@ -1,3 +1,4 @@
+import { exposePost } from './postProjection';
 import { exposeComposition } from '../../utils/sharedBands';
 import type { useStageScene } from './useStageScene';
 import { createPlaybackCache } from '../canvas/playbackCache';
@@ -38,6 +39,7 @@ export function useStageSurfaces({ scene }: Inputs) {
   const clipGroupCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const clipBlendScratchRef = useRef<HTMLCanvasElement | null>(null);
   const postProcessCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  useEffect(()=>exposePost(postProcessCanvasRef),[]);
   const [playback] = useState(createPlaybackCache);
   const clearPlaybackCache = playback.clear;
   const eyedropperCanvasRef = useRef<HTMLCanvasElement | null>(null);

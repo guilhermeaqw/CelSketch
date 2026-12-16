@@ -6,7 +6,7 @@ const {runInNewContext}=require('node:vm');
 const source=readFileSync(require.resolve('../src/components/stage/postProjection.ts'),'utf8');
 const loaded={exports:{}};
 runInNewContext(transformSync(source,{loader:'ts',format:'cjs'}).code,{
-  module:loaded,require:()=>({hasActivePostProcess:post=>post.enabled})
+  module:loaded,require:()=>({hasActivePostProcess:post=>post.enabled,bandAssetsReady:()=>true})
 });
 
 test('post processing reuses only stable artwork and invalidates after overlays and recovery',()=>{
@@ -38,4 +38,22 @@ test('post processing reuses only stable artwork and invalidates after overlays 
   draw();
   assert.equal(paints,10);
   assert.equal(copies,1);
+});
+
+test('post surface is borrowed only for the current opaque scene without onion frames',()=>{
+  const {paintWithPostProjection,borrowPost,exposePost}=loaded.exports;
+  const surface={width:100,height:80,getContext:()=>({}),addEventListener(){}};
+  const scene={activeSceneId:'a',layers:[],canvasWidth:100,canvasHeight:80,currentFrame:1,postProcess:{enabled:true}};
+  const inputs={scene,surfaces:{postProcessCanvasRef:{current:surface}},selection:{},transformState:{},
+    gesture:{liquifySessionRef:{}},bucket:{},studyView:{}};
+  const release=exposePost(inputs.surfaces.postProcessCanvasRef);
+  const draw=onion=>paintWithPostProjection(()=>({composed:true}),inputs,{},[],false,null,undefined,onion);
+  draw(false);
+  assert.equal(borrowPost(scene),surface);
+  for (const change of [{activeSceneId:'b'},{currentFrame:2},{layers:[]},{postProcess:{enabled:true}}])
+    assert.equal(borrowPost({...scene,...change}),undefined);
+  scene.onionSkin=true;
+  draw(true);
+  assert.equal(borrowPost(scene),undefined);
+  release();
 });

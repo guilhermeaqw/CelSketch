@@ -1,8 +1,30 @@
+import { bandAssetsReady } from '../../utils/layerResolver';
 import { hasActivePostProcess } from '../../utils/postProcessUtils';
 import type { paintStageScene } from './paintStageScene';
 
 type Result = ReturnType<typeof paintStageScene>;
 const entries = new WeakMap<HTMLCanvasElement, {key:unknown[]; result:Result}>();
+type Signature = Pick<Parameters<typeof paintStageScene>[0]['scene'],'layers'|'activeSceneId'|'currentFrame'|'canvasWidth'|'canvasHeight'|'postProcess'>;
+const mounted = new Set<{current: HTMLCanvasElement|null}>();
+const clean = new WeakMap<HTMLCanvasElement,Signature>();
+export function exposePost(ref:{current: HTMLCanvasElement|null}) {
+  mounted.add(ref);
+  return ()=>{mounted.delete(ref);};
+}
+
+// A borrowed surface is valid only for the synchronous copy. No canvas
+// is retained by the Navigator or by the history of immutable layer arrays.
+export function borrowPost(s:Signature) {
+  for (const ref of mounted) {
+    const c=ref.current;
+    if (!c || !entries.has(c)) continue;
+    const e=clean.get(c);
+    if (e && e.activeSceneId===s.activeSceneId && e.layers===s.layers &&
+        e.currentFrame===s.currentFrame && e.postProcess===s.postProcess &&
+        c.width===s.canvasWidth && c.height===s.canvasHeight &&
+        !c.getContext('2d')?.isContextLost?.()) return c;
+  }
+}
 const observed = new WeakSet<HTMLCanvasElement>();
 
 // Reuse the stage's own post-process surface only across viewport changes.
@@ -35,6 +57,7 @@ export function paintWithPostProjection(paint:typeof paintStageScene, ...args:Pa
       return hit.result;
     }
     entries.delete(previous);
+    clean.delete(previous);
   }
   const result=paint(...args);
   const canvas=ref.current;
@@ -44,6 +67,11 @@ export function paintWithPostProjection(paint:typeof paintStageScene, ...args:Pa
       observed.add(canvas);
     }
     entries.set(canvas,{key,result});
+    if (args[6]===false && !scene.lightTable && !scene.cameraViewMode && !scene.transparentPaper &&
+        canvas.width*canvas.height<=1920*1080 && scene.layers.every(l=>bandAssetsReady(l,scene.currentFrame))) {
+      const {activeSceneId,layers,currentFrame,canvasWidth,canvasHeight,postProcess}=scene;
+      clean.set(canvas,{activeSceneId,layers,currentFrame,canvasWidth,canvasHeight,postProcess});
+    }
   }
   return result;
 }

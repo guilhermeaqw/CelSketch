@@ -95,7 +95,6 @@ class WebGLPostProcessor {
     const fbo = gl.createFramebuffer();
     try {
       if (!fbo) return null;
-      gl.bindTexture(gl.TEXTURE_2D, tex);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
       gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
@@ -134,6 +133,12 @@ class WebGLPostProcessor {
       this.progBlur = this.createProgram(gl, BLUR_FRAG);
       this.progComposite = this.createProgram(gl, COMPOSITE_FRAG);
 
+      // Linked samplers default to unit 0. Only bloom needs a different unit.
+      // init runs again after context restoration, before any draw.
+      if (this.progComposite) {
+        gl.useProgram(this.progComposite);
+        gl.uniform1i(gl.getUniformLocation(this.progComposite, 'uBloom'), 1);
+      }
       this.ready = Boolean(
         this.vao &&
           this.srcTex &&
@@ -158,10 +163,8 @@ class WebGLPostProcessor {
     const h = targetCanvas.height;
     if (w <= 0 || h <= 0) return false;
 
-    if (this.canvas.width !== w || this.canvas.height !== h) {
-      this.canvas.width = w;
-      this.canvas.height = h;
-    }
+    if (this.canvas.width !== w) this.canvas.width = w;
+    if (this.canvas.height !== h) this.canvas.height = h;
 
     const baseFbo = this.ensureFbo('base', w, h);
     if (!baseFbo) return false;
@@ -178,12 +181,18 @@ class WebGLPostProcessor {
     gl.bindFramebuffer(gl.FRAMEBUFFER, baseFbo.fbo);
     gl.viewport(0, 0, w, h);
     gl.useProgram(this.progPass1!);
-    gl.uniform1i(gl.getUniformLocation(this.progPass1!, 'uSrc'), 0);
-    gl.uniform2f(gl.getUniformLocation(this.progPass1!, 'uTexel'), 1 / w, 1 / h);
-    const rad = ((pp.motionBlurAngle || 0) * Math.PI) / 180;
-    gl.uniform1f(gl.getUniformLocation(this.progPass1!, 'uMotionDist'), Math.min(28, pp.motionBlur || 0));
-    gl.uniform2f(gl.getUniformLocation(this.progPass1!, 'uMotionDir'), Math.cos(rad), -Math.sin(rad));
-    gl.uniform1f(gl.getUniformLocation(this.progPass1!, 'uChromaticPx'), Math.min(24, pp.chromaticAberration || 0));
+    const motion = Math.min(28, pp.motionBlur || 0);
+    const chromatic = Math.min(24, pp.chromaticAberration || 0);
+    gl.uniform1f(gl.getUniformLocation(this.progPass1!, 'uMotionDist'), motion);
+    gl.uniform1f(gl.getUniformLocation(this.progPass1!, 'uChromaticPx'), chromatic);
+    // PASS1_FRAG reads direction only for motion and texel size only for offsets.
+    if (motion > 0.5 || chromatic > 0) {
+      gl.uniform2f(gl.getUniformLocation(this.progPass1!, 'uTexel'), 1 / w, 1 / h);
+    }
+    if (motion > 0.5) {
+      const rad = ((pp.motionBlurAngle || 0) * Math.PI) / 180;
+      gl.uniform2f(gl.getUniformLocation(this.progPass1!, 'uMotionDir'), Math.cos(rad), -Math.sin(rad));
+    }
     gl.drawArrays(gl.TRIANGLES, 0, 3);
 
     // Pass 2-4: Optional Half-Res Anime Bloom (Extract + Separable H/V Gaussian Blur)
@@ -200,9 +209,7 @@ class WebGLPostProcessor {
         gl.bindFramebuffer(gl.FRAMEBUFFER, halfA.fbo);
         gl.viewport(0, 0, bw, bh);
         gl.useProgram(this.progExtract!);
-        gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, baseFbo.tex);
-        gl.uniform1i(gl.getUniformLocation(this.progExtract!, 'uSrc'), 0);
         gl.uniform1f(
           gl.getUniformLocation(this.progExtract!, 'uThreshold'),
           Math.max(60, Math.min(250, pp.bloomThreshold ?? 175)) / 255
@@ -213,7 +220,6 @@ class WebGLPostProcessor {
         const radius = Math.max(2, Math.min(36, (pp.bloomRadius || 14) * 0.5));
         const stepScale = radius / 4.0;
         gl.useProgram(this.progBlur!);
-        gl.uniform1i(gl.getUniformLocation(this.progBlur!, 'uSrc'), 0);
         const uStep = gl.getUniformLocation(this.progBlur!, 'uStep');
 
         for (let pass = 0; pass < 2; pass++) {
@@ -238,12 +244,9 @@ class WebGLPostProcessor {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, w, h);
     gl.useProgram(this.progComposite!);
-    gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, baseFbo.tex);
-    gl.uniform1i(gl.getUniformLocation(this.progComposite!, 'uBase'), 0);
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, bloomTex);
-    gl.uniform1i(gl.getUniformLocation(this.progComposite!, 'uBloom'), 1);
     gl.uniform1f(gl.getUniformLocation(this.progComposite!, 'uBloomAlpha'), bloomAlpha);
     gl.uniform1f(
       gl.getUniformLocation(this.progComposite!, 'uVignette'),

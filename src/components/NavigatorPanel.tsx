@@ -1,3 +1,4 @@
+import { borrowPost } from './stage/postProjection';
 import { drawSharedBand } from '../utils/sharedBands';
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import { Minus, Plus, Scan } from 'lucide-react';
@@ -88,6 +89,25 @@ export default function NavigatorPanel(){
         view=view.translate(s.canvasWidth/2,s.canvasHeight/2)
           .scale(Math.min(8,Math.max(.2,cam.zoom||1))).rotate(-cam.rotation)
           .translate(-s.canvasWidth/2-cam.x,-s.canvasHeight/2-cam.y);
+      }
+      const processed = s.postProcess?.enabled && !s.infiniteCanvas && !s.isPlaying && !s.cameraViewMode &&
+        !s.lightTable && !s.hsvPreview && !s.levelsPreview && !s.blurPreview &&
+        !(window as Window & {__disableSharedProjection?:boolean}).__disableSharedProjection && borrowPost(s);
+      if (processed) {
+        const width=Math.max(1,Math.round(area.w*scale)), height=Math.max(1,Math.round(area.h*scale));
+        if(buffer.width!==width) buffer.width=width;
+        if(buffer.height!==height) buffer.height=height;
+        const target=buffer.getContext('2d')!;
+        target.clearRect(0,0,width,height);
+        target.imageSmoothingQuality='high';
+        target.drawImage(processed,0,0,width,height);
+        target.imageSmoothingQuality='low';
+        present();
+        completedScene=s.activeSceneId;
+        skippedRefresh=false;
+        setLoadingPreview(false);
+        finish();
+        return;
       }
       const job=frameSlices(buffer,s.layers,s.currentFrame,Math.max(1,Math.round(area.w*scale)),Math.max(1,Math.round(area.h*scale)),
         paperColor(s),false,s.postProcess,undefined,{scale,
