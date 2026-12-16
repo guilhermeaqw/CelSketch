@@ -27,16 +27,27 @@ export function cutTransformSelection(
   let prepared: HTMLCanvasElement | undefined;
   let encoded: string | undefined;
   let revision = -1;
+  let empty = false;
+  function transparent(pixels: HTMLCanvasElement) {
+    const ctx = pixels.getContext('2d');
+    if (!ctx || ctx.isContextLost?.() || bw * bh > 1024 * 1024) return false;
+    const data = ctx.getImageData(0, 0, bw, bh).data;
+    for (let i = 3; i < data.length; i += 4) if (data[i]) return false;
+    return !ctx.isContextLost?.();
+  }
   function remember(source: HTMLCanvasElement, tick: number) {
     if (prepared && revision === tick) return;
     prepared = crop(source);
     revision = tick;
+    empty = false;
     encoded = undefined;
     const pixels = prepared;
     // Encode the stationary source while the user moves the selection.
     if (!pixels) return;
     requestIdleCallback(() => {
       if (prepared !== pixels) return;
+      empty = transparent(pixels);
+      if (empty) return;
       pixels.toBlob(blob => {
         if (!blob || prepared !== pixels) return;
         const reader = new FileReader();
@@ -75,6 +86,10 @@ export function cutTransformSelection(
     prepared = undefined;
     encoded = undefined;
     if (!cropCanvas) return;
+    if (!ready && ((empty && tick === revision) || transparent(cropCanvas))) {
+      cropCanvas.width = 0;
+      return null;
+    }
     const url = ready ?? cropCanvas.toDataURL('image/png');
     if (url === 'data:,') throw new Error('Falha ao codificar recorte');
     const image = getCachedImage(url, cropCanvas);
@@ -121,7 +136,11 @@ export function cutTransformSelection(
     inverted: lassoInverted || undefined
   };
   function image(resident?: HTMLCanvasElement, tick?: number) {
-    if (!floatingStroke.imageDataUrl) floatingStroke.imageDataUrl = materialize(resident, tick);
+    if (!floatingStroke.imageDataUrl) {
+      const url = materialize(resident, tick);
+      if (url === null) return null;
+      floatingStroke.imageDataUrl = url;
+    }
     if (!floatingStroke.imageDataUrl) throw new Error('Falha ao preparar recorte');
     return floatingStroke;
   }

@@ -28,26 +28,32 @@ export function collectCuts(polygons: Point[][], inverted: boolean) {
 }
 
 export function applyCuts(cuts: TransformCuts, surfaces: ReturnType<typeof useStageSurfaces>, map: (stroke: Stroke) => Stroke[]) {
+  let changed = false;
   useHarmonyStore.setState(state => {
     const frame = cuts.currentFrame;
     if (state.activeSceneId !== cuts.scene || state.currentFrame !== frame || state.layers !== cuts.layers) return state;
     const layers = state.layers.map(layer => {
       const cut = cuts.items.get(layer.id);
       if (!cut) return layer;
-      const direct = layer.frames[frame];
-      const base = direct ?? cloneStrokesWithNewIds(layer.frames[getEffectiveCelSourceFrame(layer, frame)], 'st-mat');
       const source = getEffectiveCelSourceFrame(layer, frame);
       const bitmap = surfaces.layerBitmapCacheRef.current.get(layer.id + ':' + source + ':base');
       const resident = !state.infiniteCanvas && bitmap && bitmap.imgTick === surfaces.imageTick &&
         bitmap.strokesRef === layer.frames[source] && bitmap.canvas.width === state.canvasWidth &&
         bitmap.canvas.height === state.canvasHeight && !bitmap.canvas.getContext('2d')?.isContextLost?.()
         ? bitmap.canvas : undefined;
-      const next = appendHistoryStrokes(base, [cut.eraseMask, ...map(cut.image(resident, surfaces.imageTick))]);
+      const image = cut.image(resident, surfaces.imageTick);
+      if (!image) return layer;
+      changed = true;
+      const direct = layer.frames[frame];
+      const base = direct ?? cloneStrokesWithNewIds(layer.frames[source], 'st-mat');
+      const next = appendHistoryStrokes(base, [cut.eraseMask, ...map(image)]);
       return {
         ...layer, frames: { ...layer.frames, [frame]: next },
         celDurations: direct ? layer.celDurations : splitCelDurationsAt(layer.celDurations, frame, true)
       };
     });
+    if (!changed) return state;
     return { layers, isDirty: true, undoStack: pushHistory(state.undoStack, makeSnapshot(state)), redoStack: [] };
   });
+  return changed;
 }

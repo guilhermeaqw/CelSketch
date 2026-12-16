@@ -7,7 +7,7 @@ import type { useStageSelection } from './useStageSelection';
 import { paintSymmetricDabs } from '../../utils/liveSymmetry';
 import { previewRoundEraser, compositeScratchSymmetry } from '../canvas/strokePreview';
 import { viewportLayer } from '../canvas/infiniteView';
-import { applyTonalCurve } from '../../utils/tonalCurve';
+import { layerPresentation } from './layerPresentation';
 import { symmetryCopies } from '../../utils/symmetry';
 import { Stroke, type DrawingLayer } from '../../types/harmony';
 import {
@@ -18,12 +18,8 @@ import {
   renderLiveStrokeIncremental,
   getEffectiveCelSourceFrame,
   getEffectiveFrameStrokes,
-  getLayerEffectiveOpacity,
   getInterpolatedLayerTransform
 } from '../../utils/canvasRenderer';
-import { applyHslToCanvas, isNoopHsv } from '../../utils/hsvUtils';
-import { applyLevelsToCanvas, isNoopLevels } from '../../utils/levelsUtils';
-import { applyBlurToCanvas, isNoopBlur } from '../../utils/blurUtils';
 import { traceSelectionPath } from '../../utils/selectionUtils';
 type Inputs = {
   scene: ReturnType<typeof useStageScene>;
@@ -83,12 +79,7 @@ export function createLayerPainter(
     symmetrySettings,
     symmetryMode,
     bucketBehind,
-    brushOpacity,
-    layers,
-    lightTable,
-    hsvPreview,
-    levelsPreview,
-    blurPreview
+    brushOpacity
   } = scene;
   const { bucketMask } = bucket;
   const { liquifySessionRef, shiftLineAxisRef } = gesture;
@@ -107,12 +98,9 @@ export function createLayerPainter(
     liveStrokeCanvasRef,
     liveDabStateRef,
     symmetryDabs,
-    imageTick,
-    hsvPreviewCanvasRef,
-    hsvPreviewKeyRef,
-    hsvPreviewStrokesRef
+    imageTick
   } = surfaces;
-  const { lassoClosed, selectionPolys, lassoInverted } = selection;
+  const present = layerPresentation(scene, surfaces, selection, canvasWidth, canvasHeight, layerBuffer, viewport, !!snapshot);
 
   const drawRawLayer = (
     targetCtx: CanvasRenderingContext2D,
@@ -162,7 +150,7 @@ export function createLayerPainter(
             lctx.restore();
           } else {
             const image = cut.image(view ? undefined : original, imageTick);
-            paint(lctx, mapStrokesToQuad([image], transformOrigBounds, transformQuad)[0]);
+            if (image) paint(lctx, mapStrokesToQuad([image], transformOrigBounds, transformQuad)[0]);
           }
         }
       } else if (transformOrigBounds && transformQuad) {
@@ -296,110 +284,7 @@ export function createLayerPainter(
       sourceCanvas = base();
     }
 
-    const effOpacity = getLayerEffectiveOpacity(layer, layers, currentFrame, kf.opacity);
-    sourceCanvas = applyTonalCurve(sourceCanvas, layer.effects?.curveMid, layer.effects?.curvePoints);
-    const lightTableDim = !snapshot && !asMask && lightTable && !isCurrent ? 0.3 : 1;
-
-    const filters: string[] = [];
-    if (layer.effects) {
-      if (layer.effects.blur > 0) filters.push(`blur(${layer.effects.blur}px)`);
-      if (layer.effects.glow > 0) {
-        filters.push(`drop-shadow(0 0 ${layer.effects.glow}px ${layer.effects.glowColor})`);
-      }
-      if (layer.effects.dropShadow) {
-        filters.push('drop-shadow(6px 6px 8px rgba(0,0,0,0.45))');
-      }
-    }
-    const activeHsv = isCurrent && hsvPreview && !isNoopHsv(hsvPreview) ? hsvPreview : null;
-    const activeLevels = isCurrent && levelsPreview && !isNoopLevels(levelsPreview) ? levelsPreview : null;
-    const activeBlur = isCurrent && blurPreview && !isNoopBlur(blurPreview) ? blurPreview : null;
-    const activeColorAdj = activeHsv || activeLevels || activeBlur;
-    const adjAllFrames = activeHsv
-      ? activeHsv.allFrames
-      : activeLevels
-        ? activeLevels.allFrames
-        : activeBlur
-          ? activeBlur.allFrames
-          : false;
-    const hasSelectionHsv = Boolean(activeColorAdj && !adjAllFrames && lassoClosed && selectionPolys.length > 0);
-
-    let hsvFilteredCanvas: HTMLCanvasElement | null = null;
-    if (activeColorAdj) {
-      const adjSig = activeHsv
-        ? `hsv:${activeHsv.h},${activeHsv.s},${activeHsv.v},${activeHsv.colorize ? 1 : 0}`
-        : activeLevels
-          ? `lvl:${activeLevels.blackPoint},${activeLevels.gamma},${activeLevels.whitePoint},${activeLevels.brightness},${activeLevels.contrast}`
-          : `blur:${activeBlur!.mode},${activeBlur!.radius},${activeBlur!.angle},${activeBlur!.direction},${activeBlur!.radialStyle},${activeBlur!.centerX},${activeBlur!.centerY}`;
-      const cacheKey = `${view?.key ?? ''}${layer.id}:${currentFrame}:${canvasWidth}x${canvasHeight}:${adjSig}:${strokes.length}:${imageTick}`;
-      if (!hsvPreviewCanvasRef.current) {
-        hsvPreviewCanvasRef.current = document.createElement('canvas');
-      }
-      if (
-        hsvPreviewKeyRef.current !== cacheKey ||
-        hsvPreviewStrokesRef.current !== strokes ||
-        sourceCanvas === layerBuffer
-      ) {
-        if (activeHsv) {
-          applyHslToCanvas(sourceCanvas, hsvPreviewCanvasRef.current, activeHsv);
-        } else if (activeLevels) {
-          applyLevelsToCanvas(sourceCanvas, hsvPreviewCanvasRef.current, activeLevels);
-        } else if (activeBlur) {
-          applyBlurToCanvas(sourceCanvas, hsvPreviewCanvasRef.current, activeBlur);
-        }
-        hsvPreviewKeyRef.current = cacheKey;
-        hsvPreviewStrokesRef.current = strokes;
-      }
-      hsvFilteredCanvas = hsvPreviewCanvasRef.current;
-    }
-
-    const clipSelectedRegion = (c: CanvasRenderingContext2D) => {
-      traceSelectionPath(c, selectionPolys, lassoInverted, canvasWidth, canvasHeight);
-      c.clip('evenodd');
-    };
-    const clipUnselectedRegion = (c: CanvasRenderingContext2D) => {
-      traceSelectionPath(c, selectionPolys, !lassoInverted, canvasWidth, canvasHeight);
-      c.clip('evenodd');
-    };
-
-    targetCtx.save();
-    targetCtx.globalAlpha = effOpacity * lightTableDim;
-    targetCtx.globalCompositeOperation = compositeOp;
-    if (filters.length > 0) {
-      targetCtx.filter = filters.join(' ');
-    }
-    if (hasSelectionHsv) {
-      clipUnselectedRegion(targetCtx);
-    }
-    if (viewport) targetCtx.translate(canvasWidth / 2, canvasHeight / 2);
-    else {
-      targetCtx.translate(canvasWidth / 2 + kf.x, canvasHeight / 2 + kf.y);
-      targetCtx.rotate((kf.rotation * Math.PI) / 180);
-      targetCtx.scale(kf.scale, kf.scale);
-    }
-    targetCtx.drawImage(
-      activeColorAdj && !hasSelectionHsv && hsvFilteredCanvas ? hsvFilteredCanvas : sourceCanvas,
-      -canvasWidth / 2,
-      -canvasHeight / 2
-    );
-    targetCtx.restore();
-
-    if (hasSelectionHsv && hsvFilteredCanvas) {
-      targetCtx.save();
-      clipSelectedRegion(targetCtx);
-      targetCtx.globalAlpha = effOpacity * lightTableDim;
-      targetCtx.globalCompositeOperation = compositeOp;
-      if (filters.length > 0) {
-        targetCtx.filter = filters.join(' ');
-      }
-      if (viewport) targetCtx.translate(canvasWidth / 2, canvasHeight / 2);
-      else {
-        targetCtx.translate(canvasWidth / 2 + kf.x, canvasHeight / 2 + kf.y);
-        targetCtx.rotate((kf.rotation * Math.PI) / 180);
-        targetCtx.scale(kf.scale, kf.scale);
-      }
-      targetCtx.drawImage(hsvFilteredCanvas, -canvasWidth / 2, -canvasHeight / 2);
-      targetCtx.restore();
-    }
+    present(targetCtx, layer, strokes, sourceCanvas, kf, compositeOp, asMask, isCurrent, view?.key);
   };
 
   return drawRawLayer;

@@ -143,13 +143,13 @@ async function check(store, mount, flushSync, composition) {
   const start = draws;
   update({ activeLayerId: 'layer8', zoom: 0.8 });
   expect(draws > start, 'simultaneous view change skipped');
-  update({ activeTool: 'lasso', activeLayerId: 'layer0', selectedLayerIds: ['layer0','layer1','layer2'],
+  update({ activeTool: 'lasso', activeLayerId: 'layer0', selectedLayerIds: ['layer0','layer1','layer2','layer23'],
     layers: stack.map((l, i) => i === 2 ? { ...l, locked: true } : l), zoom: 1 });
   const toolDraws = draws;
   update({ activeTool: 'polylasso' });
   expect(draws === toolDraws, 'idle polygon tool recomposed');
   update({ activeTool: 'rectselect' });
-  for (const [type, delta] of [['pointerdown', 0], ['pointermove', 120], ['pointerup', 120]]) {
+  for (const [type, delta] of [['pointerdown', 0], ['pointermove', 90], ['pointerup', 90]]) {
     canvas.dispatchEvent(new PointerEvent(type, {
       pointerId: 2, pointerType: 'mouse', isPrimary: true, bubbles: true, button: 0,
       buttons: type === 'pointerup' ? 0 : 1, clientX: innerWidth / 2 - 320 + delta, clientY: innerHeight / 2 - 240 + delta
@@ -165,6 +165,14 @@ async function check(store, mount, flushSync, composition) {
   await key('t');
   await key('Escape');
   expect(store.getState().layers === original && store.getState().activeSelectionPolys?.length, 'cancel lost selection');
+  const history = store.getState().undoStack;
+  update({ selectedLayerIds: ['layer23'], activeLayerId: 'layer23' });
+  await key('t');
+  await key('ArrowRight');
+  await key('Enter');
+  expect(store.getState().layers === original && store.getState().undoStack === history, 'empty cut changed history');
+  expect(store.getState().activeSelectionPolys?.length, 'empty cut lost selection');
+  update({ selectedLayerIds: ['layer0','layer1','layer2','layer23'], activeLayerId: 'layer0' });
   await key('t');
   await key('ArrowRight');
   await key('Enter');

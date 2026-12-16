@@ -2,7 +2,7 @@
 
 ## Pendentes
 
-### Próxima etapa após publicar a 1.26.65
+### Arquitetura
 - [ ] Limitar cada arquivo a 300 linhas, separando responsabilidades e validando comportamento.
 
 ### Prioridade · Desempenho
@@ -98,6 +98,10 @@
 ---
 
 ## Concluídas
+
+- [x] Separar efeitos e composição final do renderizador de camadas.
+- [x] Mover recortes em várias camadas com Ctrl+T e desfazer em uma etapa.
+- [x] Preservar histórico e seleção ao transformar recortes totalmente transparentes de até 1 megapixel.
 
 ### 1.26.62
 - [x] Testar pressão variável em quatro pincéis e borracha com caneta simulada.

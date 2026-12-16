@@ -1,0 +1,132 @@
+import { applyHslToCanvas, isNoopHsv } from '../../utils/hsvUtils';
+import { applyLevelsToCanvas, isNoopLevels } from '../../utils/levelsUtils';
+import { applyBlurToCanvas, isNoopBlur } from '../../utils/blurUtils';
+import { traceSelectionPath } from '../../utils/selectionUtils';
+import { applyTonalCurve } from '../../utils/tonalCurve';
+import { getLayerEffectiveOpacity, type getInterpolatedLayerTransform } from '../../utils/canvasRenderer';
+import type { DrawingLayer, Stroke } from '../../types/harmony';
+import type { useStageScene } from './useStageScene';
+import type { useStageSelection } from './useStageSelection';
+import type { useStageSurfaces } from './useStageSurfaces';
+
+export function layerPresentation(
+  scene: ReturnType<typeof useStageScene>,
+  surfaces: ReturnType<typeof useStageSurfaces>,
+  selection: Pick<ReturnType<typeof useStageSelection>, 'lassoClosed' | 'selectionPolys' | 'lassoInverted'>,
+  canvasWidth: number, canvasHeight: number, layerBuffer: HTMLCanvasElement,
+  viewport: DOMMatrix | null, snapshot: boolean
+) {
+  const { layers, currentFrame, lightTable, hsvPreview, levelsPreview, blurPreview } = scene;
+  const { imageTick, hsvPreviewCanvasRef, hsvPreviewKeyRef, hsvPreviewStrokesRef } = surfaces;
+  const { lassoClosed, selectionPolys, lassoInverted } = selection;
+  return function present(
+    targetCtx: CanvasRenderingContext2D, layer: DrawingLayer, strokes: Stroke[],
+    sourceCanvas: HTMLCanvasElement, kf: ReturnType<typeof getInterpolatedLayerTransform>,
+    compositeOp: GlobalCompositeOperation, asMask: boolean, isCurrent: boolean, viewKey?: string
+  ) {
+    const effOpacity = getLayerEffectiveOpacity(layer, layers, currentFrame, kf.opacity);
+    sourceCanvas = applyTonalCurve(sourceCanvas, layer.effects?.curveMid, layer.effects?.curvePoints);
+    const lightTableDim = !snapshot && !asMask && lightTable && !isCurrent ? 0.3 : 1;
+
+    const filters: string[] = [];
+    if (layer.effects) {
+      if (layer.effects.blur > 0) filters.push(`blur(${layer.effects.blur}px)`);
+      if (layer.effects.glow > 0) {
+        filters.push(`drop-shadow(0 0 ${layer.effects.glow}px ${layer.effects.glowColor})`);
+      }
+      if (layer.effects.dropShadow) {
+        filters.push('drop-shadow(6px 6px 8px rgba(0,0,0,0.45))');
+      }
+    }
+    const activeHsv = isCurrent && hsvPreview && !isNoopHsv(hsvPreview) ? hsvPreview : null;
+    const activeLevels = isCurrent && levelsPreview && !isNoopLevels(levelsPreview) ? levelsPreview : null;
+    const activeBlur = isCurrent && blurPreview && !isNoopBlur(blurPreview) ? blurPreview : null;
+    const activeColorAdj = activeHsv || activeLevels || activeBlur;
+    const adjAllFrames = activeHsv
+      ? activeHsv.allFrames
+      : activeLevels
+        ? activeLevels.allFrames
+        : activeBlur
+          ? activeBlur.allFrames
+          : false;
+    const hasSelectionHsv = Boolean(activeColorAdj && !adjAllFrames && lassoClosed && selectionPolys.length > 0);
+
+    let hsvFilteredCanvas: HTMLCanvasElement | null = null;
+    if (activeColorAdj) {
+      const adjSig = activeHsv
+        ? `hsv:${activeHsv.h},${activeHsv.s},${activeHsv.v},${activeHsv.colorize ? 1 : 0}`
+        : activeLevels
+          ? `lvl:${activeLevels.blackPoint},${activeLevels.gamma},${activeLevels.whitePoint},${activeLevels.brightness},${activeLevels.contrast}`
+          : `blur:${activeBlur!.mode},${activeBlur!.radius},${activeBlur!.angle},${activeBlur!.direction},${activeBlur!.radialStyle},${activeBlur!.centerX},${activeBlur!.centerY}`;
+      const cacheKey = `${viewKey ?? ''}${layer.id}:${currentFrame}:${canvasWidth}x${canvasHeight}:${adjSig}:${strokes.length}:${imageTick}`;
+      if (!hsvPreviewCanvasRef.current) {
+        hsvPreviewCanvasRef.current = document.createElement('canvas');
+      }
+      if (
+        hsvPreviewKeyRef.current !== cacheKey ||
+        hsvPreviewStrokesRef.current !== strokes ||
+        sourceCanvas === layerBuffer
+      ) {
+        if (activeHsv) {
+          applyHslToCanvas(sourceCanvas, hsvPreviewCanvasRef.current, activeHsv);
+        } else if (activeLevels) {
+          applyLevelsToCanvas(sourceCanvas, hsvPreviewCanvasRef.current, activeLevels);
+        } else if (activeBlur) {
+          applyBlurToCanvas(sourceCanvas, hsvPreviewCanvasRef.current, activeBlur);
+        }
+        hsvPreviewKeyRef.current = cacheKey;
+        hsvPreviewStrokesRef.current = strokes;
+      }
+      hsvFilteredCanvas = hsvPreviewCanvasRef.current;
+    }
+
+    const clipSelectedRegion = (c: CanvasRenderingContext2D) => {
+      traceSelectionPath(c, selectionPolys, lassoInverted, canvasWidth, canvasHeight);
+      c.clip('evenodd');
+    };
+    const clipUnselectedRegion = (c: CanvasRenderingContext2D) => {
+      traceSelectionPath(c, selectionPolys, !lassoInverted, canvasWidth, canvasHeight);
+      c.clip('evenodd');
+    };
+
+    targetCtx.save();
+    targetCtx.globalAlpha = effOpacity * lightTableDim;
+    targetCtx.globalCompositeOperation = compositeOp;
+    if (filters.length > 0) {
+      targetCtx.filter = filters.join(' ');
+    }
+    if (hasSelectionHsv) {
+      clipUnselectedRegion(targetCtx);
+    }
+    if (viewport) targetCtx.translate(canvasWidth / 2, canvasHeight / 2);
+    else {
+      targetCtx.translate(canvasWidth / 2 + kf.x, canvasHeight / 2 + kf.y);
+      targetCtx.rotate((kf.rotation * Math.PI) / 180);
+      targetCtx.scale(kf.scale, kf.scale);
+    }
+    targetCtx.drawImage(
+      activeColorAdj && !hasSelectionHsv && hsvFilteredCanvas ? hsvFilteredCanvas : sourceCanvas,
+      -canvasWidth / 2,
+      -canvasHeight / 2
+    );
+    targetCtx.restore();
+
+    if (hasSelectionHsv && hsvFilteredCanvas) {
+      targetCtx.save();
+      clipSelectedRegion(targetCtx);
+      targetCtx.globalAlpha = effOpacity * lightTableDim;
+      targetCtx.globalCompositeOperation = compositeOp;
+      if (filters.length > 0) {
+        targetCtx.filter = filters.join(' ');
+      }
+      if (viewport) targetCtx.translate(canvasWidth / 2, canvasHeight / 2);
+      else {
+        targetCtx.translate(canvasWidth / 2 + kf.x, canvasHeight / 2 + kf.y);
+        targetCtx.rotate((kf.rotation * Math.PI) / 180);
+        targetCtx.scale(kf.scale, kf.scale);
+      }
+      targetCtx.drawImage(hsvFilteredCanvas, -canvasWidth / 2, -canvasHeight / 2);
+      targetCtx.restore();
+    }
+  };
+}

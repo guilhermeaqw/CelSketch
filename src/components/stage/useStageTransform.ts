@@ -168,7 +168,8 @@ export function useStageTransform({ selection, scene, surfaces }: Inputs) {
     }
     const mapped = mapStrokesToQuad(transformOrigStrokes, transformOrigBounds, transformQuad);
     if (transformCuts) {
-      applyCuts(transformCuts, surfaces, stroke => mapStrokesToQuad([stroke], transformOrigBounds, transformQuad));
+      const changed = applyCuts(transformCuts, surfaces, stroke => mapStrokesToQuad([stroke], transformOrigBounds, transformQuad));
+      if (!changed) return cancelTransform();
     } else {
       replaceStrokes(mapped);
     }
