@@ -89,6 +89,15 @@ app.whenReady().then(async()=>{
   console.log(await js("[document.querySelector('.stage-status')?.innerText,document.querySelector('.quick-brush')?.innerText]"));const status=app.getGPUFeatureStatus();
   report.acceleration={canvas:status.canvas??status['2d_canvas'],compositing:status.gpu_compositing,webgl:status.webgl,renderer:(await app.getGPUInfo('basic')).gpuDevice.map(d=>[d.deviceId,d.active])};
   console.log(report.acceleration);
+  const gpuPid=process.argv.includes('--memory') ? app.getAppMetrics().find(m=>m.type==='GPU')?.pid : undefined;
+  if(gpuPid)console.log('gpu-pid',gpuPid);
+  function finish(){
+    if(gpuPid){
+      if(!app.getAppMetrics().some(m=>m.type==='GPU' && m.pid===gpuPid))return fail('GPU process changed');
+      console.log('gpu-complete',gpuPid);
+    }
+    app.exit(0);
+  }
   await js(`(()=>{
     const c=document.querySelector('[data-drawing-canvas]');
     window.releases=[];
@@ -125,11 +134,11 @@ app.whenReady().then(async()=>{
     await pause(300);
     await js('inStroke=[];frames=[];releases=[];events=[];moves=0;stalls=[];counts={};void 0');
     await js('performance.mark('+JSON.stringify(name)+');void 0');
-    const before=metrics(),start=performance.now();
+    const before=metrics(),startMs=Date.now(),start=performance.now();
     let peak=before[2];
     const sampler=setInterval(()=>{peak=Math.max(peak,metrics()[2])},150);
     if(!n)await pause(1200);
-    if(n && process.argv.includes('--pen')){
+    if(n && stroke>0 && process.argv.includes('--pen')){
       const result=await js(`(async()=>{
         const c=document.querySelector('[data-drawing-canvas]');
         const start=performance.now();
@@ -162,13 +171,13 @@ app.whenReady().then(async()=>{
       if(stroke&&(i%stroke===stroke-1||i===n-1))send('mouseUp',i,false);
     }
     await js('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(true))))');
-    const end=performance.now(),after=metrics();
+    const end=performance.now(),endMs=Date.now(),after=metrics();
     const d=await js(`(()=>{
       function pct(a){a.sort((a,b)=>a-b);return [a.length,...[.5,.95,1].map(x=>Math.round(a[Math.ceil(a.length*x)-1]||0))]}
       return {during:pct(inStroke),over50:inStroke.filter(ms=>ms>50).length,release:pct(releases),frames:pct(frames),events:pct(events),moves,stalls:pct(stalls),counts};
     })()`);
     clearInterval(sampler);
-    const block={name,peak:Math.max(peak,after[2]),ms:Math.round(end-start),cpu:Math.round((after[0]-before[0])*1000),gpuProcessCpu:Math.round((after[1]-before[1])*1000),MiB:after[2],...d};
+    const block={name,startMs,endMs,peak:Math.max(peak,after[2]),ms:Math.round(end-start),cpu:Math.round((after[0]-before[0])*1000),gpuProcessCpu:Math.round((after[1]-before[1])*1000),MiB:after[2],...d};
     if(process.argv.includes('--memory'))block.heapMiB=await js('Math.round(performance.memory.usedJSHeapSize/1048576)');
     if(stroke && (d.release[0]!==n/stroke || !d.moves || !d.counts.drawImage))throw Error('Invalid input batch '+JSON.stringify(block));
     report.blocks.push(block);save();console.log(JSON.stringify(block));
@@ -191,7 +200,7 @@ app.whenReady().then(async()=>{
         await js("JSON.stringify([frames.length,frames.sort((a,b)=>a-b)[Math.floor(frames.length*.95)],Math.max(...frames),counts])"));
       await pause(400);
     }
-    app.exit(0);
+    finish();
   }
   if(process.argv.includes('--nav')&&!process.argv.includes('--layers'))return navigate();
   if(process.argv.includes('--layers')){
@@ -223,9 +232,9 @@ app.whenReady().then(async()=>{
     await run('short',300,15);
     if(trace)console.log('trace',await trace.stopRecording(path.join(profile,'frames.json')));
     if(process.argv.includes('--memory')){
-      for(let i=0;i<4;i++)await run('idle',0);
+      for(let i=0;i<(process.argv.includes('--retention')?14:4);i++)await run('idle',0);
     }
-    app.exit(0);return;
+    finish();return;
   }
   if(process.argv.includes('--compare')){
     await js("window.read=()=>{const c=document.querySelector('[data-drawing-canvas]');return c.getContext('2d').getImageData(0,0,c.width,c.height).data};window.original=read();void 0");
@@ -247,7 +256,7 @@ app.whenReady().then(async()=>{
     const delta=await js("(()=>{const b=read();let d=0;for(let i=0;i<b.length;i++)d=Math.max(d,Math.abs(original[i]-b[i]));return d})()");
     console.log('pixel delta after undo',delta);
     if(delta>2)throw Error('Pixel mismatch');
-    app.exit(0);return;
+    finish();return;
   }
   if(process.argv.includes('--stress')){
     await run('short',75,15);
@@ -262,12 +271,12 @@ app.whenReady().then(async()=>{
     }
     await pause(400);
     console.log('zoom',await js("JSON.stringify([Math.max(...frames),stalls,counts])"));
-    app.exit(0);return;
+    finish();return;
   }
   if(process.argv.includes('--ink')){
     await run('long',650,650);
     await run('long',650,650);
-    app.exit(0);return;
+    finish();return;
   }
   await run('idle',0);
   await run('hover',200);
@@ -282,5 +291,5 @@ app.whenReady().then(async()=>{
     await js('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(true))))');
     console.log('undo',Math.round(performance.now()-start));
   }
-  clearTimeout(watchdog);app.exit(0);
+  clearTimeout(watchdog);finish();
 }).catch(fail);

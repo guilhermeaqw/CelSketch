@@ -268,6 +268,11 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
   const infiniteCanvas = useHarmonyStore(s=>s.infiniteCanvas);
   const drawStageRef = useRef<(() => void) | null>(null);
   const liveRafRef = useRef<number | null>(null);
+  const cancelLivePaint = useCallback(() => {
+    if (liveRafRef.current === null) return;
+    window.cancelAnimationFrame(liveRafRef.current);
+    liveRafRef.current = null;
+  }, []);
   const scheduleLivePaint = useCallback(() => {
     if (liveRafRef.current !== null) return;
     liveRafRef.current = window.requestAnimationFrame(() => {
@@ -277,7 +282,7 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
   }, []);
   useEffect(() => {
     return () => {
-      if (liveRafRef.current !== null) window.cancelAnimationFrame(liveRafRef.current);
+      cancelLivePaint();
       if (pickedToastTimerRef.current !== null) window.clearTimeout(pickedToastTimerRef.current);
       if (brushSizeHudTimerRef.current !== null) window.clearTimeout(brushSizeHudTimerRef.current);
       if (fillToastTimerRef.current !== null) window.clearTimeout(fillToastTimerRef.current);
@@ -1724,6 +1729,8 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
       return;
     }
 
+    // Only a valid on-screen paint consumes the queued draft. Exports are separate.
+    if (!snapshot) cancelLivePaint();
     const safeZoom = Number.isFinite(zoom) && zoom > 0 ? zoom : 0.55;
     const safePanX = Number.isFinite(panX) ? panX : 0;
     const safePanY = Number.isFinite(panY) ? panY : 0;
