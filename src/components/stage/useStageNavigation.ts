@@ -1,0 +1,82 @@
+import type { useStageSurfaces } from './useStageSurfaces';
+import type { useStageScene } from './useStageScene';
+import { useRef, useEffect, useCallback } from 'react';
+import { useHarmonyStore } from '../../store/useHarmonyStore';
+type Inputs = {
+  surfaces: Pick<ReturnType<typeof useStageSurfaces>, 'containerRef' | 'canvasRef' | 'canvasRecoveryKey'>;
+  scene: Pick<ReturnType<typeof useStageScene>, 'infiniteCanvas' | 'zoom'>;
+};
+
+export function useStageNavigation({ surfaces, scene }: Inputs) {
+  const { containerRef, canvasRef, canvasRecoveryKey } = surfaces;
+  const { infiniteCanvas, zoom } = scene;
+
+  const zoomAnchor = useRef<{
+    mx: number;
+    my: number;
+    dx: number;
+    dy: number;
+    panX: number;
+    panY: number;
+    zoom: number;
+  } | null>(null);
+  const zoomAtCursor = useCallback((clientX: number, clientY: number, factor: number) => {
+    const s = useHarmonyStore.getState();
+    const rect = containerRef.current?.getBoundingClientRect();
+    if (!rect || !(s.zoom > 0) || !Number.isFinite(s.zoom)) return;
+    const mx = clientX - (rect.left + rect.width / 2);
+    const my = clientY - (rect.top + rect.height / 2);
+    const requested = s.zoom * factor;
+    if (!s.infiniteCanvas) {
+      zoomAnchor.current = null;
+      const next = Math.max(0.1, Math.min(8, requested));
+      const ratio = next / s.zoom;
+      if (next === s.zoom || !Number.isFinite(next)) return;
+      const clampPan = (n: number) => Math.max(-20000, Math.min(20000, n));
+      useHarmonyStore.setState({
+        zoom: next,
+        panX: clampPan(mx - (mx - s.panX) * ratio),
+        panY: clampPan(my - (my - s.panY) * ratio)
+      });
+      return;
+    }
+    if (!(requested > 0) || !Number.isFinite(requested) || requested === s.zoom) return;
+    const a = zoomAnchor.current;
+    const same = a && a.mx === mx && a.my === my && a.zoom === s.zoom && a.panX === s.panX && a.panY === s.panY;
+    const dx = same ? a.dx : (mx - s.panX) / s.zoom;
+    const dy = same ? a.dy : (my - s.panY) / s.zoom;
+    const x = mx - dx * requested;
+    const y = my - dy * requested;
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+    zoomAnchor.current = { mx, my, dx, dy, panX: x, panY: y, zoom: requested };
+    // Update pan and zoom together to keep the anchor stable.
+    useHarmonyStore.setState({ zoom: requested, panX: x, panY: y });
+  }, []);
+
+  function zoomPercent() {
+    if (!infiniteCanvas) return Math.round(zoom * 100);
+    if (zoom >= 0.0001 && zoom < 10000) return Number((zoom * 100).toPrecision(6));
+    // Shift the decimal exponent without overflowing zoom * 100.
+    const [mantissa, exponent] = zoom.toExponential(5).split('e');
+    return Number(mantissa) + 'e' + (Number(exponent) + 2);
+  }
+
+  // Native non-passive wheel listener for smooth Zoom-to-Cursor (zero Chromium passive warnings!)
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const infinite = useHarmonyStore.getState().infiniteCanvas;
+      if (!e.deltaY) return;
+      // Reciprocal steps for opposite deltas, including fractional touchpad input.
+      const unit = e.deltaMode === 1 ? 1 / 3 : e.deltaMode === 2 ? 1 : 1 / 100;
+      const factor = infinite ? Math.pow(1.1, -e.deltaY * unit) : e.deltaY < 0 ? 1.1 : 1 / 1.1;
+      zoomAtCursor(e.clientX, e.clientY, factor);
+    };
+    canvas.addEventListener('wheel', onWheel, { passive: false });
+    return () => canvas.removeEventListener('wheel', onWheel);
+  }, [canvasRecoveryKey, zoomAtCursor]);
+
+  return { zoomAtCursor, zoomPercent };
+}

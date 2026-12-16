@@ -1,0 +1,239 @@
+import type { useStageScene } from './useStageScene';
+import type { useStageFeedback } from './useStageFeedback';
+import type { useStageSelection } from './useStageSelection';
+import type { useStageSurfaces } from './useStageSurfaces';
+import type { useStrokeSession } from './useStrokeSession';
+import type { useStageTransform } from './useStageTransform';
+import { useRef, useEffect, useState, useCallback } from 'react';
+import { useHarmonyStore } from '../../store/useHarmonyStore';
+import { Point } from '../../types/harmony';
+import { isLayerEffectivelyVisible } from '../../utils/canvasRenderer';
+import { performFloodFill } from '../../utils/floodFill';
+import { performEncloseAndFill } from '../../utils/smartFill';
+type Inputs = {
+  scene: ReturnType<typeof useStageScene>;
+  feedback: Pick<ReturnType<typeof useStageFeedback>, 'showFillToast'>;
+  selection: Pick<ReturnType<typeof useStageSelection>, 'lassoClosed' | 'selectionPolys' | 'lassoInverted'>;
+  surfaces: Pick<ReturnType<typeof useStageSurfaces>, 'imageTick' | 'viewportTick'>;
+  gesture: Pick<ReturnType<typeof useStrokeSession>, 'spaceHeld' | 'rHeld' | 'altHeld'>;
+  transformState: Pick<ReturnType<typeof useStageTransform>, 'transformActive'>;
+};
+
+export function useStageBucket({ scene, feedback, selection, surfaces, gesture, transformState }: Inputs) {
+  const {
+    autoFillSilhouetteTrigger,
+    captureTimelapseStep,
+    layers,
+    activeLayerId,
+    bucketReference,
+    currentFrame,
+    canvasWidth,
+    canvasHeight,
+    activeColor,
+    bucketTolerance,
+    bucketExpand,
+    bucketCloseGap,
+    activeTool,
+    zoom,
+    panX,
+    panY,
+    rotation,
+    flipX,
+    cameraViewMode,
+    isPlaying,
+    cropMode,
+    pushRecentColor,
+    addStroke,
+    activeArtLayer,
+    activeSwatch,
+    brushOpacity,
+    bucketBehind
+  } = scene;
+  const { showFillToast } = feedback;
+  const { lassoClosed, selectionPolys, lassoInverted } = selection;
+  const { imageTick, viewportTick } = surfaces;
+  const { spaceHeld, rHeld, altHeld } = gesture;
+  const { transformActive } = transformState;
+
+  useEffect(() => {
+    if (autoFillSilhouetteTrigger === 0) return;
+    const state = useHarmonyStore.getState();
+    const activeLayer = state.layers.find((l) => l.id === state.activeLayerId);
+    if (
+      !activeLayer ||
+      activeLayer.adjustment ||
+      activeLayer.locked ||
+      activeLayer.type !== 'drawing' ||
+      !isLayerEffectivelyVisible(activeLayer, state.layers)
+    ) {
+      showFillToast('Selecione uma camada de desenho visível e desbloqueada.', false);
+      return;
+    }
+    const outcome = performEncloseAndFill(
+      state.layers,
+      state.activeLayerId,
+      state.bucketReference,
+      state.currentFrame,
+      state.canvasWidth,
+      state.canvasHeight,
+      null,
+      state.activeColor,
+      state.bucketTolerance,
+      state.bucketExpand,
+      state.bucketCloseGap,
+      state.encloseBridgeLines,
+      lassoClosed && selectionPolys.length > 0 ? selectionPolys : null,
+      lassoInverted,
+      state.encloseAutoRescueGap
+    );
+    if (outcome.fill) {
+      const fillRes = outcome.fill;
+      const swatch = state.swatches.find((sw) => sw.id === state.activeSwatchId) || state.swatches[0];
+      state.pushRecentColor(state.activeColor);
+      state.addStroke(
+        {
+          id: `st-enclose-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          tool: 'image',
+          artLayer: state.activeArtLayer,
+          swatchId: swatch.id,
+          color: state.activeColor,
+          size: 1,
+          opacity: state.brushOpacity,
+          smoothing: 0,
+          points: [{ x: fillRes.x, y: fillRes.y }],
+          imageDataUrl: fillRes.dataUrl,
+          imageX: fillRes.x,
+          imageY: fillRes.y,
+          imageW: fillRes.w,
+          imageH: fillRes.h
+        },
+        state.bucketBehind
+      );
+      captureTimelapseStep();
+      showFillToast(outcome.message, true, `${fillRes.x},${fillRes.y},${fillRes.w}x${fillRes.h}`);
+    } else {
+      showFillToast(outcome.message, false);
+    }
+  }, [autoFillSilhouetteTrigger, showFillToast]);
+
+  const bucketProbe = useHarmonyStore((s) => s.bucketProbe);
+  const [hoverSeed, setHoverSeed] = useState<Point | null>(null);
+  const hoverTimer = useRef<number | undefined>(undefined);
+  const [bucketMask, setBucketMask] = useState<ReturnType<typeof performFloodFill>>(null);
+  const calculateBucket = useCallback(
+    (point: Point) => {
+      const layer = layers.find((l) => l.id === activeLayerId);
+      if (!layer || layer.type !== 'drawing' || layer.locked || !isLayerEffectivelyVisible(layer, layers)) return null;
+      return performFloodFill(
+        layers,
+        activeLayerId,
+        bucketReference,
+        currentFrame,
+        canvasWidth,
+        canvasHeight,
+        point.x,
+        point.y,
+        activeColor,
+        bucketTolerance,
+        bucketExpand,
+        bucketCloseGap,
+        lassoClosed ? selectionPolys : null,
+        lassoInverted
+      );
+    },
+    [
+      layers,
+      activeLayerId,
+      currentFrame,
+      canvasWidth,
+      canvasHeight,
+      activeColor,
+      bucketReference,
+      bucketTolerance,
+      bucketExpand,
+      bucketCloseGap,
+      lassoClosed,
+      selectionPolys,
+      lassoInverted,
+      imageTick
+    ]
+  );
+
+  const lastBucket = useRef<{
+    calculate: typeof calculateBucket;
+    x: number;
+    y: number;
+    mask: ReturnType<typeof performFloodFill>;
+  } | null>(null);
+  const hoverPixel = useRef<Point | null>(null);
+  const clearBucketHover = () => {
+    hoverPixel.current = null;
+    window.clearTimeout(hoverTimer.current);
+    setHoverSeed(null);
+  };
+  useEffect(() => {
+    clearBucketHover();
+    useHarmonyStore.getState().setBucketProbe(null);
+    return () => window.clearTimeout(hoverTimer.current);
+  }, [activeTool, activeLayerId, currentFrame]);
+  useEffect(() => {
+    clearBucketHover();
+  }, [zoom, panX, panY, rotation, flipX, cameraViewMode, isPlaying, viewportTick]);
+  const seed = bucketProbe === null ? hoverSeed : bucketProbe === 'pick' ? null : bucketProbe;
+  useEffect(() => {
+    setBucketMask(null);
+    lastBucket.current = null;
+    if (activeTool !== 'paint' || !seed || isPlaying || spaceHeld || rHeld || altHeld || transformActive || cropMode)
+      return;
+    const id = window.setTimeout(() => {
+      const mask = calculateBucket(seed);
+      lastBucket.current = { calculate: calculateBucket, x: Math.round(seed.x), y: Math.round(seed.y), mask };
+      setBucketMask(mask);
+    }, 35);
+    return () => window.clearTimeout(id);
+  }, [calculateBucket, seed, activeTool, isPlaying, spaceHeld, rHeld, altHeld, transformActive, cropMode]);
+
+  const applyBucket = (pt: Point) => {
+    clearBucketHover();
+    setBucketMask(null);
+    const cached = lastBucket.current;
+    const fillRes =
+      cached?.calculate === calculateBucket && cached.x === Math.round(pt.x) && cached.y === Math.round(pt.y)
+        ? cached.mask
+        : calculateBucket(pt);
+    pushRecentColor(activeColor);
+    if (fillRes) {
+      addStroke(
+        {
+          id: `st-bucket-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          tool: 'image',
+          artLayer: activeArtLayer,
+          swatchId: activeSwatch.id,
+          color: activeColor,
+          size: 1,
+          opacity: brushOpacity,
+          smoothing: 0,
+          points: [{ x: fillRes.x, y: fillRes.y }],
+          imageDataUrl: fillRes.canvas.toDataURL('image/png'),
+          imageX: fillRes.x,
+          imageY: fillRes.y,
+          imageW: fillRes.w,
+          imageH: fillRes.h
+        },
+        bucketBehind
+      );
+      captureTimelapseStep();
+    }
+  };
+  useEffect(() => {
+    if (activeTool !== 'paint' || !bucketProbe || bucketProbe === 'pick' || isPlaying) return;
+    const apply = () => {
+      applyBucket(bucketProbe);
+      useHarmonyStore.getState().setBucketProbe('pick');
+    };
+    window.addEventListener('celsketch:apply-bucket-preview', apply);
+    return () => window.removeEventListener('celsketch:apply-bucket-preview', apply);
+  });
+
+  return { bucketMask, bucketProbe, applyBucket, hoverPixel, clearBucketHover, hoverTimer, setHoverSeed };
+}

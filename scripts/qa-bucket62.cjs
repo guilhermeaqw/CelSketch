@@ -94,7 +94,28 @@ async function measure(store,mount){
       bounds:[bucket[0].imageW,bucket[0].imageH],pngBytes:atob(png.url.split(',')[1]).length};
     rows.push(row);
   }
-  return rows;
+  // Keep this regression outside the timing samples. Only the first hover
+  // moves the pointer. The preview uses 45% of the selected brush opacity.
+  store.setState({...setup,layers:layers.slice()});
+  await painted(now(),([r,,b])=>Math.abs(b-r)<10,'stationary: reset');
+  const base=pixel();
+  fills.length=pngs.length=0;
+  fire('pointermove');
+  await painted(now(),([r,,b])=>b-r>60 && b-r<180,'stationary: initial preview');
+  const full=pixel();
+  const matches=(expected)=>rgba=>rgba.every((v,i)=>Math.abs(v-expected[i])<=3);
+  const blend=(color,opacity)=>base.map((v,i)=>v+(color[i]-v)*opacity);
+  store.getState().setBrushOpacity(.2);
+  await painted(now(),matches(blend(full,.2)),'stationary: preview at 20%');
+  const reduced=pixel();
+  if(fills.length!==1 || store.getState().layers[0].frames[1].length!==40)
+    throw Error('Changing opacity recomputed the mask or committed a stroke');
+  fire('pointerdown');fire('pointerup');
+  await painted(now(),matches(blend([16,112,237,255],.2)),'stationary: commit at 20%');
+  const committed=store.getState().layers[0].frames[1].filter(s=>s.id.startsWith('st-bucket-'));
+  if(committed.length!==1 || committed[0].opacity!==.2 || fills.length!==1)
+    throw Error('Stationary commit must reuse the hover mask and current opacity');
+  return {rows,stationary:{base,full,reduced,applied:pixel(),fills:fills.length}};
 }
 if(!process.versions.electron)launch().catch(e=>{console.error(e);process.exitCode=1});
 else{
@@ -106,7 +127,8 @@ else{
     const win=new BrowserWindow({width:1000,height:600,useContentSize:true,show:false,webPreferences:{offscreen:true,backgroundThrottling:false,sandbox:true}});
     win.webContents.on('console-message',(_,level,msg)=>{if(level>=3)console.error(msg)});
     await win.loadFile(path.join(dir,'index.html'));
-    const rows=await win.webContents.executeJavaScript('window.run()');
+    const {rows,stationary}=await win.webContents.executeJavaScript('window.run()');
+    console.log('Stationary bucket opacity 100% -> 20%',JSON.stringify(stationary));
     console.log('Electron',process.versions.electron,'offscreen, pixel polling 8ms');
     console.log(JSON.stringify(rows));
     for(const hover of [true,false]){

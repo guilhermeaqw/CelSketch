@@ -99,11 +99,12 @@ test('stage selection, fill and export resolve to their defining modules',()=>{
     }
     return imports;
   }
-  const stage = importsOf('components/CanvasStage.tsx');
+  const stage = new Map(['createToolPress.tsx','createPaintPress.tsx','usePointerRelease.tsx','useStageBucket.ts']
+    .flatMap(name => [...importsOf('components/stage/' + name)]));
   for (const fn of ['performMagicWandPolygon','performFloodFill'])
-    assert.equal(stage.get(fn),'../utils/floodFill');
+    assert.equal(stage.get(fn),'../../utils/floodFill');
   for (const fn of ['performEncloseAndFill','performOutsideClickSilhouetteFill','performSmartBrushFill'])
-    assert.equal(stage.get(fn),'../utils/smartFill');
+    assert.equal(stage.get(fn),'../../utils/smartFill');
   for (const file of ['exporter','smartFill','floodFill'])
     assert.equal(importsOf('utils/'+file+'.ts').get('renderFrameToCanvas'),'./canvasRenderer');
 });

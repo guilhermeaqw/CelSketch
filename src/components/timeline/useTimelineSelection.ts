@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { hasAnyBlockingModal } from '../../store/storeHelpers';
 import { useHarmonyStore } from '../../store/useHarmonyStore';
+import { frameDeletionTarget } from './timelineKeyboard';
 
 export function useTimelineSelection(hidden: boolean, setHoverPreview: (preview: null) => void) {
   const [selRange, setSelRange] = useState<{ layerId: string; start: number; end: number } | null>(null);
@@ -8,7 +9,13 @@ export function useTimelineSelection(hidden: boolean, setHoverPreview: (preview:
   const [timelineFocus, setTimelineFocus] = useState<'layers' | 'frames' | null>(null);
   const { deleteFrameRange, deleteSelectedLayers } = useHarmonyStore.getState();
 
-  // Delete key: deletes hovered frame, OR selected layer(s) when layer list is focused, OR selected frame(s)
+  function selectDestination(layerId: string, frame: number) {
+    setTimelineFocus('frames');
+    setHoveredCell(null);
+    setSelRange({ layerId, start: frame, end: frame });
+  }
+
+  // Pointer capture can leave the hover on the origin or a neighbouring cel.
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (hidden || e.defaultPrevented) return;
@@ -20,35 +27,29 @@ export function useTimelineSelection(hidden: boolean, setHoverPreview: (preview:
       ) {
         return;
       }
-      if (e.key !== 'Delete') return;
+      if (e.key !== 'Delete' || e.repeat) return;
       // Never hijack Delete when the user has an active pixel selection on the Canvas!
       const storeState = useHarmonyStore.getState();
       if (storeState.activeSelectionPoly && storeState.activeSelectionPoly.length >= 3 && timelineFocus === null) {
         return;
       }
 
-      if (selRange && timelineFocus === 'frames' && selRange.start !== selRange.end) {
+      const range = frameDeletionTarget(timelineFocus, selRange, hoveredCell);
+      if (range) {
+        const layer = storeState.layers.find(l => l.id === range.layerId);
+        if (!layer || layer.type === 'folder' || layer.locked || layer.adjustment) return;
         e.preventDefault();
-        deleteFrameRange(selRange.layerId, selRange.start, selRange.end);
-        setSelRange(null);
-        setHoverPreview(null);
-      } else if (hoveredCell) {
-        const hovLayer = storeState.layers.find((l) => l.id === hoveredCell.layerId);
-        if (!hovLayer || hovLayer.type === 'folder' || hovLayer.locked) return;
-        e.preventDefault();
-        deleteFrameRange(hoveredCell.layerId, hoveredCell.frame, hoveredCell.frame);
+        deleteFrameRange(range.layerId, range.start, range.end);
+        if (range.start !== range.end) setSelRange(null);
         setHoverPreview(null);
       } else if (timelineFocus === 'layers') {
         e.preventDefault();
         deleteSelectedLayers();
-      } else if (selRange && timelineFocus === 'frames') {
-        e.preventDefault();
-        deleteFrameRange(selRange.layerId, selRange.start, selRange.end);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [hidden, hoveredCell, timelineFocus, selRange, deleteFrameRange, deleteSelectedLayers, setHoverPreview]);
 
-  return { selRange, setSelRange, hoveredCell, setHoveredCell, timelineFocus, setTimelineFocus };
+  return { selRange, setSelRange, hoveredCell, setHoveredCell, timelineFocus, setTimelineFocus, selectDestination };
 }

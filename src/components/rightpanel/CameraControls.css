@@ -1,0 +1,9 @@
+.prop-group[data-camera-locked="true"] :is(button, input):disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.prop-group[data-camera-locked="true"] > [role="status"] {
+  font-size: 12px;
+  color: var(--text-primary, #eee);
+}

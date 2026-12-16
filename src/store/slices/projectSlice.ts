@@ -206,7 +206,7 @@ export const createProjectSlice = (set: HarmonySet, get: HarmonyGet) => ({
         playStart: pStart,
         playEnd: pEnd,
         currentFrame: pStart,
-        layers: loadedLayers,
+        layers: [], // Active layers live in the store until the tab is parked.
         activeLayerId: firstActive,
         selectedLayerIds: [firstActive],
         swatches: loadedSwatches,

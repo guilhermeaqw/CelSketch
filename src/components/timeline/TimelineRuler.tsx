@@ -1,4 +1,5 @@
-import type { Ref } from 'react';
+import type { RulerGesture } from './timelineDrag';
+import type { PointerEvent, Ref } from 'react';
 
 export const RULER_HEIGHT = 40;
 
@@ -16,13 +17,8 @@ interface TimelineRulerProps {
   onionPrev: number;
   onionNext: number;
   timelineMarkers: Record<number, string>;
-  frameFromClientX: (x: number) => number;
-  setCurrentFrame: (frame: number) => void;
-  triggerAudioScrub: (frame: number) => void;
+  beginRuler: (event: PointerEvent<HTMLDivElement>, kind: RulerGesture) => void;
   setHoverPreview: (preview: null) => void;
-  setIsScrubbing: (active: boolean) => void;
-  setDraggingPlayRange: (handle: 'start' | 'end') => void;
-  setDraggingOnion: (handle: 'prev' | 'next') => void;
 }
 
 export function TimelineRuler({
@@ -39,13 +35,8 @@ export function TimelineRuler({
   onionPrev,
   onionNext,
   timelineMarkers,
-  frameFromClientX,
-  setCurrentFrame,
-  triggerAudioScrub,
+  beginRuler,
   setHoverPreview,
-  setIsScrubbing,
-  setDraggingPlayRange,
-  setDraggingOnion
 }: TimelineRulerProps) {
   return (
     <div
@@ -54,10 +45,7 @@ export function TimelineRuler({
         if (e.button !== 0) return;
         e.preventDefault();
         setHoverPreview(null);
-        const f = frameFromClientX(e.clientX);
-        setCurrentFrame(f);
-        triggerAudioScrub(f);
-        setIsScrubbing(true);
+        beginRuler(e, 'scrub');
       }}
       style={{
         display: 'flex',
@@ -75,7 +63,7 @@ export function TimelineRuler({
           e.stopPropagation();
           e.preventDefault();
           setHoverPreview(null);
-          setDraggingPlayRange('start');
+          beginRuler(e, 'start');
         }}
         title={`Início do Playback: Frame ${playStart} (arraste na régua!)`}
         style={{
@@ -98,7 +86,7 @@ export function TimelineRuler({
           e.stopPropagation();
           e.preventDefault();
           setHoverPreview(null);
-          setDraggingPlayRange('end');
+          beginRuler(e, 'end');
         }}
         title={`Fim do Playback: Frame ${playEnd} (arraste na régua!)`}
         style={{
@@ -126,7 +114,7 @@ export function TimelineRuler({
             e.stopPropagation();
             e.preventDefault();
             setHoverPreview(null);
-            setDraggingOnion('prev');
+            beginRuler(e, 'prev');
           }}
           title={`Onion Skin Anterior: ${onionPrev} frames (arraste na régua!)`}
           style={{
@@ -150,7 +138,7 @@ export function TimelineRuler({
             e.stopPropagation();
             e.preventDefault();
             setHoverPreview(null);
-            setDraggingOnion('next');
+            beginRuler(e, 'next');
           }}
           title={`Onion Skin Posterior: ${onionNext} frames (arraste na régua!)`}
           style={{

@@ -1,0 +1,214 @@
+import type { useStageScene } from './useStageScene';
+import type { useStageRulers } from './useStageRulers';
+import type { useStageSurfaces } from './useStageSurfaces';
+import type { useStageFeedback } from './useStageFeedback';
+import { useOutputCurve } from '../../store/pressureCurves';
+import { response } from '../../utils/responseCurve';
+import { resolvePressure, type PressureInput } from '../canvas/penPressure';
+import { useCallback } from 'react';
+import { Point } from '../../types/harmony';
+import {
+  renderStroke,
+  getEffectiveCelSourceFrame,
+  getEffectiveFrameStrokes,
+  isLayerEffectivelyVisible,
+  getInterpolatedLayerTransform,
+  renderFrameToCanvas
+} from '../../utils/canvasRenderer';
+type Inputs = {
+  scene: ReturnType<typeof useStageScene>;
+  ruler: Pick<ReturnType<typeof useStageRulers>, 'screenToCanvas'>;
+  surfaces: Pick<
+    ReturnType<typeof useStageSurfaces>,
+    | 'canvasRef'
+    | 'eyedropperCanvasRef'
+    | 'imageTick'
+    | 'eyedropperKeyRef'
+    | 'eyedropperLayersRef'
+    | 'layerBitmapCacheRef'
+    | 'containerRef'
+  >;
+  feedback: Pick<ReturnType<typeof useStageFeedback>, 'setPickedLayerToast' | 'pickedToastTimerRef'>;
+};
+
+export function useStageSampling({ scene, ruler, surfaces, feedback }: Inputs) {
+  const {
+    activeBrushPreset,
+    eraserPreset,
+    usePressure,
+    activeTool,
+    infiniteCanvas,
+    canvasWidth,
+    canvasHeight,
+    currentFrame,
+    layers,
+    setActiveColor,
+    pushRecentColor,
+    setActiveLayer
+  } = scene;
+  const { screenToCanvas } = ruler;
+  const {
+    canvasRef,
+    eyedropperCanvasRef,
+    imageTick,
+    eyedropperKeyRef,
+    eyedropperLayersRef,
+    layerBitmapCacheRef,
+    containerRef
+  } = surfaces;
+  const { setPickedLayerToast, pickedToastTimerRef } = feedback;
+
+  const { curve: brushCurve } = useOutputCurve(activeBrushPreset);
+  const { curve: eraserCurve } = useOutputCurve(eraserPreset, true);
+  const brushAlpha = useOutputCurve(activeBrushPreset, false, true);
+  const eraserAlpha = useOutputCurve(eraserPreset, true, true);
+  const getPointFromEvent = useCallback(
+    (ev: { clientX: number; clientY: number } & PressureInput): Point => {
+      const base = screenToCanvas(ev.clientX, ev.clientY);
+      const raw = resolvePressure(ev, usePressure);
+      const erase = activeTool === 'eraser' || (ev.pointerType === 'pen' && ((ev as PointerEvent).buttons & 32) !== 0);
+      const curve = erase ? eraserCurve : activeTool === 'brush' || activeTool === 'pencil' ? brushCurve : null;
+      const separate = erase ? eraserAlpha.enabled : brushAlpha.enabled;
+      const pressure = curve && !separate ? Math.max(0.02, response(raw, curve)) : raw;
+      return { x: base.x, y: base.y, pressure };
+    },
+    [screenToCanvas, usePressure, activeTool, brushCurve, eraserCurve, brushAlpha.enabled, eraserAlpha.enabled]
+  );
+
+  const readColorAtClient = useCallback(
+    (clientX: number, clientY: number): string | null => {
+      if (infiniteCanvas) {
+        let color: string | null = null;
+        window.dispatchEvent(
+          new CustomEvent('celsketch:export-view', {
+            detail: (surface: HTMLCanvasElement) => {
+              const rect = canvasRef.current?.getBoundingClientRect();
+              if (!rect) return;
+              const x = Math.floor(((clientX - rect.left) * surface.width) / rect.width);
+              const y = Math.floor(((clientY - rect.top) * surface.height) / rect.height);
+              if (x < 0 || y < 0 || x >= surface.width || y >= surface.height) return;
+              const rgba = surface.getContext('2d')?.getImageData(x, y, 1, 1).data;
+              if (rgba) color = '#' + Array.from(rgba.slice(0, 3), (n) => n.toString(16).padStart(2, '0')).join('');
+            }
+          })
+        );
+        return color;
+      }
+      const pt = screenToCanvas(clientX, clientY);
+      const px = Math.floor(pt.x);
+      const py = Math.floor(pt.y);
+      if (px < 0 || py < 0 || px >= canvasWidth || py >= canvasHeight) return null;
+
+      // Render clean artwork (no Grid, Onion Skin, Marching Ants, or Guides) into a cached offscreen canvas!
+      if (!eyedropperCanvasRef.current) {
+        eyedropperCanvasRef.current = document.createElement('canvas');
+      }
+      const key = `${currentFrame}:${canvasWidth}x${canvasHeight}:${imageTick}`;
+      if (eyedropperKeyRef.current !== key || eyedropperLayersRef.current !== layers) {
+        renderFrameToCanvas(
+          eyedropperCanvasRef.current,
+          layers,
+          currentFrame,
+          canvasWidth,
+          canvasHeight,
+          '#ffffff',
+          false
+        );
+        eyedropperKeyRef.current = key;
+        eyedropperLayersRef.current = layers;
+      }
+      const ectx = eyedropperCanvasRef.current.getContext('2d', { willReadFrequently: true });
+      if (!ectx) return null;
+      const data = ectx.getImageData(px, py, 1, 1).data;
+      const toHex = (n: number) => n.toString(16).padStart(2, '0');
+      return `#${toHex(data[0])}${toHex(data[1])}${toHex(data[2])}`;
+    },
+    [infiniteCanvas, screenToCanvas, layers, currentFrame, canvasWidth, canvasHeight, imageTick]
+  );
+
+  const sampleColorAtClient = useCallback(
+    (clientX: number, clientY: number) => {
+      const hex = readColorAtClient(clientX, clientY);
+      if (hex) {
+        setActiveColor(hex);
+        pushRecentColor(hex);
+      }
+    },
+    [readColorAtClient, setActiveColor, pushRecentColor]
+  );
+
+  const pickLayerAtCanvasPoint = useCallback(
+    (pt: Point, clientX: number, clientY: number) => {
+      const probe = document.createElement('canvas');
+      probe.width = 7;
+      probe.height = 7;
+      const pctx = probe.getContext('2d', { willReadFrequently: true });
+      if (!pctx) return;
+
+      const hasSolo = layers.some((l) => l.solo && l.type !== 'folder');
+      for (const layer of layers) {
+        if (!isLayerEffectivelyVisible(layer, layers)) continue;
+        if (hasSolo && !layer.solo) continue;
+        const strokes = getEffectiveFrameStrokes(layer, currentFrame);
+        if (strokes.length === 0) continue;
+
+        const kf = getInterpolatedLayerTransform(layer, currentFrame);
+        pctx.clearRect(0, 0, 7, 7);
+        pctx.save();
+        pctx.translate(3 - pt.x, 3 - pt.y);
+        pctx.translate(canvasWidth / 2 + kf.x, canvasHeight / 2 + kf.y);
+        pctx.rotate((kf.rotation * Math.PI) / 180);
+        pctx.scale(kf.scale, kf.scale);
+        pctx.translate(-canvasWidth / 2, -canvasHeight / 2);
+        // A layer pick only needs the pixels under the pointer. Reuse the
+        // original cel, never a viewport crop, tinted onion skin or stale frame.
+        const frame = getEffectiveCelSourceFrame(layer, currentFrame);
+        const cached = !infiniteCanvas && layerBitmapCacheRef.current.get(layer.id + ':' + frame + ':base');
+        if (
+          cached &&
+          cached.strokesRef === strokes &&
+          cached.imgTick === imageTick &&
+          cached.width === canvasWidth &&
+          cached.height === canvasHeight &&
+          !cached.canvas.getContext('2d')?.isContextLost?.()
+        ) {
+          pctx.drawImage(cached.canvas, 0, 0);
+        } else {
+          for (const st of strokes) renderStroke(pctx, st);
+        }
+        pctx.restore();
+
+        const data = pctx.getImageData(0, 0, 7, 7).data;
+        let hit = false;
+        for (let i = 3; i < data.length; i += 4) {
+          if (data[i] > 15) {
+            hit = true;
+            break;
+          }
+        }
+        if (hit) {
+          setActiveLayer(layer.id);
+          const rect = containerRef.current?.getBoundingClientRect();
+          const relX = rect ? clientX - rect.left : clientX;
+          const relY = rect ? clientY - rect.top : clientY;
+          setPickedLayerToast({ name: layer.name, x: relX, y: relY });
+          if (pickedToastTimerRef.current) window.clearTimeout(pickedToastTimerRef.current);
+          pickedToastTimerRef.current = window.setTimeout(() => setPickedLayerToast(null), 1100);
+          return;
+        }
+      }
+    },
+    [layers, currentFrame, canvasWidth, canvasHeight, setActiveLayer, infiniteCanvas, imageTick]
+  );
+
+  return {
+    getPointFromEvent,
+    pickLayerAtCanvasPoint,
+    sampleColorAtClient,
+    eraserAlpha,
+    brushAlpha,
+    eraserCurve,
+    brushCurve,
+    readColorAtClient
+  };
+}

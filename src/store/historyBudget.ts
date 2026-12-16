@@ -1,11 +1,12 @@
 import type { HistorySnapshot, SceneTab } from './types';
 import type { Stroke } from '../types/harmony';
 
-// The live store owns the active stacks. syncActiveTabInList saves them on
-// departure. Keeping the old arrays here would pin already evicted snapshots.
+// The store owns the active layers and history. syncActiveTabInList restores
+// all three on departure. A stale layer tree can pin evicted strokes even
+// when both history stacks are empty. Never mutate the incoming tab.
 export function releaseActiveHistory(tabs: SceneTab[], activeId: string): SceneTab[] {
-  return tabs.map(tab => tab.id === activeId && (tab.undoStack.length || tab.redoStack.length)
-    ? { ...tab, undoStack: [], redoStack: [] }
+  return tabs.map(tab => tab.id === activeId && (tab.layers.length || tab.undoStack.length || tab.redoStack.length)
+    ? { ...tab, layers: [], undoStack: [], redoStack: [] }
     : tab);
 }
 

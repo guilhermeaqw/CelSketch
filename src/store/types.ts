@@ -63,6 +63,11 @@ export interface SceneTab {
   playStart: number;
   playEnd: number;
   currentFrame: number;
+  /**
+   * Populated only for inactive tabs. The active tab keeps an empty array here
+   * to avoid retaining evicted artwork. Read HarmonyState.layers for the active
+   * scene, including saves and recovery. syncActiveTabInList parks it on switch.
+   */
   layers: DrawingLayer[];
   activeLayerId: string;
   selectedLayerIds: string[];

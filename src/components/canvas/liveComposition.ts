@@ -3,6 +3,12 @@ import type { DrawingLayer } from '../../types/harmony';
 type PaintRange = (ctx: CanvasRenderingContext2D, start: number, end: number) => void;
 type Band = { context: CanvasRenderingContext2D; ready: boolean };
 
+// Only a flat stack has no cross-band visibility, mask or clipping dependencies.
+function independent(layer: DrawingLayer) {
+  return layer.type === 'drawing' && !layer.parentId && !layer.solo && !layer.adjustment &&
+    !layer.maskLayerId && !layer.clippingMask;
+}
+
 // Fixed documents can reuse static bands at native resolution across view changes.
 // Infinite canvases use screen space. The destination owns the paper and clip.
 export class LiveComposition {
@@ -90,7 +96,22 @@ export class LiveComposition {
       return;
     }
     const appendFrom=canAppend && this.bands[0]?.ready ? this.belowEnd : null;
-    if(!unchanged)for(const band of this.bands)if(band)band.ready=false;
+    if (!unchanged) {
+      // A change on one side of the active cel need not replay the other side.
+      // Require both the old and the new stack to be independent, including
+      // when a solo flag or a mask has just been removed.
+      const split = sameView && this.activeId === activeId && previous.length === layers.length &&
+        previous[index]?.id === activeId && previous.every(independent) && layers.every(independent);
+      const lower = this.bands[0], upper = this.bands[1];
+      if (lower?.ready && (!split || below.from !== this.belowStart || belowEnd !== this.belowEnd ||
+          !sameRange(below.from, belowEnd))) lower.ready = false;
+      if (upper?.ready && (!split || above.from !== this.above.from || above.length !== this.above.length ||
+          !sameRange(above.from, above.from + above.length))) upper.ready = false;
+    }
+    function sameRange(start: number, end: number) {
+      for (let i = start; i < end; i++) if (layers[i] !== previous[i]) return false;
+      return true;
+    }
     this.signature=signature;
     this.activeId=activeId;
     this.previous=layers;
@@ -100,6 +121,20 @@ export class LiveComposition {
     // Spend a bounded amount of VRAM, prioritizing the larger side at 4K.
     const slots = Math.floor(budget / (width * height * 4));
     const larger = below.length >= above.length ? 0 : 1;
+    if (slots === 1) {
+      // Retire the other slot before growing the winner. When the active
+      // layer crosses the midpoint, reuse the existing backing surface.
+      const other = this.bands[1 - larger];
+      if (other) {
+        this.bands[1 - larger] = undefined;
+        if (this.bands[larger]) {
+          other.context.canvas.width = other.context.canvas.height = 0;
+        } else {
+          other.ready = false;
+          this.bands[larger] = other;
+        }
+      }
+    }
     let cursor = 0;
     const drawBand = (slot: number, start: number, end: number) => {
       if (end - start < 2 || slots < 1 || (slots === 1 && slot !== larger)) {
@@ -125,6 +160,8 @@ export class LiveComposition {
         return paint(target, start, end);
       }
       if (!band.ready) {
+        // Shrink first when rotating a portrait surface to landscape.
+        if (canvas.height > height) canvas.height = height;
         if (canvas.width !== width) canvas.width = width;
         if (canvas.height !== height) canvas.height = height;
         ctx.resetTransform();

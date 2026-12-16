@@ -1,13 +1,16 @@
+import { TimelineLayerLabel } from './timeline/TimelineLayerLabel';
+import { TimelineTrack, type HoverPreview } from './timeline/TimelineTrack';
+import { TimelineMenus, useTimelineMenus } from './timeline/TimelineMenus';
+import { useTimelinePlayback } from './timeline/useTimelinePlayback';
+import { useTimelineGestures } from './timeline/useTimelineGestures';
 import { TimelinePopover } from './timeline/TimelinePopover';
 import { compositionOrder } from '../utils/adjustmentStack';
 import { useStudio } from '../store/illustration';
 import { useLayoutStore } from '../store/panelLayout';
-import { LayerAdjustments } from './LayerAdjustments';
 import { useLayerDrag } from './useLayerDrag';
-import { LayerThumbnail, usePanelLayers } from './LayerThumbnail';
+import { usePanelLayers } from './LayerThumbnail';
 import './TimelinePanel.css';
 import { TimelineRuler, RULER_HEIGHT } from './timeline/TimelineRuler';
-import { visibleCelBlocks, mapExposureCells } from './timeline/exposures';
 import { useTimelineSelection } from './timeline/useTimelineSelection';
 import React, { useEffect, useState, useRef, useCallback } from 'react';
 import {
@@ -22,16 +25,9 @@ import {
   Copy,
   Layers,
   Trash2,
-  Eye,
-  EyeOff,
-  Lock,
-  Unlock,
-  Pin,
   Volume2,
   CopyPlus,
   Eraser,
-  ChevronDown,
-  ChevronRight,
   ZoomIn,
   ZoomOut,
   Flag,
@@ -39,20 +35,7 @@ import {
 } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { useHarmonyStore } from '../store/useHarmonyStore';
-import { resolveEffectiveStrokes } from '../store/storeHelpers';
-import { preloadFrameImages } from '../utils/canvasRenderer';
-import { CAMERA_EFFECT_PRESETS } from '../utils/cameraUtils';
-import { PoseTag } from '../types/harmony';
-import { CelHoverPreview, SafeNumInput, TAG_COLORS, formatTimecode } from './timeline/TimelineHelpers';
-
-
-
-// Keep native keyboard clicks without triggering canvas pan or playback.
-function stopTimelineActivation(event: React.KeyboardEvent<HTMLButtonElement>) {
-  if (event.key !== ' ' && event.key !== 'Enter') return;
-  if (event.altKey || event.shiftKey || event.ctrlKey || event.metaKey) return;
-  event.stopPropagation();
-}
+import { CelHoverPreview, SafeNumInput, formatTimecode } from './timeline/TimelineHelpers';
 
 export const TimelinePanel = React.memo(function TimelinePanel({ hidden = false }: { hidden?: boolean }) {
   const animation = useStudio(s => s.workspace === 'animation');
@@ -73,39 +56,16 @@ export const TimelinePanel = React.memo(function TimelinePanel({ hidden = false 
   const beginMove = useLayerDrag();
   const [editingLayerId, setEditingLayerId] = useState<string | null>(null);
   const [editingName, setEditingName] = useState('');
-  const [frameMenu, setFrameMenu] = useState<{ x: number; y: number; layerId: string; frame: number } | null>(null);
-  const [adjustId, setAdjustId] = useState<string | null>(null);
-  function createAdjustment() {
-    const id = useHarmonyStore.getState().addAdjustmentLayer();
-    if (id) setAdjustId(id);
-  }
-  const [layerMenu, setLayerMenu] = useState<{ x: number; y: number; layerId: string } | null>(null);
-  const frameMenuRef = useRef<HTMLDivElement>(null);
-  const layerMenuRef = useRef<HTMLDivElement>(null);
+  const menus = useTimelineMenus();
+  const { createAdjustment } = menus;
   const timelineRootRef = useRef<HTMLDivElement>(null);
 
-  // Interactive ruler scrubbing, onion handle dragging, play range handles, and cel exposure resizing/moving
-  const [isScrubbing, setIsScrubbing] = useState(false);
-  const [draggingOnion, setDraggingOnion] = useState<'prev' | 'next' | null>(null);
-  const [rangePreview, setRangePreview] = useState<[number, number] | null>(null);
-  const [draggingPlayRange, setDraggingPlayRange] = useState<'start' | 'end' | null>(null);
-  const [resizingCel, setResizingCel] = useState<{ layerId: string; startFrame: number; x: number; y: number } | null>(null);
-  const [movingCel, setMovingCel] = useState<{
-    layerId: string;
-    fromFrame: number;
-    startX: number;
-    dragged: boolean;
-    isCamKey?: boolean;
-  } | null>(null);
-  const [hoverPreview, setHoverPreview] = useState<{ x: number; y: number; layerId: string; frame: number } | null>(null);
-  const { selRange, setSelRange, hoveredCell, setHoveredCell, timelineFocus, setTimelineFocus } =
-    useTimelineSelection(hidden, setHoverPreview);
+  const [hoverPreview, setHoverPreview] = useState<HoverPreview | null>(null);
+  const selection = useTimelineSelection(hidden, setHoverPreview);
+  const { selRange, setTimelineFocus } = selection;
 
   const rulerRef = useRef<HTMLDivElement>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
-  const audioRef = useRef<HTMLAudioElement | null>(null);
-  const scrubTimeoutRef = useRef<number | null>(null);
-  const prevPlayFrameRef = useRef<number>(1);
   // Horizontal window virtualization: renders ONLY visible frame columns + 12-frame overscan (10x-15x fewer DOM nodes!)
   const [visRange, setVisRange] = useState<{ start: number; end: number }>({ start: 1, end: 80 });
   const scrollRafRef = useRef<number | null>(null);
@@ -170,126 +130,16 @@ export const TimelinePanel = React.memo(function TimelinePanel({ hidden = false 
 
   // Actions are stable function references in Zustand — reading once via getState() avoids re-renders!
   const {
-    setCurrentFrame,
-    nextFrame,
-    prevFrame,
-    setFps,
-    setTotalFrames,
-    setPlayRange,
-    togglePlay,
-    setIsPlaying,
-    toggleLoop,
-    toggleOnionSkin,
-    setOnionRange,
-    addLayer,
-    addFolderLayer,
-    addCameraLayer,
-    setCameraKeyframe,
-    deleteCameraKeyframe,
-    moveCameraKeyframe,
-    duplicateLayer,
-    mergeLayerDown,
-    mergeSelectedLayers,
-    deleteSelectedLayers,
-    setActiveLayer,
-    toggleSelectLayer,
-    toggleLayerAlphaLock,
-    toggleLayerClippingMask,
-    renameLayer,
-    setLayerBlendMode,
-    toggleLayerVisibility,
-    toggleLayerLock,
-    toggleLayerSolo,
-    toggleLayerHold,
-    toggleFolderCollapse,
-    setSelectedLayersOpacity,
-    pushUndoSnapshot,
-    setCelDuration,
-    moveCelFrame,
-    substituteCel,
-    setFrameTag,
-    setTimelineMarker,
-    setTimelineCellWidth,
-    reverseFrameRange,
-    deleteFrameRange,
-    moveFrameRange,
-    setAudioTrack,
-    duplicateFrameToNext,
-    insertFrameAfterCurrent,
-    copyCurrentFrame,
-    pasteToCurrentFrame,
-    reduceExposureShiftF5,
-    clearCurrentFrame
+    nextFrame, prevFrame, setFps, setTotalFrames, setPlayRange, togglePlay,
+    toggleLoop, toggleOnionSkin, addLayer, addFolderLayer, addCameraLayer, duplicateLayer,
+    mergeLayerDown, mergeSelectedLayers, deleteSelectedLayers, toggleLayerClippingMask,
+    setLayerBlendMode, setSelectedLayersOpacity, setTimelineMarker, setTimelineCellWidth,
+    deleteFrameRange, setAudioTrack, duplicateFrameToNext, insertFrameAfterCurrent, clearCurrentFrame
   } = useHarmonyStore.getState();
 
   const activeLayer = layers.find((l) => l.id === activeLayerId);
 
-  // Audio scrub snippet (plays 75ms slice when scrubbing the playhead)
-  const triggerAudioScrub = useCallback(
-    (frame: number) => {
-      const audio = audioRef.current;
-      if (!audio || !audioTrack || isPlaying) return;
-      const t = Math.max(0, (frame - 1) / fps);
-      if (t >= audioTrack.duration) return;
-      audio.currentTime = t;
-      audio.play().catch(() => {});
-      if (scrubTimeoutRef.current) window.clearTimeout(scrubTimeoutRef.current);
-      scrubTimeoutRef.current = window.setTimeout(() => {
-        audio.pause();
-      }, 75);
-    },
-    [audioTrack, isPlaying, fps]
-  );
-
-  // Cleanup audio scrub timer on unmount
-  useEffect(() => {
-    return () => {
-      if (scrubTimeoutRef.current) window.clearTimeout(scrubTimeoutRef.current);
-    };
-  }, []);
-
-  // Sync Audio Track with Timeline Play / Pause AND resync on Loop wrap!
-  useEffect(() => {
-    const audio = audioRef.current;
-    if (!audio || !audioTrack) return;
-    if (isPlaying) {
-      // Cancel any pending 75ms scrub pause timer so playback audio is never muted!
-      if (scrubTimeoutRef.current) {
-        window.clearTimeout(scrubTimeoutRef.current);
-        scrubTimeoutRef.current = null;
-      }
-      const targetSec = Math.max(0, (currentFrame - 1) / fps);
-      if (targetSec < audioTrack.duration) {
-        audio.currentTime = targetSec;
-        audio.play().catch(() => {});
-      } else {
-        audio.pause();
-      }
-      prevPlayFrameRef.current = currentFrame;
-    } else {
-      audio.pause();
-    }
-  }, [isPlaying, audioTrack, fps]);
-
-  // Resync audio whenever playback loops back, seeks, or drifts > 80ms from video frames
-  useEffect(() => {
-    if (!isPlaying) return;
-    const audio = audioRef.current;
-    if (audio && audioTrack) {
-      const targetSec = Math.max(0, (currentFrame - 1) / fps);
-      const jumped = currentFrame < prevPlayFrameRef.current || Math.abs(currentFrame - prevPlayFrameRef.current) > 2;
-      const drifted = targetSec < audioTrack.duration && Math.abs(audio.currentTime - targetSec) > 0.08;
-      if (jumped || drifted) {
-        if (targetSec < audioTrack.duration) {
-          audio.currentTime = targetSec;
-          if (audio.paused) audio.play().catch(() => {});
-        } else {
-          audio.pause();
-        }
-      }
-    }
-    prevPlayFrameRef.current = currentFrame;
-  }, [currentFrame, isPlaying, audioTrack, fps]);
+  const { audioRef, triggerAudioScrub } = useTimelinePlayback({ audioTrack, currentFrame, fps, isPlaying });
 
   // Native non-passive wheel listener for Ctrl+Wheel horizontal Timeline zoom (prevents Chromium page zoom)
   useEffect(() => {
@@ -306,168 +156,13 @@ export const TimelinePanel = React.memo(function TimelinePanel({ hidden = false 
     return () => scroller.removeEventListener('wheel', onWheel);
   }, [setTimelineCellWidth]);
 
-  // Close right-click frame menu on click-outside or Escape
-  useEffect(() => {
-    if (!frameMenu) return;
-    const onDown = (e: PointerEvent) => {
-      if (frameMenuRef.current && !frameMenuRef.current.contains(e.target as Node)) {
-        setFrameMenu(null);
-      }
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setFrameMenu(null);
-    };
-    window.addEventListener('pointerdown', onDown, { capture: true });
-    window.addEventListener('keydown', onKey);
-    return () => {
-      window.removeEventListener('pointerdown', onDown, { capture: true });
-      window.removeEventListener('keydown', onKey);
-    };
-  }, [frameMenu]);
-
-  // High-precision VSync-synced playback loop (requestAnimationFrame + drift clamp — eliminates setInterval stutter!)
-  useEffect(() => {
-    if (!isPlaying) return;
-    const initState = useHarmonyStore.getState();
-    preloadFrameImages(initState.layers, initState.playStart, initState.playEnd).catch(() => {});
-
-    const frameMs = 1000 / Math.max(1, fps);
-    let lastTime = performance.now();
-    let acc = 0;
-    let rafId = 0;
-
-    const tick = (now: number) => {
-      const dt = Math.min(frameMs * 6, Math.max(0, now - lastTime));
-      lastTime = now;
-      acc += dt;
-
-      if (acc >= frameMs) {
-        const steps = Math.max(1, Math.min(4, Math.floor(acc / frameMs)));
-        acc -= steps * frameMs;
-        const state = useHarmonyStore.getState();
-        if (!state.isPlaying) return;
-        const span = Math.max(1, state.playEnd - state.playStart + 1);
-        let nextF = state.currentFrame + steps;
-        if (nextF > state.playEnd) {
-          if (!state.loopPlayback) {
-            state.setCurrentFrame(state.playEnd);
-            setIsPlaying(false);
-            return;
-          }
-          nextF = state.playStart + ((nextF - state.playStart) % span);
-        }
-        state.setCurrentFrame(nextF);
-      }
-      rafId = window.requestAnimationFrame(tick);
-    };
-
-    rafId = window.requestAnimationFrame(tick);
-    return () => window.cancelAnimationFrame(rafId);
-  }, [isPlaying, fps, setIsPlaying]);
-
-  // Global mouse move/up for Scrubbing, Onion Handles, and Cel Resize/Move
-  const [playStart, playEnd] = rangePreview ?? [savedStart, savedEnd];
-  const frameFromClientX = useCallback(
-    (clientX: number) => {
-      const el = rulerRef.current;
-      if (!el) return currentFrame;
-      const rect = el.getBoundingClientRect();
-      const relX = clientX - rect.left;
-      return Math.max(1, Math.min(totalFrames, Math.floor(relX / timelineCellWidth) + 1));
-    },
-    [currentFrame, totalFrames, timelineCellWidth]
-  );
-
-  useEffect(() => {
-    const onPointerMove = (e: PointerEvent) => {
-      if (isScrubbing) {
-        const f = frameFromClientX(e.clientX);
-        if (f !== currentFrame) {
-          setCurrentFrame(f);
-          triggerAudioScrub(f);
-        }
-      } else if (draggingOnion === 'prev') {
-        const f = frameFromClientX(e.clientX);
-        const nextPrev = Math.max(0, Math.min(8, currentFrame - f));
-        setOnionRange(nextPrev, onionNext);
-      } else if (draggingOnion === 'next') {
-        const f = frameFromClientX(e.clientX);
-        const nextNext = Math.max(0, Math.min(8, f - currentFrame));
-        setOnionRange(onionPrev, nextNext);
-      } else if (draggingPlayRange === 'start') {
-        const f = frameFromClientX(e.clientX);
-        setRangePreview([Math.min(f, playEnd), playEnd]);
-      } else if (draggingPlayRange === 'end') {
-        const f = frameFromClientX(e.clientX);
-        setRangePreview([playStart, Math.max(f, playStart)]);
-      } else if (resizingCel) {
-        const f = frameFromClientX(e.clientX);
-        const newDur = Math.max(1, f - resizingCel.startFrame + 1);
-        setResizingCel({ ...resizingCel, x: e.clientX });
-        setCelDuration(resizingCel.layerId, resizingCel.startFrame, newDur);
-      } else if (movingCel && !movingCel.dragged) {
-        if (Math.abs(e.clientX - movingCel.startX) >= 5) {
-          setMovingCel((prev) => (prev ? { ...prev, dragged: true } : null));
-        }
-      }
-    };
-
-    const onPointerUp = (e: PointerEvent) => {
-      const commit = e.type === 'pointerup';
-      if (commit && draggingPlayRange && rangePreview) setPlayRange(...rangePreview);
-      setRangePreview(null);
-      if (movingCel) {
-        // Only move Cel if user genuinely dragged >= 5px (single-clicking the tail of a stretched Cel NEVER teleports it!)
-        if (commit && movingCel.dragged) {
-          const deltaFrames = Math.round((e.clientX - movingCel.startX) / timelineCellWidth);
-          const targetF = Math.max(1, Math.min(totalFrames, movingCel.fromFrame + deltaFrames));
-          if (targetF !== movingCel.fromFrame) {
-            if (movingCel.isCamKey) {
-              moveCameraKeyframe(movingCel.layerId, movingCel.fromFrame, targetF);
-              setCurrentFrame(targetF);
-            } else {
-              moveCelFrame(movingCel.layerId, movingCel.fromFrame, targetF);
-            }
-          }
-        }
-        setMovingCel(null);
-      }
-      setIsScrubbing(false);
-      setDraggingOnion(null);
-      setDraggingPlayRange(null);
-      setResizingCel(null);
-    };
-
-    if (isScrubbing || draggingOnion || draggingPlayRange || resizingCel || movingCel) {
-      window.addEventListener('pointermove', onPointerMove);
-      window.addEventListener('pointerup', onPointerUp);
-      window.addEventListener('pointercancel', onPointerUp);
-      return () => {
-        window.removeEventListener('pointermove', onPointerMove);
-        window.removeEventListener('pointerup', onPointerUp);
-        window.removeEventListener('pointercancel', onPointerUp);
-      };
-    }
-  }, [
-    isScrubbing,
-    draggingOnion,
-    draggingPlayRange,
-    rangePreview,
-    resizingCel,
-    movingCel,
-    currentFrame,
-    playStart,
-    playEnd,
-    onionPrev,
-    onionNext,
-    frameFromClientX,
-    setCurrentFrame,
-    triggerAudioScrub,
-    setOnionRange,
-    setPlayRange,
-    setCelDuration,
-    moveCelFrame
-  ]);
+  const gestures = useTimelineGestures({
+    hidden, rulerRef, currentFrame, totalFrames, timelineCellWidth, triggerAudioScrub,
+    savedStart, savedEnd, selectDestination: selection.selectDestination
+  });
+  const {
+    beginRuler, isScrubbing, draggingOnion, playStart, playEnd, resizingCel, movingCel
+  } = gestures;
 
   // Auto-Scroll Timeline horizontally via rAF to keep the red Playhead visible with ZERO synchronous layout thrash
   useEffect(() => {
@@ -494,20 +189,10 @@ export const TimelinePanel = React.memo(function TimelinePanel({ hidden = false 
       if (timelineRootRef.current && !timelineRootRef.current.contains(e.target as Node)) {
         setTimelineFocus(null);
       }
-      if (layerMenuRef.current && !layerMenuRef.current.contains(e.target as Node)) {
-        setLayerMenu(null);
-      }
-    };
-    const onDocKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setLayerMenu(null);
     };
     window.addEventListener('pointerdown', onDocPointerDown);
-    window.addEventListener('keydown', onDocKeyDown);
-    return () => {
-      window.removeEventListener('pointerdown', onDocPointerDown);
-      window.removeEventListener('keydown', onDocKeyDown);
-    };
-  }, []);
+    return () => window.removeEventListener('pointerdown', onDocPointerDown);
+  }, [setTimelineFocus]);
 
   // Sync horizontal virtualized frame window on scroll, resize, zoom, or totalFrames change
   const syncVisibleFrames = useCallback(() => {
@@ -563,20 +248,8 @@ export const TimelinePanel = React.memo(function TimelinePanel({ hidden = false 
   const leftSpacerPx = (visStart - 1) * timelineCellWidth;
   const gridWidth = totalFrames * timelineCellWidth;
 
-  // Existing drawn frames on the menu layer (for Drawing Substitution)
-  const menuLayer = frameMenu ? layers.find((l) => l.id === frameMenu.layerId) : null;
-  const canSplit = frameMenu && menuLayer?.type === 'drawing' && !menuLayer.locked &&
-    menuLayer.frames[frameMenu.frame] === undefined && resolveEffectiveStrokes(menuLayer, frameMenu.frame).length > 0;
-  const dragDuration = resizingCel
-    ? layers.find(l => l.id === resizingCel.layerId)?.celDurations?.[resizingCel.startFrame] || 1
-    : 0;
-  const availableCels = menuLayer
-    ? Object.entries(menuLayer.frames)
-        .filter(([, strokes]) => strokes && strokes.length > 0)
-        .map(([k]) => Number(k))
-        .sort((a, b) => a - b)
-    : [];
-
+  const viewport = { gridWidth, leftSpacerPx, visStart, visEnd, visibleFrames, timelineCellWidth, totalFrames };
+  const dragDuration = resizingCel?.duration ?? 0;
   return (
     <div ref={timelineRootRef} className="timeline-pane" data-compact-tracks={compact}>
       <div className="timeline-controls" role="group" aria-label="Linha do tempo">
@@ -916,13 +589,8 @@ export const TimelinePanel = React.memo(function TimelinePanel({ hidden = false 
               onionPrev={onionPrev}
               onionNext={onionNext}
               timelineMarkers={timelineMarkers}
-              frameFromClientX={frameFromClientX}
-              setCurrentFrame={setCurrentFrame}
-              triggerAudioScrub={triggerAudioScrub}
+              beginRuler={beginRuler}
               setHoverPreview={setHoverPreview}
-              setIsScrubbing={setIsScrubbing}
-              setDraggingPlayRange={setDraggingPlayRange}
-              setDraggingOnion={setDraggingOnion}
             />
           </div>
 
@@ -944,17 +612,6 @@ export const TimelinePanel = React.memo(function TimelinePanel({ hidden = false 
           {/* Synchronized Layer + Frames Rows (100% locked together on scroll!) */}
           <div style={{ height: Math.min(rowWindow.first, visibleRows.length) * 26 }} />
           {hidden ? <div style={{height: Math.max(0, Math.min(rowWindow.end, visibleRows.length) - rowWindow.first) * 26}} /> : visibleRows.slice(rowWindow.first, rowWindow.end).map(layer => {
-            const isActive = layer.id === activeLayerId;
-            const isSelected = selectedLayerIds.includes(layer.id);
-            const isChild = Boolean(layer.parentId);
-            const isClipped = layer.type === 'drawing' && Boolean(layer.clippingMask);
-            const clipBaseLayer = clips.byChild.get(layer.id);
-            const clipBaseName = clipBaseLayer?.name || 'Sem base';
-            const clipAction = isClipped
-              ? 'Desativar recorte de ' + layer.name + ' · ' + (clipBaseLayer ? 'Base: ' + clipBaseName : 'Sem base')
-              : 'Ativar recorte de ' + layer.name + ' na camada abaixo';
-            const isClipBase = clips.bases.has(layer.id);
-            const celBlocks = visibleCelBlocks(layer, visStart, visEnd, totalFrames);
             return (
               <div
                 key={`row-${layer.id}`}
@@ -971,601 +628,19 @@ export const TimelinePanel = React.memo(function TimelinePanel({ hidden = false 
                       : 'transparent'
                 }}
               >
-                {/* Sticky Left Layer Info Cell */}
-                <div
-                  className="timeline-layer-label"
-                  data-current={isActive}
-                  data-visible={layer.visible}
-                  data-layer-row={layer.id}
-                  data-layer-name={layer.name}
-                  data-clipping={layer.clippingMask ? 'true' : 'false'}
-                  data-move-layer={layer.id} data-child={!!layer.parentId}
-                  onPointerDown={beginMove}
-                  onClick={(e) => {
-                    setLayerMenu(null);
-                    setFrameMenu(null);
-                    setTimelineFocus('layers');
-                    toggleSelectLayer(layer.id, e.ctrlKey || e.metaKey, e.shiftKey);
-                  }}
-                  onContextMenu={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    setFrameMenu(null);
-                    setTimelineFocus('layers');
-                    if (!selectedLayerIds.includes(layer.id)) {
-                      setActiveLayer(layer.id);
-                    }
-                    setLayerMenu({ x: e.clientX, y: e.clientY, layerId: layer.id });
-                  }}
-                  title={
-                    isClipped
-                      ? clipBaseLayer
-                        ? `Clipping Mask ATIVO → recortado em "${clipBaseLayer.name}" (Ctrl+Alt+G para desativar)`
-                        : 'Clipping Mask ATIVO, mas sem camada de desenho abaixo!'
-                      : isClipBase
-                      ? 'Camada base de Clipping Mask • Botão direito: opções • Arraste para reordenar'
-                      : 'Arraste para reordenar · Botão direito para mais opções'
-                  }
-                  style={{
-                    width: layerColumnWidth,
-                    height: 26,
-                    flexShrink: 0,
-                    position: 'sticky',
-                    left: 0,
-                    zIndex: 15,
-                    display: 'flex',
-                    alignItems: 'center',
-                    padding: isClipped ? `0 3px 0 ${isChild ? 16 : 7}px` : `0 6px 0 ${isChild ? 20 : 6}px`,
-                    gap: isClipped ? 1 : 4,
-                    backgroundColor: isActive ? 'var(--tl-active)' : isSelected ? 'var(--tl-selected)' : 'var(--bg-panel-header)',
-                    backgroundImage: isClipped ? 'linear-gradient(90deg, #f43f5e42, transparent 52%)' : undefined,
-                    boxShadow: isClipped
-                      ? clipBaseLayer
-                        ? 'inset 4px 0 0 #f43f5e'
-                        : 'inset 4px 0 0 #f59e0b'
-                      : undefined,
-                    borderRight: '1px solid var(--studio-line)',
-                    cursor: 'grab'
-                  }}
-                >
-                  {layer.type === 'folder' && (
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        toggleFolderCollapse(layer.id);
-                      }}
-                      style={{ background: 'none', border: 'none', color: 'var(--text-main)', cursor: 'pointer', padding: 0 }}
-                    >
-                      {layer.collapsed ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
-                    </button>
-                  )}
-
-                  {!compact && (
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        toggleLayerVisibility(layer.id);
-                      }}
-                      style={{ background: 'none', border: 'none', color: layer.visible ? 'var(--text-main)' : 'var(--text-muted)', cursor: 'pointer' }}
-                      aria-label={layer.visible ? `Ocultar ${layer.name}` : `Mostrar ${layer.name}`}
-                      title="Visibilidade"
-                    >
-                      {layer.visible ? <Eye size={12} /> : <EyeOff size={12} />}
-                    </button>
-                  )}
-                  {layer.type === 'camera' && (
-                    <>
-                      <Video size={12} color="#38bdf8" style={{ flexShrink: 0 }} />
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          toggleLayerLock(layer.id);
-                        }}
-                        style={{ background: 'none', border: 'none', color: layer.locked ? '#f59e0b' : 'var(--text-muted)', cursor: 'pointer' }}
-                        title="Bloquear Câmera"
-                      >
-                        {layer.locked ? <Lock size={11} /> : <Unlock size={11} />}
-                      </button>
-                    </>
-                  )}
-
-                  <span
-                    style={{
-                      width: 7,
-                      height: 7,
-                      borderRadius: 2,
-                      background: layer.tagColor,
-                      flexShrink: 0
-                    }}
-                  />
-
-                  {!compact && layer.type === 'drawing' && (
-                    <span title={layer.adjustment ? 'Camada de ajuste · Duplo clique para editar' : layer.locked ? layer.name : 'Duplo clique para ajustar a camada'}
-                      onDoubleClick={() => { if (!layer.locked) setAdjustId(layer.id); }}>
-                      <LayerThumbnail layer={layer} />
-                    </span>
-                  )}
-                  {editingLayerId === layer.id ? (
-                    <input
-                      autoFocus
-                      className="harmony-input"
-                      value={editingName}
-                      onClick={(e) => e.stopPropagation()}
-                      onChange={(e) => setEditingName(e.target.value)}
-                      onBlur={() => {
-                        if (editingName.trim()) renameLayer(layer.id, editingName.trim());
-                        setEditingLayerId(null);
-                      }}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') {
-                          if (editingName.trim()) renameLayer(layer.id, editingName.trim());
-                          setEditingLayerId(null);
-                        } else if (e.key === 'Escape') {
-                          setEditingLayerId(null);
-                        }
-                      }}
-                      style={{ flex: 1, minWidth: 0, height: 20, fontSize: 11 }}
-                    />
-                  ) : (
-                    <>
-                      <span
-                        onDoubleClick={(e) => {
-                          e.stopPropagation();
-                          if (layer.adjustment && !layer.locked && !e.altKey) {
-                            setAdjustId(layer.id);
-                            return;
-                          }
-                          setEditingLayerId(layer.id);
-                          setEditingName(layer.name);
-                        }}
-                        title={compact ? layer.name : layer.adjustment ? 'Duplo clique para editar o ajuste · Alt + duplo clique para renomear' : isClipBase ? 'Camada base de Clipping Mask • Duplo-clique para renomear' : 'Duplo-clique para renomear'}
-                        style={{
-                          fontSize: 11,
-                          color: 'var(--text-main)',
-                          fontWeight: isActive ? 700 : isClipped ? 600 : 400,
-                          textDecoration: isClipBase ? 'underline' : undefined,
-                          textDecorationStyle: isClipBase ? 'dashed' : undefined,
-                          textDecorationColor: isClipBase ? '#fb7185' : undefined,
-                          textUnderlineOffset: isClipBase ? 2 : undefined,
-                          overflow: 'hidden',
-                          textOverflow: 'ellipsis',
-                          whiteSpace: 'nowrap',
-                          flex: 1
-                        }}
-                      >
-                        {layer.type === 'folder' ? `📁 ${layer.name}` : layer.name}
-                      </span>
-                    </>
-                  )}
-                  {layer.type !== 'folder' && layer.type !== 'camera' && (
-                    <>
-                      <button
-                        type="button"
-                        className="timeline-clip"
-                        data-clipping-badge={isClipped || undefined}
-                        data-orphan={isClipped && !clipBaseLayer}
-                        aria-label={clipAction}
-                        title={clipAction}
-                        onKeyDown={stopTimelineActivation}
-                        onClick={e => {
-                          e.stopPropagation();
-                          toggleLayerClippingMask(layer.id);
-                        }}
-                      >
-                        <span aria-hidden="true">{isClipped && !clipBaseLayer ? '!' : '↳'}</span>
-                        {isClipped && !compact && <span className="timeline-clip-base">{clipBaseName}</span>}
-                      </button>
-                      <button
-                        className="track-toggle"
-                        aria-pressed={Boolean(layer.solo)}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          toggleLayerSolo(layer.id);
-                        }}
-                        style={{
-                          background: layer.solo ? '#eab308' : 'transparent',
-                          border: `1px solid ${layer.solo ? '#facc15' : 'var(--studio-line)'}`,
-                          borderRadius: 2,
-                          color: layer.solo ? '#111' : 'var(--text-muted)',
-                          fontSize: 9,
-                          fontWeight: 800,
-                          width: 15,
-                          height: 15,
-                          cursor: 'pointer',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center'
-                        }}
-                        title="Solo (Isolar esta layer)"
-                      >
-                        S
-                      </button>
-                      {!compact && (
-                        <>
-                          <button
-                            aria-pressed={Boolean(layer.locked)}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              toggleLayerLock(layer.id);
-                            }}
-                            style={{ background: 'none', border: 'none', color: layer.locked ? '#f59e0b' : 'var(--text-muted)', cursor: 'pointer' }}
-                            title="Bloquear Layer"
-                          >
-                            {layer.locked ? <Lock size={11} /> : <Unlock size={11} />}
-                          </button>
-                          <button
-                            aria-pressed={Boolean(layer.alphaLock)}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              toggleLayerAlphaLock(layer.id);
-                            }}
-                            style={{
-                              background: layer.alphaLock ? 'rgba(56, 189, 248, 0.22)' : 'transparent',
-                              border: `1px solid ${layer.alphaLock ? '#38bdf8' : 'var(--studio-line)'}`,
-                              borderRadius: 2,
-                              width: 15,
-                              height: 15,
-                              padding: 0,
-                              cursor: 'pointer',
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              flexShrink: 0
-                            }}
-                            title={layer.alphaLock ? 'Bloquear Pixels Transparentes: ATIVO' : 'Bloquear Pixels Transparentes (Alpha Lock)'}
-                          >
-                            <svg width="9" height="9" viewBox="0 0 8 8">
-                              <rect x="0" y="0" width="4" height="4" fill={layer.alphaLock ? '#38bdf8' : 'var(--text-muted)'} />
-                              <rect x="4" y="4" width="4" height="4" fill={layer.alphaLock ? '#38bdf8' : 'var(--text-muted)'} />
-                              <rect x="4" y="0" width="4" height="4" fill={layer.alphaLock ? '#0f172a' : '#333'} />
-                              <rect x="0" y="4" width="4" height="4" fill={layer.alphaLock ? '#0f172a' : '#333'} />
-                            </svg>
-                          </button>
-                        </>
-                      )}
-                      <button
-                        className="track-toggle"
-                        aria-pressed={Boolean(layer.holdFrames)}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          toggleLayerHold(layer.id);
-                        }}
-                        style={{
-                          background: 'none',
-                          border: 'none',
-                          color: layer.holdFrames ? 'var(--signal)' : 'var(--text-muted)',
-                          cursor: 'pointer'
-                        }}
-                        title={layer.holdFrames ? 'Hold Exposure ON' : 'Hold Exposure OFF'}
-                      >
-                        <Pin size={11} />
-                      </button>
-                    </>
-                  )}
-
-                </div>
-
-                {/* Right Frames Track for this Layer */}
-                <div
-                  style={{
-                    display: 'flex',
-                    width: gridWidth,
-                    height: 26,
-                    position: 'relative',
-                    background: isClipped ? 'rgba(244, 63, 94, 0.05)' : undefined,
-                    boxShadow: isClipped ? 'inset 2px 0 0 rgba(244, 63, 94, 0.55)' : undefined
-                  }}
-                >
-                  {/* Background Grid Cells — Horizontally Virtualized + O(visible) exposure scan! */}
-                  {leftSpacerPx > 0 && <div style={{ width: leftSpacerPx, height: 26, flexShrink: 0 }} />}
-                  {mapExposureCells(layer, visibleFrames, celBlocks, (f, hasHeldDrawing) => {
-                      const isCurr = f === currentFrame;
-                      const isInSel =
-                        selRange &&
-                        selRange.layerId === layer.id &&
-                        f >= Math.min(selRange.start, selRange.end) &&
-                        f <= Math.max(selRange.start, selRange.end);
-
-                      return (
-                      <div
-                        key={f}
-                        onPointerEnter={() => setHoveredCell({ layerId: layer.id, frame: f })}
-                        onPointerLeave={() =>
-                          setHoveredCell((prev) =>
-                            prev && prev.layerId === layer.id && prev.frame === f ? null : prev
-                          )
-                        }
-                        onClick={(e) => {
-                          setFrameMenu(null);
-                          setTimelineFocus('frames');
-                          setActiveLayer(layer.id);
-                          if (e.shiftKey) {
-                            setSelRange((prev) => {
-                              const anchor = prev && prev.layerId === layer.id ? prev.start : currentFrame;
-                              return {
-                                layerId: layer.id,
-                                start: Math.min(anchor, f),
-                                end: Math.max(anchor, f)
-                              };
-                            });
-                          } else {
-                            setSelRange({ layerId: layer.id, start: f, end: f });
-                          }
-                          setCurrentFrame(f);
-                        }}
-                        onDoubleClick={(e) => {
-                          if (layer.type === 'camera' && !layer.locked) {
-                            e.stopPropagation();
-                            if (layer.cameraKeyframes?.[f]) {
-                              deleteCameraKeyframe(layer.id, f);
-                            } else {
-                              setCameraKeyframe(layer.id, f, {});
-                            }
-                          }
-                        }}
-                        onContextMenu={(e) => {
-                          e.preventDefault();
-                          setActiveLayer(layer.id);
-                          setCurrentFrame(f);
-                          if (layer.type !== 'camera') {
-                            setFrameMenu({ x: e.clientX, y: e.clientY, layerId: layer.id, frame: f });
-                          }
-                        }}
-                        style={{
-                          width: timelineCellWidth,
-                          height: 26,
-                          borderRight: '1px solid var(--studio-line)',
-                          position: 'relative',
-                          background: isCurr
-                            ? 'rgba(229, 57, 53, 0.22)'
-                            : hasHeldDrawing
-                            ? 'rgba(16, 185, 129, 0.16)'
-                            : 'transparent',
-                          boxShadow: isInSel ? 'inset 0 0 0 3px var(--tl-selection-fill)' : undefined,
-                          outline: isInSel ? '1.5px solid var(--tl-selection)' : 'none',
-                          outlineOffset: -1,
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          cursor: 'pointer'
-                        }}
-                      >
-                        {hasHeldDrawing && (
-                          <div style={{ width: '100%', height: 2, background: 'rgba(16, 185, 129, 0.5)' }} />
-                        )}
-                        {layer.type === 'camera' && layer.cameraKeyframes?.[f] && (
-                          <div
-                            onPointerDown={(e) => {
-                              if (e.button !== 0 || layer.locked) return;
-                              e.stopPropagation();
-                              setActiveLayer(layer.id);
-                              setCurrentFrame(f);
-                              setMovingCel({
-                                layerId: layer.id,
-                                fromFrame: f,
-                                startX: e.clientX,
-                                dragged: false,
-                                isCamKey: true
-                              });
-                            }}
-                            title={`Keyframe Câmera (Q${f}) • Zoom ${layer.cameraKeyframes[f].zoom.toFixed(2)}x • X:${Math.round(layer.cameraKeyframes[f].x)} Y:${Math.round(layer.cameraKeyframes[f].y)} • Rot ${Math.round(layer.cameraKeyframes[f].rotation)}° • ${layer.cameraKeyframes[f].easing || 'ease-in-out'} (Arraste para mover • Duplo clique para remover)`}
-                            style={{
-                              width: 9,
-                              height: 9,
-                              background: isCurr ? '#f59e0b' : '#38bdf8',
-                              border: '1px solid #0c4a6e',
-                              transform: 'rotate(45deg)',
-                              position: 'absolute',
-                              zIndex: 8,
-                              cursor: 'grab',
-                              boxShadow: '0 0 4px rgba(56, 189, 248, 0.7)'
-                            }}
-                          />
-                        )}
-                        {layer.keyframes?.[f] && (
-                          <div
-                            title="Motion Keyframe"
-                            style={{
-                              width: 7,
-                              height: 7,
-                              background: '#f59e0b',
-                              transform: 'rotate(45deg)',
-                              position: 'absolute',
-                              zIndex: 6
-                            }}
-                          />
-                        )}
-                      </div>
-                    );
-                  })}
-
-                  {/* Continuous Cyan Span Bar between Camera Keyframes */}
-                  {layer.type === 'camera' &&
-                    layer.cameraKeyframes &&
-                    (() => {
-                      const keys = Object.keys(layer.cameraKeyframes)
-                        .map(Number)
-                        .filter((n) => Number.isFinite(n))
-                        .sort((a, b) => a - b);
-                      if (keys.length < 2) return null;
-                      const firstK = keys[0];
-                      const lastK = keys[keys.length - 1];
-                      return (
-                        <div
-                          style={{
-                            position: 'absolute',
-                            left: (firstK - 1) * timelineCellWidth + timelineCellWidth / 2,
-                            width: Math.max(2, (lastK - firstK) * timelineCellWidth),
-                            top: 11,
-                            height: 4,
-                            background: 'rgba(56, 189, 248, 0.45)',
-                            borderRadius: 2,
-                            pointerEvents: 'none',
-                            zIndex: 4
-                          }}
-                        />
-                      );
-                    })()}
-
-                  {/* Colored Effect Range Bars on Camera Track */}
-                  {layer.type === 'camera' &&
-                    layer.cameraEffects &&
-                    layer.cameraEffects
-                      .filter((fx) => fx.enabled)
-                      .map((fx, idx) => {
-                        const meta = CAMERA_EFFECT_PRESETS.find((p) => p.type === fx.type);
-                        const color = meta?.color || '#f59e0b';
-                        const startF = fx.wholeScene ? 1 : Math.max(1, fx.startFrame);
-                        const endF = fx.wholeScene
-                          ? totalFrames
-                          : Math.min(totalFrames, fx.startFrame + Math.max(1, fx.duration));
-                        const leftPx = (startF - 1) * timelineCellWidth;
-                        const widthPx = Math.max(timelineCellWidth, (endF - startF + 1) * timelineCellWidth);
-                        return (
-                          <div
-                            key={fx.id}
-                            title={`Efeito: ${fx.name} (${fx.wholeScene ? 'Cena toda' : `Q${startF}→Q${endF}`} • ${Math.round(fx.intensity)}%)`}
-                            style={{
-                              position: 'absolute',
-                              left: leftPx,
-                              width: widthPx,
-                              bottom: 2 + (idx % 2) * 4,
-                              height: 3,
-                              background: color,
-                              borderRadius: 2,
-                              opacity: 0.85,
-                              pointerEvents: 'none',
-                              zIndex: 5
-                            }}
-                          />
-                        );
-                      })}
-
-                  {/* Draggable & Resizable Cel Exposure Blocks (culled to horizontal viewport!) */}
-                  {layer.type !== 'folder' && layer.type !== 'camera' &&
-                    celBlocks
-                      .filter((cel) => cel.start + cel.dur - 1 >= visStart && cel.start <= visEnd)
-                      .map((cel) => {
-                      const tag = layer.frameTags?.[cel.start];
-                      const blockColor = tag
-                        ? TAG_COLORS[tag]
-                        : cel.hasStrokes
-                        ? 'var(--tl-cel)'
-                        : 'var(--tl-empty)';
-
-                      return (
-                        <div
-                          key={`cel-${layer.id}-${cel.start}`}
-                          className="exposure-bar"
-                          data-start={cel.start}
-                          data-duration={cel.dur}
-                          data-resizing={resizingCel?.layerId === layer.id && resizingCel.startFrame === cel.start}
-                          onPointerDown={(e) => {
-                            if (e.button !== 0) return;
-                            e.preventDefault();
-                            setHoverPreview(null);
-                            setTimelineFocus('frames');
-                            const clickedF = frameFromClientX(e.clientX);
-                            setActiveLayer(layer.id);
-                            setCurrentFrame(clickedF);
-                            if (e.shiftKey && selRange && selRange.layerId === layer.id) {
-                              setSelRange({
-                                layerId: layer.id,
-                                start: Math.min(selRange.start, clickedF),
-                                end: Math.max(selRange.end, clickedF)
-                              });
-                            } else {
-                              setSelRange({ layerId: layer.id, start: clickedF, end: clickedF });
-                              setMovingCel({ layerId: layer.id, fromFrame: cel.start, startX: e.clientX, dragged: false });
-                            }
-                          }}
-                          onPointerEnter={(e) => {
-                            const hovF = frameFromClientX(e.clientX);
-                            setHoveredCell({ layerId: layer.id, frame: hovF });
-                            if (!cel.hasStrokes || isScrubbing || draggingOnion || resizingCel || movingCel) return;
-                            const rect = e.currentTarget.getBoundingClientRect();
-                            setHoverPreview({
-                              x: rect.left + rect.width / 2,
-                              y: rect.top,
-                              layerId: layer.id,
-                              frame: cel.start
-                            });
-                          }}
-                          onPointerLeave={() => {
-                            setHoveredCell((prev) => (prev && prev.layerId === layer.id ? null : prev));
-                            setHoverPreview((prev) =>
-                              prev && prev.layerId === layer.id && prev.frame === cel.start ? null : prev
-                            );
-                          }}
-                          onContextMenu={(e) => {
-                            e.preventDefault();
-                            e.stopPropagation();
-                            setHoverPreview(null);
-                            const clickedF = frameFromClientX(e.clientX);
-                            setActiveLayer(layer.id);
-                            setCurrentFrame(clickedF);
-                            setFrameMenu({ x: e.clientX, y: e.clientY, layerId: layer.id, frame: clickedF });
-                          }}
-                          title={`Cel F${cel.start} (${cel.dur}f) — Clique em qualquer frame • Arraste para mover • Puxe a borda direita para estender`}
-                          style={{
-                            position: 'absolute',
-                            left: (cel.start - 1) * timelineCellWidth + 1,
-                            top: 4,
-                            width: cel.dur * timelineCellWidth - 2,
-                            height: 18,
-                            background: blockColor,
-                            border: '1px solid var(--tl-cel-edge)',
-                            borderRadius: 3,
-                            display: 'flex',
-                            alignItems: 'center',
-                            paddingLeft: 5,
-                            cursor: movingCel?.dragged ? 'grabbing' : 'pointer',
-                            zIndex: 3,
-                            pointerEvents: 'auto',
-                            touchAction: 'none',
-                            userSelect: 'none'
-                          }}
-                        >
-                          <div
-                            style={{
-                              width: 6,
-                              height: 6,
-                              borderRadius: '50%',
-                              background: cel.hasStrokes ? (tag ? '#fff' : 'var(--tl-ink)') : 'transparent',
-                              border: cel.hasStrokes ? 'none' : '1.5px solid var(--tl-ink)',
-                              flexShrink: 0
-                            }}
-                          />
-                          {cel.dur > 1 && <span className="exposure-span" />}
-                          {/* Right-edge Exposure Resize Handle */}
-                          <div
-                            onPointerDown={(e) => {
-                              if (e.button !== 0 || layer.locked) return;
-                              e.stopPropagation();
-                              e.preventDefault();
-                              setHoverPreview(null);
-                              pushUndoSnapshot();
-                              setResizingCel({ layerId: layer.id, startFrame: cel.start, x: e.clientX, y: e.currentTarget.getBoundingClientRect().top });
-                            }}
-                            className="exposure-grip"
-                            hidden={layer.locked}
-                            title="Arraste para ajustar a duração da exposição"
-                            style={{
-                              position: 'absolute',
-                              right: 0,
-                              top: 0,
-                              bottom: 0,
-                              width: Math.min(7, Math.max(4, Math.floor(timelineCellWidth * 0.35))),
-                              cursor: 'ew-resize',
-                              borderRadius: '0 2px 2px 0',
-                              touchAction: 'none',
-                              userSelect: 'none'
-                            }}
-                          />
-                        </div>
-                      );
-                    })}
-                </div>
+                <TimelineLayerLabel
+                  layer={layer} activeLayerId={activeLayerId} selectedLayerIds={selectedLayerIds}
+                  clipBaseLayer={clips.byChild.get(layer.id)} isClipBase={clips.bases.has(layer.id)}
+                  compact={compact} layerColumnWidth={layerColumnWidth} beginMove={beginMove}
+                  menus={menus} setTimelineFocus={setTimelineFocus}
+                  editingLayerId={editingLayerId} setEditingLayerId={setEditingLayerId}
+                  editingName={editingName} setEditingName={setEditingName}
+                />
+                <TimelineTrack
+                  layer={layer} viewport={viewport} currentFrame={currentFrame}
+                  selection={selection} gestures={gestures} setFrameMenu={menus.setFrameMenu}
+                  setHoverPreview={setHoverPreview}
+                />
               </div>
             );
           })}
@@ -1661,275 +736,8 @@ export const TimelinePanel = React.memo(function TimelinePanel({ hidden = false 
           {dragDuration} {dragDuration === 1 ? 'quadro' : 'quadros'} · {resizingCel.startFrame}–{resizingCel.startFrame + dragDuration - 1}
         </output>
       )}
-      {/* Pro Frame Right-Click Context Menu */}
-      {frameMenu && (
-        <div
-          ref={frameMenuRef}
-          className="dropdown-menu"
-          style={{
-            position: 'fixed',
-            left: Math.min(frameMenu.x, window.innerWidth - 220),
-            top: Math.min(frameMenu.y, window.innerHeight - 320),
-            zIndex: 1200,
-            minWidth: 210
-          }}
-        >
-          <button className="dropdown-item" onClick={() => { copyCurrentFrame(); setFrameMenu(null); }}>
-            <span>Copiar Frame</span><span style={{ color: 'var(--text-muted)' }}>Ctrl+C</span>
-          </button>
-          <button className="dropdown-item" onClick={() => { pasteToCurrentFrame(); setFrameMenu(null); }}>
-            <span>Colar Frame</span><span style={{ color: 'var(--text-muted)' }}>Ctrl+V</span>
-          </button>
-          <div className="dropdown-sep" />
-          <button className="dropdown-item" onClick={() => { insertFrameAfterCurrent(); setFrameMenu(null); }}>
-            <span>Inserir Frame (+ Frame)</span>
-          </button>
-          <button className="dropdown-item" onClick={() => { duplicateFrameToNext(); setFrameMenu(null); }}>
-            <span>Duplicar para Próximo</span><span style={{ color: 'var(--text-muted)' }}>F6</span>
-          </button>
-
-          {canSplit && (
-            <button className="dropdown-item" onClick={() => {
-              useHarmonyStore.getState().splitExposure(frameMenu.layerId, frameMenu.frame);
-              setFrameMenu(null);
-            }}>Dividir exposição neste quadro</button>
-          )}
-
-          {/* Batch operations when a multi-frame range is selected */}
-          {selRange && selRange.layerId === frameMenu.layerId && selRange.start !== selRange.end && (
-            <>
-              <div className="dropdown-sep" />
-              <button
-                className="dropdown-item"
-                onClick={() => {
-                  moveFrameRange(selRange.layerId, selRange.start, selRange.end, 1);
-                  if (selRange.end + 1 <= totalFrames) {
-                    setSelRange({ ...selRange, start: selRange.start + 1, end: selRange.end + 1 });
-                  }
-                  setFrameMenu(null);
-                }}
-              >
-                <span>Mover Seleção (+1 frame)</span>
-              </button>
-              <button
-                className="dropdown-item"
-                onClick={() => {
-                  reverseFrameRange(selRange.layerId, selRange.start, selRange.end);
-                  setFrameMenu(null);
-                }}
-              >
-                <span>Inverter Ordem (Reverse)</span>
-              </button>
-              <button
-                className="dropdown-item"
-                onClick={() => {
-                  deleteFrameRange(selRange.layerId, selRange.start, selRange.end);
-                  setSelRange(null);
-                  setFrameMenu(null);
-                }}
-              >
-                <span>Apagar Frames Selecionados</span>
-              </button>
-            </>
-          )}
-
-          <div className="dropdown-sep" />
-          <div style={{ padding: '2px 12px', fontSize: 10, color: 'var(--text-muted)' }}>ETIQUETA DE POSE</div>
-          <div style={{ display: 'flex', gap: 4, padding: '4px 10px' }}>
-            <button
-              type="button"
-              className="timeline-key"
-              aria-pressed={menuLayer?.frameTags?.[frameMenu.frame] === 'key'}
-              onKeyDown={stopTimelineActivation}
-              onClick={() => { setFrameTag(frameMenu.layerId, frameMenu.frame, 'key'); setFrameMenu(null); }}
-            >
-              Key
-            </button>
-            <button
-              className="icon-btn"
-              style={{ flex: 1, background: '#f59e0b', color: '#111', fontSize: 10 }}
-              onClick={() => { setFrameTag(frameMenu.layerId, frameMenu.frame, 'breakdown'); setFrameMenu(null); }}
-            >
-              Brk
-            </button>
-            <button
-              className="icon-btn"
-              style={{ flex: 1, background: 'var(--accent-gradient)', color: 'var(--bg-app)', fontSize: 10 }}
-              onClick={() => { setFrameTag(frameMenu.layerId, frameMenu.frame, 'inbetween'); setFrameMenu(null); }}
-            >
-              Inb
-            </button>
-            <button
-              className="icon-btn"
-              style={{ fontSize: 10 }}
-              onClick={() => { setFrameTag(frameMenu.layerId, frameMenu.frame, null); setFrameMenu(null); }}
-              title="Limpar Etiqueta"
-            >
-              ×
-            </button>
-          </div>
-
-          {availableCels.length > 0 && (
-            <>
-              <div className="dropdown-sep" />
-              <div style={{ padding: '2px 12px', fontSize: 10, color: 'var(--text-muted)' }}>REUTILIZAR CEL (SUBSTITUTION)</div>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, padding: '4px 10px', maxHeight: 88, overflowY: 'auto' }}>
-                {availableCels.map((srcF) => (
-                  <button
-                    key={srcF}
-                    className="icon-btn"
-                    style={{ fontSize: 10, height: 20, background: 'var(--studio-line)' }}
-                    onClick={() => {
-                      substituteCel(frameMenu.layerId, frameMenu.frame, srcF);
-                      setFrameMenu(null);
-                    }}
-                  >
-                    Cel F{srcF}
-                  </button>
-                ))}
-              </div>
-            </>
-          )}
-
-          <div className="dropdown-sep" />
-          <button className="dropdown-item" onClick={() => { clearCurrentFrame(); setFrameMenu(null); }}>
-            <span>Limpar Frame</span>
-          </button>
-          <button className="dropdown-item" onClick={() => { reduceExposureShiftF5(); setFrameMenu(null); }}>
-            <span>Remover Frame</span><span style={{ color: 'var(--text-muted)' }}>Shift+F5</span>
-          </button>
-        </div>
-      )}
-
-      {/* Right-Click Layer Context Menu (Merge Selected Ctrl+E, Clipping Mask Ctrl+Alt+G, etc.) */}
-      {adjustId && <LayerAdjustments key={adjustId} id={adjustId} close={() => setAdjustId(null)} />}
-      {layerMenu && (() => {
-        const targetLayer = layers.find((l) => l.id === layerMenu.layerId);
-        if (!targetLayer) return null;
-        const selectedDrawingLayers = layers.filter(
-          (l) => selectedLayerIds.includes(l.id) && l.type === 'drawing' && !l.locked
-        );
-        const canMergeSelected = selectedDrawingLayers.length >= 2;
-        const targetIdx = layers.findIndex((l) => l.id === targetLayer.id);
-        const belowLayer = targetIdx >= 0 && targetIdx < layers.length - 1 ? layers[targetIdx + 1] : null;
-        const canMergeDown =
-          targetLayer.type === 'drawing' &&
-          !targetLayer.locked &&
-          belowLayer !== null &&
-          belowLayer.type === 'drawing' &&
-          !belowLayer.locked;
-
-        const menuLeft = Math.max(8, Math.min(layerMenu.x, window.innerWidth - 265));
-        const menuTop = Math.max(8, Math.min(layerMenu.y, window.innerHeight - 330));
-
-        return (
-          <div
-            ref={layerMenuRef}
-            data-layer-context-menu="true"
-            className="dropdown-menu"
-            style={{ position: 'fixed', left: menuLeft, top: menuTop, minWidth: 252, maxHeight: 'calc(100vh - 16px)', overflowY: 'auto', zIndex: 1600 }}
-          >
-            {targetLayer.type === 'drawing' && (
-              <button className="dropdown-item" disabled={targetLayer.locked} onClick={() => {
-                setLayerMenu(null);
-                setAdjustId(targetLayer.id);
-              }}>{targetLayer.adjustment ? 'Editar ajuste…' : 'Ajustes da camada…'}</button>
-            )}
-            {canMergeSelected && (
-              <button
-                className="dropdown-item"
-                onClick={() => {
-                  mergeSelectedLayers();
-                  setLayerMenu(null);
-                }}
-                style={{ fontWeight: 600, color: 'var(--tl-ink)' }}
-              >
-                <span>Mesclar Camadas Selecionadas ({selectedDrawingLayers.length})</span>
-                <span style={{ color: 'var(--text-muted)' }}>Ctrl+E</span>
-              </button>
-            )}
-            {!canMergeSelected && canMergeDown && (
-              <button
-                className="dropdown-item"
-                onClick={() => {
-                  mergeLayerDown(targetLayer.id);
-                  setLayerMenu(null);
-                }}
-              >
-                <span>Mesclar com Camada Abaixo</span>
-                <span style={{ color: 'var(--text-muted)' }}>Ctrl+E</span>
-              </button>
-            )}
-            {targetLayer.type === 'drawing' && (
-              <>
-                <button
-                  className="dropdown-item"
-                  onClick={() => {
-                    toggleLayerClippingMask(targetLayer.id);
-                    setLayerMenu(null);
-                  }}
-                >
-                  <span>{targetLayer.clippingMask ? '✓ ' : ''}Clipping Mask (Recorte)</span>
-                  <span style={{ color: 'var(--text-muted)' }}>Ctrl+Alt+G</span>
-                </button>
-                <button
-                  className="dropdown-item"
-                  onClick={() => {
-                    toggleLayerAlphaLock(targetLayer.id);
-                    setLayerMenu(null);
-                  }}
-                >
-                  <span>{targetLayer.alphaLock ? '✓ ' : ''}Travar Transparência (Alpha Lock)</span>
-                </button>
-              </>
-            )}
-            <div className="dropdown-sep" />
-            <button
-              className="dropdown-item"
-              onClick={() => {
-                setActiveLayer(targetLayer.id);
-                addLayer();
-                setLayerMenu(null);
-              }}
-            >
-              <span>Nova Camada Acima</span>
-              <span style={{ color: 'var(--text-muted)' }}>Ctrl+R</span>
-            </button>
-            <button
-              className="dropdown-item"
-              onClick={() => {
-                setActiveLayer(targetLayer.id);
-                setLayerMenu(null);
-                createAdjustment();
-              }}
-            >
-              <span><SlidersHorizontal size={13} /> Nova camada de ajuste</span>
-            </button>
-            <button
-              className="dropdown-item"
-              onClick={() => {
-                duplicateLayer(targetLayer.id);
-                setLayerMenu(null);
-              }}
-            >
-              <span>Duplicar Camada</span>
-            </button>
-            <div className="dropdown-sep" />
-            <button
-              className="dropdown-item"
-              style={{ color: '#f87171' }}
-              onClick={() => {
-                deleteSelectedLayers();
-                setLayerMenu(null);
-              }}
-            >
-              <span>Excluir Camada{selectedLayerIds.length > 1 ? `s (${selectedLayerIds.length})` : ''}</span>
-              <span style={{ color: 'var(--text-muted)' }}>Del</span>
-            </button>
-          </div>
-        );
-      })()}
-
+      <TimelineMenus menus={menus} selection={selection} layers={layers}
+        selectedLayerIds={selectedLayerIds} totalFrames={totalFrames} />
       {/* Floating Cel Hover Thumbnail Preview */}
       {hoverPreview && !isScrubbing && !draggingOnion && !resizingCel && !movingCel && (() => {
         if (!previewLayer) return null;

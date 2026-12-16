@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Play, Pause, ChevronLeft, ChevronRight, Volume2, VolumeX } from 'lucide-react';
 import type { RefItem } from './types';
+import { detachVideo } from './referenceVideos';
 
 export interface VideoCardProps {
   item: RefItem;
@@ -20,6 +21,12 @@ export const RefVideoCard: React.FC<VideoCardProps> = ({
   togglePlaySignal
 }) => {
   const videoRef = useRef<HTMLVideoElement>(null);
+  React.useLayoutEffect(() => {
+    const video = videoRef.current;
+    if (!video || !item.src) return;
+    video.src = item.src;
+    return () => detachVideo(video);
+  }, [item.src]);
   const [playing, setPlaying] = useState(false);
   const [muted, setMuted] = useState(true);
   const [speed, setSpeed] = useState<number>(1);
@@ -118,7 +125,6 @@ export const RefVideoCard: React.FC<VideoCardProps> = ({
     >
       <video
         ref={videoRef}
-        src={item.src}
         muted={muted}
         loop
         playsInline

@@ -396,7 +396,7 @@ export const useHarmonyStore = create<HarmonyState>((set, get) => ({
         playStart: 1,
         playEnd: total,
         currentFrame: 1,
-        layers: newLayers,
+        layers: [], // Active layers live in the store until the tab is parked.
         activeLayerId: newLayers[0].id,
         selectedLayerIds: [newLayers[0].id],
         swatches: DEFAULT_SWATCHES,
@@ -465,7 +465,7 @@ export const useHarmonyStore = create<HarmonyState>((set, get) => ({
         playStart: 1,
         playEnd: 5,
         currentFrame: 1,
-        layers: warmupLayers,
+        layers: [], // Active layers live in the store until the tab is parked.
         activeLayerId: warmupLayers[0].id,
         selectedLayerIds: [warmupLayers[0].id],
         swatches: DEFAULT_SWATCHES,
