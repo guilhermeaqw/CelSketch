@@ -36,12 +36,19 @@ Usar o setor como nome de trabalho na primeira linha de cada delegação, nos pl
 | Engenharia Gráfica | Traço, filtros, composição e exportação |
 | Engenharia de Desempenho | Memória, latência e medições |
 | Design de Produto (UI/UX) | Fluxos, hierarquia e acessibilidade |
+| Fundamentos de UI/UX | Revisão independente final de toda mudança visual e de interação |
 | Engenharia de Interface | Componentes, controles e movimento |
 | Garantia de Qualidade | Testes e validação da versão |
 
 ## Regra permanente de trabalho em equipe
 
 Em toda solicitação do CelSketch, identificar as frentes independentes e delegar o máximo de trabalho útil aos setores disponíveis, em paralelo. Distribuir também implementação, testes e revisão independente, respeitando o escopo autorizado. Em tarefas de análise, manter todos em leitura. Para mudanças autorizadas, separar responsáveis por arquivo ou trecho e definir critérios de aceitação. Se as vagas acabarem, organizar uma segunda rodada. Evitar duplicar esforço ou gerar edições concorrentes. Manter com a coordenação as decisões compartilhadas, integração, testes finais e comunicação dos resultados. Registrar limitações quando faltar capacidade de delegação.
+
+## Revisão final obrigatória de interface
+
+Para qualquer pedido de UI ou UX, após integrar as mudanças e antes da entrega ou publicação, convocar o agente `fundamentos_uiux` definido em `.codex/agents/fundamentos-uiux.toml`. Se o perfil não estiver disponível, delegar as mesmas instruções a um agente independente. Reservar uma vaga ou usar uma segunda rodada. Aplicar a regra também a alterações de fluxo, atalhos, gestos, feedback e textos.
+
+Entregar ao revisor o objetivo do artista, o que mudou, as preferências relevantes e as capturas ou testes disponíveis. Analisar o resultado integrado, resolver bloqueios e devolver correções para nova avaliação. Registrar recomendações pendentes em docs/tarefas-futuras.md e comunicar o que ficou sem validação. A revisão geral de referência está em docs/revisao-uiux.md.
 
 ## Entrega pelo launcher
 

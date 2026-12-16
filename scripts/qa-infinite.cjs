@@ -144,6 +144,18 @@ async function run() {
     return result;
   })()`);
   assert.equal(png,'data:image/png;base64,');
+  const exportView=()=>js(`(()=>{let result;window.dispatchEvent(new CustomEvent('celsketch:export-view',{detail:c=>{result=c.toDataURL()}}));return result})()`);
+  const beforePreview=await exportView();
+  for(const type of ['keyDown','keyUp'])wc.sendInputEvent({type,keyCode:'G'});
+  await pause(350);
+  const center=()=>js("(()=>{const c=document.querySelector('[data-drawing-canvas]');return c.getContext('2d').getImageData(c.width/2,c.height/2+40,1,1).data[0]})()");
+  const paper=await center();
+  wc.sendInputEvent({type:'mouseMove',x:final.x-10,y:final.y});
+  wc.sendInputEvent({type:'mouseMove',x:final.x,y:final.y+40});
+  await until(async()=>await center()<paper-10,'bucket preview');
+  assert((await exportView())===beforePreview,'Uncommitted preview leaked into PNG');
+  for(const type of ['keyDown','keyUp'])wc.sendInputEvent({type,keyCode:'B'});
+  await pause(250);
   let current=final;
   for(const step of [-1000,-1000,-1000,-1000]) current=await wheel(current,step);
   assert(current.zoom>800, 'zoom in');

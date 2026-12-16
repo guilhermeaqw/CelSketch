@@ -9,6 +9,7 @@ export class LiveComposition {
   private bands: (Band | undefined)[] = [];
   private signature: unknown[] = [];
   private activeId?: string;
+  private above = {from:0,length:0};
   private belowEnd=0;
   private belowStart=0;
   private previous:DrawingLayer[]=[];
@@ -60,17 +61,19 @@ export class LiveComposition {
       }
       return { from, length };
     }
-    // The adjustment canvas starts transparent. Its whole lower prefix can be
-    // replayed verbatim, including blends and global effects. A mask can read
-    // from the live layer, and a clipped active layer still needs its base.
-    const cachePrefix = isolatedStack && !layers[index].clippingMask &&
-      layers.slice(0, index).every(layer => !layer.maskLayerId);
-    const below = cachePrefix ? { from: 0, length: index } : longest(0, index);
-    const above = longest(index + 1, layers.length);
     const signature = [isolatedStack, native, width, height, matrix?.a, matrix?.b, matrix?.c, matrix?.d, matrix?.e, matrix?.f,
       target.imageSmoothingEnabled,native ? "high" : target.imageSmoothingQuality,eco,!!layers[index].solo,
       !!layers[index].clippingMask,...dependencies];
     const sameView=signature.length===this.signature.length && signature.every((v,i)=>v===this.signature[i]);
+    // CanvasStage keeps the immutable render order stable between pen samples.
+    const repeat = sameView && this.previous === layers && this.activeId === activeId;
+    // The adjustment canvas starts transparent. Its whole lower prefix can be
+    // replayed verbatim, including blends and global effects. A mask can read
+    // from the live layer, and a clipped active layer still needs its base.
+    const cachePrefix = !repeat && isolatedStack && !layers[index].clippingMask &&
+      layers.slice(0, index).every(layer => !layer.maskLayerId);
+    const below = repeat ? {from:this.belowStart,length:this.belowEnd-this.belowStart} : cachePrefix ? { from: 0, length: index } : longest(0, index);
+    const above = repeat ? this.above : longest(index + 1, layers.length);
     const belowEnd=below.from+below.length;
     // When a layer is added on top, append only the old active cel to the
     // existing band. Reuse requires identical lower layers and all ancestors.
@@ -79,7 +82,7 @@ export class LiveComposition {
       belowEnd===index && index===layers.length-1 && previous.length===index &&
       this.belowEnd===index-1 && !layers[index].solo && !layers[index].clippingMask &&
       previous.every((l,i)=>layers[i]===l);
-    const unchanged=sameView && previous.length===layers.length &&
+    const unchanged=repeat || sameView && previous.length===layers.length &&
       this.activeId===activeId && previous[index]?.id===activeId && layers.every((l,i)=>i===index || l===previous[i]);
     if(!unchanged && !live){
       this.clear();
@@ -91,6 +94,7 @@ export class LiveComposition {
     this.signature=signature;
     this.activeId=activeId;
     this.previous=layers;
+    this.above=above;
     this.belowStart=below.from;
     this.belowEnd=belowEnd;
     // Spend a bounded amount of VRAM, prioritizing the larger side at 4K.

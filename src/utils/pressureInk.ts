@@ -46,11 +46,12 @@ export function ribbonInk(ctx:CanvasRenderingContext2D,points:Point[],size:numbe
   const scale=Math.min(preview ? .5 : 1,2048/Math.max(width,height));
   field??=document.createElement('canvas');
   const w=Math.ceil(width*scale),h=Math.ceil(height*scale);
+  const resized=field.width<w || field.height<h;
   if(field.width<w)field.width=Math.ceil(w/128)*128;
   if(field.height<h)field.height=Math.ceil(h/128)*128;
   const c=field.getContext('2d')!;
   c.setTransform(1,0,0,1,0,0);
-  c.clearRect(0,0,w,h);
+  if(!resized)c.clearRect(0,0,w,h);
   c.setTransform(scale,0,0,scale,-x*scale,-y*scale);
   c.lineWidth=pad*2;
   c.strokeStyle=color;
@@ -74,7 +75,7 @@ export function ribbonInk(ctx:CanvasRenderingContext2D,points:Point[],size:numbe
   }
   const pattern=ctx.createPattern(field,'no-repeat');
   if(pattern){
-    pattern.setTransform(new DOMMatrix().translate(x,y).scale(1/scale));
+    pattern.setTransform(new DOMMatrix().translateSelf(x,y).scaleSelf(1/scale));
     ctx.fillStyle=pattern;
   }
 }

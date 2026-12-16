@@ -8,7 +8,8 @@
 - [ ] Medir pausas do salvamento e do REC em disco lento.
 - [ ] Avaliar histórico em disco para ultrapassar o limite de memória.
 
-- [ ] Medir o balde, a pós-produção e sessões com 500+ camadas, incluindo picos de memória.
+- [ ] Medir o balde até o clique aparecer na tela, incluindo PNG e prévia em cenas grandes.
+- [ ] Investigar apresentação de quadros e pós-produção em sessões longas com 500+ camadas.
 
 ### Anotações de 15/12 · Ferramentas e interface
 - [ ] Criar pincel a partir de camada ou seleção e organizar pontas por textura.
@@ -29,6 +30,15 @@
 - [ ] Construir formas por interseção com destaque, união por arraste, subtração, preenchimento, seleção e novas camadas. Preservar originais e ajustar tolerância.
 - [ ] Simplificar pós-produção, incluir mais presets e ponto focal opcional móvel.
 - [ ] Compactar projetos recentes com cartões retos, pasta discreta e FPS só ao passar sobre animação.
+
+### Fundamentos de UI/UX · [revisão geral](revisao-uiux.md)
+- [ ] Confirmar salvamento de referências, indicar falha e permitir repetir.
+- [ ] Mostrar por que a camada não aceita pintura e como retomar.
+- [ ] Agrupar alterações de câmera por gesto e incluir teclado no histórico.
+- [ ] Conter foco e atalhos nos diálogos. Conferir cancelamento e retorno ao editor.
+- [ ] Permitir navegar pelos nós com caneta e digitar valores precisos.
+- [ ] Facilitar ajuste das divisórias, acesso ao recorte e leitura da timeline e da exportação.
+- [ ] Rever a lateral a 1280 × 720, o espaço da biblioteca vazia e a duração exibida em Ilustração.
 
 ### Revisão de interface e arquivos
 - [ ] Validar Referências em dois monitores físicos e alternando projetos.
@@ -90,6 +100,12 @@
 ---
 
 ## Concluídas
+
+### 1.26.57
+- [x] Excluir a prévia do balde do PNG da tela infinita.
+- [x] Reduzir memória do balde e testar preenchimento, seleção, expansão e fechamento de lacunas.
+- [x] Evitar recalcular faixas de camadas a cada amostra e instrumentar picos de quadro.
+- [x] Definir revisão final de Fundamentos de UI/UX para mudanças de interface.
 
 ### 1.26.56
 - [x] Reutilizar a pintura pronta em miniaturas e reduzir buscas em pilhas grandes.

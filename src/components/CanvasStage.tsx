@@ -1619,7 +1619,9 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
     y: number;
     mask: ReturnType<typeof performFloodFill>;
   } | null>(null);
+  const hoverPixel = useRef<Point | null>(null);
   const clearBucketHover = () => {
+    hoverPixel.current = null;
     window.clearTimeout(hoverTimer.current);
     setHoverSeed(null);
   };
@@ -1921,7 +1923,7 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
       ) => {
         const isCurrent = layer.id === activeLayerId;
         const strokes = getEffectiveFrameStrokes(layer, currentFrame);
-        const preview = isCurrent && activeTool === 'paint' && !isPlaying ? bucketMask : null;
+        const preview = !snapshot && isCurrent && activeTool === 'paint' && !isPlaying ? bucketMask : null;
         if (strokes.length === 0 && !(isCurrent && draftStroke) && !preview) return;
         const celSourceFrame = getEffectiveCelSourceFrame(layer, currentFrame) || currentFrame;
         const baseCacheKey = `${layer.id}:${celSourceFrame}:base`;
@@ -3257,11 +3259,15 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
   const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (activePointer.current !== null && activePointer.current !== e.pointerId) return;
     if (activeTool === 'paint' && bucketProbe === null) {
-      clearBucketHover();
       if (e.buttons === 0 && !e.altKey && !spaceHeld && !rHeld && !isPlaying) {
         const pt = screenToCanvas(e.clientX, e.clientY);
-        hoverTimer.current = window.setTimeout(() => setHoverSeed(pt), 150);
-      }
+        const prev = hoverPixel.current;
+        if (!prev || Math.round(prev.x) !== Math.round(pt.x) || Math.round(prev.y) !== Math.round(pt.y)) {
+          clearBucketHover();
+          hoverPixel.current = pt;
+          hoverTimer.current = window.setTimeout(() => setHoverSeed(pt), 150);
+        }
+      } else clearBucketHover();
     }
     // Move brush ring & eyedropper preview directly on GPU compositor (ZERO forced layout reflows, ZERO React re-renders!)
     const containerRect = containerRectRef.current || containerRef.current?.getBoundingClientRect() || null;

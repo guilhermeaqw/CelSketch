@@ -42,6 +42,46 @@ export function performFloodFill(
       ? layers.filter((l) => l.id !== activeLayerId)
       : layers;
 
+  // Blank drawing cels have no barriers, even with gap closing enabled.
+  if (isSingleLayerMode && !clipPolys?.length && tolerance >= 0 &&
+      (!singleLayerObj || !getEffectiveFrameStrokes(singleLayerObj, frame).length) &&
+      /^#[0-9a-f]{6}$/i.test(fillHex)) {
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    ctx.fillStyle = fillHex;
+    ctx.fillRect(0, 0, width, height);
+    return { canvas, x: 0, y: 0, w: width, h: height };
+  }
+
+  // Optional selection polygon clipping mask (supports single poly, multi-island polys, holes & inverted!)
+  let clipMask: Uint8Array | null = null;
+  const normalizedClipPolys: Point[][] = !clipPolys || clipPolys.length === 0
+    ? []
+    : Array.isArray(clipPolys[0])
+      ? (clipPolys as Point[][])
+      : [clipPolys as Point[]];
+  if (normalizedClipPolys.length > 0 && normalizedClipPolys.some((p) => p.length >= 3)) {
+    const mc = document.createElement('canvas');
+    mc.width = width;
+    mc.height = height;
+    const mctx = mc.getContext('2d', { willReadFrequently: true });
+    if (mctx) {
+      mctx.fillStyle = '#fff';
+      traceSelectionPath(mctx, normalizedClipPolys, clipInverted, width, height);
+      mctx.fill('evenodd');
+      const md = mctx.getImageData(0, 0, width, height).data;
+      mc.width = mc.height = 0;
+      clipMask = new Uint8Array(width * height);
+      for (let i = 0; i < width * height; i++) {
+        if (md[i * 4 + 3] > 127) clipMask[i] = 1;
+      }
+      if (!clipMask[sy * width + sx]) return null;
+    }
+  }
+
   const srcCanvas = document.createElement('canvas');
   srcCanvas.width = width;
   srcCanvas.height = height;
@@ -70,6 +110,7 @@ export function performFloodFill(
   }
 
   const srcData = sctx.getImageData(0, 0, width, height).data;
+  srcCanvas.width = srcCanvas.height = 0;
   const startIdx = (sy * width + sx) * 4;
   const sr = srcData[startIdx];
   const sg = srcData[startIdx + 1];
@@ -92,31 +133,6 @@ export function performFloodFill(
     return null;
   }
 
-  // Optional selection polygon clipping mask (supports single poly, multi-island polys, holes & inverted!)
-  let clipMask: Uint8Array | null = null;
-  const normalizedClipPolys: Point[][] = !clipPolys || clipPolys.length === 0
-    ? []
-    : Array.isArray(clipPolys[0])
-      ? (clipPolys as Point[][])
-      : [clipPolys as Point[]];
-  if (normalizedClipPolys.length > 0 && normalizedClipPolys.some((p) => p.length >= 3)) {
-    const mc = document.createElement('canvas');
-    mc.width = width;
-    mc.height = height;
-    const mctx = mc.getContext('2d', { willReadFrequently: true });
-    if (mctx) {
-      mctx.fillStyle = '#fff';
-      traceSelectionPath(mctx, normalizedClipPolys, clipInverted, width, height);
-      mctx.fill('evenodd');
-      const md = mctx.getImageData(0, 0, width, height).data;
-      clipMask = new Uint8Array(width * height);
-      for (let i = 0; i < width * height; i++) {
-        if (md[i * 4 + 3] > 127) clipMask[i] = 1;
-      }
-      if (!clipMask[sy * width + sx]) return null;
-    }
-  }
-
   const totalPixels = width * height;
   const rawMatches = (idx: number) => {
     if (clipMask && !clipMask[idx]) return false;
@@ -133,166 +149,151 @@ export function performFloodFill(
     );
   };
 
-  // Optional Morphological Close Gap (Fechar Lacunas) — O(W*H) separable dilate + erode on barrier mask
-  let closedBarrier: Uint8Array | null = null;
-  if (closeGapPx > 0) {
-    const r = Math.max(1, Math.ceil(closeGapPx / 2));
-    const barrier = new Uint8Array(totalPixels);
-    for (let i = 0; i < totalPixels; i++) {
-      barrier[i] = rawMatches(i) ? 0 : 1;
-    }
+  // Close gaps in one mask. Each pass reads the far edge of the window
+  // before overwriting its center, so no later read sees a modified pixel.
+  function closeFillGaps(): Uint8Array | null {
+    const radius = Math.max(1, Math.ceil(closeGapPx / 2));
+    const rx = Math.min(radius, width - 1);
+    const ry = Math.min(radius, height - 1);
+    const mask = new Uint8Array(totalPixels);
+    const lastRow = new Int32Array(width);
+    for (let i = 0; i < totalPixels; i++) mask[i] = rawMatches(i) ? 0 : 1;
 
-    // Separable O(W*H) 1D dilation (val=1 spreads by r)
-    const dilateH = new Uint8Array(totalPixels);
-    for (let y = 0; y < height; y++) {
-      const row = y * width;
-      let count = 0;
-      for (let x = 0; x <= Math.min(r, width - 1); x++) count += barrier[row + x];
-      for (let x = 0; x < width; x++) {
-        dilateH[row + x] = count > 0 ? 1 : 0;
-        const rem = x - r;
-        const add = x + r + 1;
-        if (rem >= 0) count -= barrier[row + rem];
-        if (add < width) count += barrier[row + add];
+    function spread(value: 0 | 1) {
+      const other = 1 - value;
+      for (let row = 0; row < totalPixels; row += width) {
+        let last = -rx - 1;
+        for (let x = 0; x < rx; x++) {
+          if (mask[row + x] === value) last = x;
+        }
+        for (let x = 0; x < width; x++) {
+          const right = x + rx;
+          if (right < width && mask[row + right] === value) last = right;
+          mask[row + x] = last >= x - rx ? value : other;
+        }
       }
-    }
-    const dilateV = new Uint8Array(totalPixels);
-    for (let x = 0; x < width; x++) {
-      let count = 0;
-      for (let y = 0; y <= Math.min(r, height - 1); y++) count += dilateH[y * width + x];
+
+      // Track the last matching row per column while reading contiguous rows.
+      lastRow.fill(-ry - 1);
+      for (let y = 0; y < ry; y++) {
+        const row = y * width;
+        for (let x = 0; x < width; x++) {
+          if (mask[row + x] === value) lastRow[x] = y;
+        }
+      }
       for (let y = 0; y < height; y++) {
-        dilateV[y * width + x] = count > 0 ? 1 : 0;
-        const rem = y - r;
-        const add = y + r + 1;
-        if (rem >= 0) count -= dilateH[rem * width + x];
-        if (add < height) count += dilateH[add * width + x];
+        const bottom = y + ry;
+        const source = bottom * width;
+        const row = y * width;
+        for (let x = 0; x < width; x++) {
+          if (bottom < height && mask[source + x] === value) lastRow[x] = bottom;
+          mask[row + x] = lastRow[x] >= y - ry ? value : other;
+        }
       }
     }
 
-    // Separable O(W*H) 1D erosion (val=0 spreads by r, restoring original line thickness while keeping gaps sealed!)
-    const erodeH = new Uint8Array(totalPixels);
-    for (let y = 0; y < height; y++) {
-      const row = y * width;
-      let zeros = 0;
-      for (let x = 0; x <= Math.min(r, width - 1); x++) zeros += dilateV[row + x] === 0 ? 1 : 0;
-      for (let x = 0; x < width; x++) {
-        erodeH[row + x] = zeros === 0 ? 1 : 0;
-        const rem = x - r;
-        const add = x + r + 1;
-        if (rem >= 0 && dilateV[row + rem] === 0) zeros--;
-        if (add < width && dilateV[row + add] === 0) zeros++;
-      }
-    }
-    const erodeV = new Uint8Array(totalPixels);
-    for (let x = 0; x < width; x++) {
-      let zeros = 0;
-      for (let y = 0; y <= Math.min(r, height - 1); y++) zeros += erodeH[y * width + x] === 0 ? 1 : 0;
-      for (let y = 0; y < height; y++) {
-        erodeV[y * width + x] = zeros === 0 ? 1 : 0;
-        const rem = y - r;
-        const add = y + r + 1;
-        if (rem >= 0 && erodeH[rem * width + x] === 0) zeros--;
-        if (add < height && erodeH[add * width + x] === 0) zeros++;
-      }
-    }
-
-    // Only use closed barrier if the clicked seed pixel wasn't inside a tight corner closed by dilation
-    if (erodeV[sy * width + sx] === 0) {
-      closedBarrier = erodeV;
-    }
+    spread(1); // Dilate barriers.
+    spread(0); // Erode them with the same clipped window.
+    return mask[sy * width + sx] === 0 ? mask : null;
   }
 
+  const closedBarrier = closeGapPx > 0 ? closeFillGaps() : null;
+
   const visited = new Uint8Array(totalPixels);
-  const stack: number[] = [sx, sy];
-
-  const matches = (idx: number) => (closedBarrier ? closedBarrier[idx] === 0 : rawMatches(idx));
-
+  // Discover and mark a whole horizontal run before pushing it. Adjacent
+  // rows can then skip every queued run, even on shapes with many holes.
+  const stack: number[] = [];
+  // Transparent fills only need the alpha byte. For closed barriers the
+  // same scan reads a packed byte mask instead of four color components.
+  const alphaOnly = !closedBarrier && sa < 20 && !clipMask;
+  const matches = (idx: number) => closedBarrier ? !closedBarrier[idx] : rawMatches(idx);
   let filledCount = 0;
   let minX = width, minY = height, maxX = -1, maxY = -1;
-  while (stack.length > 0) {
-    const y = stack.pop()!;
-    const x = stack.pop()!;
-    let lx = x;
-    while (lx >= 0 && !visited[y * width + lx] && matches(y * width + lx)) {
-      lx--;
-    }
-    lx++;
-    let rx = x;
-    while (rx < width && !visited[y * width + rx] && matches(y * width + rx)) {
-      rx++;
-    }
-    rx--;
-
-    if (lx <= rx) {
-      if (lx < minX) minX = lx;
-      if (rx > maxX) maxX = rx;
-      if (y < minY) minY = y;
-      if (y > maxY) maxY = y;
-    }
-
-    let spanAbove = false;
-    let spanBelow = false;
-    for (let cx = lx; cx <= rx; cx++) {
-      const idx = y * width + cx;
-      visited[idx] = 1;
-      filledCount++;
-
-      if (y > 0) {
-        const upIdx = (y - 1) * width + cx;
-        const upMatch = !visited[upIdx] && matches(upIdx);
-        if (!spanAbove && upMatch) {
-          stack.push(cx, y - 1);
-          spanAbove = true;
-        } else if (spanAbove && !upMatch) {
-          spanAbove = false;
-        }
+  const fullRows = new Uint8Array(height);
+  function scan(y: number, from: number, to: number) {
+    if (fullRows[y]) return;
+    const row = y * width;
+    for (let x = from; x <= to; x++) {
+      if (visited[row + x]) continue;
+      let left = x;
+      // A previously discovered run is maximal. There cannot be a visited
+      // pixel in this run once its first unvisited seed has matched.
+      if (alphaOnly) {
+        if (srcData[(row + x) * 4 + 3] > tolerance) continue;
+        while (left > 0 && srcData[(row + left) * 4 - 1] <= tolerance) left--;
+        while (x + 1 < width && srcData[(row + x) * 4 + 7] <= tolerance) x++;
+      } else {
+        if (!matches(row + x)) continue;
+        while (left > 0 && matches(row + left - 1)) left--;
+        while (x + 1 < width && matches(row + x + 1)) x++;
       }
-      if (y < height - 1) {
-        const dnIdx = (y + 1) * width + cx;
-        const dnMatch = !visited[dnIdx] && matches(dnIdx);
-        if (!spanBelow && dnMatch) {
-          stack.push(cx, y + 1);
-          spanBelow = true;
-        } else if (spanBelow && !dnMatch) {
-          spanBelow = false;
-        }
-      }
+      visited.fill(1, row + left, row + x + 1);
+      filledCount += x - left + 1;
+      minX = Math.min(minX, left);
+      maxX = Math.max(maxX, x);
+      minY = Math.min(minY, y);
+      maxY = Math.max(maxY, y);
+      if (left === 0 && x === width - 1) fullRows[y] = 1;
+      stack.push(row + left, x);
     }
+  }
+  scan(sy, sx, sx);
+  while (stack.length) {
+    const right = stack.pop()!;
+    const start = stack.pop()!;
+    const y = Math.floor(start / width);
+    const left = start - y * width;
+    if (y > 0) scan(y - 1, left, right);
+    if (y + 1 < height) scan(y + 1, left, right);
   }
 
   if (filledCount === 0 || maxX < minX || maxY < minY) return null;
 
   // Optional edge expansion (1px-4px) to eliminate anti-aliased white halos around lineart
-  let mask = visited;
   const exMinX = Math.max(0, minX - expandPx);
   const exMinY = Math.max(0, minY - expandPx);
   const exMaxX = Math.min(width - 1, maxX + expandPx);
   const exMaxY = Math.min(height - 1, maxY + expandPx);
+  const bw = exMaxX - exMinX + 1;
+  const bh = exMaxY - exMinY + 1;
 
-  for (let pass = 0; pass < expandPx; pass++) {
-    const nextMask = new Uint8Array(mask);
-    const yStart = Math.max(1, exMinY);
-    const yEnd = Math.min(height - 2, exMaxY);
-    const xStart = Math.max(1, exMinX);
-    const xEnd = Math.min(width - 2, exMaxX);
+  // Alternate frontier labels in visited. A processed pixel (3) never needs
+  // to expand again. Border pixels can receive color but cannot propagate it.
+  for (let pass = 0; pass < expandPx && filledCount < bw * bh; pass++) {
+    const current = 1 + (pass & 1);
+    const next = 3 - current;
+    const yStart = Math.max(1, minY - pass);
+    const yEnd = Math.min(height - 2, maxY + pass);
+    const xStart = Math.max(1, minX - pass);
+    const xEnd = Math.min(width - 2, maxX + pass);
+    const before = filledCount;
     for (let y = yStart; y <= yEnd; y++) {
       const row = y * width;
-      for (let x = xStart; x <= xEnd; x++) {
-        const i = row + x;
-        if (mask[i]) {
-          if (!clipMask || clipMask[i - 1]) nextMask[i - 1] = 1;
-          if (!clipMask || clipMask[i + 1]) nextMask[i + 1] = 1;
-          if (!clipMask || clipMask[i - width]) nextMask[i - width] = 1;
-          if (!clipMask || clipMask[i + width]) nextMask[i + width] = 1;
+      for (let i = row + xStart; i <= row + xEnd; i++) {
+        if (visited[i] !== current) continue;
+        visited[i] = 3;
+        if (!visited[i - 1] && (!clipMask || clipMask[i - 1])) {
+          visited[i - 1] = next;
+          filledCount++;
+        }
+        if (!visited[i + 1] && (!clipMask || clipMask[i + 1])) {
+          visited[i + 1] = next;
+          filledCount++;
+        }
+        if (!visited[i - width] && (!clipMask || clipMask[i - width])) {
+          visited[i - width] = next;
+          filledCount++;
+        }
+        if (!visited[i + width] && (!clipMask || clipMask[i + width])) {
+          visited[i + width] = next;
+          filledCount++;
         }
       }
     }
-    mask = nextMask;
+    if (filledCount === before) break;
   }
 
   // Export ONLY the tight cropped bounding box (saves ~95% RAM & file size!)
-  const bw = exMaxX - exMinX + 1;
-  const bh = exMaxY - exMinY + 1;
   const outCanvas = document.createElement('canvas');
   outCanvas.width = bw;
   outCanvas.height = bh;
@@ -301,16 +302,20 @@ export function performFloodFill(
   const outImg = octx.createImageData(bw, bh);
   const outData = outImg.data;
 
-  for (let y = 0; y < bh; y++) {
-    const srcRow = (exMinY + y) * width + exMinX;
-    const dstRow = y * bw;
-    for (let x = 0; x < bw; x++) {
-      if (mask[srcRow + x]) {
-        const p = (dstRow + x) * 4;
-        outData[p] = fr;
-        outData[p + 1] = fg;
-        outData[p + 2] = fb;
-        outData[p + 3] = 255;
+  // Read the packed color in native byte order, sharing the ImageData buffer.
+  const pixels = new Uint32Array(outData.buffer, outData.byteOffset, outData.length / 4);
+  outData[0] = fr;
+  outData[1] = fg;
+  outData[2] = fb;
+  outData[3] = 255;
+  const color = pixels[0];
+  if (filledCount === pixels.length) {
+    pixels.fill(color);
+  } else {
+    for (let y = 0, dst = 0; y < bh; y++) {
+      const srcRow = (exMinY + y) * width + exMinX;
+      for (let x = 0; x < bw; x++) {
+        pixels[dst++] = visited[srcRow + x] ? color : 0;
       }
     }
   }

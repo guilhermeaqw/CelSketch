@@ -113,6 +113,7 @@ app.whenReady().then(async()=>{
   async function run(name,n,stroke=0){
     await pause(300);
     await js('frames=[];releases=[];events=[];moves=0;stalls=[];counts={};void 0');
+    await js('performance.mark('+JSON.stringify(name)+');void 0');
     const before=metrics(),start=performance.now();
     let peak=before[2];
     const sampler=setInterval(()=>{peak=Math.max(peak,metrics()[2])},150);
@@ -204,9 +205,12 @@ app.whenReady().then(async()=>{
     if(process.argv.includes('--adjust') && await js(rows)!==count+(stack?2:41))throw Error('Missing adjustment');
     await pause(1500);
     if(process.argv.includes("--nav"))return navigate();
+    const trace=process.argv.includes('--trace') && require('electron').contentTracing;
+    if(trace)await trace.startRecording({included_categories:['devtools.timeline','v8','gpu','cc','blink.user_timing']});
     await run('short',300,15);
     for(let i=0;i<(process.argv.includes('--repeat')?3:1);i++)await run('long',650,650);
     await run('short',300,15);
+    if(trace)console.log('trace',await trace.stopRecording(path.join(profile,'frames.json')));
     if(process.argv.includes('--memory')){
       for(let i=0;i<4;i++)await run('idle',0);
     }
