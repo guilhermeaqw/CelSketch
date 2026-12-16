@@ -1,4 +1,5 @@
 import { UpdateOffer, useUpdatePoll } from './UpdateOffer';
+import { hasVerifiedSource, verifiedDownloadPath } from './launcherUpdateIntegrity';
 import { LauncherUpdateOverlay, UpdateNotice } from './LauncherUpdateOverlay';
 import { ActivityPanel } from './ActivityPanel';
 import type { LibraryAction } from '../../electron/libraryAction';
@@ -263,9 +264,10 @@ export const LauncherApp: React.FC = () => {
     }
   };
 
+  const canDownload = hasVerifiedSource(updateInfo) && Boolean(window.harmonyAPI?.downloadUpdate);
   const handleDownloadUpdate = async (automatic=false) => {
-    if (!updateInfo?.assetUrl || !updateInfo.assetName || !window.harmonyAPI?.downloadUpdate) {
-      window.harmonyAPI?.openExternal(updateInfo?.htmlUrl || RELEASES_URL);
+    if (!canDownload || !updateInfo?.assetUrl || !updateInfo.assetName || !window.harmonyAPI?.downloadUpdate) {
+      if (!automatic) window.harmonyAPI?.openExternal(RELEASES_URL);
       return;
     }
     if (downloading.current) return;
@@ -276,6 +278,7 @@ export const LauncherApp: React.FC = () => {
     if (downloading.current) return;
     checkId.current++;
     downloading.current = true;
+    setDownloadedPath(null);
     setDismissed(updateInfo.latestVersion);
     attemptedVersion.current = updateInfo.latestVersion;
     visibleSince.current = performance.now();
@@ -301,12 +304,13 @@ export const LauncherApp: React.FC = () => {
         setProgress(null);
         return;
       }
-      if (!res.ok || !res.filePath) {
-        setErrorMsg(res.error || 'Falha ao baixar atualização.');
+      const verifiedPath = verifiedDownloadPath(res);
+      if (!verifiedPath) {
+        setErrorMsg(res.error || 'Não foi possível confirmar o SHA-256 da atualização. Instalação bloqueada.');
         setPhase('error');
         return;
       }
-      setDownloadedPath(res.filePath);
+      setDownloadedPath(verifiedPath);
       setPhase('ready');
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Falha ao baixar atualização.');
@@ -316,13 +320,13 @@ export const LauncherApp: React.FC = () => {
     }
   };
 
-  const automaticDownload = Boolean(autoUpdate && updateInfo?.assetUrl && updateInfo.assetName && window.harmonyAPI?.downloadUpdate);
+  const automaticDownload = autoUpdate && canDownload;
   useEffect(() => {
     if ((!automaticDownload && !updateInfo?.approvedByEditor) || phase !== 'available' || installMode === 'dev' || launching ||
-        !updateInfo?.assetUrl || !updateInfo.assetName || !window.harmonyAPI?.downloadUpdate ||
+        !canDownload || !updateInfo ||
         attemptedVersion.current === updateInfo.latestVersion) return;
     void handleDownloadUpdate(automaticDownload);
-  }, [phase, installMode, launching, updateInfo, automaticDownload]);
+  }, [phase, installMode, launching, updateInfo, automaticDownload, canDownload]);
 
   const handleCancelDownload = async () => {
     await window.harmonyAPI?.cancelDownload?.();
@@ -393,7 +397,7 @@ export const LauncherApp: React.FC = () => {
   }[phase];
 
   return <>
-    {phase==='available' && !automaticDownload && !updateInfo?.approvedByEditor && !launching && dismissed!==version && installMode!=='dev' &&
+    {phase==='available' && canDownload && !automaticDownload && !updateInfo?.approvedByEditor && !launching && dismissed!==version && installMode!=='dev' &&
       <UpdateOffer version={version} accept={()=>handleDownloadUpdate()} later={()=>setDismissed(version)}/>}
     <WelcomeScreen host={{
     openFile: path => handleLaunchEditor(path),
@@ -421,7 +425,11 @@ export const LauncherApp: React.FC = () => {
                   onClick={runUpdateCheck}><RefreshCw size={15} /></button>
               </div>
               {errorMsg && <p role="alert">{errorMsg}</p>}
-              {phase === 'available' && <button className="launcher-update-action" onClick={()=>handleDownloadUpdate()}>
+              {phase === 'available' && !canDownload && <>
+                <p>Atualização automática indisponível. É necessário um arquivo com SHA-256 confirmado.</p>
+                <button className="launcher-update-action" onClick={()=>handleDownloadUpdate()}>Ver lançamento no GitHub <ExternalLink size={14} /></button>
+              </>}
+              {phase === 'available' && canDownload && <button className="launcher-update-action" onClick={()=>handleDownloadUpdate()}>
                 <Download size={14} />Atualizar{updateInfo?.assetSize ? ` · ${formatBytes(updateInfo.assetSize)}` : ''}
               </button>}
 

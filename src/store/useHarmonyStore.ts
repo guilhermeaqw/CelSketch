@@ -1,3 +1,4 @@
+import { playbackSlice } from './slices/playbackSlice';
 import { pushHistory, releaseActiveHistory } from './historyBudget';
 import { readSymmetry } from '../utils/symmetry';
 import {shiftArtwork} from './expandCanvas';
@@ -873,88 +874,7 @@ export const useHarmonyStore = create<HarmonyState>((set, get) => ({
   setCenterTab: (centerTab) => set({ centerTab }),
   setRightTab: (rightTab) => set({ rightTab }),
 
-  setCurrentFrame: (frame) =>
-    set((s) => ({
-      currentFrame: Math.max(1, Math.min(s.totalFrames, frame))
-    })),
-  nextFrame: () =>
-    set((s) => {
-      if (s.isPlaying) {
-        const next = s.currentFrame + 1;
-        if (next > s.playEnd) {
-          return { currentFrame: s.loopPlayback ? s.playStart : s.playEnd };
-        }
-        return { currentFrame: next < s.playStart ? s.playStart : next };
-      }
-      return {
-        currentFrame: s.currentFrame >= s.totalFrames ? (s.loopPlayback ? 1 : s.totalFrames) : s.currentFrame + 1
-      };
-    }),
-  jumpToNextDrawing: () =>
-    set((s) => {
-      const layer = s.layers.find((l) => l.id === s.activeLayerId);
-      if (!layer) return s;
-      const drawn = Object.entries(layer.frames)
-        .filter(([, strokes]) => strokes && strokes.length > 0)
-        .map(([k]) => Number(k))
-        .sort((a, b) => a - b);
-      if (drawn.length === 0) return s;
-      const next = drawn.find((f) => f > s.currentFrame);
-      return { currentFrame: next ?? drawn[0] };
-    }),
-  jumpToPrevDrawing: () =>
-    set((s) => {
-      const layer = s.layers.find((l) => l.id === s.activeLayerId);
-      if (!layer) return s;
-      const drawn = Object.entries(layer.frames)
-        .filter(([, strokes]) => strokes && strokes.length > 0)
-        .map(([k]) => Number(k))
-        .sort((a, b) => a - b);
-      if (drawn.length === 0) return s;
-      const prev = [...drawn].reverse().find((f) => f < s.currentFrame);
-      return { currentFrame: prev ?? drawn[drawn.length - 1] };
-    }),
-  prevFrame: () =>
-    set((s) => ({
-      currentFrame: s.currentFrame <= 1 ? (s.loopPlayback ? s.totalFrames : 1) : s.currentFrame - 1
-    })),
-  setFps: (fps) =>
-    set((s) => {
-      if (!Number.isFinite(fps)) return s;
-      return { fps: Math.max(1, Math.min(120, Math.round(fps))), isDirty: true };
-    }),
-  setTotalFrames: (totalFrames) =>
-    set((s) => {
-      if (!Number.isFinite(totalFrames)) return s;
-      const clamped = Math.max(1, Math.min(1000, Math.round(totalFrames)));
-      return {
-        totalFrames: clamped,
-        playEnd: Math.min(s.playEnd, clamped),
-        playStart: Math.min(s.playStart, clamped),
-        currentFrame: Math.min(s.currentFrame, clamped),
-        isDirty: true
-      };
-    }),
-  setPlayRange: (start, end) =>
-    set((s) => {
-      if (!Number.isFinite(start) || !Number.isFinite(end)) return s;
-      const clampedStart = Math.max(1, Math.min(s.totalFrames, Math.round(start)));
-      const clampedEnd = Math.max(clampedStart, Math.min(s.totalFrames, Math.round(end)));
-      return { playStart: clampedStart, playEnd: clampedEnd, isDirty: true };
-    }),
-  togglePlay: () =>
-    set((s) => {
-      if (!s.isPlaying) {
-        const outOfRange =
-          s.currentFrame < s.playStart ||
-          s.currentFrame > s.playEnd ||
-          (!s.loopPlayback && s.currentFrame >= s.playEnd);
-        return { isPlaying: true, currentFrame: outOfRange ? s.playStart : s.currentFrame };
-      }
-      return { isPlaying: false };
-    }),
-  setIsPlaying: (isPlaying) => set({ isPlaying }),
-  toggleLoop: () => set((s) => ({ loopPlayback: !s.loopPlayback })),
+  ...playbackSlice(set),
 
   setActiveSwatch: (activeSwatchId) =>
     set((s) => {
@@ -1039,18 +959,21 @@ useHarmonyStore.subscribe((s, prev) => {
   }
   if (!prefChanged) return;
 
-  if (prefsSaveTimer) window.clearTimeout(prefsSaveTimer);
-  prefsSaveTimer = window.setTimeout(() => {
-    try {
-      const cur = useHarmonyStore.getState();
-      const prefs: Record<string, any> = { smartFillPrefsV2: true };
-      for (const key of PREF_KEYS) {
-        prefs[key] = cur[key];
-      }
-      localStorage.setItem(USER_PREFS_KEY, JSON.stringify(prefs));
-    } catch {
-      // ignore storage quota errors
-    }
-  }, 250);
+  if (prefsSaveTimer !== null) window.clearTimeout(prefsSaveTimer);
+  prefsSaveTimer = window.setTimeout(flushPreferences, 250);
 });
 
+function flushPreferences() {
+  if (prefsSaveTimer === null) return;
+  window.clearTimeout(prefsSaveTimer);
+  prefsSaveTimer = null;
+  try {
+    const cur = useHarmonyStore.getState();
+    const prefs: Record<string, unknown> = { smartFillPrefsV2: true };
+    for (const key of PREF_KEYS) prefs[key] = cur[key];
+    localStorage.setItem(USER_PREFS_KEY, JSON.stringify(prefs));
+  } catch (error) {
+    console.warn('Unable to save preferences', error);
+  }
+}
+if (typeof window !== 'undefined') window.addEventListener?.('pagehide', flushPreferences);

@@ -4,65 +4,43 @@ const fs = require('fs');
 const os = require('os');
 
 const rootDir = path.resolve(__dirname, '..');
-const isolated = spawnSync(process.execPath, [
-  '--test',
-  'scripts/updateResume.test.cjs',
-  'scripts/infiniteView.test.cjs',
-  'scripts/layer-cache.test.cjs',
-  'scripts/layerResolverPerf.test.cjs',
-  'scripts/ref-layout.test.cjs',
-  'scripts/clip.test.cjs',
-  'scripts/history-budget.test.cjs',
-  'scripts/radial-shapes.test.cjs',
-  'scripts/perspectiveTransform.test.cjs',
-  'scripts/activity.test.cjs',
-  'scripts/brushProgram.test.cjs',
-  'scripts/colorChannels.test.cjs',
-  'scripts/tonalCurve.test.cjs',
-  'scripts/stampTiming.test.cjs',
-  'scripts/layerMove.test.cjs',
-  'scripts/bitmapBudget.test.cjs',
-  'scripts/graphicsProfiles.test.cjs',
-  'scripts/recovery.test.cjs',
-  'scripts/persistence.test.cjs',
-  'scripts/saveCopy.test.cjs',
-  'scripts/editorCommands.test.cjs',
-  'scripts/windowIpc.test.cjs'
-], { cwd: rootDir, stdio: 'inherit' });
-if (isolated.error) throw isolated.error;
-if (isolated.status !== 0) process.exit(isolated.status ?? 1);
 
-const electronExe =
-  process.platform === 'win32'
-    ? path.join(rootDir, 'node_modules', 'electron', 'dist', 'electron.exe')
-    : path.join(rootDir, 'node_modules', '.bin', 'electron');
-const testEntry = path.join(__dirname, 'test-e2e.cjs');
-const reportPath = path.join(os.tmpdir(), `celsketch-e2e-${Date.now()}.json`);
-
-const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'celsketch-e2e-profile-'));
-const res = spawnSync(electronExe, [testEntry, '--user-data-dir=' + profile], {
-  env: { ...process.env, CELSKETCH_TEST_REPORT: reportPath },
-  stdio: 'inherit'
-});
-
-fs.rmSync(profile, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
-
-if (!fs.existsSync(reportPath)) {
-  console.error('E2E test failed: no report written (exit code ' + res.status + ')');
-  process.exit(1);
+function run(binary, args, env = process.env) {
+  const result = spawnSync(binary, args, { cwd: rootDir, stdio: 'inherit', env });
+  if (result.error) throw result.error;
+  if (result.status !== 0) throw new Error(args[0] + ' failed: ' + (result.signal ?? result.status));
 }
 
-const report = JSON.parse(fs.readFileSync(reportPath, 'utf-8'));
-try {
-  fs.unlinkSync(reportPath);
-} catch {
-  // ignore cleanup
+const tests = fs.readdirSync(__dirname).filter(name => name.endsWith('.test.cjs')).sort();
+const requiresElectron = name => name === 'ribbonInk.test.cjs' || name.endsWith('.electron.test.cjs');
+const nodeTests = tests.filter(name => !requiresElectron(name));
+if (!nodeTests.length) throw new Error('No Node tests found');
+run(process.execPath, ['--test', ...nodeTests.map(name => path.join(__dirname, name))]);
+
+const electronExe = require('electron');
+
+function runElectron(name, requireReport) {
+  const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'celsketch-test-'));
+  const reportPath = path.join(profile, 'result.json');
+  try {
+    run(electronExe, [path.join(__dirname, name), ...(requireReport ? ['--user-data-dir=' + profile] : [])], {
+      ...process.env,
+      CELSKETCH_TEST_PROFILE: profile,
+      CELSKETCH_TEST_REPORT: reportPath
+    });
+    if (requireReport) {
+      const report = JSON.parse(fs.readFileSync(reportPath, 'utf8'));
+      if (report.ok !== true) throw new Error(name + ' reported failure');
+      console.log(JSON.stringify(report, null, 2));
+    }
+  } catch (error) {
+    if (fs.existsSync(reportPath)) console.error(fs.readFileSync(reportPath, 'utf8'));
+    throw error;
+  } finally {
+    fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 150 });
+  }
 }
 
-console.log(JSON.stringify(report, null, 2));
-if (!report.ok) {
-  console.error('CelSketch E2E test suite FAILED.');
-  process.exit(1);
-}
+for (const name of tests.filter(requiresElectron)) runElectron(name, false);
+runElectron('test-e2e.cjs', true);
 console.log('CelSketch E2E test suite PASSED!');
-process.exit(0);

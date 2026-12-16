@@ -6,6 +6,7 @@ import { pathToFileURL } from 'node:url';
 import { registerWindowIpc } from './windowIpc';
 import { imageBytes, saveFormat } from './saveTarget';
 import { writeFileAtomic } from './atomicFileWriter';
+import { nextRecordingStep } from './recordingSteps';
 import { RecoveryStore } from './recovery';
 import type { LibraryAction } from './libraryAction';
 import { app, BrowserWindow, ipcMain, dialog, Menu, screen, shell } from 'electron';
@@ -846,23 +847,7 @@ ipcMain.handle('file:pickDirectory', async (_event, title?: string) => {
 
 // Inspect existing Auto-Rec folder so step_XXXX.jpg continues instead of overwriting step_0001.jpg
 ipcMain.handle('file:getNextStepNumber', async (_event, { dirPath, subFolder }: { dirPath: string; subFolder: string }) => {
-  try {
-    const resolvedBase = path.resolve(dirPath);
-    const resolvedSub = path.resolve(resolvedBase, sanitizeFilename(subFolder, 'Scene'));
-    if (!resolvedSub.startsWith(resolvedBase)) return 1;
-    const entries = await fsp.readdir(resolvedSub);
-    let maxStep = 0;
-    for (const name of entries) {
-      const m = /^step_(\d+)\.(jpg|jpeg|png)$/i.exec(name);
-      if (m) {
-        const num = parseInt(m[1], 10);
-        if (num > maxStep) maxStep = num;
-      }
-    }
-    return maxStep + 1;
-  } catch {
-    return 1;
-  }
+  return nextRecordingStep(dirPath, sanitizeFilename(subFolder, 'Scene'));
 });
 
 // Write a single frame PNG/JPG to a chosen directory (path-traversal safe!)
@@ -875,7 +860,9 @@ ipcMain.handle('file:writeFrameToDir', async (_event, { dirPath, name, dataUrl }
     }
     await fsp.mkdir(path.dirname(fullPath), { recursive: true });
     const base64Data = dataUrl.replace(/^data:image\/[a-zA-Z0-9.+-]+;base64,/, '');
-    await fsp.writeFile(fullPath, Buffer.from(base64Data, 'base64'));
+    // REC indices can become stale between listing and writing. PNG exports may replace files.
+    const recording = /^step_\d+\.jpe?g$/i.test(path.basename(fullPath));
+    await fsp.writeFile(fullPath, Buffer.from(base64Data, 'base64'), { flag: recording ? 'wx' : 'w' });
     return { ok: true, fullPath };
   } catch (err: any) {
     return { ok: false, error: err?.message || 'Erro ao gravar frame' };

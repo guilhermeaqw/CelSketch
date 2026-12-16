@@ -138,7 +138,7 @@ app.whenReady().then(async()=>{
     modifiers:held?['leftButtonDown']:[],x:x+Math.round(270*Math.sin(i/67)),y:y+Math.round(110*Math.sin(i/24))});
   async function run(name,n,stroke=0){
     await pause(300);
-    await js('inStroke=[];frames=[];releases=[];events=[];moves=0;stalls=[];counts={};void 0');
+    await js('inStroke=[];frames=[];releases=[];events=[];window.dispatchTimes=[];moves=0;stalls=[];counts={};void 0');
     await js('performance.mark('+JSON.stringify(name)+');void 0');
     const before=metrics(),startMs=Date.now(),start=performance.now();
     let peak=before[2];
@@ -155,7 +155,9 @@ app.whenReady().then(async()=>{
             pressure:type==='pointerup'?0:${process.argv.includes('--constant-pressure')?'.52':'.52+.44*Math.sin(j/35)'},bubbles:true,cancelable:true});
           const e=sample(i);
           if(type==='pointermove')Object.defineProperty(e,'getCoalescedEvents',{value:()=>Array.from({length:i-from+1},(_,k)=>sample(from+k))});
+          const sent = performance.now();
           c.dispatchEvent(e);
+          dispatchTimes.push(performance.now() - sent);
         };
         for(let i=0;i<${n};){
           if(i%${stroke}===0)send('pointerdown',i,i);
@@ -181,7 +183,7 @@ app.whenReady().then(async()=>{
     const end=performance.now(),endMs=Date.now(),after=metrics();
     const d=await js(`(()=>{
       function pct(a){a.sort((a,b)=>a-b);return [a.length,...[.5,.95,1].map(x=>Math.round(a[Math.ceil(a.length*x)-1]||0))]}
-      return {during:pct(inStroke),over50:inStroke.filter(ms=>ms>50).length,release:pct(releases),frames:pct(frames),events:pct(events),moves,stalls:pct(stalls),counts};
+      return {during:pct(inStroke),over50:inStroke.filter(ms=>ms>50).length,release:pct(releases),frames:pct(frames),eventAgeMs:pct(events),syntheticDispatchMs:pct(dispatchTimes),moves,stalls:pct(stalls),counts};
     })()`);
     clearInterval(sampler);
     const block={name,startMs,endMs,peak:Math.max(peak,after[2]),ms:Math.round(end-start),cpu:Math.round((after[0]-before[0])*1000),gpuProcessCpu:Math.round((after[1]-before[1])*1000),MiB:after[2],...d};

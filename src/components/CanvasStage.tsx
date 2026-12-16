@@ -1,3 +1,6 @@
+import { schedulePlaybackWarmup } from './canvas/playbackWarmup';
+import { createPlaybackCache } from './canvas/playbackCache';
+import { createLivePaint } from './canvas/livePaint';
 import { paintSymmetricDabs } from '../utils/liveSymmetry';
 import {useStudio} from '../store/illustration';
 import {importImages} from './canvasImages';
@@ -68,15 +71,12 @@ import {
   isLayerEffectivelyVisible,
   getLayerEffectiveOpacity,
   getInterpolatedLayerTransform,
-  performEncloseAndFill,
-  performOutsideClickSilhouetteFill,
-  performSmartBrushFill,
-  performFloodFill,
-  performMagicWandPolygon,
   renderFrameToCanvas,
   withLayerMasks,
   setGlobalEcoMode
 } from '../utils/canvasRenderer';
+import { performFloodFill, performMagicWandPolygon } from '../utils/floodFill';
+import { performEncloseAndFill, performOutsideClickSilhouetteFill, performSmartBrushFill } from '../utils/smartFill';
 import { getCachedImage } from '../utils/layerResolver';
 import { applyHslToCanvas, isNoopHsv } from '../utils/hsvUtils';
 import { applyLevelsToCanvas, isNoopLevels } from '../utils/levelsUtils';
@@ -154,26 +154,8 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
   const clipGroupCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const clipBlendScratchRef = useRef<HTMLCanvasElement | null>(null);
   const postProcessCanvasRef = useRef<HTMLCanvasElement | null>(null);
-  // Composited Playback RAM Preview Cache (locked 24/30/60 FPS smooth playback with ZERO frame drops!)
-  const playbackFrameCacheRef = useRef<Map<number, HTMLCanvasElement>>(new Map());
-  const playbackCacheMetaRef = useRef<{
-    layersRef: unknown;
-    postProcessRef: unknown;
-    cameraViewMode: boolean;
-    width: number;
-    height: number;
-    imageTick: number;
-    lightTable: boolean;
-    activeLayerId: string;
-  } | null>(null);
-  const clearPlaybackCache = useCallback(() => {
-    for (const c of playbackFrameCacheRef.current.values()) {
-      c.width = 0;
-      c.height = 0;
-    }
-    playbackFrameCacheRef.current.clear();
-    playbackCacheMetaRef.current = null;
-  }, []);
+  const [playback] = useState(createPlaybackCache);
+  const clearPlaybackCache = playback.clear;
   const eyedropperCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const eyedropperKeyRef = useRef<string>('');
   const eyedropperLayersRef = useRef<typeof layers | null>(null);
@@ -220,20 +202,7 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
   const transparentPaper = paperAlpha < 1;
   const animationWorkspace=useStudio(s=>s.workspace==='animation');
   const infiniteCanvas = useHarmonyStore(s=>s.infiniteCanvas);
-  const drawStageRef = useRef<(() => void) | null>(null);
-  const liveRafRef = useRef<number | null>(null);
-  const cancelLivePaint = useCallback(() => {
-    if (liveRafRef.current === null) return;
-    window.cancelAnimationFrame(liveRafRef.current);
-    liveRafRef.current = null;
-  }, []);
-  const scheduleLivePaint = useCallback(() => {
-    if (liveRafRef.current !== null) return;
-    liveRafRef.current = window.requestAnimationFrame(() => {
-      liveRafRef.current = null;
-      drawStageRef.current?.();
-    });
-  }, []);
+  const [{ drawStageRef, cancelLivePaint, scheduleLivePaint }] = useState(() => createLivePaint(window));
   useEffect(() => {
     return () => {
       cancelLivePaint();
@@ -1805,33 +1774,13 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
       !blurPreview;
 
     if (canUsePlaybackCache) {
-      const meta = playbackCacheMetaRef.current;
-      const metaValid =
-        meta &&
-        meta.layersRef === layers &&
-        meta.postProcessRef === postProcess &&
-        meta.cameraViewMode === cameraViewMode &&
-        meta.width === canvasWidth &&
-        meta.height === canvasHeight &&
-        meta.imageTick === imageTick &&
-        meta.lightTable === lightTable &&
-        (!lightTable || meta.activeLayerId === activeLayerId);
-      if (!metaValid) {
-        clearPlaybackCache();
-        playbackCacheMetaRef.current = {
-          layersRef: layers,
-          postProcessRef: postProcess,
-          cameraViewMode,
-          width: canvasWidth,
-          height: canvasHeight,
-          imageTick,
-          lightTable,
-          activeLayerId
-        };
-      }
+      playback.prepare({
+        layersRef: layers, postProcessRef: postProcess, cameraViewMode,
+        width: canvasWidth, height: canvasHeight, imageTick, lightTable, activeLayerId
+      });
     }
 
-    const playbackHitCanvas = canUsePlaybackCache ? playbackFrameCacheRef.current.get(currentFrame) : undefined;
+    const playbackHitCanvas = canUsePlaybackCache ? playback.get(currentFrame) : undefined;
     if (playbackHitCanvas) {
       // 0.2ms instant RAM-cached frame blit — locked 24/30/60 FPS with ZERO stutter!
       ctx.save();
@@ -2296,25 +2245,7 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
         // Store crisp viewport-sized snapshot in Playback RAM Cache so Loop #2+ plays at locked FPS!
         if (canUsePlaybackCache) {
           const { cw, ch, maxPlaybackFrames } = playbackCacheLayout(canvasWidth, canvasHeight, !graphics.playbackCache);
-          const pCache = playbackFrameCacheRef.current;
-          while (pCache.size >= maxPlaybackFrames) {
-            const oldestF = pCache.keys().next().value;
-            if (oldestF === undefined) break;
-            const evicted = pCache.get(oldestF);
-            pCache.delete(oldestF);
-            if (evicted) {
-              evicted.width = 0;
-              evicted.height = 0;
-            }
-          }
-          const snap = document.createElement('canvas');
-          snap.width = cw;
-          snap.height = ch;
-          const sctx = snap.getContext('2d');
-          if (sctx) {
-            sctx.drawImage(postProcessCanvasRef.current, 0, 0, cw, ch);
-            pCache.set(currentFrame, snap);
-          }
+          playback.capture(currentFrame, postProcessCanvasRef.current, cw, ch, maxPlaybackFrames);
         }
       }
     }
@@ -4106,147 +4037,17 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
       activeCamZoomForCursor
   );
 
-  // Background Idle Playback Lookahead: silently pre-warms next 6 frames into RAM while idle so the 1st Play loop is butter-smooth!
+  const allowWarmup = animationWorkspace && graphics.playbackCache && totalFrames > 1 &&
+    !isPlaying && !isDrawing && !transformActive && !hsvPreview && !levelsPreview &&
+    !blurPreview && !lightTable && !infiniteCanvas && !transparentPaper && !study;
   useEffect(() => {
-    if (
-      isPlaying ||
-      isDrawing ||
-      transformActive ||
-      Boolean(hsvPreview) ||
-      Boolean(levelsPreview) ||
-      Boolean(blurPreview) ||
-      lightTable ||
-      !animationWorkspace || infiniteCanvas || transparentPaper ||
-      !graphics.playbackCache ||
-      study || totalFrames <= 1
-    ) {
-      return;
-    }
-
-    let cancelled = false;
-    let idleId: number | null = null;
-    const startTimer = window.setTimeout(() => {
-      if (cancelled) return;
-      const meta = playbackCacheMetaRef.current;
-      const metaValid =
-        meta &&
-        meta.layersRef === layers &&
-        meta.postProcessRef === postProcess &&
-        meta.cameraViewMode === cameraViewMode &&
-        meta.width === canvasWidth &&
-        meta.height === canvasHeight &&
-        meta.imageTick === imageTick &&
-        meta.lightTable === lightTable &&
-        (!lightTable || meta.activeLayerId === activeLayerId);
-
-      if (!metaValid) {
-        clearPlaybackCache();
-        playbackCacheMetaRef.current = {
-          layersRef: layers,
-          postProcessRef: postProcess,
-          cameraViewMode,
-          width: canvasWidth,
-          height: canvasHeight,
-          imageTick,
-          lightTable,
-          activeLayerId
-        };
-      }
-
-      const maxWarmFrames = Math.min(6, Math.max(0, totalFrames - 1));
-      const { cw, ch, maxPlaybackFrames } = playbackCacheLayout(canvasWidth, canvasHeight, !graphics.playbackCache);
-      let stepIdx = 1;
-      const warmNext = () => {
-        if (cancelled || stepIdx > maxWarmFrames) return;
-        const targetF = ((currentFrame - 1 + stepIdx) % totalFrames) + 1;
-        stepIdx += 1;
-        if (!playbackFrameCacheRef.current.has(targetF) && playbackFrameCacheRef.current.size < maxPlaybackFrames) {
-          const cached = document.createElement('canvas');
-          cached.width = cw;
-          cached.height = ch;
-          if (cw === canvasWidth && ch === canvasHeight) {
-            renderFrameToCanvas(
-              cached,
-              layers,
-              targetF,
-              canvasWidth,
-              canvasHeight,
-              '#ffffff',
-              cameraViewMode,
-              hasActivePostProcess(postProcess) ? postProcess : null
-            );
-          } else {
-            const fullTmp = document.createElement('canvas');
-            fullTmp.width = canvasWidth;
-            fullTmp.height = canvasHeight;
-            renderFrameToCanvas(
-              fullTmp,
-              layers,
-              targetF,
-              canvasWidth,
-              canvasHeight,
-              '#ffffff',
-              cameraViewMode,
-              hasActivePostProcess(postProcess) ? postProcess : null
-            );
-            const cctx = cached.getContext('2d');
-            if (cctx) {
-              cctx.imageSmoothingEnabled = true;
-              cctx.imageSmoothingQuality = 'high';
-              cctx.drawImage(fullTmp, 0, 0, cw, ch);
-            }
-            fullTmp.width = 0;
-            fullTmp.height = 0;
-          }
-          playbackFrameCacheRef.current.set(targetF, cached);
-        }
-        if (stepIdx <= maxWarmFrames && !cancelled) {
-          const ric = (window as any).requestIdleCallback;
-          if (typeof ric === 'function') {
-            idleId = ric(warmNext, { timeout: 600 });
-          } else {
-            idleId = window.setTimeout(warmNext, 40);
-          }
-        }
-      };
-
-      const ric = (window as any).requestIdleCallback;
-      if (typeof ric === 'function') {
-        idleId = ric(warmNext, { timeout: 600 });
-      } else {
-        idleId = window.setTimeout(warmNext, 40);
-      }
-    }, 500);
-
-    return () => {
-      cancelled = true;
-      window.clearTimeout(startTimer);
-      if (idleId !== null) {
-        const cic = (window as any).cancelIdleCallback;
-        if (typeof cic === 'function') cic(idleId);
-        else window.clearTimeout(idleId);
-      }
-    };
-  }, [
-    isPlaying,
-    isDrawing,
-    transformActive,
-    hsvPreview,
-    levelsPreview,
-    blurPreview,
-    graphics,
-    layers,
-    postProcess,
-    cameraViewMode,
-    canvasWidth,
-    canvasHeight,
-    imageTick,
-    lightTable,
-    activeLayerId,
-    currentFrame,
-    totalFrames,
-    clearPlaybackCache, study, animationWorkspace, infiniteCanvas, transparentPaper
-  ]);
+    if (!allowWarmup) return;
+    return schedulePlaybackWarmup(playback, {
+      layers, postProcess, cameraViewMode, width: canvasWidth, height: canvasHeight,
+      imageTick, activeLayerId, currentFrame, totalFrames
+    });
+  }, [allowWarmup, playback, layers, postProcess, cameraViewMode, canvasWidth, canvasHeight,
+      imageTick, activeLayerId, currentFrame, totalFrames]);
 
   // Keep live brush cursor ring concentrically centered when resizing via [ / ] without moving pointer
   useEffect(() => {

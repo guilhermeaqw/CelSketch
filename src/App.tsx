@@ -1,3 +1,4 @@
+import { useAutoSave } from './useAutoSave';
 import {openProject} from './utils/openProject';
 import {watchImages} from './components/canvasImages';
 import {copyLayer,pasteLayer,watchCopies} from './components/editorClipboard';
@@ -35,7 +36,7 @@ import { hasAnyBlockingModal } from './store/storeHelpers';
 import { matchesShortcutCombo } from './utils/shortcuts';
 import { isHistoryShortcut, isTextEditingTarget, decodeAudioBufferTrack } from './utils/appUtils';
 
-import { matchesSave, saveProject, type SaveSnapshot } from './utils/projectSave';
+import { saveProject } from './utils/projectSave';
 
 export { isTextEditingTarget, decodeAudioBufferTrack };
 
@@ -180,7 +181,6 @@ export const App: React.FC = () => {
   const closeConfirmOpenRef = React.useRef(false);
   closeConfirmOpenRef.current = closeConfirmOpen;
   const savingRef = React.useRef(false);
-  const lastAutoSavedRef = React.useRef<SaveSnapshot | null>(null);
 
   useEffect(() => {
     let closing = false;
@@ -255,9 +255,6 @@ export const App: React.FC = () => {
     activeTool,
     activeLayerName,
     lastAutoSaveTime,
-    autoSaveEnabled,
-    autoSaveIntervalSec,
-    setLastAutoSaveTime,
     notesPanelOpen,
     toggleNotesPanel
   } = useHarmonyStore(
@@ -271,9 +268,6 @@ export const App: React.FC = () => {
       activeTool: s.activeTool,
       activeLayerName: s.layers.find(layer => layer.id === s.activeLayerId)?.name,
       lastAutoSaveTime: s.lastAutoSaveTime,
-      autoSaveEnabled: s.autoSaveEnabled,
-      autoSaveIntervalSec: s.autoSaveIntervalSec,
-      setLastAutoSaveTime: s.setLastAutoSaveTime,
       notesPanelOpen: s.notesPanelOpen,
       toggleNotesPanel: s.toggleNotesPanel
     }))
@@ -388,54 +382,7 @@ export const App: React.FC = () => {
     };
   }, []);
 
-  // Smart Non-Blocking Auto-Save: skips during drawing/playback/unchanged state, packs compact ZIP on idle!
-  useEffect(() => {
-    if (!autoSaveEnabled) return;
-    const ms = Math.max(5, autoSaveIntervalSec) * 1000;
-    let busy = false;
-    const runIdleSave = () => {
-      if (busy || !window.harmonyAPI) return;
-      const state = useHarmonyStore.getState();
-      if (state.showWelcome || !state.isDirty || state.isPlaying) return;
-      if ((window as any).__celsketchDrawing) return;
-      if (lastAutoSavedRef.current && matchesSave(lastAutoSavedRef.current, state)) return;
-
-      const execute = async () => {
-        if (busy) return;
-        const fresh = useHarmonyStore.getState();
-        if (fresh.showWelcome || !fresh.isDirty || fresh.isPlaying || (window as any).__celsketchDrawing) return;
-        busy = true;
-        try {
-          const res = await saveProject('auto');
-          if (res.status === 'error') console.error('Auto-save error:', res.error);
-          if (res.status === 'auto') {
-            lastAutoSavedRef.current = res.snapshot;
-            const now = new Date();
-            const hh = String(now.getHours()).padStart(2, '0');
-            const mm = String(now.getMinutes()).padStart(2, '0');
-            const ss = String(now.getSeconds()).padStart(2, '0');
-            setLastAutoSaveTime(res.savedToProject ? `${hh}:${mm}:${ss} (Salvo)` : `${hh}:${mm}:${ss}`);
-          }
-        } catch (err) {
-          console.error('Auto-save error:', err);
-        } finally {
-          busy = false;
-        }
-      };
-
-      const ric = (window as any).requestIdleCallback;
-      if (typeof ric === 'function') {
-        ric(() => {
-          execute();
-        }, { timeout: 2000 });
-      } else {
-        execute();
-      }
-    };
-
-    const id = window.setInterval(runIdleSave, ms);
-    return () => window.clearInterval(id);
-  }, [autoSaveEnabled, autoSaveIntervalSec, setLastAutoSaveTime]);
+  useAutoSave();
 
   // Global Keyboard Shortcuts (reads live store state via getState() — zero stale closures!)
   useEffect(() => {

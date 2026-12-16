@@ -29,12 +29,12 @@ ipcMain.handle('launcher:getPrefs', () => launcherPrefs);
 ipcMain.handle('launcher:setPrefs', (_e, p) => Object.assign(launcherPrefs,p));
 ipcMain.handle('updater:check', () => ({
   updateAvailable: offerUpdate, currentVersion: installedVersion, latestVersion: offerUpdate ? '1.9.4' : installedVersion,
-  installMode: 'installed', assetUrl: 'https://example.invalid/test.asar', assetName: 'test.asar'
+  installMode: 'installed', assetUrl: 'https://example.invalid/test.asar', assetName: 'test.asar', assetSha256: '1'.repeat(64)
 }));
 ipcMain.handle('updater:download', () => {
   editorRunning = true; // Editor opened during the transfer.
   downloadCount++;
-  return { ok: true, filePath: 'test.asar' };
+  return { ok: true, filePath: 'test.asar', sha256Verified: true };
 });
 ipcMain.handle('updater:install', (_event, args) => {
   installRequests.push(args);

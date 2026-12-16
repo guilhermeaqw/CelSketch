@@ -2,11 +2,11 @@ import { useCallback, useEffect, useMemo } from 'react';
 import { useHarmonyStore } from '../../store/useHarmonyStore';
 import { renderFrameToCanvas, type CaptureRaster } from '../../utils/canvasRenderer';
 
-import {appendFrame,currentReel} from '../../store/recordings';
+import {appendFrame,currentReel,flushRecording as flushCopies} from '../../store/recordings';
 
 let queued=Promise.resolve();
 let backlog=0;
-export const flushRecording=()=>queued;
+export const flushRecording=async()=>{await queued;await flushCopies();};
 
 function captureState() {
   const {layers, currentFrame, canvasWidth, canvasHeight, projectName, timelapseRootDir, activeSceneId} = useHarmonyStore.getState();
@@ -78,13 +78,14 @@ function createRecorder() {
         const key = dir + '::' + safeScene;
         // Serialize disk work only. Each capture already owns its encoded frame.
         await (async () => {
-          const step = nextSteps.get(key) ?? Math.max(1,
-            await (api.getNextStepNumber?.(dir, safeScene).catch(() => 1) ?? 1)
-          );
-          nextSteps.set(key, step + 1);
+          const step = nextSteps.get(key) ?? await api.getNextStepNumber(dir, safeScene);
           const fileName = safeScene + '/step_' + String(step).padStart(4, '0') + '.jpg';
           const result=await api.writeFrameToDir(dir, fileName, dataUrl);
-          if(!result.ok) throw Error(result.error);
+          if(!result.ok) {
+            nextSteps.delete(key);
+            throw Error(result.error);
+          }
+          nextSteps.set(key, step + 1);
         })().catch(()=>{if(useHarmonyStore.getState().timelapseRootDir!==dir)return;useHarmonyStore.setState({timelapseRootDir:null});window.alert('Falha ao copiar os quadros. A gravação local continua.')});
       }
     }

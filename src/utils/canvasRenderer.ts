@@ -22,14 +22,6 @@ import {
   trimEndpointHooks
 } from './brushGeometry';
 export { getEffectiveCelSourceFrame, getEffectiveFrameStrokes, getInterpolatedLayerTransform, getLayerEffectiveOpacity, isLayerEffectivelyVisible, preloadFrameImages };
-export { performFloodFill, performMagicWandPolygon } from './floodFill';
-export {
-  performEncloseAndFill,
-  performOutsideClickSilhouetteFill,
-  performSmartBrushFill,
-  type SmartFillReference,
-  type SmartFillOutcome
-} from './smartFill';
 import { LINE_SUT_TIP_URL, SKETCH_SUT_TIP_URL, SKETCH_SUT_PAPER_URL } from './customBrushAssets';
 import { getFilteredImage } from './filteredImageCache';
 import { applyPostProcessToCanvas, hasActivePostProcess } from './postProcessUtils';

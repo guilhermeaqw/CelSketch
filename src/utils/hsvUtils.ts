@@ -167,6 +167,7 @@ export function applyHslToCanvas(
   if (w <= 0 || h <= 0) return dst;
 
   if (stepList.length === 0) {
+    if (src === dst) return dst;
     if (dst.width !== w || dst.height !== h) {
       dst.width = w;
       dst.height = h;
@@ -191,8 +192,10 @@ export function applyHslToCanvas(
   const dctx = dst.getContext('2d', { willReadFrequently: true });
   if (!dctx) return dst;
 
-  dctx.clearRect(0, 0, w, h);
-  dctx.drawImage(src, 0, 0, w, h);
+  if (src !== dst) {
+    dctx.clearRect(0, 0, w, h);
+    dctx.drawImage(src, 0, 0, w, h);
+  }
 
   const imgData = dctx.getImageData(0, 0, w, h);
   const data = imgData.data;

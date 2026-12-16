@@ -1,3 +1,4 @@
+import { TimelinePopover } from './timeline/TimelinePopover';
 import { compositionOrder } from '../utils/adjustmentStack';
 import { useStudio } from '../store/illustration';
 import { useLayoutStore } from '../store/panelLayout';
@@ -44,49 +45,7 @@ import { CAMERA_EFFECT_PRESETS } from '../utils/cameraUtils';
 import { PoseTag } from '../types/harmony';
 import { CelHoverPreview, SafeNumInput, TAG_COLORS, formatTimecode } from './timeline/TimelineHelpers';
 
-function TimelinePopover({ label, children }: { label: string; children: React.ReactNode }) {
-  const id = React.useId();
-  const triggerRef = useRef<HTMLButtonElement>(null);
-  const panelRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    const trigger = triggerRef.current;
-    const panel = panelRef.current;
-    if (!trigger || !panel) return;
-    const position = () => {
-      if (!panel.matches(':popover-open')) return;
-      const rect = trigger.getBoundingClientRect();
-      const gap = 4;
-      const above = rect.top - gap - panel.offsetHeight;
-      const top = above >= gap ? above : Math.min(rect.bottom + gap, window.innerHeight - panel.offsetHeight - gap);
-      panel.style.top = Math.max(gap, top) + 'px';
-      panel.style.left = Math.max(gap, Math.min(rect.left, window.innerWidth - panel.offsetWidth - gap)) + 'px';
-    };
-    const observer = new ResizeObserver(position);
-    observer.observe(panel);
-    panel.addEventListener('toggle', position);
-    window.addEventListener('resize', position);
-    window.addEventListener('scroll', position, true);
-    return () => {
-      observer.disconnect();
-      panel.removeEventListener('toggle', position);
-      window.removeEventListener('resize', position);
-      window.removeEventListener('scroll', position, true);
-    };
-  }, []);
-  return (
-    <>
-      <button ref={triggerRef} className="icon-btn" {...{ popovertarget: id }}>
-        {label}<ChevronDown size={12} />
-      </button>
-      <div ref={panelRef} id={id} {...{ popover: 'auto' }} className="timeline-popover" onClick={(event) => {
-        if ((event.target as Element).closest('button')) event.currentTarget.hidePopover();
-      }}>
-        {children}
-      </div>
-    </>
-  );
-}
 
 // Keep native keyboard clicks without triggering canvas pan or playback.
 function stopTimelineActivation(event: React.KeyboardEvent<HTMLButtonElement>) {
@@ -128,6 +87,7 @@ export const TimelinePanel = React.memo(function TimelinePanel({ hidden = false 
   // Interactive ruler scrubbing, onion handle dragging, play range handles, and cel exposure resizing/moving
   const [isScrubbing, setIsScrubbing] = useState(false);
   const [draggingOnion, setDraggingOnion] = useState<'prev' | 'next' | null>(null);
+  const [rangePreview, setRangePreview] = useState<[number, number] | null>(null);
   const [draggingPlayRange, setDraggingPlayRange] = useState<'start' | 'end' | null>(null);
   const [resizingCel, setResizingCel] = useState<{ layerId: string; startFrame: number; x: number; y: number } | null>(null);
   const [movingCel, setMovingCel] = useState<{
@@ -178,8 +138,8 @@ export const TimelinePanel = React.memo(function TimelinePanel({ hidden = false 
     timelineCellWidth,
     currentFrame,
     totalFrames,
-    playStart,
-    playEnd,
+    playStart: savedStart,
+    playEnd: savedEnd,
     fps,
     isPlaying,
     loopPlayback,
@@ -406,6 +366,7 @@ export const TimelinePanel = React.memo(function TimelinePanel({ hidden = false 
   }, [isPlaying, fps, setIsPlaying]);
 
   // Global mouse move/up for Scrubbing, Onion Handles, and Cel Resize/Move
+  const [playStart, playEnd] = rangePreview ?? [savedStart, savedEnd];
   const frameFromClientX = useCallback(
     (clientX: number) => {
       const el = rulerRef.current;
@@ -435,10 +396,10 @@ export const TimelinePanel = React.memo(function TimelinePanel({ hidden = false 
         setOnionRange(onionPrev, nextNext);
       } else if (draggingPlayRange === 'start') {
         const f = frameFromClientX(e.clientX);
-        setPlayRange(Math.min(f, playEnd), playEnd);
+        setRangePreview([Math.min(f, playEnd), playEnd]);
       } else if (draggingPlayRange === 'end') {
         const f = frameFromClientX(e.clientX);
-        setPlayRange(playStart, Math.max(f, playStart));
+        setRangePreview([playStart, Math.max(f, playStart)]);
       } else if (resizingCel) {
         const f = frameFromClientX(e.clientX);
         const newDur = Math.max(1, f - resizingCel.startFrame + 1);
@@ -452,9 +413,12 @@ export const TimelinePanel = React.memo(function TimelinePanel({ hidden = false 
     };
 
     const onPointerUp = (e: PointerEvent) => {
+      const commit = e.type === 'pointerup';
+      if (commit && draggingPlayRange && rangePreview) setPlayRange(...rangePreview);
+      setRangePreview(null);
       if (movingCel) {
         // Only move Cel if user genuinely dragged >= 5px (single-clicking the tail of a stretched Cel NEVER teleports it!)
-        if (movingCel.dragged) {
+        if (commit && movingCel.dragged) {
           const deltaFrames = Math.round((e.clientX - movingCel.startX) / timelineCellWidth);
           const targetF = Math.max(1, Math.min(totalFrames, movingCel.fromFrame + deltaFrames));
           if (targetF !== movingCel.fromFrame) {
@@ -488,6 +452,7 @@ export const TimelinePanel = React.memo(function TimelinePanel({ hidden = false 
     isScrubbing,
     draggingOnion,
     draggingPlayRange,
+    rangePreview,
     resizingCel,
     movingCel,
     currentFrame,

@@ -96,8 +96,11 @@ export function applyLevelsToCanvas(
   const dctx = dst.getContext('2d', { willReadFrequently: true });
   if (!dctx) return dst;
 
-  dctx.clearRect(0, 0, w, h);
-  dctx.drawImage(src, 0, 0, w, h);
+  // The filtered image cache applies levels directly to the hue result.
+  if (src !== dst) {
+    dctx.clearRect(0, 0, w, h);
+    dctx.drawImage(src, 0, 0, w, h);
+  }
   if (stepList.length === 0) return dst;
 
   // Compose all sequential LUT steps into a single 256-byte LUT for O(N) single-pass speed!

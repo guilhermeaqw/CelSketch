@@ -1,3 +1,4 @@
+import { getEffectiveFrameStrokes } from './frameIndex.ts';
 import type { DrawingLayer, LayerTransformKeyframe, Stroke } from '../types/harmony';
 
 export function getInterpolatedLayerTransform(
@@ -49,6 +50,14 @@ export function exportImages(){
   const held=new Map<string,HTMLImageElement>();
   exportsInProgress.add(held);
   return {
+    async prepareFrame(layers: DrawingLayer[], frame: number) {
+      const urls = new Set<string>();
+      for (const layer of layers) {
+        if (layer.type !== 'folder') collectImageUrls(getEffectiveFrameStrokes(layer, frame), urls);
+      }
+      for (const url of held.keys()) if (!urls.has(url)) held.delete(url);
+      await loadImages(urls, held);
+    },
     preload:(layers:DrawingLayer[],start:number,end:number,strict=false)=>preloadFrameImages(layers,start,end,held).then(()=>{
       if(strict)for(const image of held.values()){
         if(!image.complete || !image.naturalWidth)throw Error('Não foi possível carregar uma das imagens.');
@@ -106,37 +115,41 @@ export async function preloadFrameImages(
       if (startFrame !== undefined && f < startFrame && !layer.holdFrames && !(layer.celDurations && (layer.celDurations[f] || 1) > 1)) {
         continue;
       }
-      for (const st of strokes || []) {
-        const stamp=st.pressureMapping?.stamp;
-        stamp?.frames.forEach(url=>urls.add(url));
-        stamp?.overlays?.forEach(layer=>layer.frames.forEach(url=>urls.add(url)));
-        if (st.tool === 'image' && st.imageDataUrl) {
-          urls.add(st.imageDataUrl);
-        }
-      }
+      collectImageUrls(strokes || [], urls);
     }
   }
-  if (urls.size === 0) return;
-  await Promise.all(
-    Array.from(urls).map(
-      (url) =>
-        new Promise<void>((resolve) => {
-          const img = getCachedImage(url);
-          held?.set(url,img);
-          if (img.complete) {
-            resolve();
-            return;
-          }
-          const finish = () => {
-            img.removeEventListener('load', finish);
-            img.removeEventListener('error', finish);
-            resolve();
-          };
-          img.addEventListener('load', finish, { once: true });
-          img.addEventListener('error', finish, { once: true });
-        })
-    )
-  );
+  await loadImages(urls, held);
+}
+
+function collectImageUrls(strokes: Stroke[], urls: Set<string>) {
+  for (const stroke of strokes) {
+    const stamp = stroke.pressureMapping?.stamp;
+    stamp?.frames.forEach(url => urls.add(url));
+    stamp?.overlays?.forEach(layer => layer.frames.forEach(url => urls.add(url)));
+    if (stroke.tool === 'image' && stroke.imageDataUrl) urls.add(stroke.imageDataUrl);
+  }
+}
+
+async function loadImages(urls: Set<string>, held?: Map<string, HTMLImageElement>) {
+  // Avoid launching hundreds of simultaneous decodes for animated stamps.
+  const queue = urls.values();
+  async function worker() {
+    for (const url of queue) {
+      const img = getCachedImage(url);
+      held?.set(url, img);
+      if (img.complete) continue;
+      await new Promise<void>(resolve => {
+        const finish = () => {
+          img.removeEventListener('load', finish);
+          img.removeEventListener('error', finish);
+          resolve();
+        };
+        img.addEventListener('load', finish, { once: true });
+        img.addEventListener('error', finish, { once: true });
+      });
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(4, urls.size) }, worker));
 }
 
 function parentIndex(layers: DrawingLayer[], id: string): number {

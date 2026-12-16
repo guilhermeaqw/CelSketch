@@ -46,7 +46,32 @@ async function remove(id:string) {
     return req;
   });
 }
+const failedCopies = new Set<string>();
+const copies = new Map<string, Promise<void>>();
+
+export async function flushRecording() {
+  while (copies.size) await Promise.all(copies.values());
+}
+
+function copyFrames(source: string, id: string) {
+  return transaction('readwrite', os => {
+    const req = os.index('reel').openCursor(source);
+    req.onsuccess = () => {
+      const cursor = req.result;
+      if (!cursor) return;
+      try {
+        os.add({ id, blob: cursor.value.blob });
+        cursor.continue();
+      } catch {
+        os.transaction.abort();
+      }
+    };
+    return req;
+  });
+}
+
 export async function appendFrame(id:string,blob:Blob){
+  if (copies.has(id)) await copies.get(id);
   if(!Array.from(reels.values()).some(r=>r.id===id))return;
   try {
     await transaction('readwrite',os=>os.add({id,blob}));
@@ -57,6 +82,7 @@ export async function appendFrame(id:string,blob:Blob){
   }
 }
 export async function openReel(){
+  await flushRecording();
   const id=currentReel();
   if(!id) throw Error('Cena indisponível');
   const keys=await transaction('readonly',os=>os.index('reel').getAllKeys(id));
@@ -68,6 +94,7 @@ export async function openReel(){
 }
 export type ReelSource=Awaited<ReturnType<typeof openReel>>;
 export async function deleteReel(){
+  await flushRecording();
   const s=store.getState();
   const reel=reels.get(s.activeSceneId);
   if(!reel)return;
@@ -113,33 +140,40 @@ export function watchRecordings(){
         const to=tab.id===s.activeSceneId?s.projectPath:tab.path;
         if(!to || from===to)continue;
         if(from){
-          // Queue the snapshot before later writes. Copy one JPEG at a time.
-          const source=target.id;
-          const id=crypto.randomUUID();
-          void transaction('readwrite',os=>{
-            const req=os.index('reel').openCursor(source);
-            req.onsuccess=()=>{
-              const cursor=req.result;
-              if(cursor){
-                os.add({id,blob:cursor.value.blob});
-                cursor.continue();
-              }
-            };
-            return req;
-          }).catch(()=>{
-            if(currentReel()===id)activate();
-            fail();
-          });
-          target.id=id;
+          const source = target.id;
+          const next = { id: crypto.randomUUID(), enabled: target.enabled };
+          reels.set(tab.id, next);
+          const copy = async () => {
+            try {
+              const prior = copies.get(source);
+              if (prior) await prior;
+              if (failedCopies.has(source)) throw Error('Source recording unavailable');
+              await copyFrames(source, next.id);
+              if (save(to, next)) return;
+            } catch {
+              fail();
+            }
+            failedCopies.add(next.id);
+            if (reels.get(tab.id) === next) {
+              reels.delete(tab.id);
+              if (store.getState().activeSceneId === tab.id) activate();
+            }
+            await remove(next.id).catch(console.error);
+          };
+          copies.set(next.id, copy().finally(() => {
+            copies.delete(next.id);
+            if (!copies.size) failedCopies.clear();
+          }));
+          continue;
         }
         save(to,target);
       }
     }
     if(s.activeSceneId!==p.activeSceneId){activate();return}
     const reel=reels.get(s.activeSceneId);
-    if(reel && s.timelapseRecording!==p.timelapseRecording){
+    if(reel && reel.enabled!==s.timelapseRecording && s.timelapseRecording!==p.timelapseRecording){
       reel.enabled=s.timelapseRecording;
-      save(s.projectPath,reel);
+      if (!copies.has(reel.id)) save(s.projectPath,reel);
     }
   });
 }

@@ -2,13 +2,13 @@
 const {app,BrowserWindow}=require('electron');
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const ts=require('typescript');
-const profile=fs.mkdtempSync(path.join(os.tmpdir(),'ribbon-test-'));
+const profile=process.env.CELSKETCH_TEST_PROFILE||fs.mkdtempSync(path.join(os.tmpdir(),'ribbon-test-'));
 app.setPath('userData',profile);
 app.setPath('sessionData',profile);
 app.commandLine.appendSwitch('disable-renderer-backgrounding');
 const file='src/utils/pressureInk.ts';
 process.chdir(path.resolve(__dirname,'..'));
-const base=require('node:child_process').execFileSync('git',['show',(process.argv[2]||'4888e27')+':'+file],{encoding:'utf8'});
+const base=process.argv[2]?require('node:child_process').execFileSync('git',['show',process.argv[2]+':'+file],{encoding:'utf8'}):fs.readFileSync('scripts/fixtures/ribbon-baseline.ts.txt','utf8');
 const current=fs.readFileSync(file,'utf8');
 const sources={};
 for(const name of ['brushGeometry','responseCurve','brushProgram']){

@@ -16,6 +16,7 @@ import {
   type RefItem
 } from './reference/types';
 import { RefGifCard } from './reference/RefGifCard';
+import { createReferenceVideos, embeddedVideoLimit } from './reference/referenceVideos';
 import { RefVideoCard } from './reference/RefVideoCard';
 import { RefToolbar } from './reference/RefToolbar';
 import { RefGroupFrame } from './reference/RefGroupFrame';
@@ -109,7 +110,12 @@ const ReferenceBoard: React.FC<{ standalone: boolean }> = ({ standalone }) => {
   const pickedTimerRef = useRef<number | null>(null);
   const toastTimerRef = useRef<number | null>(null);
   const activeCleanupRef = useRef<(() => void) | null>(null);
-  const internalClipboardRef = useRef<{ items: RefItem[]; groups: RefGroup[] } | null>(null);
+  const [videos] = useState(createReferenceVideos);
+  const internalClipboardRef = useRef<{
+    items: RefItem[]; groups: RefGroup[]; files: Map<string, File>
+  } | null>(null);
+  useEffect(() => videos.reset, [videos]);
+  useEffect(() => videos.sync(items), [videos, items]);
   const hydratedRef = useRef(false);
   const incomingRef = useRef<PersistedBoardState | null>(null);
   const lastPushedJsonRef = useRef<string>('');
@@ -156,6 +162,7 @@ const ReferenceBoard: React.FC<{ standalone: boolean }> = ({ standalone }) => {
     activeCleanupRef.current?.();
     setLinkFrom(null);setBoardTool("select");
     boardVersion.current++;
+    videos.reset();
     pendingSaveRef.current = null;
     const nextItems = Array.isArray(parsed?.items)
       ? parsed!.items.filter((it) => !it.src || !it.src.startsWith('blob:'))
@@ -176,7 +183,7 @@ const ReferenceBoard: React.FC<{ standalone: boolean }> = ({ standalone }) => {
     incomingRef.current = { items: nextItems, groups: nextGroups, grayscale: nextGray, view };
     lastPushedJsonRef.current = JSON.stringify(incomingRef.current);
     hydratedRef.current = true;
-  }, []);
+  }, [videos]);
 
   // Embedded mode: bind 1:1 with the active scene's `referenceBoard` in Zustand (each .celsketch file has its own board!)
   useEffect(() => {
@@ -463,38 +470,19 @@ const ReferenceBoard: React.FC<{ standalone: boolean }> = ({ standalone }) => {
     showToast('Imagem indisponível. Tente copiar e colar com Ctrl+V.');
   }
 
-  const addVideoSrc = useCallback(
-    (src: string, name?: string) => {
-      const v = document.createElement('video');
-      v.preload = 'metadata';
-      v.onloadedmetadata = () => {
-        const vw = v.videoWidth || 320;
-        const vh = v.videoHeight || 180;
-        const maxDim = 340;
-        const scale = Math.min(1, maxDim / Math.max(1, vw, vh));
-        const w = Math.max(140, Math.round(vw * scale));
-        const h = Math.max(96, Math.round(vh * scale));
-        setItems((prev) => {
-          const pos = getSpawnPos(prev.length);
-          const item: RefItem = {
-            id: `ref-vid-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-            kind: 'video',
-            src,
-            name,
-            x: pos.x,
-            y: pos.y,
-            w,
-            h
-          };
-          setSelectedIds([item.id]);
-          return [...prev, item];
-        });
-      };
-      v.onerror = () => showToast('Formato de vídeo não suportado');
-      v.src = src;
-    },
-    [getSpawnPos, showToast]
-  );
+  const addVideo = useCallback((file: File) => {
+    const version = boardVersion.current;
+    videos.load(file, ({ src, width, height }) => {
+      const scale = Math.min(1, 340 / Math.max(width, height));
+      const id = `ref-vid-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      setItems(prev => version !== boardVersion.current ? prev : [...prev, {
+        id, kind: 'video', src, name: file.name, ...getSpawnPos(prev.length),
+        w: Math.max(140, Math.round(width * scale)),
+        h: Math.max(96, Math.round(height * scale))
+      }]);
+      setSelectedIds([id]);
+    }, () => showToast('Formato de vídeo não suportado'));
+  }, [videos, getSpawnPos, showToast]);
 
   const addTextNote = useCallback(
     (initialText = 'Nova nota de referência...\n(Duplo clique para editar)') => {
@@ -533,14 +521,8 @@ const ReferenceBoard: React.FC<{ standalone: boolean }> = ({ standalone }) => {
         const isImage = file.type.startsWith('image/');
 
         if (isVideo) {
-          if (file.size <= 14 * 1024 * 1024) {
-            const reader = new FileReader();
-            reader.onload = () => {
-              if (typeof reader.result === 'string') addVideoSrc(reader.result, file.name);
-            };
-            reader.readAsDataURL(file);
-          } else {
-            addVideoSrc(URL.createObjectURL(file), file.name);
+          addVideo(file);
+          if (file.size > embeddedVideoLimit) {
             showToast('Vídeo acima de 14 MB · disponível apenas nesta sessão');
           }
         } else if (isGif) {
@@ -558,7 +540,7 @@ const ReferenceBoard: React.FC<{ standalone: boolean }> = ({ standalone }) => {
         }
       }
     },
-    [addMediaDataUrl, addVideoSrc]
+    [addMediaDataUrl, addVideo, showToast]
   );
 
   const groupSelected = useCallback(() => {
@@ -592,11 +574,12 @@ const ReferenceBoard: React.FC<{ standalone: boolean }> = ({ standalone }) => {
     const usedGroupIds = new Set(chosen.map((it) => it.groupId).filter(Boolean));
     const chosenGroups = groupsRef.current.filter((g) => usedGroupIds.has(g.id));
     internalClipboardRef.current = {
+      files: videos.copy(chosen),
       items: chosen.map((it) => ({ ...it })),
       groups: chosenGroups.map((g) => ({ ...g }))
     };
     showToast(`Copiado (${chosen.length} ${chosen.length === 1 ? 'item' : 'itens'})`);
-  }, [showToast]);
+  }, [showToast, videos]);
 
   const pasteInternalItems = useCallback(() => {
     const clip = internalClipboardRef.current;
@@ -614,9 +597,11 @@ const ReferenceBoard: React.FC<{ standalone: boolean }> = ({ standalone }) => {
       y: Math.round(it.y + 26),
       groupId: it.groupId ? groupIdMap.get(it.groupId) || null : null
     }));
+    videos.paste(clonedItems, clip.files);
     const ids=new Map(clip.items.map((it,i)=>[it.id,clonedItems[i].id]));
     for(const it of clonedItems)if(it.links)it.links=it.links.map(id=>ids.get(id)).filter((id):id is string=>!!id);
     internalClipboardRef.current = {
+      files: videos.copy(clonedItems),
       items: clonedItems.map((it) => ({ ...it })),
       groups: clonedGroups.map((g) => ({ ...g }))
     };
@@ -625,7 +610,7 @@ const ReferenceBoard: React.FC<{ standalone: boolean }> = ({ standalone }) => {
     setSelectedIds(clonedItems.map((it) => it.id));
     showToast(`Colado (${clonedItems.length} ${clonedItems.length === 1 ? 'item' : 'itens'})`);
     return true;
-  }, [showToast]);
+  }, [showToast, videos]);
 
   const fitItems = useCallback((cur: RefItem[]) => {
     const board = boardRef.current;

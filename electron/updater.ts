@@ -287,55 +287,53 @@ function buildReleaseResult(
     publishedAt: String(data.published_at || data.publishedAt || ''),
     htmlUrl: String(data.html_url || data.htmlUrl || `https://github.com/${GITHUB_OWNER}/${GITHUB_REPO}/releases/tag/v${latestVersion}`),
     assetName: asset?.name || null,
-    assetUrl: asset?.browser_download_url || null,
+    assetUrl: assetSha256 ? asset?.browser_download_url || null : null,
     assetSize: Number(asset?.size) || 0,
     assetSha256
   };
 }
 
+// Only the main process can associate a release asset with its expected digest.
+let checkedAsset: Pick<UpdateCheckResult, 'assetUrl' | 'assetName' | 'assetSha256'> | null = null;
+let verifiedFile: { path: string; digest: string } | null = null;
+
 export async function checkForUpdates(): Promise<UpdateCheckResult> {
+  const result = await resolveRelease();
+  checkedAsset = result.updateAvailable && result.assetSha256 ? {
+    assetUrl: result.assetUrl, assetName: result.assetName, assetSha256: result.assetSha256
+  } : null;
+  return result;
+}
+
+async function resolveRelease(): Promise<UpdateCheckResult> {
   const currentVersion = app.getVersion();
   const installMode = detectInstallMode();
 
-  // Tier 1: Direct GitHub Releases CDN manifest (`latest.json`) — UNLIMITED requests, ZERO API rate limit!
+  let legacy: UpdateCheckResult | undefined;
   try {
     const manifest = await fetchJson(LATEST_MANIFEST_URL, 10000);
     if (manifest && (manifest.version || manifest.tag_name || manifest.tag)) {
-      return buildReleaseResult(manifest, currentVersion, installMode);
+      legacy = buildReleaseResult(manifest, currentVersion, installMode);
+      if (!legacy.updateAvailable || legacy.assetSha256) return legacy;
     }
   } catch {
-    // Fall through to Tier 2 (web redirect) if latest.json isn't present
+    // Older releases may have no manifest.
   }
 
-  // Tier 2: GitHub web redirect (`releases/latest` -> `releases/tag/vX.Y.Z`) — ALSO ZERO API rate limit!
-  try {
-    const tag = await fetchLatestTagViaRedirect(10000);
-    const ver = tag.replace(/^v/i, '');
-    if (ver) {
-      const base = `https://github.com/${GITHUB_OWNER}/${GITHUB_REPO}/releases/download/${encodeURIComponent(tag)}`;
-      const syntheticData = {
-        tag_name: tag,
-        name: `CelSketch v${ver}`,
-        body: `Nova versão CelSketch v${ver} disponível no GitHub Releases.`,
-        published_at: '',
-        html_url: `https://github.com/${GITHUB_OWNER}/${GITHUB_REPO}/releases/tag/${encodeURIComponent(tag)}`,
-        assets: [
-          { name: 'celsketch-app.asar', browser_download_url: `${base}/celsketch-app.asar`, size: 0 },
-          { name: `CelSketch.Setup.${ver}.exe`, browser_download_url: `${base}/CelSketch.Setup.${ver}.exe`, size: 0 },
-          { name: `CelSketch.${ver}.exe`, browser_download_url: `${base}/CelSketch.${ver}.exe`, size: 0 }
-        ]
-      };
-      return buildReleaseResult(syntheticData, currentVersion, installMode);
-    }
-  } catch {
-    // Fall through to Tier 3 (GitHub REST API)
-  }
-
-  // Tier 3: Legacy GitHub REST API fallback
+  // Fetch a complete asset from GitHub. Never attach a digest to a guessed URL.
   try {
     const data = await fetchJson(API_LATEST_URL, 12000);
-    return buildReleaseResult(data, currentVersion, installMode);
+    const api = buildReleaseResult(data, currentVersion, installMode);
+    if (legacy && compareSemver(api.latestVersion, legacy.latestVersion) < 0) return legacy;
+    return api;
   } catch (err: any) {
+    if (legacy) return legacy;
+    try {
+      const tag = await fetchLatestTagViaRedirect(10000);
+      return buildReleaseResult({ tag_name: tag, assets: [] }, currentVersion, installMode);
+    } catch {
+      // Preserve the API error if the notification-only fallback also failed.
+    }
     const msg =
       err?.code === 'ENOTFOUND' || err?.code === 'EAI_AGAIN' || err?.code === 'ENETUNREACH'
         ? 'Sem conexão com a internet. Você pode abrir o CelSketch normalmente.'
@@ -379,7 +377,13 @@ export async function downloadUpdate(
   expectedSha256: string | null,
   onProgress: (p: DownloadProgress) => void
 ): Promise<DownloadResult> {
+  const digest = checkedAsset?.assetSha256;
+  if (!digest || !checkedAsset || checkedAsset.assetUrl !== assetUrl || checkedAsset.assetName !== assetName ||
+      typeof expectedSha256 !== 'string' || expectedSha256.toLowerCase() !== digest) {
+    return { ok: false, error: 'SHA-256 ausente ou diferente do publicado. Verifique as atualizações novamente.' };
+  }
   cancelActiveDownload();
+  verifiedFile = null;
   const myToken = ++activeDownloadToken;
   const isCanceled = () => myToken !== activeDownloadToken;
 
@@ -390,12 +394,17 @@ export async function downloadUpdate(
   const safeName = /\.asar$/i.test(rawSafeName) ? `${rawSafeName}-pkg` : rawSafeName;
   const finalPath = path.join(updatesDir, safeName);
   const partPath = `${finalPath}.${myToken}.part`;
+  const verified = (): DownloadResult => {
+    if (isCanceled()) return { ok: false, canceled: true };
+    verifiedFile = { path: finalPath, digest };
+    return { ok: true, filePath: finalPath, sha256Verified: true };
+  };
 
   // If already downloaded and SHA-256 matches, reuse immediately!
-  if (expectedSha256 && rawFs.existsSync(finalPath)) {
+  if (rawFs.existsSync(finalPath)) {
     try {
       const existingHash = await computeFileSha256(finalPath);
-      if (existingHash === expectedSha256.toLowerCase()) {
+      if (existingHash === digest) {
         const stat = await fsp.stat(finalPath);
         onProgress({
           percent: 100,
@@ -404,7 +413,7 @@ export async function downloadUpdate(
           speedBytesPerSec: 0,
           stage: 'verifying'
         });
-        return { ok: true, filePath: finalPath, sha256Verified: true };
+        return verified();
       }
     } catch {
       // proceed with fresh download
@@ -548,17 +557,13 @@ export async function downloadUpdate(
                 stage: 'verifying'
               });
               const digestHex = hash.digest('hex').toLowerCase();
-              let sha256Verified = false;
-              if (expectedSha256) {
-                if (digestHex !== expectedSha256.toLowerCase()) {
-                  cleanupPart();
-                  finishWith({
-                    ok: false,
-                    error: 'Falha na verificação de integridade (SHA-256). Tente baixar novamente.'
-                  });
-                  return;
-                }
-                sha256Verified = true;
+              if (digestHex !== digest) {
+                cleanupPart();
+                finishWith({
+                  ok: false,
+                  error: 'Falha na verificação de integridade (SHA-256). Tente baixar novamente.'
+                });
+                return;
               }
               try {
                 if (rawFs.existsSync(finalPath)) await fsp.unlink(finalPath);
@@ -584,7 +589,7 @@ export async function downloadUpdate(
                   // ignore
                 }
               }
-              finishWith({ ok: true, filePath: finalPath, sha256Verified });
+              finishWith(verified());
             } catch (err: any) {
               cleanupPart();
               finishWith({ ok: false, error: err?.message || 'Erro ao finalizar arquivo baixado.' });
@@ -706,6 +711,13 @@ export async function installDownloadedUpdate(
 ): Promise<{ ok: boolean; error?: string }> {
   if (!downloadedFilePath || !rawFs.existsSync(downloadedFilePath)) {
     return { ok: false, error: 'Arquivo de atualização não encontrado.' };
+  }
+  // The editor may remain open for hours between download and installation.
+  const file = verifiedFile;
+  if (!file || file.path !== downloadedFilePath ||
+      await computeFileSha256(downloadedFilePath).catch(() => null) !== file.digest ||
+      verifiedFile !== file) {
+    return { ok: false, error: 'Integridade do arquivo não confirmada (SHA-256). Baixe a atualização novamente.' };
   }
 
   if (process.platform !== 'win32') {

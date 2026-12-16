@@ -51,8 +51,8 @@ export async function exportPngSequence(
 
   const images=exportImages();
   try {
-    await images.preload(layers,sFrame,eFrame);
     for (let f = sFrame; f <= eFrame; f++) {
+      await images.prepareFrame(layers, f);
       onProgress?.(`Exportando PNG ${f}/${eFrame}...`);
       renderFrameToCanvas(offscreen, layers, f, width, height, typeof transparentBg==='function' ? transparentBg(f) : transparentBg ? null : '#ffffff', true, postProcess);
       const dataUrl = withPngDensity(offscreen.toDataURL('image/png'), dpi);
@@ -358,8 +358,8 @@ export async function exportGifAnimation(
 
   const images=exportImages();
   try {
-    await images.preload(layers,sFrame,eFrame);
     for (let f = sFrame; f <= eFrame; f += frameStep) {
+      await images.prepareFrame(layers, f);
       onProgress?.(`Codificando GIF frame ${f}/${eFrame} (${profile.gifW}×${profile.gifH})...`);
       renderFrameToCanvas(srcCanvas, layers, f, width, height, '#ffffff', true, postProcess);
       gctx.clearRect(0, 0, gifW, gifH);
