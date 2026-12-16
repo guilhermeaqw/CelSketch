@@ -123,9 +123,22 @@ async function check(store, mount, flushSync, composition) {
   repaint({ layers: withNext, currentFrame: 2 }, 'previous drawing');
   repaint({ currentFrame: 1, onionSkin: false, hsvPreview: { h: 60, s: 0, v: 0 } }, 'color preview');
   const stack = store.getState().layers;
-  for (const flag of [{ maskLayerId: 'layer11' }, { clippingMask: true }]) {
-    repaint({ hsvPreview: null, layers: stack.map((l, i) => i === 3 ? { ...l, ...flag } : l) }, JSON.stringify(flag));
-  }
+  const marked = flag => stack.map((l, i) => i === 3 ? { ...l, ...flag } : l);
+  repaint({ hsvPreview: null, layers: marked({ maskLayerId: 'layer11' }) }, 'layer mask');
+  const beforeClip = draws;
+  update({ layers: marked({ clippingMask: true }) });
+  expect(draws > beforeClip, 'clip edit skipped');
+  const clipped = pixels();
+  const held = draws;
+  select('layer3');
+  select('layer7');
+  expect(draws === held && pixels() === clipped, 'clipped selection changed the canvas');
+  update({ layers: stack.map((l, i) => i === 4 ? { ...l, type: 'folder', visible: false } : l) });
+  const folderPixels = pixels();
+  const folderDraws = draws;
+  select('layer4');
+  select('layer7');
+  expect(draws === folderDraws && pixels() === folderPixels, 'folder selection changed the canvas');
   update({ layers: stack });
   const start = draws;
   update({ activeLayerId: 'layer8', zoom: 0.8 });

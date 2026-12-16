@@ -158,16 +158,18 @@ export function useStagePaint({
     scene.graphics,
     selection.selectionPolys
   ]);
+  // Clipping depends on stack order, not the active drawing. Only reuse the finished image.
   const independentStack = useMemo(() => scene.layers.every(layer =>
-    !layer.maskLayerId && !layer.clippingMask && !layer.adjustment
+    !layer.maskLayerId && !layer.adjustment
   ), [scene.layers]);
   useEffect(() => {
+    const targetType = scene.layers.find(layer => layer.id === scene.activeLayerId)?.type;
     const stableDrawing = independentStack && !scene.lightTable && !hasOnion && !scene.isPlaying &&
       !scene.hsvPreview && !scene.levelsPreview && !scene.blurPreview && !bucket.bucketMask &&
       !gesture.isDrawing && !gesture.isPanning && !transformState.transformActive &&
       !scene.cropMode && !selection.lassoClosed && !selection.lassoPoints.length &&
       !selection.lassoCursor && !ruler.ellipseRuler.guide &&
-      scene.layers.find(layer => layer.id === scene.activeLayerId)?.type === 'drawing';
+      (targetType === 'drawing' || targetType === 'folder');
 
     const paintStage = (snapshot?: (canvas: HTMLCanvasElement) => void, layerSwitch = false) => {
       // An incomplete paint must never certify the canvas for another switch.

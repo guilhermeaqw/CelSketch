@@ -69,3 +69,11 @@ As setas representam o fluxo de responsabilidades. Interfaces tipadas devem sepa
 5. **Interface.** Extrair uma ferramenta por vez do CanvasStage e separar régua, seleção, comandos e desenho da timeline. Comparar mesmos projetos e dispositivos. Conferir teclado, caneta, temas e modo de foco.
 
 Cada etapa deve poder ser revertida separadamente. Abrir, editar, salvar e exportar o mesmo projeto de referência em ambas as versões. A arquitetura alvo inclui etapas futuras. A auditoria estática não comprova ganho de desempenho.
+
+## Metas de resposta para toda mudança interativa
+
+- A 60 Hz há 16,67 ms por quadro. Mirar até 10 ms de trabalho do aplicativo no p95. A 120 Hz há 8,33 ms. Mirar até 5 ms no p95. Melhorar sempre que possível.
+- Preservar a duração e o acabamento das animações. Dar retorno no próximo quadro sem bloquear a entrada durante a transição. Para ações demoradas, medir também o tempo até terminar.
+- Medir separadamente processamento do evento, intervalo entre quadros e tempo até a primeira resposta visível. Dois callbacks de animação não medem a apresentação física.
+- Comparar antes e depois na mesma máquina, com e sem aceleração, a frio e após uso prolongado. Registrar mediana, p95, pior pausa, quadros perdidos, memória e fidelidade visual.
+- Incluir caneta e mouse, zoom, navegação, painéis, animação e seleção de camadas com pastas e recortes. Distinguir entrada simulada de caneta física. Investigar regressões mesmo dentro das metas.

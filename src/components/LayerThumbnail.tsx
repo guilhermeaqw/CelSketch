@@ -72,6 +72,7 @@ function DrawingThumbnail({ layer }: { layer: DrawingLayer }) {
     // Only pixels change on pen-up. Subscribe while visible and paint the latest
     // immutable stroke list once per frame, without a React render per edit.
     let previous: { strokes: Stroke[]; width: number; height: number; infinite: boolean } | undefined;
+    let partial: (NonNullable<typeof previous> & { next: number }) | undefined;
     let unsubscribe: (() => void) | undefined;
     let request: number | null = null;
     const pending = new Set<HTMLImageElement>();
@@ -85,17 +86,20 @@ function DrawingThumbnail({ layer }: { layer: DrawingLayer }) {
     }
     const paint = () => {
       request = null;
-      detachImages();
       const ctx = el.getContext('2d');
       if (!ctx) return;
       const state = useHarmonyStore.getState();
       const { canvasWidth: width, canvasHeight: height, infiniteCanvas: infinite } = state;
       const strokes = strokesFor(state);
+      const resume = partial && partial.strokes === strokes && partial.width === width &&
+        partial.height === height && partial.infinite === infinite && !pending.size ? partial.next : 0;
+      partial = undefined;
       const last = previous;
       // Immutable stroke lists allow appending only new marks between edits.
       const append = last && last.width === width && last.height === height && last.infinite === infinite && strokes &&
         last.strokes.length <= strokes.length && last.strokes.every((st, i) => strokes[i] === st);
-      if (!append) ctx.clearRect(0, 0, el.width, el.height);
+      detachImages();
+      if (!append && !resume) ctx.clearRect(0, 0, el.width, el.height);
       previous = undefined;
       if (!strokes?.length || !width || !height) return;
       const scale = Math.min(el.width / width, el.height / height);
@@ -106,7 +110,7 @@ function DrawingThumbnail({ layer }: { layer: DrawingLayer }) {
       ctx.rect(0, 0, width, height);
       ctx.clip();
       // A long pressure stroke otherwise builds the entire opacity field twice.
-      const live = !infinite && strokes[strokes.length - 1].points.length > 100 && currentLayer(state.layers, id);
+      const live = !resume && !infinite && currentLayer(state.layers, id);
       const source = live && thumbnailSource(id, getEffectiveCelSourceFrame(live, state.currentFrame), strokes, width, height);
       if (source) {
         if (append) ctx.clearRect(0, 0, width, height);
@@ -116,7 +120,9 @@ function DrawingThumbnail({ layer }: { layer: DrawingLayer }) {
         return;
       }
       const view = infinite ? viewportLayer(ctx.getTransform(),width,height,{x:0,y:0,rotation:0,scale:1}) : null;
-      for (let i = append ? last.strokes.length : 0; i < strokes.length; i++) {
+      // Yield between marks when a scrolled row has no resident bitmap.
+      const until = performance.now() + 1;
+      for (let i = append ? last.strokes.length : resume; i < strokes.length; i++) {
         const st = strokes[i];
         if (st.tool === 'image' && st.imageDataUrl) {
           const img = getCachedImage(st.imageDataUrl);
@@ -128,6 +134,12 @@ function DrawingThumbnail({ layer }: { layer: DrawingLayer }) {
         }
         if (view) view.paint(ctx,st);
         else renderStroke(ctx, st);
+        if (i + 1 < strokes.length && !pending.size && performance.now() >= until) {
+          partial = { strokes, width, height, infinite, next: i + 1 };
+          ctx.restore();
+          schedule();
+          return;
+        }
       }
       ctx.restore();
       if (!pending.size) previous = { strokes, width, height, infinite };
