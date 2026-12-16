@@ -1,3 +1,4 @@
+import { layerClips } from './layerClips';
 import { layerTree } from '../store/layerMove';
 import { LayerAdjustments } from './LayerAdjustments';
 import { useLayerDrag } from './useLayerDrag';
@@ -29,6 +30,7 @@ export const IllustrationShelf = memo(function IllustrationShelf() {
   const [adjustId, setAdjustId] = useState<string | null>(null);
   const [editing,setEditing] = useState<string | null>(null);
   const selectedIds = useHarmonyStore(s=>s.selectedLayerIds);
+  const clips = useMemo(() => layerClips(layers), [layers]);
   const names = useMemo(()=>new Map(layers.map(l=>[l.id,l.name])),[layers]);
   const selectedSet = useMemo(()=>new Set(selectedIds),[selectedIds]);
   const selected = layers.filter(l=>selectedSet.has(l.id) || l.id===activeId);
@@ -53,7 +55,7 @@ export const IllustrationShelf = memo(function IllustrationShelf() {
         {Object.entries(blendModes).map(([id,name])=><option key={id} value={id}>{name}</option>)}
       </select>
       <label className="layer-opacity" title="Opacidade da camada">
-        <input aria-label="Opacidade da camada" type="range" min={0} max={100}
+        <input aria-label="Opacidade da camada" type="range" style={{'--layer-level':Math.round(active.opacity*100)+'%'} as CSSProperties} min={0} max={100}
           disabled={selected.some(l=>l.type==='camera')} value={Math.round(active.opacity*100)}
           onChange={e=>actions.setSelectedLayersOpacity(+e.target.value/100)}/>
         <output>{selected.every(l=>l.opacity===active.opacity)?Math.round(active.opacity*100)+'%':'—'}</output>
@@ -68,6 +70,7 @@ export const IllustrationShelf = memo(function IllustrationShelf() {
       {activeIndex >= 0 && <i className="layer-highlight" style={{'--active-index':activeIndex} as CSSProperties} aria-hidden="true"/>}
       {rows.map(({layer,depth}) => <LayerEntry key={layer.id} layer={layer} depth={depth}
         active={layer.id===activeId} selected={selectedSet.has(layer.id)} editing={editing===layer.id}
+        clipBase={layer.clippingMask ? clips.byChild.get(layer.id)?.name ?? null : undefined}
         maskName={layer.maskLayerId ? names.get(layer.maskLayerId) : undefined} canSelect={canSelect}
         beginMove={editing===null?beginMove:undefined} setEditing={setEditing} setAdjustId={setAdjustId}/>)}
     </div></div>
@@ -81,6 +84,7 @@ interface EntryProps {
   active: boolean;
   selected: boolean;
   editing: boolean;
+  clipBase?: string | null;
   maskName?: string;
   canSelect: boolean;
   beginMove?: ReturnType<typeof useLayerDrag>;
@@ -89,8 +93,9 @@ interface EntryProps {
 }
 
 // Keep the unchanged controls and thumbnails mounted across selection changes.
-const LayerEntry = memo(function LayerEntry({layer,depth,active,selected,editing,maskName,canSelect,beginMove,setEditing,setAdjustId}: EntryProps) {
+const LayerEntry = memo(function LayerEntry({layer,depth,active,selected,editing,maskName,clipBase,canSelect,beginMove,setEditing,setAdjustId}: EntryProps) {
   const actions = useHarmonyStore.getState();
+  const clipLabel = clipBase === undefined ? '' : clipBase === null ? 'Sem base' : 'Base · ' + clipBase;
   const select = (id:string,e:React.MouseEvent)=>actions.toggleSelectLayer(id,e.ctrlKey||e.metaKey,e.shiftKey);
   function rename(id:string,name:string) {
     if (name.trim()) actions.renameLayer(id,name.trim());
@@ -119,7 +124,7 @@ const LayerEntry = memo(function LayerEntry({layer,depth,active,selected,editing
             title={layer.alphaLock?'Destravar alfa':'Travar alfa'} aria-label={'Travar alfa · '+layer.name}
             onClick={()=>actions.toggleLayerAlphaLock(layer.id)}><Shield size={14}/></button>
           <button className="icon-btn layer-quick" aria-pressed={!!layer.clippingMask}
-            title={layer.clippingMask?'Remover máscara de recorte':'Máscara de recorte'} aria-label={'Máscara de recorte · '+layer.name}
+            title={layer.clippingMask?clipLabel+' · Remover máscara de recorte':'Máscara de recorte'} aria-label={'Máscara de recorte · '+layer.name}
             onClick={()=>actions.toggleLayerClippingMask(layer.id)}><CornerDownRight size={14}/></button>
         </>}
         <button className="icon-btn layer-trash"
@@ -129,6 +134,6 @@ const LayerEntry = memo(function LayerEntry({layer,depth,active,selected,editing
           onClick={e=>{e.stopPropagation();actions.deleteLayer(layer.id)}}><Trash2 size={14}/></button>
         {editing?<input className="layer-name-input" aria-label="Nome da camada" autoFocus defaultValue={layer.name} onFocus={e=>e.target.select()}
           onBlur={e=>rename(layer.id,e.target.value)} onKeyDown={e=>{e.stopPropagation();if(e.key==='Escape'){e.currentTarget.value=layer.name;setEditing(null);}if(e.key==='Enter')e.currentTarget.blur();}}/>:
-          <button className="layer-name" title={layer.name + (layer.adjustment ? ' · Duplo clique para editar o ajuste · Alt + duplo clique para renomear' : ' · Duplo clique para renomear')} aria-pressed={selected} onClick={e=>select(layer.id,e)} onDoubleClick={e=>layer.adjustment && !layer.locked && !e.altKey ? setAdjustId(layer.id) : setEditing(layer.id)}>{layer.name}</button>}
+          <button className="layer-name" title={layer.name + (clipLabel ? " · " + clipLabel : "") + (layer.adjustment ? ' · Duplo clique para editar o ajuste · Alt + duplo clique para renomear' : ' · Duplo clique para renomear')} aria-pressed={selected} onClick={e=>select(layer.id,e)} onDoubleClick={e=>layer.adjustment && !layer.locked && !e.altKey ? setAdjustId(layer.id) : setEditing(layer.id)}><span>{layer.name}</span>{clipLabel && <small className="layer-base" data-base={clipBase ? '↳ ' + clipBase : clipLabel} aria-label={clipLabel}/>}</button>}
       </div>;
 });

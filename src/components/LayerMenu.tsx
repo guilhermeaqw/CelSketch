@@ -1,3 +1,4 @@
+import { EmptyLayers } from './EmptyLayers';
 import { useRef, useState } from 'react';
 import { SlidersHorizontal, Copy, FolderPlus, FolderMinus, Eye, Lock, Trash2, MoreHorizontal } from 'lucide-react';
 import { useHarmonyStore } from '../store/useHarmonyStore';
@@ -70,6 +71,7 @@ export function LayerMenu({adjust, active, selected, size, resize}: {
         </select></label>
       </>}
       <hr/>
+      {open && <EmptyLayers close={close}/>}
       <label>Miniatura<select value={size} onChange={e=>resize(Number(e.target.value))}>
         {sizes.map((name,i)=><option key={name} value={i}>{name}</option>)}
       </select></label>

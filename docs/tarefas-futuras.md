@@ -13,8 +13,6 @@
 - [ ] Criar pincel a partir de camada ou seleção e organizar pontas por textura.
 - [ ] Simplificar a lateral de pincéis, propriedades e cor. Ampliar editor, usar ícone para nós e tirar texto e pincéis irrelevantes da borracha.
 - [ ] Revisar pistas visuais de interação e permitir configurar atalhos e favoritos da roda pelo botão direito.
-- [ ] Listar camadas vazias sob demanda e mostrar a base do recorte na própria linha.
-- [ ] Prioridade após modularização — usar o gradiente azul e roxo do CelSketch na seleção e nos controles ativos de Camadas, com contraste discreto nos dois temas.
 - [ ] Usar miniaturas quadradas, seleção discreta e menu de contexto para alternar conteúdo ou tela inteira. Expor duplicar e retirar reticências.
 - [ ] Excluir pasta com conteúdo e separar Desagrupar, avaliando Ctrl+U sem conflito com ajustes.
 - [ ] Restringir preenchimento inteligente ao laço ou pincel.
@@ -95,6 +93,9 @@
 ---
 
 ## Concluídas
+
+- [x] Mostrar a base do recorte na linha e localizar camadas sem conteúdo em todos os quadros.
+- [x] Aplicar o gradiente azul e roxo na seleção e nos controles de Camadas nos dois temas.
 
 - [x] Modularizar os arquivos acima de 300 linhas e validar o limite na auditoria e nos testes.
 

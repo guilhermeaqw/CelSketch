@@ -24,6 +24,35 @@ async function dense(store, mount, composition, measure, project) {
   const report = { count, recompositions: draws - count, click, dispatch };
   if (!count) throw Error('missing scene');
   report.changed = canvas.toDataURL() !== before;
+  const layer = project.layers.find(l => l.type === 'drawing' && !l.adjustment);
+  const row = (id, patch) => ({ ...layer, id, name: id, frames: {}, parentId: undefined,
+    background: false, clippingMask: false, ...patch });
+  const wait = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  store.setState({
+    activeLayerId: 'clip', selectedLayerIds: ['clip'],
+    layers: [
+      row('clip', { clippingMask: true, frames: { 2: [{}] } }),
+      row('base', { visible: false, frames: { 2: [{}] } }),
+      row('folder', { type: 'folder', collapsed: true }),
+      row('empty', { parentId: 'folder' }),
+      row('paper', { background: true })
+    ]
+  });
+  await wait();
+  const panel = document.querySelector('.panel-layers');
+  if (panel.querySelector('.layer-base')?.dataset.base !== '↳ base') throw Error('hidden clipping base');
+  panel.querySelector('[aria-controls=layer-options]').click();
+  await wait();
+  panel.querySelector('#layer-options button[aria-expanded]').click();
+  await wait();
+  const results = panel.querySelectorAll('.layer-empty-list button');
+  if (results.length !== 1 || results[0].textContent !== 'empty') throw Error('empty layer list');
+  results[0].click();
+  await wait();
+  if (store.getState().activeLayerId !== 'empty' || !panel.querySelector('[data-move-layer="empty"]')) {
+    throw Error('empty layer not revealed');
+  }
+  report.layerPanel = 'passed';
   return report;
 }
 
@@ -243,7 +272,7 @@ if (!process.versions.electron) {
     const report = await win.webContents.executeJavaScript('window.run()');
     if (report.click) {
       const { summarize } = require('./interaction/select-layers.cjs');
-      console.log({ changed: report.changed, recompositions: report.recompositions, click: summarize(report.click), dispatch: summarize(report.dispatch) });
+      console.log({ layerPanel: report.layerPanel, changed: report.changed, recompositions: report.recompositions, click: summarize(report.click), dispatch: summarize(report.dispatch) });
       if (report.changed) throw Error('changed scene');
       if (report.recompositions) throw Error('Unexpected recomposition on dense stack');
     } else console.log(report);
