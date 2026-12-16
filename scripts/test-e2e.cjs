@@ -108,7 +108,7 @@ app.whenReady().then(async () => {
   };
 
   try {
-    // 1. Launcher Window test (?mode=launcher) — Ankama-inspired pure-CSS 780x520 dark-navy Launcher (ZERO AI art)
+    // 1. Launcher window and update flow
     const launcherWin = createTestWin(780, 520);
     launcherWin.webContents.on('console-message', (_ev, level, msg) => {
       if (level >= 3) report.errors.push(`LAUNCHER: ${msg}`);

@@ -34,6 +34,21 @@ export function thumbnailSource(id: string, frame: number, strokes: Stroke[], wi
 
 const accesses = new WeakMap<LayerBitmapCache, number>();
 
+export function bitmapAccessTick(cache: LayerBitmapCache) {
+  return accesses.get(cache) ?? 0;
+}
+
+// The compositor already owns these pixels. Keep checkpoints, active cels
+// and cache hits. A lookup after composition protects the new owner.
+export function trimComposedBases(cache: LayerBitmapCache, fromTick: number, throughTick: number) {
+  for (const [key, entry] of cache) {
+    if (!key.endsWith(':base') || entry.checkpoint || entry.reused !== false ||
+        entry.lastUse === undefined || entry.lastUse <= fromTick || entry.lastUse > throughTick) continue;
+    cache.delete(key);
+    entry.canvas.width = entry.canvas.height = 0;
+  }
+}
+
 function matchesPrefix(prefix: Stroke[], strokes: Stroke[]) {
   if (isDirectStrokeAppend(prefix, strokes)) return true;
   if (prefix.length > strokes.length) return false;
@@ -50,7 +65,7 @@ export function cachedLayer(
   imgTick: number, capacity: number, allowCheckpoint: boolean,
   paint: (ctx: CanvasRenderingContext2D, stroke: Stroke) => void
 ): HTMLCanvasElement {
-  const tick=(accesses.get(cache) ?? 0)+1;
+  const tick=bitmapAccessTick(cache)+1;
   accesses.set(cache,tick);
   const current = cache.get(key);
   const valid = (entry: Bitmap | undefined): entry is Bitmap =>

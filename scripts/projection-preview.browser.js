@@ -3,7 +3,7 @@ import { mapStrokesToQuadPure as map } from '../src/components/canvas/transformH
 import { createQuadProjection, quadCoefficients, nearestQuadHandle, dragPerspective,
   validQuad, sameQuad } from '../src/components/canvas/perspectiveTransform';
 import { symmetryCopies, readSymmetry } from '../src/utils/symmetry';
-import { compositeScratchSymmetry } from '../src/components/CanvasStage';
+import { compositeScratchSymmetry } from '../src/components/canvas/strokePreview';
 import { getCachedImage } from '../src/utils/layerResolver';
 import { renderStroke, renderLiveStrokeIncremental, createLiveDabState,
   liveIncrementalUsesScratch } from '../src/utils/canvasRenderer';

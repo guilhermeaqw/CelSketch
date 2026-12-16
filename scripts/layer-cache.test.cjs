@@ -121,3 +121,18 @@ test('thumbnail only borrows a matching resident cel without holding evicted pix
   detach();
   assert.equal(read(),undefined);
 });
+
+test('dense band releases only cold base surfaces accessed during composition',()=>{
+  const {trimComposedBases}=require('../src/utils/layerHistoryCache.ts');
+  const cache=new Map();
+  for(const [key,lastUse,reused,checkpoint] of [
+    ['cold:base',3,false,false],['active:base',3,true,false],['onion:next',3,false,false],
+    ['old:base',2,false,false],['new:base',4,false,false],['undo:base',3,false,true]
+  ])cache.set(key,{lastUse,reused,checkpoint,canvas:{width:20,height:20},strokesRef:[]});
+  const cold=cache.get('cold:base').canvas;
+  trimComposedBases(cache,2,3);
+  assert.equal(cache.size,5);
+  assert.equal(cache.has('cold:base'),false);
+  assert.equal(cold.width+cold.height,0);
+  for(const entry of cache.values())assert.equal(entry.canvas.width,20);
+});

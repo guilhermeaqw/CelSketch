@@ -3,13 +3,10 @@
 ## Pendentes
 
 ### Prioridade · Desempenho
-- [ ] Medir sessões longas com caneta física, pressão variável na borracha e pincéis por nós.
-- [ ] Testar transformações, máscaras e mesclagens em pilhas densas, em 4K e sem GPU.
-- [ ] Medir pausas do salvamento e do REC em disco lento.
-- [ ] Avaliar histórico em disco para ultrapassar o limite de memória.
-
-- [ ] Medir o balde até o clique aparecer na tela, incluindo PNG e prévia em cenas grandes.
-- [ ] Investigar apresentação de quadros e pós-produção em sessões longas com 500+ camadas.
+- [ ] Validar sessões longas com mesa física, borracha e pincéis por nós.
+- [ ] Verificar salvamento e REC em disco físico lento.
+- [ ] Reduzir espera do balde 4K sem prévia.
+- [ ] Investigar pausas na apresentação e retenção de RAM em sessões prolongadas.
 
 ### Anotações de 15/12 · Ferramentas e interface
 - [ ] Criar pincel a partir de camada ou seleção e organizar pontas por textura.
@@ -25,7 +22,7 @@
 - [ ] Incluir desenho colaborativo por convite e aceite.
 - [ ] Transformar perspectiva com quatro ou mais pontos e misturar pigmentos na tela.
 - [ ] Mapear massas, equilíbrio, contraste e pontos focais por calor.
-- [ ] Ver o desenho e ampliações simultâneas em [múltiplas vistas](https://images.openai.com/static-rsc-4/QVCBMM8qYmYFmE0gVL8dSAvrSCZ19lpyCpXz_5lQNlXY5qaJl7m7DVSiXHkV7esndmQjNwGShFI098Mmq-nFzuEAgpvWEw4Z_wYjICehPyzSyDl9eFDG-geJK4ypbz5onbrsXk8uF12KeCRb1HH8I_sb3OcwakSx9SqnAjZgeoeki0Ibq0Y9WY-qva1N8p0x?purpose=fullsize).
+- [ ] Ver o desenho e ampliações simultâneas em múltiplas vistas.
 - [ ] Modelar primitivas e posicionar câmera num espaço de referência 3D.
 - [ ] Construir formas por interseção com destaque, união por arraste, subtração, preenchimento, seleção e novas camadas. Preservar originais e ajustar tolerância.
 - [ ] Simplificar pós-produção, incluir mais presets e ponto focal opcional móvel.
@@ -96,6 +93,14 @@
 ---
 
 ## Concluídas
+
+### 1.26.62
+- [x] Testar pressão variável em quatro pincéis e borracha com caneta simulada.
+- [x] Conferir máscaras, transformações e mesclagens em 4K sem GPU.
+- [x] Medir salvamento e REC com atraso simulado.
+- [x] Avaliar [histórico em disco](historico-disco.md).
+- [x] Medir prévia, PNG e clique do balde em 4K.
+- [x] Testar pós-produção em pilhas com mais de 500 camadas.
 
 ### 1.26.59
 - [x] Agrupar edições de câmera por gesto e incluir teclado no histórico.

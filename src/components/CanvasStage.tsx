@@ -3,7 +3,7 @@ import {useStudio} from '../store/illustration';
 import {importImages} from './canvasImages';
 import { LiveComposition } from './canvas/liveComposition';
 import {useLayerSelectionTarget} from './useLayerSelection';
-import { smoothPoints, subdivideCurve } from '../utils/brushGeometry';
+import { previewRoundEraser, compositeScratchSymmetry } from './canvas/strokePreview';
 import { dragPerspective, nearestQuadHandle, sameQuad, validQuad } from './canvas/perspectiveTransform';
 import {paperOpacity,drawTransparency} from '../utils/canvasPaper';
 import { viewportLayer } from './canvas/infiniteView';
@@ -19,7 +19,7 @@ import { resolveGraphics } from '../utils/graphicsProfiles';
 import { createPointerMapper, samplePointer, appendSamples } from './canvas/pointerInput';
 import { useTimelapseCapture } from './canvas/useTimelapseCapture';
 import { isWarmup } from '../store/isWarmup';
-import { exposeStageBitmaps, cachedLayer, type LayerBitmapCache } from '../utils/layerHistoryCache';
+import { bitmapAccessTick, trimComposedBases, exposeStageBitmaps, cachedLayer, type LayerBitmapCache } from '../utils/layerHistoryCache';
 import { layerCacheCapacity, playbackCacheLayout } from '../utils/bitmapBudget';
 import { indexFrames, lowerBound } from '../utils/frameIndex';
 import {
@@ -116,52 +116,6 @@ const ART_LAYERS: { id: ArtLayerId; label: string }[] = [
 
 import { newStudy } from '../types/study';
 const StudyEditor = React.lazy(() => import('./canvas/StudyEditor'));
-
-// For a constant-radius round eraser the capsule envelope is a round-joined
-// polyline. Only use this cheaper rasterization during the live preview.
-function previewRoundEraser(ctx: CanvasRenderingContext2D, stroke: Stroke) {
-  if (stroke.tool !== 'eraser' || stroke.preset !== 'sai_pen' || !stroke.smoothEdges ||
-      stroke.pressureMapping || stroke.clipPolys?.length || stroke.points.length < 32 ||
-      !((stroke.minSizeRatio ?? 0) >= 0.99 || stroke.points.every(p => (p.pressure ?? 1) === 1))) return false;
-  const curve = subdivideCurve(smoothPoints(stroke.points, stroke.smoothing ?? 35));
-  if (curve.length < 2) return false;
-  const path = new Path2D();
-  let last = curve[0];
-  path.moveTo(last.x, last.y);
-  for (let i = 1; i < curve.length; i++) {
-    const p = curve[i];
-    if (i < curve.length - 1 && Math.hypot(p.x-last.x, p.y-last.y) < 0.35) continue;
-    path.lineTo(p.x, p.y);
-    last = p;
-  }
-  ctx.save();
-  ctx.globalCompositeOperation = 'destination-out';
-  ctx.globalAlpha = stroke.opacity;
-  ctx.strokeStyle = '#000';
-  ctx.lineJoin = ctx.lineCap = 'round';
-  ctx.lineWidth = Math.max((stroke.minSizeRatio ?? 0) >= 0.99 ? 0.8 : 0.7, stroke.size);
-  ctx.stroke(path);
-  ctx.restore();
-  return true;
-}
-
-// Each mirrored stroke receives opacity separately on commit. Keep the original
-// incremental and reuse renderStroke's bounded scratch for each copy in order.
-export function compositeScratchSymmetry(
-  target: CanvasRenderingContext2D, scratch: HTMLCanvasElement, draft: Stroke,
-  settings: Parameters<typeof symmetryCopies>[1] | null, width: number, height: number,
-  layerAlphaLock: boolean | undefined
-) {
-  target.save();
-  target.globalAlpha = draft.opacity;
-  target.globalCompositeOperation = layerAlphaLock ? 'source-atop' : 'source-over';
-  if (draft.preset === 'sai_binary') target.imageSmoothingEnabled = false;
-  target.drawImage(scratch, 0, 0);
-  target.restore();
-  if (settings) {
-    for (const copy of symmetryCopies(draft, settings, width, height)) renderStroke(target, copy);
-  }
-}
 
 export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;pointerId:number})=>void}> = ({onOpenWheel}) => {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -2299,15 +2253,29 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
           idx = look;
         }
       };
-      if (snapshot || isPlaying || destination !== ctx || useOffscreenStage) {
+      // The adjustment stack is transparent and in document coordinates even
+      // when its destination switches to post-processing on pen-up. Keep the
+      // same static bands instead of replaying every layer at this transition.
+      const isolatedPost = useLivePostProcess && stageCtx !== destination &&
+        !viewport && !isThroughCamera && !canUsePlaybackCache;
+      if (snapshot || isPlaying || (!isolatedPost && (destination !== ctx || useOffscreenStage))) {
         paintRange(stageCtx, 0, ordered.length);
       } else {
         const nativeBands = !viewport && !isThroughCamera && stageCtx === destination &&
           ordered.length >= 3;
+        const paintBand: typeof paintRange = (target, start, end) => {
+          if (target === stageCtx || viewport || end-start <= capacity || onionSkin || lightTable) {
+            return paintRange(target,start,end);
+          }
+          const cache = layerBitmapCacheRef.current;
+          const before = bitmapAccessTick(cache);
+          paintRange(target,start,end);
+          trimComposedBases(cache,before,bitmapAccessTick(cache));
+        };
         liveComposition.draw(stageCtx, ordered, activeLayerId, nativeBands || !!draftStroke || transformActive || ordered.length > capacity, isEcoMode,
           [canvasWidth, canvasHeight, worldWidth, worldHeight, currentFrame, imageTick, lightTable,
             onionSkin, onionPrev, onionNext, viewport?.a, viewport?.b, viewport?.c,
-            viewport?.d, viewport?.e, viewport?.f], paintRange, stageCtx !== destination,
+            viewport?.d, viewport?.e, viewport?.f], paintBand, stageCtx !== destination,
           nativeBands ? {width:canvasWidth,height:canvasHeight} : undefined);
       }
       if(stageCtx!==destination)destination.drawImage(stageCtx.canvas,0,0);

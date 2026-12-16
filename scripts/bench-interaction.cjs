@@ -24,13 +24,18 @@ async function fixtureBytes(){
   if(!stack)return bytes;
   const zip=await require('jszip').loadAsync(bytes);
   const p=JSON.parse(await zip.file('scene.json').async('string'));
+  if(process.argv.includes('--post'))p.postProcess={enabled:true,bloomIntensity:0,bloomRadius:14,bloomThreshold:175,chromaticAberration:0,vignette:25,motionBlur:0,motionBlurAngle:0,filmGrain:0};
   const base=p.layers.find(l=>l.frames[1]?.[0]?.points?.length);
-  const mark=base.frames[1][0];
+  const mark=process.argv.includes('--proof') ? {tool:'brush',preset:'sai_pen',color:'#236789',opacity:1,smoothing:0,minSizeRatio:1,smoothEdges:true} : base.frames[1][0];
+  if(process.argv.includes('--proof')){
+    p.layers=[{id:'background',name:'Background',type:'drawing',visible:true,locked:false,solo:false,opacity:1,frames:{1:[]}}];
+    p.activeLayerId='background';
+  }
   for(let i=0;i<stack;i++){
     const strokes=Array.from({length:3},(_,j)=>({...mark,id:'stress-'+i+'-'+j,size:4,points:
       Array.from({length:50},(_,k)=>({x:(.1+.75*((i*17+j*23)%100)/100+.002*k)*p.width,
         y:(.5+.39*Math.sin(i+j)+.04*Math.sin(k/9))*p.height,pressure:.6,elapsedMs:8*k}))}));
-    p.layers.push({id:'stress-'+i,name:'Stress '+i,type:'drawing',visible:true,locked:false,solo:false,opacity:.65,frames:{1:strokes}});
+    p.layers.push({id:'stress-'+i,name:'Stress '+i,type:'drawing',visible:true,locked:false,solo:false,opacity:process.argv.includes('--proof') ? .1 : .65,frames:{1:strokes}});
   }
   zip.file('scene.json',JSON.stringify(p));
   return zip.generateAsync({type:'nodebuffer'});
@@ -46,7 +51,7 @@ const output=path.join(profile,'interaction.json');
 const report={version,target,blocks:[],unresponsive:0};
 const save=()=>fs.writeFileSync(output,JSON.stringify(report,null,2));
 const fail=error=>{report.error=String(error);save();console.error(error);app.exit(1)};
-const watchdog=setTimeout(()=>fail('timeout 95s'),95000);
+const watchdog=setTimeout(()=>fail('timeout'),process.argv.includes('--post')?110000:95000);
 console.log(version,output);
 app.commandLine.appendSwitch('force-device-scale-factor','1');
 app.whenReady().then(async()=>{
@@ -58,7 +63,7 @@ app.whenReady().then(async()=>{
   win.on('unresponsive',()=>{report.unresponsive++;save()});
   if(fixture){
     await win.loadFile(path.join(target,'dist/index.html'),{query:{mode:'reference'}});
-    await js("localStorage.setItem('celsketch_user_prefs',JSON.stringify({activeBrushPreset:'node_kuro',brushSize:28,brushSmoothing:.42}))");
+    await js(`localStorage.setItem('celsketch_user_prefs',JSON.stringify({activeBrushPreset:'node_kuro',activeColor:'${process.argv.includes('--proof')?'#ff00fe':'#141414'}',brushSize:28,brushSmoothing:.42}))`);
   }
   win.showInactive();
   await win.loadFile(path.join(target,'dist/index.html'));
@@ -102,6 +107,7 @@ app.whenReady().then(async()=>{
     const c=document.querySelector('[data-drawing-canvas]');
     window.releases=[];
     window.addEventListener('pointerup',e=>{
+      if(e.pointerId!==91 && ${process.argv.includes('--pen')})return;
       const end=e.timeStamp;
       requestAnimationFrame(()=>requestAnimationFrame(()=>releases.push(performance.now()-end)));
     },true);
@@ -153,9 +159,10 @@ app.whenReady().then(async()=>{
         };
         for(let i=0;i<${n};){
           if(i%${stroke}===0)send('pointerdown',i,i);
-          await new Promise(requestAnimationFrame);
+          do {
+            await new Promise(requestAnimationFrame);
+          } while(Math.floor((performance.now()-start)/8)<i);
           const last=Math.min(Math.floor((performance.now()-start)/8),i+${stroke}-1-i%${stroke});
-          if(last<i)continue;
           send('pointermove',last,i);
           i=last+1;
           if(i%${stroke}===0)send('pointerup',last,last);
@@ -216,6 +223,7 @@ app.whenReady().then(async()=>{
       }
       await click('.panel-layers [title="Nova camada"]');
       await wait(rows+'>'+ (count+(stack?0:i)+(i===39 && process.argv.includes('--adjust')?1:0)));
+      if(process.argv.includes('--proof')) continue;
       send('mouseDown',i*13,true);
       send('mouseMove',i*13+5,true);
       send('mouseUp',i*13+5,false);
@@ -225,11 +233,28 @@ app.whenReady().then(async()=>{
     if(process.argv.includes('--adjust') && await js(rows)!==count+(stack?2:41))throw Error('Missing adjustment');
     await pause(1500);
     if(process.argv.includes("--nav"))return navigate();
+    if(process.argv.includes('--proof')){
+      await js("window.dispatchEvent(new KeyboardEvent('keydown',{key:'b',code:'KeyB',bubbles:true}))");
+      await pause(200);
+      const read=()=>js("document.querySelector('[data-drawing-canvas]').toDataURL()");
+      const original=await read();
+      if(process.argv.includes('--dump-proof'))fs.writeFileSync(path.join(profile,'proof.png'),Buffer.from(original.split(',')[1],'base64'));
+      console.log('initial-hash',require('crypto').createHash('sha256').update(original).digest('hex'));
+      await run('short',60,60);
+      await pause(800);
+      if(await read()===original) throw Error('Missing visible stroke');
+      wc.sendInputEvent({type:'keyDown',keyCode:'Z',modifiers:['control']});
+      wc.sendInputEvent({type:'keyUp',keyCode:'Z'});
+      await pause(800);
+      if(await read()!==original)throw Error('Image changed after undo');
+      console.log('undo exact');
+      finish();return;
+    }
     const trace=process.argv.includes('--trace') && require('electron').contentTracing;
     if(trace)await trace.startRecording({included_categories:['devtools.timeline','v8','gpu','cc','blink.user_timing']});
-    await run('short',300,15);
+    await run('short',process.argv.includes('--post')?60:300,15);
     for(let i=0;i<(process.argv.includes('--repeat')?3:1);i++)await run('long',650,650);
-    await run('short',300,15);
+    await run('short',process.argv.includes('--post')?60:300,15);
     if(trace)console.log('trace',await trace.stopRecording(path.join(profile,'frames.json')));
     if(process.argv.includes('--memory')){
       for(let i=0;i<(process.argv.includes('--retention')?14:4);i++)await run('idle',0);
@@ -280,7 +305,7 @@ app.whenReady().then(async()=>{
   }
   await run('idle',0);
   await run('hover',200);
-  await run('short',300,15);
+  await run('short',process.argv.includes('--post')?60:300,15);
   await run('long',650,650);
   wc.sendInputEvent({type:'keyDown',keyCode:'E'});wc.sendInputEvent({type:'keyUp',keyCode:'E'});
   await run('erase',650,650);

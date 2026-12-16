@@ -21,7 +21,7 @@ while ([datetime]::UtcNow -lt $until) {
         return
     }
     $start = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
-    $samples = Get-CimInstance -OperationTimeoutSec 3 -ClassName Win32_PerfFormattedData_GPUPerformanceCounters_GPUProcessMemory |
+    $samples = Get-CimInstance -OperationTimeoutSec 12 -ClassName Win32_PerfFormattedData_GPUPerformanceCounters_GPUProcessMemory |
         Where-Object { $_.Name -like "pid_$($gpuId)_*" }
     $now = [math]::Round(($start + [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()) / 2)
     foreach ($sample in $samples) {
