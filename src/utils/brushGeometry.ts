@@ -191,9 +191,16 @@ export function resampleByDistance(pts: Point[], spacing: number): ResampledPoin
     return [{ ...pts[0], angle: 0, t: 0 }];
   }
   const out: ResampledPoint[] = [];
+  // Keep the exact double-precision lengths for the second pass. Scratch
+  // storage is local to this call and capped at 1 MiB for oversized imports.
+  const lengths = pts.length >= 64
+    ? new Float64Array(Math.min(pts.length - 1, MAX_RESAMPLED_INTERVALS))
+    : undefined;
   let totalDist = 0;
   for (let i = 1; i < pts.length; i++) {
-    totalDist += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
+    const length = Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
+    if (lengths && i <= lengths.length) lengths[i - 1] = length;
+    totalDist += length;
   }
   if (!Number.isFinite(totalDist)) return [];
   const step = Math.max(0.65, Number.isFinite(spacing) ? spacing : 0.65, totalDist / MAX_RESAMPLED_INTERVALS);
@@ -211,15 +218,15 @@ export function resampleByDistance(pts: Point[], spacing: number): ResampledPoin
     const b = pts[i];
     const dx = b.x - a.x;
     const dy = b.y - a.y;
-    const segLen = Math.hypot(dx, dy);
+    const segLen = lengths?.[i - 1] ?? Math.hypot(dx, dy);
     if (segLen < 0.0001) continue;
-    const angle = Math.atan2(dy, dx);
+    const limited = segLen / step > MAX_SEGMENT_DABS;
+    let d = step - carry;
+    const angle = limited || d <= segLen ? Math.atan2(dy, dx) : 0;
     const pa = a.pressure ?? 1;
     const pb = b.pressure ?? 1;
 
     // Spread extreme jumps over the whole segment, including its endpoint.
-    const limited = segLen / step > MAX_SEGMENT_DABS;
-    let d = step - carry;
     for (let n = 1; n <= MAX_SEGMENT_DABS && (limited || d <= segLen); n++) {
       const f = limited ? n / MAX_SEGMENT_DABS : d / segLen;
       const point: ResampledPoint = {

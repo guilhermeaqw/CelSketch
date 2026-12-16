@@ -1,7 +1,8 @@
 import type { DrawingLayer } from '../../types/harmony';
 
 type PaintRange = (ctx: CanvasRenderingContext2D, start: number, end: number) => void;
-type Band = { context: CanvasRenderingContext2D; ready: boolean };
+type Share = { layers: DrawingLayer[]; frame: number; ready: (layer: DrawingLayer, frame: number) => boolean };
+type Band = { shareable?: boolean; context: CanvasRenderingContext2D; ready: boolean };
 
 // Only a flat stack has no cross-band visibility, mask or clipping dependencies.
 function independent(layer: DrawingLayer) {
@@ -13,6 +14,7 @@ function independent(layer: DrawingLayer) {
 // Infinite canvases use screen space. The destination owns the paper and clip.
 export class LiveComposition {
   private bands: (Band | undefined)[] = [];
+  private checkpointEnd = 0;
   private signature: unknown[] = [];
   private activeIndex = -1;
   private activeId?: string;
@@ -21,7 +23,26 @@ export class LiveComposition {
   private belowStart=0;
   private previous:DrawingLayer[]=[];
 
+  private shared?: Share;
+  private ranges: { start:number; end:number; band:Band }[] = [];
+
+  // Consumers borrow each native band synchronously. A new draw revokes all ranges.
+  borrow(layers:DrawingLayer[], frame:number, first:DrawingLayer) {
+    if (!this.shared || this.shared.layers !== layers || this.shared.frame !== frame) return;
+    for (const range of this.ranges) {
+      const {start,end,band} = range;
+      if (!band.ready || !band.shareable || band.context.isContextLost?.()) continue;
+      let from = start;
+      while (from < end && this.previous[from].type === 'folder') from++;
+      if (from < end && this.previous[from] === first) {
+        return {canvas:band.context.canvas, ordered:this.previous, from, end};
+      }
+    }
+  }
+
   clear() {
+    this.shared = undefined;
+    this.ranges.length = 0;
     for (const band of this.bands) {
       if (band) band.context.canvas.width = band.context.canvas.height = 0;
     }
@@ -32,7 +53,9 @@ export class LiveComposition {
   }
 
   draw(target: CanvasRenderingContext2D, layers: DrawingLayer[], activeId: string,
-       live: boolean, eco: boolean, dependencies: unknown[], paint: PaintRange, isolatedStack = false, paper?: {width:number; height:number}) {
+       live: boolean, eco: boolean, dependencies: unknown[], paint: PaintRange, isolatedStack = false, paper?: {width:number; height:number; share?: Share}) {
+    this.shared = undefined;
+    this.ranges.length = 0;
     const sameOrder = this.previous === layers && this.activeId === activeId;
     const index = sameOrder ? this.activeIndex : layers.findIndex(l => l.id === activeId);
     const budget = (eco ? 16 : 64) * 1024 * 1024;
@@ -100,7 +123,14 @@ export class LiveComposition {
       paint(target,0,layers.length);
       return;
     }
-    const appendFrom=canAppend && this.bands[0]?.ready ? this.belowEnd : null;
+    // A forward switch can extend an unchanged source-over band in paint order.
+    // The old active layer was outside the band, so paint it now without its preview.
+    // Never subtract pixels or prepend to an already composited upper band.
+    const extendLower = sameView && !isolatedStack && previous === layers &&
+      index === this.activeIndex + 1 && this.belowEnd === this.activeIndex &&
+      below.from === this.belowStart && belowEnd === index &&
+      independent(layers[this.activeIndex]) && independent(layers[index]);
+    const appendFrom = (canAppend || extendLower) && this.bands[0]?.ready ? this.belowEnd : null;
     if (!unchanged) {
       // A change on one side of the active cel need not replay the other side.
       // Require both the old and the new stack to be independent, including
@@ -126,6 +156,17 @@ export class LiveComposition {
     this.belowEnd=belowEnd;
     // Spend a bounded amount of VRAM, prioritizing the larger side at 4K.
     const slots = Math.floor(budget / (width * height * 4));
+    // One checkpoint inside the existing band budget. A native, flat prefix
+    // can be restored without replaying hundreds of layers when moving down.
+    const checkpoint = native && slots >= 3 && !isolatedStack && below.from === 0 &&
+      belowEnd === index && index >= 128 && (repeat || layers.every(independent))
+      ? (repeat ? this.checkpointEnd : Math.floor((index-3)/8)*8) : 0;
+    if (this.bands[2] && (!checkpoint || checkpoint !== this.checkpointEnd ||
+        !sameView || (!repeat && !sameRange(0,checkpoint)))) {
+      this.bands[2].context.canvas.width = 0;
+      this.bands[2] = undefined;
+    }
+    this.checkpointEnd = checkpoint;
     const larger = below.length >= above.length ? 0 : 1;
     if (slots === 1) {
       // Retire the other slot before growing the winner. When the active
@@ -171,15 +212,59 @@ export class LiveComposition {
         if (canvas.width !== width) canvas.width = width;
         if (canvas.height !== height) canvas.height = height;
         ctx.resetTransform();
-        const offset=slot===0 && appendFrom!==null ? appendFrom : start;
+        let offset=slot===0 && appendFrom!==null ? appendFrom : start;
         if(offset===start)ctx.clearRect(0, 0, width, height);
         if(matrix)ctx.setTransform(matrix);
         ctx.imageSmoothingEnabled=target.imageSmoothingEnabled;
         ctx.imageSmoothingQuality = native ? "high" : target.imageSmoothingQuality;
+        if (slot===0 && checkpoint && offset===start) {
+          const cached = this.bands[2];
+          const discardCheckpoint = () => {
+            const old = this.bands[2];
+            if (old) old.context.canvas.width = 0;
+            this.bands[2] = undefined;
+            band.ready = false;
+          };
+          if (cached?.ready && !cached.context.isContextLost?.()) {
+            ctx.drawImage(cached.context.canvas, 0, 0);
+            if (cached.context.isContextLost?.() || ctx.isContextLost?.()) {
+              discardCheckpoint();
+              return paint(target, start, end);
+            }
+          } else {
+            paint(ctx, start, checkpoint);
+            if (ctx.isContextLost?.()) {
+              discardCheckpoint();
+              return paint(target, start, end);
+            }
+            const copy = document.createElement('canvas');
+            copy.width = width;
+            copy.height = height;
+            const context = copy.getContext('2d');
+            if (context && !context.isContextLost?.()) {
+              context.drawImage(canvas, 0, 0);
+              if (ctx.isContextLost?.() || context.isContextLost?.()) {
+                copy.width = 0;
+                discardCheckpoint();
+                return paint(target, start, end);
+              }
+              const entry = { context, ready: true };
+              copy.addEventListener('contextrestored', () => { entry.ready=false; });
+              this.bands[2] = entry;
+            }
+          }
+          offset = checkpoint;
+        }
         if(offset<end)paint(ctx, offset, end);
+        if (ctx.isContextLost?.()) return paint(target, start, end);
+        band.shareable = !!paper?.share && (appendFrom === null || slot !== 0 || !!band.shareable);
+        for(let j=start; band.shareable && j<end; j++){
+          band.shareable = paper!.share!.ready(layers[j],paper!.share!.frame);
+        }
         band.ready = true;
       }
       target.save();
+      if (native && paper?.share && band.shareable) this.ranges.push({start,end,band});
       if(!native)target.resetTransform();
       target.drawImage(canvas, 0, 0);
       target.restore();
@@ -187,5 +272,6 @@ export class LiveComposition {
     drawBand(0, below.from, below.from + below.length);
     drawBand(1, above.from, above.from + above.length);
     if (cursor < layers.length) paint(target, cursor, layers.length);
+    if (native && !isolatedStack) this.shared = paper?.share;
   }
 }

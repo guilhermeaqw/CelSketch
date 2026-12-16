@@ -1,0 +1,33 @@
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const {drawSharedBand,exposeComposition}=require('../src/utils/sharedBands.ts');
+
+test('shares complete groups only and releases the source on unmount',t=>{
+  const original=global.window;
+  global.window={};
+  t.after(()=>{ if (original) global.window=original; else delete global.window; });
+  const base={type:'drawing'}, child={type:'drawing',clippingMask:true}, other={type:'drawing'};
+  const layers=[other,child,base];
+  const stack=[base,child,other];
+  const band={from:0,end:3,ordered:[base,child,{type:'folder'}],canvas:{width:800,height:600}};
+  const release=exposeComposition({borrow:()=>band});
+  t.after(release);
+  const calls=[];
+  const ctx={save(){},restore(){},drawImage(...args){calls.push(args)}};
+  const paint=(start=0)=>drawSharedBand(ctx,stack,start,layers,1,800,600,.25);
+  assert.equal(paint(),2);
+  assert.deepEqual(calls,[[band.canvas,0,0,200,150]]);
+  assert.equal(paint(1),0);
+  band.end=1;
+  assert.equal(paint(),0);
+  band.end=3;
+  band.ordered[1]=other;
+  assert.equal(paint(),0);
+  band.ordered[1]=child;
+  band.canvas.width=799;
+  assert.equal(paint(),0);
+  band.canvas.width=800;
+  release();
+  assert.equal(paint(),0);
+  assert.equal(calls.length,1);
+});

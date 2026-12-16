@@ -1,0 +1,149 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const ts = require('typescript');
+
+// Keep a trace of compositing operations, including dimensions at draw time.
+// There is no browser or pixel rasterizer in this test.
+class Canvas {
+  canvas = this;
+  width = 0;
+  height = 0;
+  stack = [];
+  trace = [];
+  globalCompositeOperation = 'source-over';
+  getContext() { return this; }
+  save() { this.stack.push(this.globalCompositeOperation); }
+  restore() { this.globalCompositeOperation = this.stack.pop(); }
+  clearRect() { this.trace = []; }
+  fillRect() { this.trace.push(this.fillStyle); }
+  translate(x, y) { this.trace.push(['translate', x, y]); }
+  rotate(angle) { this.trace.push(['rotate', angle]); }
+  scale(x, y) { this.trace.push(['scale', x, y]); }
+  drawImage(source, x, y) {
+    this.trace.push([this.globalCompositeOperation, source.width, source.height, x, y, ...source.trace]);
+  }
+  toDataURL() { return JSON.stringify(this.trace); }
+}
+
+const compiled = new Map();
+function fixture() {
+  const created = [], painted = [], pauses = [];
+  const document = { createElement() {
+    const canvas = new Canvas();
+    created.push(canvas);
+    return canvas;
+  }};
+  let now = 0;
+  const ready = { complete: true };
+  const modules = {
+    './brushSurfaces': { lineSutImg: ready, sketchSutImg: ready, sketchPaperImg: ready },
+    './renderQuality': { globalEcoMode: false },
+    './postProcessUtils': { hasActivePostProcess: () => false },
+    './strokePainter': { renderStroke(ctx, stroke) {
+      painted.push(stroke.id);
+      ctx.trace.push(stroke.id);
+      now += 4;
+    }}
+  };
+  function load(id) {
+    const name = id.replace(/\.ts$/, '');
+    if (modules[name]) return modules[name];
+    if (!compiled.has(name)) {
+      const source = fs.readFileSync(require.resolve('../src/utils/' + name + '.ts'), 'utf8');
+      const { outputText } = ts.transpileModule(source, {
+        compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS }
+      });
+      compiled.set(name, new Function('require', 'exports', 'document', 'performance', 'setTimeout', outputText));
+    }
+    const api = modules[name] = {};
+    compiled.get(name)(load, api, document, { now: () => now }, resume => {
+      pauses.push([...painted]);
+      setImmediate(resume);
+    });
+    return api;
+  }
+  modules['./canvasRenderer'] = load('./layerResolver');
+  return { ...load('./frameRenderer'), ...load('./previewCache'), created, painted, pauses };
+}
+
+function drawing(id, options = {}) {
+  return {
+    id, type: 'drawing', visible: true, opacity: 1,
+    frames: { 1: [{ id, tool: 'brush' }] }, ...options
+  };
+}
+const camera = { type: 'camera', visible: true, frames: {},
+  cameraKeyframes: { 1: { x: 5, y: 2, zoom: 2, rotation: 0 } } };
+
+test('default rendering stays synchronous, sliced frames keep clipping groups and camera', async () => {
+  const api = fixture();
+  const layers = [camera, drawing('top'), drawing('clip', { clippingMask: true }), drawing('base')];
+  const expected = new Canvas();
+  assert.equal(api.frameSlices(expected, layers, 1, 80, 40).next().done, true);
+  api.painted.length = 0;
+  const out = new Canvas();
+  const job = api.renderPreviewFrame(out, layers, 1, 80, 40);
+  assert.deepEqual(api.painted, ['base', 'clip']);
+  await job;
+  assert.deepEqual(api.pauses, [['base', 'clip']]);
+  assert.deepEqual(out.trace, expected.trace);
+  assert.equal(out.trace[0], '#ffffff');
+  assert.ok(out.trace.some(entry => entry[0] === 'scale' && entry[1] === 2));
+  assert.equal(out.stack.length, 0);
+});
+
+test('two previews and a synchronous render keep their own layer sizes and adjustment output', async () => {
+  const api = fixture();
+  const layers = [drawing('top'), drawing('adjust', { adjustment: true, effects: { blur: 1 } }),
+    drawing('base', { maskLayerId: 'mask' }), drawing('mask', { visible: false })];
+  const a = new Canvas(), b = new Canvas();
+  const first = api.renderPreviewFrame(a, layers, 1, 90, 50);
+  const second = api.renderPreviewFrame(b, layers, 1, 30, 20);
+  api.renderFrameToCanvas(new Canvas(), [drawing('adjust', { adjustment: true }), drawing('other')], 1, 7, 8);
+  await Promise.all([first, second]);
+  for (const actual of [a, b]) {
+    const expected = new Canvas();
+    api.renderFrameToCanvas(expected, layers, 1, actual.width, actual.height);
+    assert.deepEqual(actual.trace, expected.trace);
+  }
+});
+
+test('preview leaves the capture raster available for incremental recording', async () => {
+  const api = fixture();
+  const capture = {}, canvas = new Canvas();
+  const base = drawing('recorded');
+  const record = layer => api.renderFrameToCanvas(canvas, [layer], 1, 64, 64, null, false, undefined, capture);
+  record(base);
+  await api.renderPreviewFrame(new Canvas(), [drawing('x'), drawing('y')], 1, 120, 90);
+  record({ ...base, frames: { 1: [...base.frames[1], { id: 'added', tool: 'brush' }] } });
+  assert.deepEqual(api.painted, ['recorded', 'y', 'x', 'added']);
+});
+
+test('cancellation between slices restores the camera and releases private surfaces', async () => {
+  const api = fixture();
+  const layers = [camera, drawing('adjust', { adjustment: true }), drawing('top'), drawing('base')];
+  const result = await api.buildProjectPreviewFrames({ layers, width: 32, height: 24 }, {
+    isCancelled: () => api.pauses.length > 0,
+    onPartial: () => assert.fail('cancelled preview published')
+  });
+  assert.equal(result, null);
+  assert.deepEqual(api.painted, ['base']);
+  assert.equal(api.created[0].stack.length, 0);
+  assert.equal(api.created.filter(canvas => canvas.width === 0).length, 2);
+});
+
+test('animated preview reuses the first poster and held frames, then renders changed cels', async () => {
+  const api = fixture();
+  const base = drawing('base', { celDurations: { 1: 3 } });
+  const top = drawing('top', { holdFrames: true });
+  top.frames[3] = [{ id: 'changed', tool: 'brush' }];
+  const partial = [];
+  const preview = await api.buildProjectPreviewFrames({ layers: [top, base], width: 64, height: 32 }, {
+    onPartial: value => partial.push(value.frames.length)
+  });
+  assert.deepEqual(api.painted, ['base', 'top', 'base', 'changed']);
+  assert.equal(preview.frames[0], preview.frames[1]);
+  assert.notEqual(preview.frames[1], preview.frames[2]);
+  assert.deepEqual(partial, [3]);
+});

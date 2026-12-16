@@ -1,0 +1,124 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { LiveComposition } = require('../src/components/canvas/liveComposition.ts');
+
+function stage(t, count = 1002, loseOnce = false) {
+  const original = global.document;
+  t.after(() => {
+    if (original === undefined) delete global.document;
+    else global.document = original;
+  });
+  const buffers = [];
+  function context() {
+    const canvas = { width: 32, height: 32, ids: [], addEventListener(_, fn) { this.restore = fn; } };
+    return {
+      canvas, isContextLost:()=>!!canvas.lost, save() {}, restore() {}, resetTransform() {},
+      clearRect() { canvas.ids = []; },
+      drawImage(source) { canvas.ids.push(...source.ids); }
+    };
+  }
+  global.document = { createElement() {
+    const ctx = context();
+    buffers.push(ctx.canvas);
+    ctx.canvas.getContext = () => ctx;
+    return ctx.canvas;
+  } };
+  const composition = new LiveComposition();
+  const target = context();
+  const layers = Array.from({ length: count }, (_, id) => ({ id: String(id), type: 'drawing' }));
+  function draw(index, revision = 1, stack = layers) {
+    target.canvas.ids = [];
+    const ranges = [];
+    composition.draw(target, stack, stack[index].id, true, false, [revision], (ctx, start, end) => {
+      ranges.push([start, end]);
+      if (loseOnce && start === 0 && ctx !== target) {
+        loseOnce = false;
+        ctx.canvas.lost=true;
+        return;
+      }
+      for (let i = start; i < end; i++) {
+        ctx.canvas.ids.push(stack[i].id + (i === index ? '*' : ''));
+      }
+    }, false, target.canvas);
+    assert.deepEqual(target.canvas.ids, stack.map((layer, i) => layer.id + (i === index ? '*' : '')));
+    return ranges;
+  }
+  return { draw, buffers, layers, composition, target };
+}
+
+test('adjacent switch extends the lower band once and never reuses the old active preview', t => {
+  const { draw } = stage(t);
+  draw(1000);
+  assert.deepEqual(draw(1001), [[1000, 1001], [1001, 1002]]);
+  assert.deepEqual(draw(1001), [[1001, 1002]]);
+  assert.deepEqual(draw(1000), [[992, 1000], [1000, 1002]]);
+});
+
+test('changed inputs and restored surfaces repaint the full prefix', t => {
+  const { draw, buffers, layers } = stage(t, 10);
+  draw(3);
+  assert.deepEqual(draw(4, 2)[0], [0, 4]);
+  buffers[0].restore();
+  assert.deepEqual(draw(5, 2)[0], [0, 5]);
+  const changed = layers.slice();
+  changed[1] = { ...changed[1], id: 'replacement' };
+  assert.deepEqual(draw(6, 2, changed)[0], [0, 6]);
+});
+
+test('an adjacent switch preserves the order of both bands', t => {
+  const { draw } = stage(t, 10);
+  draw(4);
+  assert.deepEqual(draw(5), [[4, 5], [5, 6], [6, 10]]);
+  assert.deepEqual(draw(4), [[0, 4], [4, 5], [5, 10]]);
+});
+
+test('native checkpoint limits reverse switches and drops stale pixels after edits', t => {
+  const { draw, layers, buffers } = stage(t,1502);
+  draw(1501);
+  assert.deepEqual(draw(1500)[0], [1496,1500]);
+  const changed = layers.slice();
+  changed[8] = {...changed[8], id:'edited'};
+  assert.deepEqual(draw(1499,1,changed)[0], [0,1496]);
+  buffers.at(-2).restore();
+  assert.deepEqual(draw(1498,2,changed)[0],[0,1488]);
+});
+
+test('context loss during checkpoint creation falls back without caching blank pixels', t => {
+  const { draw, buffers } = stage(t,1502,true);
+  draw(1501);
+  buffers[0].lost=false;
+  buffers[0].restore();
+  draw(1500);
+  draw(1499);
+});
+
+test('Navigator borrows only native bands of the exact stack and frame', t => {
+  const {draw, layers, composition, target, buffers}=stage(t,7);
+  const stack=[...layers].reverse();
+  target.canvas.share={layers:stack,frame:1,ready:()=>true};
+  draw(3);
+  assert.equal(composition.borrow(stack,1,layers[0]).canvas,buffers[0]);
+  assert.equal(composition.borrow(stack,1,layers[4]).canvas,buffers[1]);
+  assert.equal(composition.borrow(stack,1,layers[3]),undefined);
+  assert.equal(composition.borrow(stack,2,layers[0]),undefined);
+  assert.equal(composition.borrow([...stack],1,layers[0]),undefined);
+  buffers[0].lost=true;
+  assert.equal(composition.borrow(stack,1,layers[0]),undefined);
+  buffers[1].restore();
+  assert.equal(composition.borrow(stack,1,layers[4]),undefined);
+  composition.clear();
+  assert.equal(composition.borrow(stack,1,layers[0]),undefined);
+});
+
+test('missing assets and onion passes cannot supply a shared band', t=>{
+  const {draw,layers,composition,target}=stage(t,6);
+  target.canvas.share={layers,frame:1,ready:l=>l!==layers[1]};
+  draw(5);
+  assert.equal(composition.borrow(layers,1,layers[0]),undefined);
+  target.canvas.share.ready=()=>true;
+  draw(5,2);
+  assert.ok(composition.borrow(layers,1,layers[0]));
+  delete target.canvas.share;
+  draw(5,3);
+  assert.equal(composition.borrow(layers,1,layers[0]),undefined);
+});

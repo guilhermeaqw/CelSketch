@@ -1,3 +1,4 @@
+import { paintWithPostProjection } from './postProjection';
 import { onionFrames } from './onionFrames';
 import { isLayerEffectivelyVisible } from '../../utils/canvasRenderer';
 import type { useStageScene } from './useStageScene';
@@ -218,9 +219,9 @@ export function useStagePaint({
       ctx.save();
       try {
         drawStagePaper(ctx, scene, rect, dpr, !!snapshot);
-        const { composed, isThroughCamera, activeCamState, activeCamLayer } = paintStageScene(
+        const { composed, isThroughCamera, activeCamState, activeCamLayer } = paintWithPostProjection(paintStageScene,
           { scene, bucket, gesture, transformState, surfaces, selection, studyView },
-          ctx, ordered, soloActive, draftStroke, snapshot
+          ctx, ordered, soloActive, draftStroke, snapshot, hasOnion
         );
         if (snapshot) {
           snapshot(canvas);

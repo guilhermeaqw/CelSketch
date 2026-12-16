@@ -70,6 +70,17 @@ export function exportImages(){
 const MAX_IMAGE_CACHE = 480;
 const imageCache = new Map<string, HTMLImageElement>();
 
+export function bandAssetsReady(layer: DrawingLayer, frame: number) {
+  if (layer.type === 'folder') return true;
+  for (const stroke of getEffectiveFrameStrokes(layer, frame)) {
+    if (stroke.pressureMapping?.stamp) return false;
+    if (!stroke.imageDataUrl) continue;
+    const img = imageCache.get(stroke.imageDataUrl);
+    if (!img?.complete || !img.naturalWidth) return false;
+  }
+  return true;
+}
+
 // Keep freshly cropped pixels available only until the matching PNG decodes.
 // The canvas is already valid, so decoding it must not invalidate every cel.
 const pendingCrops = new WeakMap<HTMLImageElement, HTMLCanvasElement>();

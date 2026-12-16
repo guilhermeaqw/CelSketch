@@ -1,5 +1,5 @@
 // From CelSketch: node_modules/.bin/electron scripts/qa-io62.cjs
-// Uses existing dist only. No normal Electron main startup or user profile.
+// Existing renderer/preload, current TypeScript file handlers, private temporary profile.
 const {app,BrowserWindow,ipcMain}=require('electron');
 const fs=require('node:fs'), path=require('node:path'), os=require('node:os');
 const assert=require('node:assert/strict'), zip=require('jszip');
@@ -14,52 +14,108 @@ console.log(out);
 let run,folder,target,start,stage;
 const now=()=>performance.now();
 const ms=t=>Math.round(now()-t);
-const atomic=require('../dist-electron/atomicFileWriter.js');
-const main=fs.readFileSync(path.join(root,'dist-electron/main.js'),'utf8');
-// Load only the two production handlers, without running any startup code.
-const helper=main.match(/function toWritableBuffer\(content\) \{[^]*?\n\}/)[0];
-const handlers={};
-const disk={...fs.promises,async writeFile(file,data){
-  assert.equal(path.dirname(path.dirname(file)),folder);
-  if(run.delay)await wait(run.delay);
-  await fs.promises.writeFile(file,data,{flag:'wx'});
-}};
-for(const key of ['file:saveProject','file:writeFrameToDir']){
-  const i=main.indexOf("electron_1.ipcMain.handle('"+key+"',");
-  assert(i>=0);
-  const code=main.slice(i).match(/^[^]*?\n\}\);/)[0];
-  new Function('electron_1','atomicFileWriter_1','fsp','path','Buffer',helper+'\n'+code)(
-    {ipcMain:{handle:(name,fn)=>handlers[name]=fn}},atomic,disk,path,Buffer);
-}
-// Delay only the private atomic writer's real fsync.
-const open=fs.promises.open;
-fs.promises.open=async function(file,...args){
-  const h=await open.call(this,file,...args);
-  if(typeof file==='string' && path.dirname(file)===folder && path.basename(file).startsWith('.celsketch-')){
-    const sync=h.sync.bind(h);
-    h.sync=async()=>{run.syncs++;if(run.delay)await wait(run.delay);return sync()};
+// Scope fault injection to the modules under test. Keep the production
+// writer, frame flags and atomic publication sequence intact.
+const disk = {
+  ...fs.promises,
+  async writeFile(file, data, options) {
+    assert.equal(path.dirname(path.dirname(file)), folder);
+    assert.equal(options.flag, 'wx');
+    if (run.delay) await wait(run.delay);
+    return fs.promises.writeFile(file, data, options);
+  },
+  async open(file, ...args) {
+    assert.equal(path.dirname(file), folder);
+    assert.match(path.basename(file), /^\.celsketch-.*\.tmp$/);
+    const handle = await fs.promises.open(file, ...args);
+    const sync = handle.sync.bind(handle);
+    handle.sync = async () => {
+      run.syncs++;
+      if (run.delay) await wait(run.delay);
+      return sync();
+    };
+    return handle;
   }
-  return h;
 };
+
+let editor = null;
+function loadFileHandlers() {
+  const ts = require('typescript');
+  const handlers = new Map();
+  const modules = new Map();
+  const electron = {
+    ipcMain: {
+      handle(name, fn) {
+        assert(!handlers.has(name), 'Duplicate registration: ' + name);
+        handlers.set(name, fn);
+      }
+    },
+    dialog: {
+      showOpenDialog: async () => ({ canceled: false, filePaths: [folder] }),
+      showSaveDialog: async () => ({ canceled: false, filePath: target })
+    }
+  };
+  function load(id, dir) {
+    if (id === 'electron') return electron;
+    if (id === 'fs' || id === 'node:fs') return { promises: disk };
+    if (!id.startsWith('.')) return require(id);
+    const file = path.resolve(dir, id + '.ts');
+    if (modules.has(file)) return modules.get(file);
+    const { outputText } = ts.transpileModule(fs.readFileSync(file, 'utf8'), {
+      fileName: file,
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 }
+    });
+    const exports = {};
+    modules.set(file, exports);
+    new Function('exports', 'require', outputText)(exports, name => load(name, path.dirname(file)));
+    return exports;
+  }
+  load('./fileIpc', path.join(root, 'electron')).registerFileIpc({
+    editor: () => editor,
+    isEditor: event => !!editor && event.sender === editor.webContents,
+    closing: () => false,
+    takeLaunchFile: () => null,
+    recovery: {}
+  });
+  // Only expose the tested channels. Recovery and startup stay isolated.
+  return name => {
+    const handler = handlers.get(name);
+    assert.equal(typeof handler, 'function', 'Missing production handler: ' + name);
+    return handler;
+  };
+}
+
+const handler = loadFileHandlers();
+const saveProject = handler('file:saveProject');
+const writeFrame = handler('file:writeFrameToDir');
+for (const name of ['file:pickDirectory', 'file:pickSaveTarget', 'file:getNextStepNumber']) {
+  const invoke = handler(name);
+  ipcMain.handle(name, (event, ...args) => {
+    assert.equal(event.sender, editor.webContents);
+    if (name === 'file:getNextStepNumber') assert.equal(args[0].dirPath, folder);
+    return invoke(event, ...args);
+  });
+}
 ipcMain.handle('file:saveProject',async(e,p)=>{
+  assert.equal(e.sender, editor.webContents);
   assert.equal(p.currentPath,target);
-  const t=now(),r=await handlers['file:saveProject'](e,p);
+  const t=now(),r=await saveProject(e,p);
   assert(!r.canceled,r.error);
   run.saveHandlerMs=ms(t);run.saveToDiskMs=ms(start);
   return r;
 });
 ipcMain.handle('file:writeFrameToDir',async(e,p)=>{
+  assert.equal(e.sender, editor.webContents);
   assert.equal(p.dirPath,folder);
+  assert.equal(path.dirname(path.dirname(path.resolve(folder, p.name))), folder);
   assert(/^[^/\\]+\/step_\d+\.jpg$/.test(p.name));
-  const t=now(),r=await handlers['file:writeFrameToDir'](e,p);
+  const t=now(),r=await writeFrame(e,p);
   assert(r.ok,r.error);
   run.frames.push({name:p.name,handlerMs:ms(t),end:now()});
   return r;
 });
-ipcMain.handle('file:pickDirectory',()=>({dirPath:folder,canceled:false}));
-ipcMain.handle('file:pickSaveTarget',()=>({filePath:target,format:'project',canceled:false}));
 for(const [k,v] of Object.entries({
- 'file:getNextStepNumber':1,'file:getLaunchFile':null,'file:listRecoveries':[],
+ 'file:getLaunchFile':null,'file:listRecoveries':[],
  'file:checkRecovery':{exists:false},'app:getInfo':{version:require('../package.json').version,installMode:'installed',platform:process.platform,editorOpen:false},
  'launcher:takeAction':null,'launcher:getPrefs':{autoLaunchIfUpToDate:false},'updater:check':{updateAvailable:false},
  'updater:getLastCheck':null,'window:setDirty':null,'system:listFonts':['Arial'],'ref:setBoardState':{ok:true},
@@ -72,6 +128,7 @@ async function test(delay){
   target=path.join(folder,'qa.celsketch');
   const win=new BrowserWindow({show:false,width:1280,height:800,useContentSize:true,
     webPreferences:{offscreen:true,partition:'persist:qa'+delay,preload:path.join(root,'dist-electron/preload.js'),backgroundThrottling:false,sandbox:true,contextIsolation:true}});
+  editor = win;
   const wc=win.webContents,js=s=>wc.executeJavaScript(s);
   async function until(label,fn){
     stage=label;console.log(stage);
@@ -140,6 +197,7 @@ async function test(delay){
   assert.equal(new Set(run.local.map(f=>f.sha256)).size,n);
   run.verifiedFrames=n;
   win.destroy();
+  editor = null;
 }
 function finish(e){
   if(e)report.error=stage+' '+e.stack;

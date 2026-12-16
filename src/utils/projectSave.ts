@@ -5,12 +5,17 @@ import { projectData } from '../store/projectData';
 import { useHarmonyStore } from '../store/useHarmonyStore';
 import { preloadFrameImages, renderFrameToCanvas } from './canvasRenderer';
 import { packProjectToZip } from './projectCodec';
-import { buildProjectPreviewFrames, projectPoster, saveCachedPreview } from './previewCache';
+import { renderPreviewFrame, buildProjectPreviewFrames, projectPoster, saveCachedPreview } from './previewCache';
 
 const RECENT_KEY = 'celsketch_recent_projects';
 const THUMBS_KEY = 'celsketch_recent_thumbs';
 
+const previews = new Map<string, symbol>();
 async function saveProjectThumbnail(filePath: string) {
+  const token = Symbol();
+  previews.set(filePath,token);
+  const isCancelled = () => previews.get(filePath) !== token;
+  const finish = () => { if (!isCancelled()) previews.delete(filePath); };
   try {
     const s = useHarmonyStore.getState();
     // Pick the first drawn frame (fallback to frame 1) so thumbnails aren't blank when art starts later!
@@ -24,8 +29,10 @@ async function saveProjectThumbnail(filePath: string) {
     }
     if (Number.isFinite(earliest)) previewFrame = earliest;
     await preloadFrameImages(s.layers, previewFrame, previewFrame);
+    if (isCancelled()) return;
     const src = document.createElement('canvas');
-    renderFrameToCanvas(src, s.layers, previewFrame, s.canvasWidth, s.canvasHeight, '#ffffff');
+    await renderPreviewFrame(src, s.layers, previewFrame, s.canvasWidth, s.canvasHeight, isCancelled);
+    if (isCancelled()) return;
     const dataUrl = projectPoster(src);
     const map = JSON.parse(localStorage.getItem(THUMBS_KEY) || '{}');
     map[filePath] = dataUrl;
@@ -46,15 +53,17 @@ async function saveProjectThumbnail(filePath: string) {
       playEnd: s.playEnd
     };
     window.setTimeout(() => {
-      buildProjectPreviewFrames(snap)
+      if (isCancelled()) return;
+      buildProjectPreviewFrames(snap, {isCancelled})
         .then((preview) => {
-          if (preview && preview.frames.length > 0) {
-            saveCachedPreview(filePath, preview).catch(() => {});
+          if (!isCancelled() && preview && preview.frames.length > 0) {
+            return saveCachedPreview(filePath, preview);
           }
         })
-        .catch(() => {});
+        .catch(() => {}).finally(finish);
     }, 120);
   } catch {
+    finish();
     // ignore storage quota errors
   }
 }
@@ -174,11 +183,18 @@ async function writeScene(mode: SaveMode): Promise<SaveResult> {
     if (mode === 'copy') return { status: 'canceled' };
     destination = target.filePath;
   }
-  const data = await packProjectToZip(snapshot.data);
+  const data = mode === 'auto' && typeof Worker !== 'undefined'
+    ? await import('./backgroundSave').then(m => m.packInBackground(snapshot.data))
+        .catch(() => packProjectToZip(snapshot.data))
+    : await packProjectToZip(snapshot.data);
 
   let path: string;
   let name = projectName;
   if (mode === 'auto') {
+    // Packing may finish after the tab was closed or redirected by Save As.
+    const current = useHarmonyStore.getState();
+    if (current.activeSceneId !== activeSceneId || current.projectPath !== projectPath ||
+        !current.openScenes.some(tab => tab.id === activeSceneId)) return { status: 'canceled' };
     const result = await api.autoSave(data, projectPath, activeSceneId, projectName);
     if (!result?.ok || result.error) {
       return { status: 'error', error: result?.error || 'Falha no auto-save.' };

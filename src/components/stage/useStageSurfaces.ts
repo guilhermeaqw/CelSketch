@@ -1,3 +1,4 @@
+import { exposeComposition } from '../../utils/sharedBands';
 import type { useStageScene } from './useStageScene';
 import { createPlaybackCache } from '../canvas/playbackCache';
 import { createLivePaint } from '../canvas/livePaint';
@@ -31,6 +32,7 @@ export function useStageSurfaces({ scene }: Inputs) {
   const liveStrokeRenderedCountRef = useRef<number>(0);
   const [liveComposition] = useState(() => new LiveComposition());
   const layerBitmapCacheRef = useRef<LayerBitmapCache>(new Map());
+  useEffect(() => exposeComposition(liveComposition), [liveComposition]);
   useEffect(() => exposeStageBitmaps(layerBitmapCacheRef.current), []);
 
   const clipGroupCanvasRef = useRef<HTMLCanvasElement | null>(null);

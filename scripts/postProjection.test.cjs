@@ -1,0 +1,41 @@
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const {readFileSync}=require('node:fs');
+const {transformSync}=require('esbuild');
+const {runInNewContext}=require('node:vm');
+const source=readFileSync(require.resolve('../src/components/stage/postProjection.ts'),'utf8');
+const loaded={exports:{}};
+runInNewContext(transformSync(source,{loader:'ts',format:'cjs'}).code,{
+  module:loaded,require:()=>({hasActivePostProcess:post=>post.enabled})
+});
+
+test('post processing reuses only stable artwork and invalidates after overlays and recovery',()=>{
+  let paints=0, copies=0, restore;
+  const surface={width:100,height:80,getContext:()=>({}),addEventListener:(_,cb)=>restore=cb};
+  const ctx={save(){},beginPath(){},rect(){},clip(){},drawImage(c){assert.equal(c,surface);copies++},restore(){}};
+  const scene={layers:[],canvasWidth:100,canvasHeight:80,currentFrame:1,postProcess:{enabled:true}};
+  const inputs={scene,surfaces:{postProcessCanvasRef:{current:surface}},selection:{},transformState:{},
+    gesture:{liquifySessionRef:{}},bucket:{},studyView:{}};
+  function draw(draft=null,snapshot){
+    loaded.exports.paintWithPostProjection(()=>({composed:true,id:++paints}),inputs,ctx,[],false,draft,snapshot);
+  }
+  draw();
+  Object.assign(scene,{panX:30,zoom:2,rotation:45});
+  draw();
+  assert.equal(paints,1);
+  assert.equal(copies,1);
+  for(const patch of [{layers:[]},{currentFrame:2},{onionSkin:true},{postProcess:{enabled:true}}]){
+    Object.assign(scene,patch);
+    const previous=paints;
+    draw();
+    assert.equal(paints,previous+1);
+  }
+  restore();
+  draw();
+  draw({});
+  draw();
+  draw(null,()=>{});
+  draw();
+  assert.equal(paints,10);
+  assert.equal(copies,1);
+});

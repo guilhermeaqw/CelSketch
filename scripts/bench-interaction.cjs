@@ -118,7 +118,13 @@ app.whenReady().then(async()=>{
         return fn.apply(this,a);
       };
     }
-    let last=performance.now(), penDown=false;
+    let last=performance.now(), lastCallback=last, penDown=false;
+    let timerGap=0, timerAt=last;
+    if (${process.argv.includes('--stress')}) setInterval(()=>{
+      const now=performance.now();
+      timerGap=Math.max(timerGap,now-timerAt);
+      timerAt=now;
+    },16);
     window.addEventListener('pointerdown',()=>{penDown=true;window.lastPenStart=performance.now()},true);
     window.addEventListener('pointerup',()=>{penDown=false},true);
     window.inStroke=[];
@@ -128,11 +134,11 @@ app.whenReady().then(async()=>{
         inStroke.push(t-last);
         if(t-last>50){
           performance.mark('pen-gap-'+Math.round(t-last));
-          window.gapDetails.push({ms:Math.round(t-last),callbackDelay:Math.round(performance.now()-t),
+          window.gapDetails.push({timerMs:Math.round(Math.max(timerGap,performance.now()-timerAt)),actualMs:Math.round(performance.now()-lastCallback),ms:Math.round(t-last),callbackDelay:Math.round(performance.now()-t),
             sinceDown:Math.round(performance.now()-window.lastPenStart),at:Date.now()});
         }
       }
-      last=t;
+      timerGap=0;lastCallback=performance.now();last=t;
       requestAnimationFrame(frame);
     }
     requestAnimationFrame(frame);

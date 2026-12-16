@@ -1,3 +1,4 @@
+import { bandAssetsReady } from '../../utils/layerResolver';
 import type { TransformHandle } from '../canvas/transformHelpers';
 import type { useStudyPreview } from './useStudyPreview';
 import { createLayerPainter } from './createLayerPainter';
@@ -35,7 +36,7 @@ export function paintStageScene(
   ordered: DrawingLayer[],
   soloActive: boolean,
   draftStroke: Stroke | null,
-  snapshot?: (canvas: HTMLCanvasElement) => void
+  snapshot?: (canvas: HTMLCanvasElement) => void, hasOnion = true
 ) {
   const { width: targetW, height: targetH } = ctx.canvas;
   const worldWidth = scene.canvasWidth,
@@ -253,7 +254,9 @@ export function paintStageScene(
         ],
         paintBand,
         stageCtx !== destination,
-        nativeBands ? { width: canvasWidth, height: canvasHeight } : undefined
+        nativeBands ? { width: canvasWidth, height: canvasHeight,
+          share: hasOnion || scene.lightTable || adjustments ? undefined :
+            { layers: scene.layers, frame: scene.currentFrame, ready: bandAssetsReady } } : undefined
       );
     }
     if (stageCtx !== destination) destination.drawImage(stageCtx.canvas, 0, 0);

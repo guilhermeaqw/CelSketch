@@ -1,5 +1,6 @@
 import type { DrawingLayer, HarmonyProjectData } from '../types/harmony';
-import { getEffectiveCelSourceFrame, isLayerEffectivelyVisible, preloadFrameImages, renderFrameToCanvas } from './canvasRenderer';
+import { getEffectiveCelSourceFrame, isLayerEffectivelyVisible, preloadFrameImages } from './canvasRenderer';
+import { frameSlices } from './frameRenderer';
 
 export interface CachedAnimPreview {
   poster: string;
@@ -122,11 +123,13 @@ export async function clearAllCachedPreviews(): Promise<void> {
  * Identical consecutive fingerprints (hold frames on 2s/3s!) reuse the already-encoded JPEG
  * instantly instead of re-rendering 1920x1080 canvases redundantly!
  */
-function frameVisualSignature(layers: DrawingLayer[], frame: number): string {
+function frameVisualSignature(
+  layers: DrawingLayer[], frame: number, solo: boolean, masks: Set<string>
+): string {
   let sig = '';
   for (let i = 0; i < layers.length; i++) {
     const l = layers[i];
-    if (!isLayerEffectivelyVisible(l, layers) && !layers.some(target => target.maskLayerId === l.id)) continue;
+    if (!isLayerEffectivelyVisible(l, layers, solo) && !masks.has(l.id)) continue;
     if (l.type === 'camera') {
       // Camera motion changes every frame if there are >= 2 keyframes or active effects
       const kfCount = l.cameraKeyframes ? Object.keys(l.cameraKeyframes).length : 0;
@@ -162,6 +165,25 @@ export function projectPoster(source: HTMLCanvasElement) {
   return encodePreview(source, previewCanvas(source.width, source.height, 1600), 0.94);
 }
 
+// Callers preload images once for the frame range and own the destination canvas.
+export async function renderPreviewFrame(
+  canvas: HTMLCanvasElement,
+  layers: DrawingLayer[],
+  frame: number,
+  width: number,
+  height: number,
+  isCancelled?: () => boolean
+): Promise<void> {
+  const slices = frameSlices(
+    canvas, layers, frame, width, height, '#ffffff', true, undefined, undefined, undefined, true
+  );
+  // A task boundary lets input and paint run. Exiting the loop closes the generator.
+  for (const _ of slices) {
+    await new Promise<void>(resolve => setTimeout(resolve, 0));
+    if (isCancelled?.()) return;
+  }
+}
+
 /**
  * Fast, non-blocking, hold-frame-deduplicated preview generator.
  * Streams early frames via `onPartial` so hover playback starts almost immediately,
@@ -180,10 +202,13 @@ export async function buildProjectPreviewFrames(
   if (!layers || layers.length === 0) return null;
 
   const projectFps = Math.max(1, Math.min(60, Number(parsed.fps) || 24));
+  const solo = layers.some(layer => layer.solo && layer.type !== 'folder');
+  const masks = new Set<string>();
   let minF = Infinity;
   let maxF = 1;
   for (const l of layers) {
-    if (l.type === 'folder' || !isLayerEffectivelyVisible(l, layers)) continue;
+    if (l.maskLayerId) masks.add(l.maskLayerId);
+    if (l.type === 'folder' || !isLayerEffectivelyVisible(l, layers, solo)) continue;
     for (const [k, v] of Object.entries(l.frames || {})) {
       if (Array.isArray(v) && v.length > 0) {
         const fNum = Number(k);
@@ -219,7 +244,8 @@ export async function buildProjectPreviewFrames(
   const src = document.createElement('canvas');
   const thumb = previewCanvas(width, height, 768);
   const posterFrame = Number.isFinite(minF) ? Math.max(startF, Math.min(maxF, minF)) : startF;
-  renderFrameToCanvas(src, layers, posterFrame, width, height, '#ffffff');
+  await renderPreviewFrame(src, layers, posterFrame, width, height, options?.isCancelled);
+  if (options?.isCancelled?.()) return null;
   const poster = projectPoster(src);
 
   const frames: string[] = [];
@@ -228,10 +254,13 @@ export async function buildProjectPreviewFrames(
 
   for (let f = startF; f <= maxF; f += step) {
     if (options?.isCancelled?.()) return null;
-    const sig = frameVisualSignature(layers, f);
+    const sig = frameVisualSignature(layers, f, solo, masks);
     let dataUrl = renderedBySig.get(sig);
     if (!dataUrl) {
-      renderFrameToCanvas(src, layers, f, width, height, '#ffffff');
+      if (f !== startF || f !== posterFrame) {
+        await renderPreviewFrame(src, layers, f, width, height, options?.isCancelled);
+        if (options?.isCancelled?.()) return null;
+      }
       dataUrl = encodePreview(src, thumb, 0.90);
       renderedBySig.set(sig, dataUrl);
       rendersSinceYield++;

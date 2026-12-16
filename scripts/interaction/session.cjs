@@ -53,8 +53,14 @@ module.exports = async function session({ wc, js, run, pause, click, wait, metri
   const stress = process.argv.includes('--stress');
   const checkLayer = (...args) => js('(' + stressLayer + ')(...' + JSON.stringify(args) + ')');
   const targets = stress ? await checkLayer('targets') : [];
+  const trace = stress && process.argv.includes('--trace') && require('electron').contentTracing;
   let previous = null;
-  for (let i = 0; i < (stress ? 24 : 12); i++) {
+  const cycles = stress ? (process.argv.includes('--extended') ? 36 : 24) : 12;
+  for (let i = 0; i < cycles; i++) {
+    if (trace && i === cycles-5) {
+      await trace.startRecording({included_categories:['devtools.timeline','v8','gpu','cc','blink.user_timing','viz','toplevel']});
+    }
+    if (trace && i === cycles-3) console.log('trace',await trace.stopRecording());
     const long = stress && i % 4 === 3;
     const target = stress ? targets[i % targets.length] : null;
     if (stress) {

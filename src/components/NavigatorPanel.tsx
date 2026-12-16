@@ -1,3 +1,4 @@
+import { drawSharedBand } from '../utils/sharedBands';
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import { Minus, Plus, Scan } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
@@ -64,15 +65,19 @@ export default function NavigatorPanel(){
     if(!w||!h)return;
     const el=canvas.current!;
     let timer=0, raf=0;
-    let dirty=false;
+    let dirty=false, waitingForEdit=false, queuedSince=0;
+    const editDelay = 120;
+    let skippedRefresh = false;
     let completedScene:string | undefined;
     const buffer=document.createElement('canvas');
     let retry=false;
     let loading:ReturnType<typeof exportImages>|undefined;
     function paint(){
+      waitingForEdit=false;
       timer=0;
       if (drawing()) { schedule(); return; }
       dirty=false;
+      queuedSince=0;
       const s=store.getState(), area=bounds();
       let missing=false;
       const scale=Math.min(640/area.w,480/area.h,w*devicePixelRatio/area.w,h*devicePixelRatio/area.h);
@@ -85,7 +90,10 @@ export default function NavigatorPanel(){
           .translate(-s.canvasWidth/2-cam.x,-s.canvasHeight/2-cam.y);
       }
       const job=frameSlices(buffer,s.layers,s.currentFrame,Math.max(1,Math.round(area.w*scale)),Math.max(1,Math.round(area.h*scale)),
-        paperColor(s),false,s.postProcess,undefined,{scale,painter:layer=>{
+        paperColor(s),false,s.postProcess,undefined,{scale,
+          share:camera || s.infiniteCanvas || s.isPlaying ? undefined : (ctx,stack,i)=>
+            drawSharedBand(ctx,stack,i,s.layers,s.currentFrame,s.canvasWidth,s.canvasHeight,scale),
+          painter:layer=>{
           const k=getInterpolatedLayerTransform(layer,s.currentFrame);
           const raster=viewportLayer(view,s.canvasWidth,s.canvasHeight,k);
           return (ctx,stroke)=>{
@@ -103,15 +111,33 @@ export default function NavigatorPanel(){
         const ctx=el.getContext('2d')!;
         ctx.clearRect(0,0,el.width,el.height);
         ctx.drawImage(buffer,0,0);
-        setBox(area);
+        setBox(previous =>
+          previous.x === area.x && previous.y === area.y &&
+          previous.w === area.w && previous.h === area.h ? previous : area
+        );
       }
       function advance() {
         raf=0;
+        timer=0;
         const current=store.getState();
-        if(current.activeSceneId!==s.activeSceneId) { schedule(); return; }
-        const paused = drawing();
-        if(paused || !job.next().done) {
-          if (!paused && completedScene!==s.activeSceneId && performance.now()-lastPreview>100) {
+        // Keep initial progress and playback moving even with frequent updates.
+        // Later edits can reuse the last complete preview until the new one is ready.
+        const superseded = !skippedRefresh && dirty && !current.isPlaying && completedScene === s.activeSceneId &&
+          current.layers !== s.layers;
+        if (current.activeSceneId !== s.activeSceneId || superseded) {
+          // Let the replacement finish even if strokes arrive faster than a dense scene renders.
+          skippedRefresh = current.activeSceneId === s.activeSceneId;
+          schedule();
+          return;
+        }
+        if (drawing()) {
+          // A canceled stroke may never notify the store. Resume the same slice
+          // after a short wait instead of checking on every animation frame.
+          timer = window.setTimeout(advance, editDelay);
+          return;
+        }
+        if (!job.next().done) {
+          if (completedScene!==s.activeSceneId && performance.now()-lastPreview>100) {
             present();
             lastPreview=performance.now();
           }
@@ -119,6 +145,7 @@ export default function NavigatorPanel(){
           return;
         }
         present();
+        skippedRefresh = false;
         completedScene=s.activeSceneId;
         setLoadingPreview(false);
         if(dirty) { schedule(); return; }
@@ -144,7 +171,17 @@ export default function NavigatorPanel(){
     function drawing(){return (window as Window & {__celsketchDrawing?:boolean}).__celsketchDrawing}
     function schedule(){
       dirty=true;
-      if (!raf && !timer) timer=window.setTimeout(paint,store.getState().isPlaying?250:120);
+      const current=store.getState();
+      const defer=!!current.postProcess?.enabled && !current.isPlaying && completedScene===current.activeSceneId;
+      // Reset only the edit debounce, never a suspended generator's resume timer.
+      if (timer && waitingForEdit && defer) { clearTimeout(timer); timer=0; }
+      if (!raf && !timer) {
+        waitingForEdit=true;
+        const now=performance.now();
+        queuedSince ||= now;
+        const delay=defer ? Math.min(250,Math.max(0,750-(now-queuedSince))) : current.isPlaying?250:editDelay;
+        timer=window.setTimeout(paint,delay);
+      }
     }
     const unsub=store.subscribe((s,p)=>{
       if(s.isPlaying!==p.isPlaying||s.layers!==p.layers||s.currentFrame!==p.currentFrame||s.activeSceneId!==p.activeSceneId||
