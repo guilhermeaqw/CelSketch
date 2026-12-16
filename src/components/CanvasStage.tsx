@@ -1351,6 +1351,10 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
         transformActive &&
         (e.key === 'ArrowUp' || e.key === 'ArrowDown' || e.key === 'ArrowLeft' || e.key === 'ArrowRight')
       ) {
+        // This window capture listener runs before focused controls can handle their arrows.
+        if (e.defaultPrevented || e.isComposing || (e.target instanceof Element && e.target.closest(
+          'input, select, textarea, button, a[href], summary, [role="separator"], [role="slider"], [role="button"], [tabindex]:not([data-drawing-canvas])'
+        ))) return;
         e.preventDefault();
         e.stopPropagation();
         e.stopImmediatePropagation();

@@ -112,6 +112,68 @@ export function RightPanel() {
   );
 }
 
+type CameraInputProps = Omit<React.InputHTMLAttributes<HTMLInputElement>, 'onChange'> & {
+  value: number;
+  onEdit: (value: number, pushUndo: boolean) => void;
+};
+
+// Record only the first actual change of a drag, held key or numeric edit.
+// A different history stack (including undo/redo) always starts a new edit.
+function CameraInput({ onEdit, ...props }: CameraInputProps) {
+  const history = React.useRef<ReturnType<typeof useHarmonyStore.getState>['undoStack'] | null>(null);
+  const [draft, setDraft] = useState<string | null>(null);
+  const end = () => { history.current = null; };
+  const adjustmentKey = (key: string) =>
+    key.startsWith('Arrow') || ['Home', 'End', 'PageUp', 'PageDown'].includes(key);
+
+  function apply(raw: number) {
+    if (!Number.isFinite(raw)) return;
+    const value = props.type === 'number' && props.min === 1
+      ? Math.min(Number(props.max ?? Infinity), Math.max(1, Math.round(raw)))
+      : raw;
+    if (value === props.value) return;
+    const before = useHarmonyStore.getState().undoStack;
+    onEdit(value, history.current !== before);
+    history.current = useHarmonyStore.getState().undoStack;
+  }
+
+  return <input {...props} value={draft ?? props.value}
+    onPointerDown={end}
+    onPointerUp={end}
+    onPointerCancel={end}
+    onLostPointerCapture={end}
+    onBlur={e => {
+      if (draft !== null && !props.disabled) apply(e.currentTarget.valueAsNumber);
+      setDraft(null);
+      end();
+    }}
+    onKeyDown={e => {
+      if (props.type === 'number' && e.key === 'Enter') {
+        e.preventDefault();
+        e.currentTarget.blur();
+        return;
+      }
+      if (draft !== null && e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        setDraft(null);
+      }
+      if ((!e.repeat && adjustmentKey(e.key)) || e.key === 'Enter' || e.key === 'Escape') end();
+    }}
+    onKeyUp={e => { if (adjustmentKey(e.key)) end(); }}
+    onChange={e => {
+      // A lone minus is temporarily empty in Chromium. Keep the native edit
+      // buffer until confirmation, while steppers and sliders stay live.
+      if (props.type === 'number' && (e.nativeEvent as InputEvent).inputType) {
+        setDraft(e.currentTarget.value);
+        return;
+      }
+      setDraft(null);
+      apply(e.currentTarget.valueAsNumber);
+    }}
+  />;
+}
+
 function ToolContents({ onOpen }: { onOpen: () => void }) {
   const showPicker = useStudio(s => s.workspace === 'illustration' || s.favorites.length > 0);
   const bucketProbe = useHarmonyStore(s => s.bucketProbe);
@@ -352,17 +414,17 @@ function ToolContents({ onOpen }: { onOpen: () => void }) {
                   <span>Zoom</span>
                   <span style={{ fontFamily: 'monospace', color: '#7dd3fc' }}>{activeCamera.zoom.toFixed(2)}x</span>
                 </div>
-                <input
+                <CameraInput
+                  key={`${activeLayerObj.id}:${currentFrame}:zoom`}
+                  disabled={activeLayerObj.locked}
+                  aria-label="Zoom da câmera"
+                  aria-valuetext={`${activeCamera.zoom.toFixed(2)} vezes`}
                   type="range"
                   min={25}
                   max={500}
                   step={1}
                   value={Math.round(activeCamera.zoom * 100)}
-                  onPointerDown={() => useHarmonyStore.getState().pushUndoSnapshot()}
-                  onChange={(e) =>
-                    setCameraKeyframe(activeLayerObj.id, currentFrame, { zoom: Number(e.target.value) / 100 }, false)
-                  }
-                  onPointerUp={(e) => (e.currentTarget as HTMLInputElement).blur()}
+                  onEdit={(value, pushUndo) => setCameraKeyframe(activeLayerObj.id, currentFrame, { zoom: value / 100 }, pushUndo)}
                   className="harmony-slider"
                 />
               </div>
@@ -371,26 +433,26 @@ function ToolContents({ onOpen }: { onOpen: () => void }) {
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
                 <label style={{ display: 'flex', flexDirection: 'column', gap: 3, fontSize: 11, color: '#bbb' }}>
                   <span>Posição X (px)</span>
-                  <input
+                  <CameraInput
+                    key={`${activeLayerObj.id}:${currentFrame}:x`}
+                    disabled={activeLayerObj.locked}
+                    aria-label="Posição X da câmera (px)"
                     type="number"
                     value={Math.round(activeCamera.x)}
-                    onChange={(e) => {
-                      const n = Number(e.target.value);
-                      if (Number.isFinite(n)) setCameraKeyframe(activeLayerObj.id, currentFrame, { x: n });
-                    }}
+                    onEdit={(value, pushUndo) => setCameraKeyframe(activeLayerObj.id, currentFrame, { x: value }, pushUndo)}
                     className="harmony-input"
                     style={{ width: '100%', height: 24, fontSize: 11 }}
                   />
                 </label>
                 <label style={{ display: 'flex', flexDirection: 'column', gap: 3, fontSize: 11, color: '#bbb' }}>
                   <span>Posição Y (px)</span>
-                  <input
+                  <CameraInput
+                    key={`${activeLayerObj.id}:${currentFrame}:y`}
+                    disabled={activeLayerObj.locked}
+                    aria-label="Posição Y da câmera (px)"
                     type="number"
                     value={Math.round(activeCamera.y)}
-                    onChange={(e) => {
-                      const n = Number(e.target.value);
-                      if (Number.isFinite(n)) setCameraKeyframe(activeLayerObj.id, currentFrame, { y: n });
-                    }}
+                    onEdit={(value, pushUndo) => setCameraKeyframe(activeLayerObj.id, currentFrame, { y: value }, pushUndo)}
                     className="harmony-input"
                     style={{ width: '100%', height: 24, fontSize: 11 }}
                   />
@@ -403,17 +465,17 @@ function ToolContents({ onOpen }: { onOpen: () => void }) {
                   <span>Rotação</span>
                   <span style={{ fontFamily: 'monospace', color: '#7dd3fc' }}>{Math.round(activeCamera.rotation)}°</span>
                 </div>
-                <input
+                <CameraInput
+                  key={`${activeLayerObj.id}:${currentFrame}:rotation`}
+                  disabled={activeLayerObj.locked}
+                  aria-label="Rotação da câmera"
+                  aria-valuetext={`${Math.round(activeCamera.rotation)} graus`}
                   type="range"
                   min={-180}
                   max={180}
                   step={1}
                   value={Math.round(activeCamera.rotation)}
-                  onPointerDown={() => useHarmonyStore.getState().pushUndoSnapshot()}
-                  onChange={(e) =>
-                    setCameraKeyframe(activeLayerObj.id, currentFrame, { rotation: Number(e.target.value) }, false)
-                  }
-                  onPointerUp={(e) => (e.currentTarget as HTMLInputElement).blur()}
+                  onEdit={(value, pushUndo) => setCameraKeyframe(activeLayerObj.id, currentFrame, { rotation: value }, pushUndo)}
                   className="harmony-slider"
                 />
               </div>
@@ -605,16 +667,16 @@ function ToolContents({ onOpen }: { onOpen: () => void }) {
                               <span>Intensidade</span>
                               <span>{Math.round(fx.intensity)}%</span>
                             </div>
-                            <input
+                            <CameraInput
+                              key={`${activeLayerObj.id}:${currentFrame}:intensity`}
+                              disabled={activeLayerObj.locked}
+                              aria-label={`Intensidade · ${fx.name}`}
+                              aria-valuetext={`${Math.round(fx.intensity)} por cento`}
                               type="range"
                               min={1}
                               max={100}
                               value={Math.round(fx.intensity)}
-                              onPointerDown={() => useHarmonyStore.getState().pushUndoSnapshot()}
-                              onChange={(e) =>
-                                updateCameraEffect(activeLayerObj.id, fx.id, { intensity: Number(e.target.value) })
-                              }
-                              onPointerUp={(e) => (e.currentTarget as HTMLInputElement).blur()}
+                              onEdit={(value, pushUndo) => updateCameraEffect(activeLayerObj.id, fx.id, { intensity: value }, pushUndo)}
                               className="harmony-slider"
                             />
                           </div>
@@ -625,17 +687,17 @@ function ToolContents({ onOpen }: { onOpen: () => void }) {
                               <span>Velocidade</span>
                               <span>{fx.speed.toFixed(2)}x</span>
                             </div>
-                            <input
+                            <CameraInput
+                              key={`${activeLayerObj.id}:${currentFrame}:speed`}
+                              disabled={activeLayerObj.locked}
+                              aria-label={`Velocidade · ${fx.name}`}
+                              aria-valuetext={`${fx.speed.toFixed(2)} vezes`}
                               type="range"
                               min={25}
                               max={300}
                               step={5}
                               value={Math.round(fx.speed * 100)}
-                              onPointerDown={() => useHarmonyStore.getState().pushUndoSnapshot()}
-                              onChange={(e) =>
-                                updateCameraEffect(activeLayerObj.id, fx.id, { speed: Number(e.target.value) / 100 })
-                              }
-                              onPointerUp={(e) => (e.currentTarget as HTMLInputElement).blur()}
+                              onEdit={(value, pushUndo) => updateCameraEffect(activeLayerObj.id, fx.id, { speed: value / 100 }, pushUndo)}
                               className="harmony-slider"
                             />
                           </div>
@@ -670,29 +732,29 @@ function ToolContents({ onOpen }: { onOpen: () => void }) {
                             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 5 }}>
                               <label style={{ display: 'flex', flexDirection: 'column', gap: 2, fontSize: 10, color: '#9ca3af' }}>
                                 <span>Início (Q)</span>
-                                <input
+                                <CameraInput
+                                  key={`${activeLayerObj.id}:${currentFrame}:startFrame`}
+                                  disabled={activeLayerObj.locked}
+                                  aria-label={`Início (quadro) · ${fx.name}`}
                                   type="number"
                                   min={1}
                                   value={fx.startFrame}
-                                  onChange={(e) => {
-                                    const n = Math.max(1, Math.round(Number(e.target.value) || 1));
-                                    updateCameraEffect(activeLayerObj.id, fx.id, { startFrame: n });
-                                  }}
+                                  onEdit={(value, pushUndo) => updateCameraEffect(activeLayerObj.id, fx.id, { startFrame: value }, pushUndo)}
                                   className="harmony-input"
                                   style={{ width: '100%', height: 22, fontSize: 10.5 }}
                                 />
                               </label>
                               <label style={{ display: 'flex', flexDirection: 'column', gap: 2, fontSize: 10, color: '#9ca3af' }}>
                                 <span>Duração (Q)</span>
-                                <input
+                                <CameraInput
+                                  key={`${activeLayerObj.id}:${currentFrame}:duration`}
+                                  disabled={activeLayerObj.locked}
+                                  aria-label={`Duração (quadros) · ${fx.name}`}
                                   type="number"
                                   min={1}
                                   max={500}
                                   value={fx.duration}
-                                  onChange={(e) => {
-                                    const n = Math.max(1, Math.round(Number(e.target.value) || 1));
-                                    updateCameraEffect(activeLayerObj.id, fx.id, { duration: n });
-                                  }}
+                                  onEdit={(value, pushUndo) => updateCameraEffect(activeLayerObj.id, fx.id, { duration: value }, pushUndo)}
                                   className="harmony-input"
                                   style={{ width: '100%', height: 22, fontSize: 10.5 }}
                                 />

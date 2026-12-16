@@ -39,6 +39,44 @@ function wire(a:Point,b:Point){
   const reach=Math.max(52,Math.abs(b.x-a.x)/2);
   return 'M'+a.x+' '+a.y+' C'+(a.x+reach)+' '+a.y+' '+(b.x-reach)+' '+b.y+' '+b.x+' '+b.y;
 }
+function NodeParameter({label,value,update,min=0,max=100,step=1,unit='%',mix=false}:{
+  label:string;value:number;update:(n:number)=>void;min?:number;max?:number;step?:number;unit?:string;mix?:boolean;
+}){
+  const [draft,setDraft]=useState<string|null>(null);
+  const format=(n:number)=>n.toFixed(step===1?0:1).replace('.',',');
+  const name=label+' em '+(unit==='%'?'porcentagem':unit);
+  return <div className="route node-parameter">
+    <span>{mix?'A '+(100-value)+'%':label}</span>
+    <input type="range" aria-label={name} min={min} max={max} step={step} value={value}
+      onChange={e=>update(e.target.valueAsNumber)}/>
+    {mix&&<span>B</span>}
+    <input type="text" inputMode={step===1?'numeric':'decimal'} aria-label={name+' · valor exato'}
+      value={draft??format(value)} title={label+' ('+format(min)+' – '+format(max)+' '+unit+')'}
+      onFocus={e=>e.currentTarget.select()}
+      onChange={e=>{
+        const text=e.currentTarget.value;
+        if((step===1?/^\d{0,3}$/:/^\d{0,3}([.,]\d?)?$/).test(text))setDraft(text);
+      }}
+      onKeyDown={e=>{
+        if(e.key==='Escape'&&draft!==null){
+          e.preventDefault();
+          setDraft(null);
+        }else if(e.key==='Enter'){
+          e.preventDefault();
+          e.currentTarget.blur();
+        }
+      }}
+      onBlur={()=>{
+        if(draft!==null&&/\d/.test(draft)){
+          const next=Math.max(min,Math.min(max,Number(draft.replace(',','.'))));
+          if(next!==value)update(next);
+        }
+        setDraft(null);
+      }}/>
+    <span>{unit}</span>
+  </div>;
+}
+
 export default function BrushNodes({preset,erase,close}:{preset:BrushPresetId;erase:boolean;close:()=>void}){
   const dialog=useRef<HTMLDialogElement>(null);
   const {graph,save,id}=useGraph(preset,erase);
@@ -231,6 +269,7 @@ export default function BrushNodes({preset,erase,close}:{preset:BrushPresetId;er
     onKeyDown={e=>{
       e.stopPropagation();
       if(e.defaultPrevented||menu)return;
+      if(e.key==='Home'&&(e.target as HTMLElement).closest('input,select,textarea,[contenteditable]'))return;
       if(e.code==='Space'&&!e.altKey&&!e.ctrlKey&&!e.metaKey){
         const target=e.target as HTMLElement;
         if(target.closest('input:not([type=range]),select,textarea,[contenteditable]'))return;
@@ -349,11 +388,7 @@ export default function BrushNodes({preset,erase,close}:{preset:BrushPresetId;er
           {i>=4&&(nodes[i-4].kind==='stamp'?<StampControls node={nodes[i-4]} names={names} source={source} multiple={stamps.length>1}
             allowed={numeric} update={patch=>change(i-4,patch)}/>:nodes[i-4].kind==='mix'?<>
             {port(i-4,0)}{port(i-4,1)}
-            <label className="route">A {100-nodes[i-4].percent}%
-              <input type="range" aria-label="Peso de B" style={{width:95}} value={nodes[i-4].percent}
-                onChange={e=>change(i-4,{percent:e.target.valueAsNumber})}/>
-              B {nodes[i-4].percent}%
-            </label>
+            <NodeParameter mix label="Peso de B" value={nodes[i-4].percent} update={percent=>change(i-4,{percent})}/>
             <div className="mix-note">Opacidade original usa pressão linear.</div>
           </>:nodes[i-4].kind==='math'?<>
             {port(i-4,0)}{port(i-4,1)}
@@ -373,37 +408,21 @@ export default function BrushNodes({preset,erase,close}:{preset:BrushPresetId;er
                 <option value="pulse">Pulso</option>
               </select>
             </label>
-            <label className="route">Frequência
-              <input type="range" min={0.1} max={12} step={0.1} style={{width:76}}
-                aria-label="Frequência em Hz" value={nodes[i-4].frequency??2}
-                onChange={e=>change(i-4,{frequency:e.target.valueAsNumber})}/>
-              <span style={{minWidth:44,textAlign:'right'}}>{(nodes[i-4].frequency??2).toFixed(1).replace('.',',')} Hz</span>
-            </label>
-            <label className="route">Intensidade
-              <input type="range" min={0} max={100} step={1} style={{width:76}}
-                aria-label="Intensidade em porcentagem" value={nodes[i-4].percent??50}
-                onChange={e=>change(i-4,{percent:e.target.valueAsNumber})}/>
-              <span style={{minWidth:44,textAlign:'right'}}>{nodes[i-4].percent??50}%</span>
-            </label>
+            <NodeParameter label="Frequência" min={0.1} max={12} step={0.1} unit="Hz"
+              value={nodes[i-4].frequency??2} update={frequency=>change(i-4,{frequency})}/>
+            <NodeParameter label="Intensidade" value={nodes[i-4].percent??50} update={percent=>change(i-4,{percent})}/>
           </>:nodes[i-4].kind!=='curve'?<>
-            <label className="route">Variação
-              <input style={{width:92}} type="range" value={nodes[i-4].percent} onChange={e=>change(i-4,{percent:e.target.valueAsNumber})}/>
-              {nodes[i-4].percent}%
-            </label>
-            <label className="route">Escala
-              <input style={{width:92}} type="range" min={1} max={128} value={nodes[i-4].scale??24} onChange={e=>change(i-4,{scale:e.target.valueAsNumber})}/>
-              {nodes[i-4].scale??24} px
-            </label>
+            <NodeParameter label="Variação" value={nodes[i-4].percent} update={percent=>change(i-4,{percent})}/>
+            <NodeParameter label="Escala" min={1} max={128} unit="px"
+              value={nodes[i-4].scale??24} update={scale=>change(i-4,{scale})}/>
             <button className="node-link" onClick={()=>change(i-4,{seed:(nodes[i-4].seed??1)+1})}>Variar padrão · {nodes[i-4].seed??1}</button>
           </>:<>
-            {nodes[i-4].curve.map((v,j)=><label key={j} className="route">
-              {j?'Fim':'Início'}
-              <input type="range" value={Math.round(v*100)} onChange={e=>{
+            {nodes[i-4].curve.map((v,j)=><NodeParameter key={j} label={j?'Fim':'Início'}
+              value={Math.round(v*100)} update={percent=>{
                 const curve:[number,number]=[...nodes[i-4].curve];
-                curve[j]=e.target.valueAsNumber/100;
+                curve[j]=percent/100;
                 change(i-4,{curve});
-              }}/>{Math.round(v*100)}%
-            </label>)}
+              }}/>)}
             <div className="mix-note">Resposta à pressão da caneta</div>
           </>)}
           {i===3&&<>

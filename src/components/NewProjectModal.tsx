@@ -85,6 +85,16 @@ function ProjectForm({ onCreate }: Props) {
   const [fpsStr, setFpsStr] = useState(String(categoryPreset.fps));
   const [framesStr, setFramesStr] = useState(String(categoryPreset.frames));
   const timing = useRef<HTMLDetailsElement>(null);
+  const lastValidTiming = useRef({ fpsStr, framesStr });
+  // Store the pair together. While typing 133, neither 1 nor 13 is a committed FPS.
+  const rememberTiming = () => {
+    if (timing.current && !timing.current.querySelector('input:invalid')) {
+      lastValidTiming.current = { fpsStr, framesStr };
+    }
+  };
+  useLayoutEffect(() => {
+    if (!timing.current?.contains(document.activeElement)) rememberTiming();
+  }, [fpsStr, framesStr]);
   const dialog = useRef<HTMLDialogElement>(null);
   const nameInput = useRef<HTMLInputElement>(null);
   useLayoutEffect(() => {
@@ -116,7 +126,7 @@ function ProjectForm({ onCreate }: Props) {
   }, [framesStr]);
 
   const durationSec = (parsedFrames / parsedFps).toLocaleString('pt-BR', { maximumFractionDigits: 3 });
-  const selected = presets.find(p => p.w === parsedWidth && p.h === parsedHeight && p.fps === parsedFps && p.frames === parsedFrames);
+  const selected = presets.find(p => p.w === parsedWidth && p.h === parsedHeight && (category === 'illustration' || (p.fps === parsedFps && p.frames === parsedFrames)));
 
   const handleApplyPreset = (p: CanvasPreset) => {
     setWidthStr(String(p.w));
@@ -167,7 +177,12 @@ function ProjectForm({ onCreate }: Props) {
                 <input type="radio" name="category" value={id} data-new-project-category={id}
                   checked={category === id} onChange={() => {
                     // Keep custom values when changing the intended workspace.
-                    if (selected === categoryPreset) handleApplyPreset(preset);
+                    if (id === 'illustration') {
+                      if (timing.current?.querySelector('input:invalid')) {
+                        setFpsStr(lastValidTiming.current.fpsStr);
+                        setFramesStr(lastValidTiming.current.framesStr);
+                      }
+                    } else if (selected === categoryPreset && parsedFps === categoryPreset.fps && parsedFrames === categoryPreset.frames) handleApplyPreset(preset);
                     setCategory(id);
                   }} />
                 <Icon size={16} aria-hidden />{label}
@@ -199,7 +214,11 @@ function ProjectForm({ onCreate }: Props) {
                   <span aria-hidden="true"><i style={{width:Math.min(19,15*ratio),height:Math.min(15,19/ratio)}} /></span>
                   <select data-new-project-preset="true" value={selected?.id || ''} onChange={e => {
                     const preset = presets.find(p => p.id === e.target.value);
-                    if (preset) handleApplyPreset(preset);
+                    if (!preset) return;
+                    if (category === 'illustration') {
+                      setWidthStr(String(preset.w));
+                      setHeightStr(String(preset.h));
+                    } else handleApplyPreset(preset);
                   }}>
                     {!selected && <option value="">Personalizado · {parsedWidth} × {parsedHeight} px</option>}
                     {Object.entries(PRESETS_BY_CATEGORY).map(([key, group]) => (
@@ -224,16 +243,18 @@ function ProjectForm({ onCreate }: Props) {
               onChange={e=>localStorage.setItem('celsketch.rec.new',String(e.target.checked))}/>
             Iniciar gravando timelapse
           </label>
-          <details key={category} ref={timing} open={category !== 'illustration'}>
-            <summary>
-              <ChevronRight size={14} aria-hidden />Tempo
-              <span>{parsedFps} fps · {parsedFrames} {parsedFrames === 1 ? 'quadro' : 'quadros'} · {durationSec} s</span>
-            </summary>
-            <div className="project-fields project-timing">
-              <label>FPS<input required type="number" min="1" max="120" data-new-project-fps="true" value={fpsStr} onChange={e => setFpsStr(e.target.value)} /></label>
-              <label>Quadros<input required type="number" min="1" max="1000" data-new-project-frames="true" value={framesStr} onChange={e => setFramesStr(e.target.value)} /></label>
-            </div>
-          </details>
+          {category !== 'illustration' && (
+            <details key={category} ref={timing} open onBlur={rememberTiming}>
+              <summary>
+                <ChevronRight size={14} aria-hidden />Tempo
+                <span>{parsedFps} fps · {parsedFrames} {parsedFrames === 1 ? 'quadro' : 'quadros'} · {durationSec} s</span>
+              </summary>
+              <div className="project-fields project-timing">
+                <label>FPS<input required type="number" min="1" max="120" data-new-project-fps="true" value={fpsStr} onChange={e => setFpsStr(e.target.value)} /></label>
+                <label>Quadros<input required type="number" min="1" max="1000" data-new-project-frames="true" value={framesStr} onChange={e => setFramesStr(e.target.value)} /></label>
+              </div>
+            </details>
+          )}
         </div>
         <footer>
           <button type="button" onClick={() => setNewProjectModalOpen(false)}>Cancelar</button>

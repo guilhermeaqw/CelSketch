@@ -31,6 +31,13 @@
 .node-board button.jack:is(:hover,[aria-pressed=true],:focus-visible),.node-board button[data-channel]:enabled{box-shadow:0 0 0 1px var(--accent-blue)}
 .node-board .route{display:flex;align-items:center;justify-content:space-between;font-size:11px;margin-top:9px}
 .node-board .route select{font-size:11px}
+.node-board .node-parameter{gap:4px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.node-parameter input[type=range]{flex:1 1 0;min-width:0;margin:0;touch-action:none}
+.node-parameter input[type=text]{
+  box-sizing:border-box;width:42px;height:24px;padding:0 4px;text-align:right;font:inherit;
+  background:var(--bg-input);color:var(--text-main);border:1px solid var(--studio-line);border-radius:4px;
+}
+.node-parameter input[type=text]:focus{outline:2px solid var(--accent-blue);outline-offset:1px}
 .brush-nodes>header span{font-size:11px;color:var(--text-muted)}
 
 .node-board [data-node="4"]::before{display:none}

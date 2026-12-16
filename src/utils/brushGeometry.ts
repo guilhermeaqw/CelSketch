@@ -515,11 +515,15 @@ export function renderVariableWidthRibbon(
   if (rawPts.length === 0) return;
 
   // Deduplicate near-identical consecutive points so micro-clusters never create artifacts
-  const pts: Point[] = [rawPts[0]];
+  // Most input already meets the spacing requirement. Copy only on the first skip.
+  let pts = rawPts;
   for (let i = 1; i < rawPts.length; i++) {
-    const prev = pts[pts.length - 1];
-    if (Math.hypot(rawPts[i].x - prev.x, rawPts[i].y - prev.y) >= 0.35 || i === rawPts.length - 1) {
-      pts.push(rawPts[i]);
+    const prev = pts === rawPts ? rawPts[i - 1] : pts[pts.length - 1];
+    const point = rawPts[i];
+    if (i !== rawPts.length - 1 && Math.hypot(point.x - prev.x, point.y - prev.y) < 0.35) {
+      if (pts === rawPts) pts = rawPts.slice(0, i);
+    } else if (pts !== rawPts) {
+      pts.push(point);
     }
   }
 
@@ -553,15 +557,13 @@ export function renderVariableWidthRibbon(
 
   // Compute radii along the stroke and render exact C1-smooth convex 2-circle capsules
   const n = pts.length;
-  const radii = new Float32Array(n);
-  for (let i = 0; i < n; i++) {
-    radii[i] = calcRadius(pts[i].pressure ?? 1, i, n);
-  }
-
-  // Fill overlapping capsules once to avoid accumulating alpha on the edges.
+  // Keep Float32 precision without allocating a radius buffer for each preview.
+  let radius = Math.fround(calcRadius(pts[0].pressure ?? 1, 0, n));
   if (batch) ctx.beginPath();
-  for (let i = 0; i < n - 1; i++) {
-    fillTwoCircleCapsule(ctx, pts[i].x, pts[i].y, radii[i], pts[i + 1].x, pts[i + 1].y, radii[i + 1], batch);
+  for (let i = 1; i < n; i++) {
+    const next = Math.fround(calcRadius(pts[i].pressure ?? 1, i, n));
+    fillTwoCircleCapsule(ctx, pts[i - 1].x, pts[i - 1].y, radius, pts[i].x, pts[i].y, next, batch);
+    radius = next;
   }
   if (batch) ctx.fill();
 }

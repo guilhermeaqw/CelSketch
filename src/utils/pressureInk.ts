@@ -51,7 +51,8 @@ export function ribbonInk(ctx:CanvasRenderingContext2D,points:Point[],size:numbe
   if(field.height<h)field.height=Math.ceil(h/128)*128;
   const c=field.getContext('2d')!;
   c.setTransform(1,0,0,1,0,0);
-  if(!resized)c.clearRect(0,0,w,h);
+  // Discard the whole previous texture so the next pattern need not copy old pixels.
+  if(!resized)c.clearRect(0,0,field.width,field.height);
   c.setTransform(scale,0,0,scale,-x*scale,-y*scale);
   c.lineWidth=pad*2;
   c.strokeStyle=color;

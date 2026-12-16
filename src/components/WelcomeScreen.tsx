@@ -84,10 +84,23 @@ interface LibraryHost {
 }
 export const WelcomeScreen: React.FC<{host?:LibraryHost}> = ({host}) => {
   const [search,setSearch] = useState('');
+  const searchInput = useRef<HTMLInputElement>(null);
   const launchNew = () => { if (!host) setNewProjectModalOpen(true); else if (!host.busy) host.create('new'); };
   const { createWarmupScene, loadProjectData, setShowWelcome, setNewProjectModalOpen } = useHarmonyStore();
   const [recentProjects, setRecentProjects] = useState<string[]>(() => loadRecentPaths());
   const library = useClientFolders(recentProjects, search);
+  const searching = search.trim().length > 0;
+  const filtered = searching || library.recentOnly || !library.sortable;
+  const clearFilters = () => {
+    setSearch('');
+    // The folder selector owns its filter state. Reuse its normal change handler.
+    const folder = searchInput.current?.closest('main')?.querySelector<HTMLSelectElement>('.client-bar select');
+    if (folder && folder.value !== 'all') {
+      folder.value = 'all';
+      folder.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    searchInput.current?.focus();
+  };
   useEffect(() => {
     const refresh = (e: StorageEvent) => {
       if (e.key === RECENT_KEY || e.key === null) setRecentProjects(loadRecentPaths());
@@ -446,15 +459,30 @@ export const WelcomeScreen: React.FC<{host?:LibraryHost}> = ({host}) => {
           <header><h1>Biblioteca</h1>
             <label className="library-search">
               <Search size={15} aria-hidden="true" />
-              <input type="search" aria-label="Buscar projetos" placeholder="Buscar projeto ou pasta" value={search} onChange={e => setSearch(e.target.value)} />
+              <input ref={searchInput} type="search" aria-label="Buscar projetos" placeholder="Buscar projeto ou pasta" value={search} onChange={e => setSearch(e.target.value)} />
             </label>
             {library.recentOnly && recentProjects.length > 0 && <button onClick={handleClearRecents}>Limpar recentes</button>}
           </header>
           {library.toolbar}
           {library.paths.length === 0 && (
-            <div className="studio-empty">
-              <h2>{search ? 'Nenhum projeto encontrado' : library.recentOnly ? 'Nenhum projeto recente' : 'Nenhum projeto aqui'}</h2>
-              <p>{search ? 'Tente outro nome ou selecione Todos os projetos.' : 'Abra um projeto ou use o seletor de pasta em Todos os projetos.'}</p>
+            <div className="studio-empty library-empty">
+              <div role="status">
+                <h2>{searching ? 'Nenhum projeto encontrado' : library.recentOnly ? 'Nenhum projeto recente' :
+                  filtered ? 'Nenhum projeto neste filtro' : 'Sua biblioteca está vazia'}</h2>
+                <p>{searching ? 'Tente outro nome ou limpe os filtros.' :
+                  filtered ? 'Limpe os filtros para ver todos os projetos.' : 'Crie um projeto ou abra um arquivo do computador.'}</p>
+              </div>
+              <div className="library-empty-actions">
+                {filtered && <button onClick={clearFilters}>Limpar filtros</button>}
+                {!searching && <>
+                  <button className="library-create" disabled={host?.busy} onClick={launchNew}>
+                    <FilePlus size={16} aria-hidden />Novo projeto
+                  </button>
+                  <button disabled={host?.busy} onClick={handleOpenExisting}>
+                    <FolderOpen size={16} aria-hidden />Abrir projeto
+                  </button>
+                </>}
+              </div>
             </div>
           )}
           <div className="studio-scroll"><div className="studio-grid">

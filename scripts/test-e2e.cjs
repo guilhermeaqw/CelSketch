@@ -161,7 +161,7 @@ app.whenReady().then(async () => {
     await waitUntil(()=>launcherWin.webContents.executeJavaScript("!!document.querySelector('[data-update-accept]')"));
     await clickLauncher('[data-update-accept]');
     await waitUntil(() => launcherWin.webContents.executeJavaScript(
-      "document.querySelector('[role=status]')?.textContent.includes('ao fechar o editor')"
+      "document.querySelector('[data-launcher-hero] [role=status]')?.textContent.includes('ao fechar o editor')"
     ));
     if (downloadCount !== 1 || installRequests.length) throw new Error('Update interrupted the editor');
     editorRunning = false;
@@ -226,12 +226,11 @@ app.whenReady().then(async () => {
         }
         const newProjectModalOpened = Boolean(document.querySelector('[data-new-project-modal="true"]'));
         const form = document.querySelector('.project-form');
-        if (!form || form.querySelector('details').open) throw new Error('Expected compact new project form');
+        if (!form || form.querySelector('[data-new-project-fps], [data-new-project-frames], details[open]')) throw new Error('Expected compact new project form');
         const format = form.querySelector('select');
         format.value = 'reels';
         format.dispatchEvent(new Event('change', { bubbles: true }));
         await sleep(40);
-        form.querySelector('summary').click();
         if (form.querySelector('[data-new-project-height]').value !== '1920') throw new Error('Preset dimensions');
         format.value = 'fhd-24';
         format.dispatchEvent(new Event('change', { bubbles: true }));
