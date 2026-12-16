@@ -8,7 +8,7 @@ app.setPath('sessionData',profile);
 app.commandLine.appendSwitch('disable-renderer-backgrounding');
 const file='src/utils/pressureInk.ts';
 process.chdir(path.resolve(__dirname,'..'));
-const base=require('node:child_process').execFileSync('git',['show',(process.argv[2]||'f1dbadb')+':'+file],{encoding:'utf8'});
+const base=require('node:child_process').execFileSync('git',['show',(process.argv[2]||'4888e27')+':'+file],{encoding:'utf8'});
 const current=fs.readFileSync(file,'utf8');
 const sources={};
 for(const name of ['brushGeometry','responseCurve','brushProgram']){
@@ -60,6 +60,39 @@ function compare(sources){
     const median=a=>+a.sort((a,b)=>a-b)[5].toFixed(2);
     results.push({size,n,pulse,diff,base:median(times.base),current:median(times.current)});
   }
+  // Compare successive live updates with a full redraw, including a moving
+  // tail, crossings, shrinking paths and overflow of the segment list.
+  const path=Array.from({length:1100},(_,i)=>({
+    x:400+245*Math.sin(i/42),y:280+195*Math.sin(i/21),pressure:.5+.46*Math.sin(i/13),elapsedMs:i*8
+  }));
+  let previews=0,worstAlpha=0,mostPixels=0;
+  for(const size of [11,12,28]){
+    for(const n of [99,100,101,380,386,390,401,410,395,400,1020,1100,402,401,401,...Array.from({length:60},(_,i)=>402+i*9)]){
+      const subset=path.slice(0,n);
+      const mapping={opacity:[.2,.9],inkCode:size===12?[{kind:'time',wave:'pulse',frequency:3,amount:1}]:undefined};
+      function preview(name){
+        ctx.clearRect(0,0,1000,600);
+        ctx.save();
+        modules[name].ribbonInk(ctx,subset,size,'#285596',mapping,true);
+        renderVariableWidthRibbon(ctx,subset,p=>size*(.1+.4*p),undefined,true);
+        ctx.restore();
+        return ctx.getImageData(0,0,1000,600).data;
+      }
+      const ref=preview('base'),actual=preview('current');
+      let max=0,diff=0;
+      for(let i=3;i<ref.length;i+=4){
+        const delta=Math.abs(ref[i]-actual[i]);
+        max=Math.max(delta,max);
+        if(delta)diff++;
+      }
+      previews++;
+      worstAlpha=Math.max(worstAlpha,max);
+      mostPixels=Math.max(mostPixels,diff);
+      // Live edge antialiasing only. Final RGBA checks above remain exact.
+      if(max>5 || diff>16)results.push({size,n,diff,max});
+    }
+  }
+  results.push({previews,worstAlpha,mostPixels});
   return results;
 }
 app.whenReady().then(async()=>{

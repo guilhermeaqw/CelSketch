@@ -18,6 +18,11 @@ export function inkPressure(s:Stroke,p:number,original:number,pt?:Point){
 // A hard nib must not accumulate opacity where neighbouring segments overlap.
 // Paint a bounded alpha field once, then use it as the ribbon's fill.
 let field:HTMLCanvasElement|undefined;
+// A single bounded list of endpoints + evaluated alpha, shared by all previews.
+// No second bitmap. Overflow and final rendering use the full path.
+const segments = new Float64Array(512 * 3);
+let prior: {x:number;y:number;scale:number;pad:number;color:string;count:number;end:number}|undefined;
+
 export function ribbonInk(ctx:CanvasRenderingContext2D,points:Point[],size:number,color:string,mapping:Mapping,live=false){
   const first=points[0];
   if(!first)return;
@@ -44,15 +49,25 @@ export function ribbonInk(ctx:CanvasRenderingContext2D,points:Point[],size:numbe
   // edge stays at canvas resolution and the released stroke uses full detail.
   const preview=live && points.length>100 && size>=12;
   const scale=Math.min(preview ? .5 : 1,2048/Math.max(width,height));
-  field??=document.createElement('canvas');
+  if(!field){
+    field=document.createElement('canvas');
+    field.addEventListener('contextrestored',()=>{prior=undefined;});
+  }
   const w=Math.ceil(width*scale),h=Math.ceil(height*scale);
   const resized=field.width<w || field.height<h;
   if(field.width<w)field.width=Math.ceil(w/128)*128;
   if(field.height<h)field.height=Math.ceil(h/128)*128;
   const c=field.getContext('2d')!;
-  c.setTransform(1,0,0,1,0,0);
-  // Discard the whole previous texture so the next pattern need not copy old pixels.
-  if(!resized)c.clearRect(0,0,field.width,field.height);
+  const previous = prior;
+  prior = undefined;
+  const reuse = live && !resized && previous && previous.x===x && previous.y===y &&
+    previous.scale===scale && previous.pad===pad && previous.color===color &&
+    Math.abs(points.length-previous.count)<=64 &&
+    first.x===segments[0] && first.y===segments[1] ? previous.end : 0;
+  if(!reuse && !resized){
+    c.setTransform(1,0,0,1,0,0);
+    c.clearRect(0,0,field.width,field.height);
+  }
   c.setTransform(scale,0,0,scale,-x*scale,-y*scale);
   c.lineWidth=pad*2;
   c.strokeStyle=color;
@@ -62,21 +77,75 @@ export function ribbonInk(ctx:CanvasRenderingContext2D,points:Point[],size:numbe
   // pressure outline, sharp pressure changes and the exact committed ink.
   const spacing=Math.min(size/8,4);
   const step=live && points.length>100 ? Math.max(spacing,Math.min(size*.5,18,spacing*points.length/100)) : spacing;
+  const stepSquared=step*step;
+  let offset=3;
+  let matching=!!reuse;
+  if(live){segments[0]=first.x;segments[1]=first.y;}
   for(let i=1;i<points.length;i++){
     const b=points[i];
-    if(i<points.length-1 && (b.x-a.x)**2+(b.y-a.y)**2<step*step && Math.abs((a.pressure??1)-(b.pressure??1))<.025)continue;
-    c.beginPath();c.moveTo(a.x,a.y);c.lineTo(b.x,b.y);
-    c.globalCompositeOperation='destination-out';
-    c.globalAlpha=1;c.stroke();
-    c.globalCompositeOperation='source-over';
+    if(i<points.length-1 && (b.x-a.x)**2+(b.y-a.y)**2<stepSquared && Math.abs((a.pressure??1)-(b.pressure??1))<.025)continue;
     const pressure=((a.pressure??1)+(b.pressure??1))/2;
-    c.globalAlpha=code?evaluate(code,pressure,b.x,b.y,mapping.seed??0,b.elapsedMs):response(pressure,mapping.opacity);
-    c.stroke();
+    const alpha=code?evaluate(code,pressure,b.x,b.y,mapping.seed??0,b.elapsedMs):response(pressure,mapping.opacity);
+    if(matching && (offset>=reuse || segments[offset]!==b.x || segments[offset+1]!==b.y || segments[offset+2]!==alpha)){
+      restorePrefix(c,offset,reuse,x,y,scale,pad);
+      matching=false;
+    }
+    if(!matching)paintSegment(c,a.x,a.y,b.x,b.y,alpha);
+    if(live && offset<segments.length){
+      segments[offset]=b.x;segments[offset+1]=b.y;segments[offset+2]=alpha;
+    }
+    offset+=3;
     a=b;
   }
+  if(matching && offset<reuse)restorePrefix(c,offset,reuse,x,y,scale,pad);
+  if(live && offset<=segments.length)prior={x,y,scale,pad,color,count:points.length,end:offset};
   const pattern=ctx.createPattern(field,'no-repeat');
   if(pattern){
     pattern.setTransform(new DOMMatrix().translateSelf(x,y).scaleSelf(1/scale));
     ctx.fillStyle=pattern;
   }
+}
+
+function paintSegment(c:CanvasRenderingContext2D,x:number,y:number,u:number,v:number,alpha:number){
+  c.beginPath();c.moveTo(x,y);c.lineTo(u,v);
+  c.globalCompositeOperation='destination-out';
+  c.globalAlpha=1;c.stroke();
+  c.globalCompositeOperation='source-over';
+  c.globalAlpha=alpha;c.stroke();
+}
+
+// Erase the obsolete tail on whole texture pixels, then repair any earlier
+// segments it crossed before painting the new suffix in the original order.
+function restorePrefix(c:CanvasRenderingContext2D,start:number,end:number,x:number,y:number,scale:number,pad:number){
+  if(start>=end)return;
+  // Rebuilding beats clipping when the sampler changed most of the path.
+  if(start*2<end || end-start>24){
+    c.setTransform(1,0,0,1,0,0);
+    c.clearRect(0,0,c.canvas.width,c.canvas.height);
+    c.setTransform(scale,0,0,scale,-x*scale,-y*scale);
+    for(let i=3;i<start;i+=3){
+      paintSegment(c,segments[i-3],segments[i-2],segments[i],segments[i+1],segments[i+2]);
+    }
+    return;
+  }
+  let l=Infinity,t=Infinity,r=-Infinity,b=-Infinity;
+  for(let i=start-3;i<end;i+=3){
+    l=Math.min(l,segments[i]);r=Math.max(r,segments[i]);
+    t=Math.min(t,segments[i+1]);b=Math.max(b,segments[i+1]);
+  }
+  const left=Math.floor((l-x-pad)*scale)-2, top=Math.floor((t-y-pad)*scale)-2;
+  const width=Math.ceil((r-x+pad)*scale)+2-left,height=Math.ceil((b-y+pad)*scale)+2-top;
+  c.save();
+  c.setTransform(1,0,0,1,0,0);
+  c.beginPath();c.rect(left,top,width,height);c.clip();
+  c.clearRect(left,top,width,height);
+  c.setTransform(scale,0,0,scale,-x*scale,-y*scale);
+  const margin=2*pad+5/scale;
+  for(let i=3;i<start;i+=3){
+    const ax=segments[i-3],ay=segments[i-2],bx=segments[i],by=segments[i+1];
+    if(Math.min(ax,bx)>r+margin || Math.max(ax,bx)<l-margin ||
+       Math.min(ay,by)>b+margin || Math.max(ay,by)<t-margin)continue;
+    paintSegment(c,ax,ay,bx,by,segments[i+2]);
+  }
+  c.restore();
 }
