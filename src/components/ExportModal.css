@@ -1,0 +1,54 @@
+.export-modal {
+  --export-success: #86efac;
+  --export-error: #fda4af;
+  --export-focus: #93c5fd;
+  color: var(--text-main);
+  accent-color: var(--export-focus);
+}
+
+:root[data-theme=light] .export-modal {
+  --export-success: #116437;
+  --export-error: #a61932;
+  --export-focus: #174da4;
+}
+
+:root .export-modal.studio-dialog .icon-btn {
+  color: var(--text-main);
+}
+:root .export-modal.studio-dialog .icon-btn.active {
+  background: var(--export-focus);
+  color: var(--bg-panel);
+  border-color: var(--export-focus);
+}
+.export-modal :is(button, input):focus-visible {
+  outline: 2px solid var(--export-focus);
+  outline-offset: 2px;
+}
+
+.export-modal .export-feedback {
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.export-modal [data-success=true] { color: var(--export-success); }
+.export-modal [role=alert] { color: var(--export-error); }
+.export-modal .export-phase {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+dialog.export-shell {
+  margin: auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-main);
+  overflow: visible;
+}
+dialog.export-shell::backdrop { background: rgba(0,0,0,.6); }
+dialog.export-shell .export-modal { max-width: calc(100vw - 32px); }

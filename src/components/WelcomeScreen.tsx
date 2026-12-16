@@ -1,4 +1,5 @@
 import {openProject} from '../utils/openProject';
+import './WelcomeScreen.css';
 import { SidebarHighlight } from './SidebarHighlight';
 import { useClientFolders } from './ClientFolders';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
@@ -100,7 +101,7 @@ export const WelcomeScreen: React.FC<{host?:LibraryHost}> = ({host}) => {
   const [loadingHoverPath, setLoadingHoverPath] = useState<string | null>(null);
   const [hoverFrameIdx, setHoverFrameIdx] = useState(0);
 
-  const [showShortcutsModal, setShowShortcutsModal] = useState(false);
+  const shortcuts = useRef<HTMLDialogElement>(null);
   const [draggingIdx, setDraggingIdx] = useState<number | null>(null);
   const [dragOverIdx, setDragOverIdx] = useState<number | null>(null);
 
@@ -370,12 +371,8 @@ export const WelcomeScreen: React.FC<{host?:LibraryHost}> = ({host}) => {
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setShowShortcutsModal(false);
-        return;
-      }
-      if (useHarmonyStore.getState().newProjectModalOpen) return;
-      if (document.querySelector('[role="dialog"]')) return;
+      if (e.defaultPrevented || e.isComposing || useHarmonyStore.getState().newProjectModalOpen) return;
+      if (document.querySelector('dialog[open], [role="dialog"], [aria-modal="true"]')) return;
       if (e.target instanceof HTMLSelectElement) return;
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'n') {
@@ -432,7 +429,11 @@ export const WelcomeScreen: React.FC<{host?:LibraryHost}> = ({host}) => {
           {host?.controls}
           <div className="studio-utilities">
             <SidebarHighlight/>
-            <button onClick={() => setShowShortcutsModal(true)}><Keyboard size={15} />Atalhos do teclado</button>
+            <button aria-haspopup="dialog" onClick={e => {
+              // Native close restores the element focused before showModal, even on pointer activation.
+              e.currentTarget.focus({ preventScroll: true });
+              shortcuts.current?.showModal();
+            }}><Keyboard size={15} />Atalhos do teclado</button>
             <button onClick={() => window.harmonyAPI?.openExternal
               ? window.harmonyAPI.openExternal('https://github.com/guilhermeaqw/CelSketch')
               : window.harmonyAPI?.openPath('https://github.com/guilhermeaqw/CelSketch')}>
@@ -567,95 +568,44 @@ export const WelcomeScreen: React.FC<{host?:LibraryHost}> = ({host}) => {
         </main>
       </div>
 
-      {/* Clean Shortcuts Modal (Opened on Demand from Left Sidebar) */}
-      {showShortcutsModal && (
-        <div
-          onClick={() => setShowShortcutsModal(false)}
-          style={{
-            position: 'fixed',
-            inset: 0,
-            background: 'rgba(0,0,0,0.62)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            zIndex: 1000
-          }}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            style={{
-              width: 410,
-              background: '#222630',
-              border: '1px solid #3c4355',
-              borderRadius: 8,
-              overflow: 'hidden',
-              boxShadow: '0 14px 38px rgba(0,0,0,0.68)'
-            }}
-          >
-            <div
-              style={{
-                height: 36,
-                background: '#1a1d25',
-                borderBottom: '1px solid #2f3545',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                padding: '0 12px',
-                fontWeight: 600,
-                fontSize: 12.5
-              }}
-            >
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
-                <Keyboard size={14} color="#60a5fa" />
-                Atalhos Essenciais
-              </span>
-              <button className="icon-btn" onClick={() => setShowShortcutsModal(false)}>
-                <X size={14} />
-              </button>
-            </div>
-            <div
-              style={{
-                padding: 14,
-                display: 'grid',
-                gridTemplateColumns: '1fr',
-                gap: 7,
-                fontSize: 11.5,
-                color: '#b4bfd2'
-              }}
-            >
-              {[
-                ['B / E / G / Shift+F', 'Pincel / Borracha / Balde / Preenchimento Inteligente'],
-                ['[ / ]', 'Diminuir / Aumentar tamanho do pincel'],
-                ['B / Q', 'Pincel / Borrar'],
-                ['A / Shift+Q', 'Laço Livre / Laço Poligonal'],
-                ['Ctrl+Alt+G', 'Clipping Mask (Recorte na camada abaixo)'],
-                ['Ctrl+E', 'Mesclar camadas selecionadas'],
-                ['Ctrl+T / C', 'Transformar / Cortar tela (Crop)'],
-                ['F1 / Space / R', 'Espelhar / Mover tela / Rotacionar tela'],
-                ['Shift+Space / ← →', 'Play-Pause / Frame anterior e próximo'],
-                ['Alt+N', 'Abrir ou fechar Notas']
-              ].map(([keys, desc]) => (
-                <div
-                  key={keys}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: 10,
-                    paddingBottom: 5,
-                    borderBottom: '1px solid #2b303e'
-                  }}
-                >
-                  <strong style={{ color: '#93c5fd', fontFamily: 'monospace', fontSize: 11, flexShrink: 0 }}>
-                    {keys}
-                  </strong>
-                  <span style={{ textAlign: 'right' }}>{desc}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      )}
+      <dialog ref={shortcuts} className="library-shortcuts" aria-labelledby="library-shortcuts-title"
+        onClick={e => {
+          if (e.target === e.currentTarget) e.currentTarget.close();
+        }}
+        onKeyDown={e => {
+          e.stopPropagation();
+          if ((e.ctrlKey || e.metaKey) && ['n', 'o'].includes(e.key.toLowerCase())) e.preventDefault();
+          // Keep both tab directions inside the two controls, including in a browser window.
+          if (e.key === 'Tab') {
+            e.preventDefault();
+            const [close, list] = e.currentTarget.querySelectorAll<HTMLElement>('button, dl');
+            (e.target === close ? list : close).focus();
+          }
+        }}>
+        <header>
+          <h2 id="library-shortcuts-title"><Keyboard size={15} aria-hidden />Atalhos Essenciais</h2>
+          <button type="button" aria-label="Fechar atalhos" title="Fechar (Esc)"
+            onClick={() => shortcuts.current?.close()}>
+            <X size={16} aria-hidden />
+          </button>
+        </header>
+        <dl tabIndex={0}>
+          {[
+            ['B / E / G / Shift+F', 'Pincel / Borracha / Balde / Preenchimento Inteligente'],
+            ['[ / ]', 'Diminuir / Aumentar tamanho do pincel'],
+            ['B / Q', 'Pincel / Borrar'],
+            ['A / Shift+Q', 'Laço Livre / Laço Poligonal'],
+            ['Ctrl+Alt+G', 'Clipping Mask (Recorte na camada abaixo)'],
+            ['Ctrl+E', 'Mesclar camadas selecionadas'],
+            ['Ctrl+T / C', 'Transformar / Cortar tela (Crop)'],
+            ['F1 / Space / R', 'Espelhar / Mover tela / Rotacionar tela'],
+            ['Shift+Space / ← →', 'Play-Pause / Frame anterior e próximo'],
+            ['Alt+N', 'Abrir ou fechar Notas']
+          ].map(([keys, desc]) => (
+            <div key={keys}><dt>{keys}</dt><dd>{desc}</dd></div>
+          ))}
+        </dl>
+      </dialog>
     </div>
   );
 };

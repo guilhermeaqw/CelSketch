@@ -150,3 +150,31 @@
   .cs-color-panel [role=group]::before, .cs-color-swap svg { display: none; }
   .cs-color-panel .cs-color-swap { width: 32px; }
 }
+
+/* Measure the dock itself, including when floated or resized independently. */
+.panel-contents[data-inspector="colour"] {
+  container: colour-dock / size;
+}
+@container colour-dock (max-height: 395px) {
+  .cs-color-panel {
+    --picker-options: 0px;
+    padding-block: 4px 5px;
+    scroll-padding-block: 5px;
+  }
+  .cs-color-panel[data-expanded=true] { --picker-options: 62px; }
+  .cs-color-wheel [role=group] { margin-top: 2px; }
+  .cs-color-panel [role=group] { padding-block: 2px; }
+  .cs-color-panel .cs-color-wheel canvas {
+    /* Keep the three channel rows intact. Very short docks scroll. */
+    width: clamp(112px, 100cqh - 116px - var(--picker-options), 196px) !important;
+    margin-block: 3px;
+  }
+  .cs-color-panel .cs-channel-list {
+    border-top: 1px solid var(--studio-line);
+    padding-top: 2px;
+    font-size: 12px;
+  }
+  .cs-color-panel .cs-channel-list label { grid-template-columns: 14px minmax(0, 1fr) 38px; }
+  .cs-color-panel .cs-channel-list label span:last-child { color: var(--text-main); }
+  .cs-color-panel .cs-channel-list label:focus-within span { color: var(--signal); }
+}

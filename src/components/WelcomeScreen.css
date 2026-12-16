@@ -1,0 +1,40 @@
+dialog.library-shortcuts {
+  margin: auto;
+  padding: 0;
+  width: min(430px, 94vw);
+  max-height: 90vh;
+  overflow: hidden;
+  color: var(--text-main);
+  background: var(--bg-panel);
+  border: 1px solid var(--studio-line);
+  border-radius: 12px;
+  box-shadow: 0 14px 38px #0006;
+}
+.library-shortcuts[open] { display: flex; flex-direction: column; }
+.library-shortcuts::backdrop { background: rgb(0 0 0 / 62%); }
+.library-shortcuts header, .library-shortcuts dl > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.library-shortcuts header { background: var(--bg-panel-header); padding: 6px 10px 6px 16px; }
+.library-shortcuts h2 { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+.library-shortcuts button {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.library-shortcuts button:hover { background: var(--studio-selected); }
+.library-shortcuts :is(button, dl):focus-visible { outline: 2px solid currentColor; outline-offset: -3px; }
+.library-shortcuts dl { overflow: auto; padding: 6px 16px; font-size: 12px; line-height: 1.45; }
+.library-shortcuts dl > div { padding: 7px 0; }
+.library-shortcuts dl > div + div { border-top: 1px solid var(--studio-line); }
+.library-shortcuts dt { flex-shrink: 0; font: 600 12px monospace; }
+.library-shortcuts dd { text-align: right; color: var(--text-muted); }

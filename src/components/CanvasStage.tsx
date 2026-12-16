@@ -1,3 +1,4 @@
+import { paintSymmetricDabs } from '../utils/liveSymmetry';
 import {useStudio} from '../store/illustration';
 import {importImages} from './canvasImages';
 import { LiveComposition } from './canvas/liveComposition';
@@ -188,6 +189,7 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
   const liveStrokeIdRef = useRef<string | null>(null);
   const liveDabStateRef = useRef<LiveDabState>(createLiveDabState());
   const symmetryDabs = useRef<LiveDabState[]>([]);
+  const liveGeometry = useRef<{settings: typeof symmetrySettings; mode: typeof symmetryMode; width: number; height: number} | null>(null);
   const liveStrokeRenderedCountRef = useRef<number>(0);
   const [liveComposition] = useState(() => new LiveComposition());
   const layerBitmapCacheRef = useRef<LayerBitmapCache>(new Map());
@@ -1960,10 +1962,14 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
 
           if (canIncremental) {
             const usesScratch = liveIncrementalUsesScratch(effectiveDraft);
+            const geometry = liveGeometry.current;
             const isNewStroke =
+              !geometry || geometry.settings !== symmetrySettings || geometry.mode !== symmetryMode ||
+              geometry.width !== worldWidth || geometry.height !== worldHeight ||
               liveStrokeIdRef.current !== effectiveDraft.id ||
               liveStrokeRenderedCountRef.current > effectiveDraft.points.length;
 
+            if (isNewStroke) liveGeometry.current = {settings:symmetrySettings, mode:symmetryMode, width:worldWidth, height:worldHeight};
             if (usesScratch) {
               // Non-compounding incremental brushes (Line.sut / Binary with opacity < 1):
               // stamp incrementally at alpha=1 on liveStrokeCanvas, then composite ONCE at stroke.opacity!
@@ -2015,9 +2021,7 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
               if (effectiveDraft.points.length > liveStrokeRenderedCountRef.current) {
                 renderLiveStrokeIncremental(lctx, effectiveDraft, liveDabStateRef.current, false);
                 if (symmetryMode !== 'none') {
-                  symmetryCopies(effectiveDraft,symmetrySettings,worldWidth,worldHeight).forEach((copy,i)=>{
-                    renderLiveStrokeIncremental(lctx,copy,symmetryDabs.current[i] ??= createLiveDabState(),false);
-                  });
+                  paintSymmetricDabs(lctx, effectiveDraft, symmetrySettings, worldWidth, worldHeight, symmetryDabs.current);
                 }
                 liveStrokeRenderedCountRef.current = effectiveDraft.points.length;
               }
@@ -2715,6 +2719,21 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
     return Number(mantissa) + 'e' + (Number(exponent) + 2);
   }
 
+  const paintBlock = React.useMemo(() => {
+    const layer = layers.find(item => item.id === activeLayerId);
+    if (!layer || layer.type !== 'drawing' || layer.adjustment) return 'Selecione uma camada de desenho.';
+    if (layer.locked) return 'Camada bloqueada. Desbloqueie em Camadas.';
+    if (!layer.visible) return 'Camada oculta. Ative o olho em Camadas.';
+    if (!isLayerEffectivelyVisible(layer, layers)) return 'Camada oculta. Verifique a pasta e o modo Solo.';
+    return null;
+  }, [layers, activeLayerId]);
+  const [blockedHint, setBlockedHint] = useState(false);
+  useEffect(() => { setBlockedHint(false); }, [activeLayerId, paintBlock, activeTool]);
+  useEffect(() => {
+    if (!blockedHint) return;
+    const timer = window.setTimeout(() => setBlockedHint(false), 2200);
+    return () => window.clearTimeout(timer);
+  }, [blockedHint]);
   const activePointer = useRef<number | null>(null);
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (e.button === 2 && activePointer.current === null && !editingStudy && !transformActive) {
@@ -2914,7 +2933,7 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
     // Liquify (Deformação de pixels suave em tempo real — J): Empurrar / Inflar / Comprimir / Girar
     if (activeTool === 'liquify') {
       const activeLayer = layers.find((l) => l.id === activeLayerId);
-      if (!activeLayer || activeLayer.adjustment || activeLayer.locked || !isLayerEffectivelyVisible(activeLayer, layers) || activeLayer.type !== 'drawing') return;
+      if (!activeLayer || paintBlock) { setBlockedHint(true); return; }
       const strokes = getEffectiveFrameStrokes(activeLayer, currentFrame);
       if (strokes.length === 0) return;
       const session = createLiquifySession(
@@ -3079,13 +3098,8 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
 
     // Block drawing/painting/text on locked, effectively hidden (folder/solo), camera, or folder layers right on pointer-down!
     const activeLayer = layers.find((l) => l.id === activeLayerId);
-    if (
-      !activeLayer ||
-      activeLayer.adjustment || activeLayer.locked ||
-      activeLayer.type === 'folder' ||
-      activeLayer.type === 'camera' ||
-      !isLayerEffectivelyVisible(activeLayer, layers)
-    ) {
+    if (!activeLayer || paintBlock) {
+      setBlockedHint(true);
       return;
     }
 
@@ -4080,7 +4094,7 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
         activeTool !== 'magicwand' &&
         activeTool !== 'zoom'));
 
-  const showBrushRing =
+  const wantsBrushRing =
     !cropMode &&
     !transformActive &&
     !isEyedropperActive &&
@@ -4091,6 +4105,7 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
     !isRotating &&
     (activeTool === 'brush' || activeTool === 'pencil' || activeTool === 'eraser' || activeTool === 'liquify');
 
+  const showBrushRing = wantsBrushRing && !paintBlock;
   const activeCamForCursor = cameraViewMode ? getActiveCameraLayer(layers) : null;
   const activeCamZoomForCursor = activeCamForCursor
     ? Math.max(0.2, Math.min(8, getInterpolatedCamera(activeCamForCursor, currentFrame).zoom || 1))
@@ -4257,10 +4272,11 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
   // Keep live brush cursor ring concentrically centered when resizing via [ / ] without moving pointer
   useEffect(() => {
     if (brushRingRef.current && cursorInsideCanvasRef.current && lastCursorLocalRef.current) {
+      brushRingRef.current.style.opacity = '1';
       const { x, y } = lastCursorLocalRef.current;
       brushRingRef.current.style.transform = `translate3d(${x - brushRingDiameter / 2}px, ${y - brushRingDiameter / 2}px, 0)`;
     }
-  }, [brushRingDiameter]);
+  }, [brushRingDiameter, showBrushRing]);
 
   // Clear visual feedback HUD (scaled ring + pixel size badge) whenever brush/eraser/liquify size changes
   useEffect(() => {
@@ -4326,6 +4342,8 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
       : 'grab'
     : activeTool === 'zoom'
     ? 'zoom-in'
+    : paintBlock && !editingStudy && (wantsBrushRing || activeTool === 'paint')
+    ? 'not-allowed'
     : showBrushRing
     ? 'none'
     : 'crosshair';
@@ -4612,6 +4630,13 @@ export const CanvasStage: React.FC<{onOpenWheel:(origin:{x:number;y:number;point
         </div>
       )}
 
+      {blockedHint && paintBlock && (
+        <div role="status" style={{position:'absolute',bottom:36,left:'50%',transform:'translateX(-50%)',
+          background:'var(--bg-panel, #252529)',color:'var(--text-main, #f5f5f7)',boxShadow:'0 3px 16px #0004',
+          pointerEvents:'none',padding:'7px 12px',borderRadius:8,zIndex:65,fontSize:12}}>
+          {paintBlock}
+        </div>
+      )}
       {/* Smart Fill Feedback Toast */}
       {fillToast && (
         <div

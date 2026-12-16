@@ -1,3 +1,4 @@
+import { compositionOrder } from '../utils/adjustmentStack';
 import { useStudio } from '../store/illustration';
 import { useLayoutStore } from '../store/panelLayout';
 import { LayerAdjustments } from './LayerAdjustments';
@@ -87,6 +88,13 @@ function TimelinePopover({ label, children }: { label: string; children: React.R
   );
 }
 
+// Keep native keyboard clicks without triggering canvas pan or playback.
+function stopTimelineActivation(event: React.KeyboardEvent<HTMLButtonElement>) {
+  if (event.key !== ' ' && event.key !== 'Enter') return;
+  if (event.altKey || event.shiftKey || event.ctrlKey || event.metaKey) return;
+  event.stopPropagation();
+}
+
 export const TimelinePanel = React.memo(function TimelinePanel({ hidden = false }: { hidden?: boolean }) {
   const animation = useStudio(s => s.workspace === 'animation');
   const layersVisible = useLayoutStore(({ animation: layout }) => {
@@ -143,6 +151,20 @@ export const TimelinePanel = React.memo(function TimelinePanel({ hidden = false 
   const scrollRafRef = useRef<number | null>(null);
 
   const layers = usePanelLayers('timeline');
+  const clips = React.useMemo(() => {
+    const byChild = new Map<string, (typeof layers)[number]>();
+    const bases = new Set<string>();
+    let base: (typeof layers)[number] | undefined;
+    for (const item of compositionOrder(layers.filter(l => l.type !== 'camera').reverse())) {
+      if (!item.clippingMask) {
+        base = item.type === 'drawing' && !item.adjustment ? item : undefined;
+      } else if (base) {
+        byChild.set(item.id, base);
+        bases.add(base.id);
+      }
+    }
+    return { byChild, bases };
+  }, [layers]);
   const previewLayer = useHarmonyStore(s => hoverPreview
     ? s.layers.find(layer => layer.id === hoverPreview.layerId)
     : undefined);
@@ -567,7 +589,7 @@ export const TimelinePanel = React.memo(function TimelinePanel({ hidden = false 
   // Filter out children of collapsed folders
   const visibleRows = React.useMemo(() => {
     const collapsed = new Set(layers.filter(l => l.type === 'folder' && l.collapsed).map(l => l.id));
-    return layers.map((layer, origIndex) => ({layer, origIndex})).filter(({layer}) => !layer.parentId || !collapsed.has(layer.parentId));
+    return layers.filter(layer => !layer.parentId || !collapsed.has(layer.parentId));
   }, [layers]);
 
   const visStart = Math.max(1, Math.min(totalFrames, visRange.start));
@@ -956,30 +978,17 @@ export const TimelinePanel = React.memo(function TimelinePanel({ hidden = false 
 
           {/* Synchronized Layer + Frames Rows (100% locked together on scroll!) */}
           <div style={{ height: Math.min(rowWindow.first, visibleRows.length) * 26 }} />
-          {hidden ? <div style={{height: Math.max(0, Math.min(rowWindow.end, visibleRows.length) - rowWindow.first) * 26}} /> : visibleRows.slice(rowWindow.first, rowWindow.end).map(({layer, origIndex}) => {
+          {hidden ? <div style={{height: Math.max(0, Math.min(rowWindow.end, visibleRows.length) - rowWindow.first) * 26}} /> : visibleRows.slice(rowWindow.first, rowWindow.end).map(layer => {
             const isActive = layer.id === activeLayerId;
             const isSelected = selectedLayerIds.includes(layer.id);
             const isChild = Boolean(layer.parentId);
             const isClipped = layer.type === 'drawing' && Boolean(layer.clippingMask);
-            let clipBaseLayer: (typeof layers)[number] | null = null;
-            if (isClipped && origIndex >= 0) {
-              for (let k = origIndex + 1; k < layers.length; k++) {
-                if (layers[k].type !== 'drawing') continue;
-                if (!layers[k].clippingMask) {
-                  clipBaseLayer = layers[k];
-                  break;
-                }
-              }
-            }
-            let isClipBase = false;
-            if (layer.type === 'drawing' && !layer.clippingMask && origIndex > 0) {
-              for (let k = origIndex - 1; k >= 0; k--) {
-                if (layers[k].type !== 'drawing') continue;
-                isClipBase = Boolean(layers[k].clippingMask);
-                break;
-              }
-            }
-
+            const clipBaseLayer = clips.byChild.get(layer.id);
+            const clipBaseName = clipBaseLayer?.name || 'Sem base';
+            const clipAction = isClipped
+              ? 'Desativar recorte de ' + layer.name + ' · ' + (clipBaseLayer ? 'Base: ' + clipBaseName : 'Sem base')
+              : 'Ativar recorte de ' + layer.name + ' na camada abaixo';
+            const isClipBase = clips.bases.has(layer.id);
             const celBlocks = visibleCelBlocks(layer, visStart, visEnd, totalFrames);
             return (
               <div
@@ -1041,8 +1050,8 @@ export const TimelinePanel = React.memo(function TimelinePanel({ hidden = false 
                     zIndex: 15,
                     display: 'flex',
                     alignItems: 'center',
-                    padding: `0 6px 0 ${(isChild ? 20 : 6) + (isClipped ? 4 : 0)}px`,
-                    gap: 4,
+                    padding: isClipped ? `0 3px 0 ${isChild ? 16 : 7}px` : `0 6px 0 ${isChild ? 20 : 6}px`,
+                    gap: isClipped ? 1 : 4,
                     backgroundColor: isActive ? 'var(--tl-active)' : isSelected ? 'var(--tl-selected)' : 'var(--bg-panel-header)',
                     backgroundImage: isClipped ? 'linear-gradient(90deg, #f43f5e42, transparent 52%)' : undefined,
                     boxShadow: isClipped
@@ -1093,22 +1102,6 @@ export const TimelinePanel = React.memo(function TimelinePanel({ hidden = false 
                         {layer.locked ? <Lock size={11} /> : <Unlock size={11} />}
                       </button>
                     </>
-                  )}
-
-                  {!compact && isClipped && (
-                    <span
-                      style={{
-                        color: clipBaseLayer ? '#fb7185' : '#fbbf24',
-                        fontSize: 11,
-                        fontWeight: 800,
-                        lineHeight: 1,
-                        flexShrink: 0,
-                        marginLeft: 1
-                      }}
-                      title={clipBaseLayer ? `Recortado em "${clipBaseLayer.name}"` : 'Sem camada base abaixo'}
-                    >
-                      ⤵
-                    </span>
                   )}
 
                   <span
@@ -1177,39 +1170,26 @@ export const TimelinePanel = React.memo(function TimelinePanel({ hidden = false 
                       >
                         {layer.type === 'folder' ? `📁 ${layer.name}` : layer.name}
                       </span>
-                      {isClipped && (
-                        <span
-                          data-clipping-badge="true"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            toggleLayerClippingMask(layer.id);
-                          }}
-                          title={
-                            clipBaseLayer
-                              ? `Clipping Mask ativo em "${clipBaseLayer.name}" — clique para desativar`
-                              : 'Sem camada de desenho abaixo — clique para desativar'
-                          }
-                          style={{
-                            fontSize: 8.5,
-                            fontWeight: 800,
-                            letterSpacing: '0.03em',
-                            padding: '1px 4px',
-                            borderRadius: 3,
-                            background: clipBaseLayer ? 'rgba(244, 63, 94, 0.30)' : 'rgba(245, 158, 11, 0.28)',
-                            border: `1px solid ${clipBaseLayer ? '#f43f5e' : '#f59e0b'}`,
-                            color: 'var(--text-main)',
-                            flexShrink: 0,
-                            cursor: 'pointer',
-                            lineHeight: '11px'
-                          }}
-                        >
-                          {compact ? (clipBaseLayer ? '↳' : '!') : (clipBaseLayer ? 'CLIP' : 'SEM BASE')}
-                        </span>
-                      )}
                     </>
                   )}
                   {layer.type !== 'folder' && layer.type !== 'camera' && (
                     <>
+                      <button
+                        type="button"
+                        className="timeline-clip"
+                        data-clipping-badge={isClipped || undefined}
+                        data-orphan={isClipped && !clipBaseLayer}
+                        aria-label={clipAction}
+                        title={clipAction}
+                        onKeyDown={stopTimelineActivation}
+                        onClick={e => {
+                          e.stopPropagation();
+                          toggleLayerClippingMask(layer.id);
+                        }}
+                      >
+                        <span aria-hidden="true">{isClipped && !clipBaseLayer ? '!' : '↳'}</span>
+                        {isClipped && !compact && <span className="timeline-clip-base">{clipBaseName}</span>}
+                      </button>
                       <button
                         className="track-toggle"
                         aria-pressed={Boolean(layer.solo)}
@@ -1274,45 +1254,6 @@ export const TimelinePanel = React.memo(function TimelinePanel({ hidden = false 
                               <rect x="4" y="4" width="4" height="4" fill={layer.alphaLock ? '#38bdf8' : 'var(--text-muted)'} />
                               <rect x="4" y="0" width="4" height="4" fill={layer.alphaLock ? '#0f172a' : '#333'} />
                               <rect x="0" y="4" width="4" height="4" fill={layer.alphaLock ? '#0f172a' : '#333'} />
-                            </svg>
-                          </button>
-                          <button
-                            aria-pressed={Boolean(isClipped)}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              toggleLayerClippingMask(layer.id);
-                            }}
-                            style={{
-                              background: isClipped ? '#f43f5e' : 'transparent',
-                              border: `1px solid ${isClipped ? '#fda4af' : 'var(--studio-line)'}`,
-                              borderRadius: 2,
-                              width: 15,
-                              height: 15,
-                              padding: 0,
-                              cursor: 'pointer',
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              color: isClipped ? '#fff' : 'var(--text-muted)',
-                              boxShadow: isClipped ? '0 0 6px rgba(244, 63, 94, 0.65)' : undefined,
-                              flexShrink: 0
-                            }}
-                            title={
-                              isClipped
-                                ? clipBaseLayer
-                                  ? `Clipping Mask ATIVO → recortado em "${clipBaseLayer.name}" (Ctrl+Alt+G)`
-                                  : 'Clipping Mask ATIVO (sem camada base abaixo)'
-                                : 'Ativar Clipping Mask na camada abaixo (Ctrl+Alt+G)'
-                            }
-                          >
-                            <svg width="10" height="10" viewBox="0 0 12 12" fill="none">
-                              <path
-                                d="M2.5 2v4.5A1.5 1.5 0 0 0 4 8h5M9 8L6.8 5.8M9 8l-2.2 2.2"
-                                stroke="currentColor"
-                                strokeWidth="1.6"
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                              />
                             </svg>
                           </button>
                         </>
@@ -1831,8 +1772,10 @@ export const TimelinePanel = React.memo(function TimelinePanel({ hidden = false 
           <div style={{ padding: '2px 12px', fontSize: 10, color: 'var(--text-muted)' }}>ETIQUETA DE POSE</div>
           <div style={{ display: 'flex', gap: 4, padding: '4px 10px' }}>
             <button
-              className="icon-btn"
-              style={{ flex: 1, background: '#3b82f6', color: '#fff', fontSize: 10 }}
+              type="button"
+              className="timeline-key"
+              aria-pressed={menuLayer?.frameTags?.[frameMenu.frame] === 'key'}
+              onKeyDown={stopTimelineActivation}
               onClick={() => { setFrameTag(frameMenu.layerId, frameMenu.frame, 'key'); setFrameMenu(null); }}
             >
               Key

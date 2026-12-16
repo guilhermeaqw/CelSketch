@@ -19,6 +19,50 @@
 .right-pane.panel-contents { overflow: hidden; }
 .right-pane.panel-contents > :is(.studio-nav, .illustration-brushes) { flex: none; }
 .right-pane.panel-contents > div:last-child { min-height: 0; min-width: 0; }
+
+.panel-contents[data-inspector="brushes"] {
+  container: brush-dock / size;
+}
+@container brush-dock (max-height: 395px) {
+  .panel-contents[data-inspector="brushes"] > div {
+    /* Keep the category switch outside the scrolling preset list. */
+    > div:first-child {
+      flex: none;
+      margin: 5px 8px 0;
+      padding: 2px !important;
+      background: var(--bg-input);
+      border-radius: 7px;
+    }
+    > div:first-child .icon-btn { font-size: 12px; border-radius: 5px; }
+    > div:first-child .active { font-weight: 600; }
+    > div:nth-child(2):not(:last-child) {
+      color: var(--text-muted) !important;
+      font-size: 11px !important;
+    }
+    > div:last-child {
+      gap: 4px !important;
+      padding-block: 5px !important;
+      scroll-padding-block: 5px;
+    }
+    > div:last-child > * { flex: none; }
+    > div:last-child > div { align-items: center; }
+    button:has(> canvas) {
+      min-width: 0;
+      padding: 3px 7px !important;
+      border-radius: 6px !important;
+    }
+    button:has(> canvas):hover { box-shadow: inset 0 0 0 1px #ffffff66; }
+    button:has(> canvas) > div {
+      font-size: 12px !important;
+      line-height: 15px;
+      overflow-wrap: anywhere;
+    }
+    button > canvas { height: 30px !important; object-fit: contain; }
+    button[aria-pressed] { min-width: 28px; height: 32px; font-size: 16px; }
+    button[aria-pressed=true] { color: var(--signal); }
+    button:focus-visible { outline: 2px solid var(--signal); outline-offset: 1px; }
+  }
+}
 .illustration-shelf.panel-layers { overflow-y: auto; border-top: 0; }
 .illustration-shelf.panel-layers > .illustration-layers { min-width: 0; overflow: auto; }
 

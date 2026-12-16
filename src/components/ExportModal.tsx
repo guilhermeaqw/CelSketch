@@ -3,6 +3,7 @@ import {paperColor, paperOpacity} from '../utils/canvasPaper';
 import { exportImages } from '../utils/layerResolver';
 import React, { useState, useEffect, useMemo } from 'react';
 import { X, Download } from 'lucide-react';
+import './ExportModal.css';
 import { useShallow } from 'zustand/react/shallow';
 import { useHarmonyStore } from '../store/useHarmonyStore';
 import { renderFrameToCanvas } from '../utils/canvasRenderer';
@@ -15,6 +16,15 @@ import {
 } from '../utils/exporter';
 
 type ExportFormat = 'png' | 'png_seq' | 'gif' | 'mp4';
+const canceledMessage = 'Exportação cancelada.';
+
+// Keep frame counts visible without queuing a screen reader announcement per frame.
+function progressPhase(message: string) {
+  if (message.startsWith('Exportando PNG')) return 'Exportando sequência PNG…';
+  if (message.startsWith('Codificando GIF')) return 'Codificando GIF…';
+  if (message.startsWith('Renderizando Vídeo')) return 'Renderizando vídeo…';
+  return message;
+}
 
 export const ExportModal: React.FC = () => {
   const {
@@ -93,17 +103,13 @@ export const ExportModal: React.FC = () => {
     }
   }, [exportModalOpen, playStart, playEnd]);
 
-  useEffect(() => {
-    if (!exportModalOpen) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !busy) {
-        e.preventDefault();
-        setExportModalOpen(false);
-      }
-    };
-    window.addEventListener('keydown', onKeyDown, true);
-    return () => window.removeEventListener('keydown', onKeyDown, true);
-  }, [exportModalOpen, busy, setExportModalOpen]);
+  const dialog = React.useRef<HTMLDialogElement>(null);
+  React.useLayoutEffect(() => {
+    const element = dialog.current;
+    if (!element || !exportModalOpen) return;
+    element.showModal();
+    return () => element.close();
+  }, [exportModalOpen]);
 
   if (!exportModalOpen) return null;
 
@@ -135,11 +141,12 @@ export const ExportModal: React.FC = () => {
         const pad = String(currentFrame).padStart(4, '0');
         const safeName = (projectName || 'CelSketch').replace(/[<>:"/\\|?*\x00-\x1f]/g, '_');
         const res = await window.harmonyAPI?.exportPng(dataUrl, `${safeName}_${pad}.png`);
-        if (res?.error) {
+        if (!res) throw new Error('Não foi possível confirmar a gravação do PNG.');
+        if (res.error) {
           setIsError(true);
           setStatus(`Erro: ${res.error}`);
         } else {
-          setStatus(res?.canceled ? '' : 'PNG exportado com sucesso!');
+          setStatus(res.canceled ? canceledMessage : 'PNG exportado com sucesso!');
         }
       } else if (format === 'png_seq') {
         const res = await exportPngSequence(
@@ -158,7 +165,7 @@ export const ExportModal: React.FC = () => {
           setIsError(true);
           setStatus(`Erro: ${res.error}`);
         } else {
-          setStatus(res.canceled ? '' : `${res.count} frames PNG exportados!`);
+          setStatus(res.canceled ? canceledMessage : `${res.count} frames PNG exportados!`);
         }
       } else if (format === 'gif') {
         const res = await exportGifAnimation(
@@ -177,7 +184,7 @@ export const ExportModal: React.FC = () => {
           setIsError(true);
           setStatus(`Erro: ${res.error}`);
         } else if (res.canceled) {
-          setStatus('');
+          setStatus(canceledMessage);
         } else {
           const sizeLabel = res.byteLength
             ? res.byteLength >= 1024 * 1024
@@ -202,7 +209,7 @@ export const ExportModal: React.FC = () => {
           setIsError(true);
           setStatus(`Erro: ${res.error}`);
         } else {
-          setStatus(res.canceled ? '' : 'Vídeo exportado!');
+          setStatus(res.canceled ? canceledMessage : 'Vídeo exportado!');
         }
       }
     } catch (err: any) {
@@ -216,40 +223,33 @@ export const ExportModal: React.FC = () => {
   };
 
   return (
-    <div
-      style={{
-        position: 'fixed',
-        inset: 0,
-        background: 'rgba(0,0,0,0.6)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        zIndex: 2000
-      }}
-    >
-      <div className="studio-dialog"
+    <dialog ref={dialog} aria-labelledby="export-title" className="export-shell"
+      onCancel={event => {
+        event.preventDefault();
+        if (!busy) setExportModalOpen(false);
+      }}>
+      <div className="studio-dialog export-modal"
         style={{
           width: 390,
-          background: '#2b2b2b',
-          border: '1px solid #4a4a4a',
           borderRadius: 6,
           boxShadow: '0 12px 36px rgba(0,0,0,0.65)',
-          overflow: 'hidden'
+          maxHeight: '95vh',
+          overflow: 'auto'
         }}
       >
         <div
           style={{
             height: 36,
-            background: '#222',
-            borderBottom: '1px solid #3a3a3a',
+            background: 'var(--bg-panel-header)',
+            borderBottom: '1px solid var(--studio-line)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
             padding: '0 12px'
           }}
         >
-          <span style={{ fontWeight: 600, fontSize: 12.5 }}>Exportar Animação — CelSketch</span>
-          <button className="icon-btn" onClick={() => !busy && setExportModalOpen(false)}>
+          <span id="export-title" style={{ fontWeight: 600, fontSize: 12.5 }}>Exportar Animação — CelSketch</span>
+          <button className="icon-btn" aria-label="Fechar exportação" disabled={busy} onClick={() => setExportModalOpen(false)}>
             <X size={14} />
           </button>
         </div>
@@ -266,6 +266,7 @@ export const ExportModal: React.FC = () => {
               ].map((opt) => (
                 <button
                   key={opt.id}
+                  aria-pressed={format === opt.id}
                   disabled={busy}
                   onClick={() => setFormat(opt.id as ExportFormat)}
                   className={`icon-btn ${format === opt.id ? 'active' : ''}`}
@@ -343,7 +344,6 @@ export const ExportModal: React.FC = () => {
                 alignItems: 'center',
                 gap: 8,
                 fontSize: 11.5,
-                color: '#d4d4d4',
                 cursor: 'pointer'
               }}
             >
@@ -360,8 +360,8 @@ export const ExportModal: React.FC = () => {
           {format === 'gif' && (
             <div
               style={{
-                background: '#222630',
-                border: '1px solid #353c4d',
+                background: 'var(--bg-panel-header)',
+                border: '1px solid var(--studio-line)',
                 borderRadius: 6,
                 padding: '9px 10px',
                 display: 'flex',
@@ -370,7 +370,7 @@ export const ExportModal: React.FC = () => {
               }}
             >
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                <span style={{ fontSize: 11.5, fontWeight: 600, color: '#e5e7eb' }}>
+                <span style={{ fontSize: 12, fontWeight: 600 }}>
                   Otimização do GIF
                 </span>
                 <span
@@ -385,12 +385,7 @@ export const ExportModal: React.FC = () => {
                         : gifOptimization <= 65
                         ? 'rgba(56, 189, 248, 0.2)'
                         : 'rgba(245, 158, 11, 0.2)',
-                    color:
-                      gifOptimization <= 25
-                        ? '#6ee7b7'
-                        : gifOptimization <= 65
-                        ? '#7dd3fc'
-                        : '#fcd34d'
+                    color: 'var(--text-main)'
                   }}
                 >
                   {gifOptimization}% — {gifProfile.qualityLabel}
@@ -399,6 +394,8 @@ export const ExportModal: React.FC = () => {
 
               <input
                 data-gif-opt-slider="true"
+                aria-label="Otimização do GIF"
+                aria-valuetext={`${gifOptimization}% — ${gifProfile.qualityLabel}`}
                 type="range"
                 min={0}
                 max={100}
@@ -406,10 +403,10 @@ export const ExportModal: React.FC = () => {
                 value={gifOptimization}
                 disabled={busy}
                 onChange={(e) => updateGifOpt(Number(e.target.value))}
-                style={{ width: '100%', accentColor: '#3a86ff', cursor: 'pointer', margin: '2px 0' }}
+                style={{ width: '100%', cursor: 'pointer', margin: '2px 0' }}
               />
 
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10, color: '#9ca3af' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: 'var(--text-muted)' }}>
                 <span>0% Qualidade Máxima</span>
                 <span>100% Arquivo Menor</span>
               </div>
@@ -423,6 +420,7 @@ export const ExportModal: React.FC = () => {
                 ].map((preset) => (
                   <button
                     key={preset.v}
+                    aria-pressed={gifOptimization === preset.v}
                     type="button"
                     disabled={busy}
                     onClick={() => updateGifOpt(preset.v)}
@@ -436,10 +434,10 @@ export const ExportModal: React.FC = () => {
             </div>
           )}
 
-          <div data-gif-opt-specs="true" style={{ fontSize: 11, color: '#9ca3af', lineHeight: 1.45 }}>
+          <div data-gif-opt-specs="true" style={{ fontSize: 12, color: 'var(--text-muted)', lineHeight: 1.45 }}>
             {format === 'gif' ? (
               <>
-                Resolução: <strong style={{ color: '#e5e7eb' }}>{gifProfile.gifW}×{gifProfile.gifH}</strong> ({gifProfile.scalePercent}%) •{' '}
+                Resolução: <strong style={{ color: 'var(--text-main)' }}>{gifProfile.gifW}×{gifProfile.gifH}</strong> ({gifProfile.scalePercent}%) •{' '}
                 {gifProfile.maxColors} cores • {gifProfile.effectiveFps} FPS •{' '}
                 {gifProfile.ditherStrength > 0.5 ? 'Dithering Suave' : gifProfile.ditherStrength > 0 ? 'Dithering Leve' : 'Sem Dithering'} •{' '}
                 {Math.ceil((safeEnd - safeStart + 1) / gifProfile.frameStep)} frames
@@ -452,11 +450,14 @@ export const ExportModal: React.FC = () => {
             )}
           </div>
 
-          {status && (
-            <div style={{ fontSize: 11.5, color: isError ? '#f87171' : '#4ade80', fontWeight: 600 }}>
-              {status}
+          <div className="export-feedback">
+            {busy && !isError && <div aria-hidden="true">{status}</div>}
+            <div role="status" aria-atomic="true" className={busy ? 'export-phase' : undefined}
+              data-success={!busy && !isError && status !== canceledMessage && !!status}>
+              {isError ? '' : busy ? progressPhase(status) : status}
             </div>
-          )}
+            <div role="alert" aria-atomic="true">{isError ? status : ''}</div>
+          </div>
 
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 4 }}>
             <button
@@ -479,6 +480,6 @@ export const ExportModal: React.FC = () => {
           </div>
         </div>
       </div>
-    </div>
+    </dialog>
   );
 };

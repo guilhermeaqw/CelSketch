@@ -33,12 +33,11 @@
 
 ### Fundamentos de UI/UX · [revisão geral](revisao-uiux.md)
 - [ ] Confirmar salvamento de referências, indicar falha e permitir repetir.
-- [ ] Mostrar por que a camada não aceita pintura e como retomar.
 - [ ] Agrupar alterações de câmera por gesto e incluir teclado no histórico.
-- [ ] Conter foco e atalhos nos diálogos. Conferir cancelamento e retorno ao editor.
-- [ ] Permitir navegar pelos nós com caneta e digitar valores precisos.
-- [ ] Facilitar ajuste das divisórias, acesso ao recorte e leitura da timeline e da exportação.
-- [ ] Rever a lateral a 1280 × 720, o espaço da biblioteca vazia e a duração exibida em Ilustração.
+- [ ] Revisar os demais diálogos e testar com leitor de tela.
+- [ ] Permitir digitar valores precisos nos nós e preservar Home no controle em foco.
+- [ ] Facilitar ajuste das divisórias com caneta.
+- [ ] Testar a lateral em escala de 150% e rever o espaço da biblioteca vazia e a duração exibida em Ilustração.
 
 ### Revisão de interface e arquivos
 - [ ] Validar Referências em dois monitores físicos e alternando projetos.
@@ -100,6 +99,12 @@
 ---
 
 ## Concluídas
+
+### 1.26.58
+- [x] Ajustar Cor e Pincéis em painéis baixos e permitir navegar nos nós com a ponta da caneta.
+- [x] Indicar o motivo quando a camada não aceita pintura.
+- [x] Melhorar recorte e contraste da timeline e foco em Exportar e Atalhos.
+- [x] Evitar reprocessar pontos antigos na prévia de pincéis incrementais com simetria.
 
 ### 1.26.57
 - [x] Excluir a prévia do balde do PNG da tela infinita.

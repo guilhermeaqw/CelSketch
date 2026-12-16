@@ -96,6 +96,12 @@ export default function BrushNodes({preset,erase,close}:{preset:BrushPresetId;er
   const [view,setView]=useState({x:0,y:0,z:1});
   const [menu,showMenu]=useState<Point|null>(null);
   const pan=useRef<{id:number;x:number;y:number}>();
+  function endPan(box:HTMLDivElement,id:number){
+    if(pan.current?.id!==id)return;
+    pan.current=undefined;
+    delete box.dataset.panning;
+    if(box.hasPointerCapture(id))box.releasePointerCapture(id);
+  }
   const pointer=useRef<Point>();
   const local=(x:number,y:number)=>({x:(x-view.x)/view.z,y:(y-view.y)/view.z});
   function frame(){
@@ -118,8 +124,21 @@ export default function BrushNodes({preset,erase,close}:{preset:BrushPresetId;er
         return {z,x:x-(x-v.x)*z/v.z,y:y-(y-v.y)*z/v.z};
       });
     }
+    const releaseSpace=(e:KeyboardEvent)=>{
+      if(e.code==='Space')delete box.dataset.hand;
+    };
+    const reset=()=>{
+      delete box.dataset.hand;
+      if(pan.current)endPan(box,pan.current.id);
+    };
     box.addEventListener('wheel',wheel,{passive:false});
-    return ()=>box.removeEventListener('wheel',wheel);
+    window.addEventListener('keyup',releaseSpace,true);
+    window.addEventListener('blur',reset);
+    return ()=>{
+      box.removeEventListener('wheel',wheel);
+      window.removeEventListener('keyup',releaseSpace,true);
+      window.removeEventListener('blur',reset);
+    };
   },[]);
   function position(next:Point[]){
     setPos(next);
@@ -134,6 +153,7 @@ export default function BrushNodes({preset,erase,close}:{preset:BrushPresetId;er
   useLayoutEffect(()=>{
     const node=dialog.current!;
     node.showModal();
+    scroll.current?.focus({preventScroll:true});
     if(preset==='node_sumi'||nodes.length>1||nodes[0]?.kind==='stamp')frame();
     return ()=>node.close();
   },[]);
@@ -211,6 +231,14 @@ export default function BrushNodes({preset,erase,close}:{preset:BrushPresetId;er
     onKeyDown={e=>{
       e.stopPropagation();
       if(e.defaultPrevented||menu)return;
+      if(e.code==='Space'&&!e.altKey&&!e.ctrlKey&&!e.metaKey){
+        const target=e.target as HTMLElement;
+        if(target.closest('input:not([type=range]),select,textarea,[contenteditable]'))return;
+        // Preserve native Space activation on buttons unless a drag moves focus.
+        if(!target.closest('button'))e.preventDefault();
+        if(!e.repeat&&!pan.current&&!drag.current&&!cable.current)scroll.current!.dataset.hand='true';
+        return;
+      }
       if(e.key==='Escape'&&source!==null){e.preventDefault();pick(null)}
       if(e.key==='Home'){e.preventDefault();frame()}
       if(e.shiftKey&&e.code==='KeyA'){
@@ -220,7 +248,7 @@ export default function BrushNodes({preset,erase,close}:{preset:BrushPresetId;er
     }} onCancel={e=>{e.preventDefault();close()}}>
     <header><Workflow size={18}/><strong>{erase?'Borracha':brushLabel(preset)}</strong>
       <button title="Enquadrar todos (Home)" onClick={frame}>{Math.round(view.z*100)}%</button>
-      {source!==null?<button onClick={()=>pick(null)}>{names[source]} → escolha uma entrada · Cancelar</button>:<span>Adicionar · Shift+A</span>}
+      {source!==null?<button onClick={()=>pick(null)}>{names[source]} → escolha uma entrada · Cancelar</button>:<span>Adicionar · Shift+A　Mover · Espaço + arraste</span>}
       <button title="Restaurar posições" onClick={()=>{position(separate(layout(nodes.length)));setView({x:0,y:0,z:1})}}><RotateCcw size={15}/></button>
       <button title="Voltar ao editor comum" onClick={close}><X size={17}/></button>
     </header>
@@ -233,11 +261,16 @@ export default function BrushNodes({preset,erase,close}:{preset:BrushPresetId;er
         showMenu({x:e.clientX-r.left,y:e.clientY-r.top});
       }}
       onPointerDownCapture={e=>{
-        if(e.button!==1||menu||drag.current||cable.current)return;
+        if(menu||pan.current||drag.current||cable.current)return;
+        const box=e.currentTarget;
+        const blank=!(e.target as Element).closest('section,.node-picker');
+        const primary=e.button===0&&e.isPrimary;
+        if(e.button!==1&&!(primary&&(box.dataset.hand||(blank&&e.pointerType==='pen'))))return;
         e.preventDefault();e.stopPropagation();
-        e.currentTarget.setPointerCapture(e.pointerId);
+        box.focus({preventScroll:true});
+        box.setPointerCapture(e.pointerId);
         pan.current={id:e.pointerId,x:e.clientX-view.x,y:e.clientY-view.y};
-        e.currentTarget.style.cursor='grabbing';
+        box.dataset.panning='true';
       }}
       onPointerMove={e=>{
         const r=e.currentTarget.getBoundingClientRect();
@@ -245,7 +278,9 @@ export default function BrushNodes({preset,erase,close}:{preset:BrushPresetId;er
         const p=pan.current;
         if(p?.id===e.pointerId)setView({...view,x:e.clientX-p.x,y:e.clientY-p.y});
       }}
-      onLostPointerCapture={e=>{if(pan.current?.id===e.pointerId){pan.current=undefined;e.currentTarget.style.cursor=''}}}>
+      onPointerUp={e=>endPan(e.currentTarget,e.pointerId)}
+      onPointerCancel={e=>endPan(e.currentTarget,e.pointerId)}
+      onLostPointerCapture={e=>endPan(e.currentTarget,e.pointerId)}>
       <div className="node-board" style={{transform:'translate('+view.x+'px,'+view.y+'px) scale('+view.z+')'}}>
       <svg width="830" height="540" style={{overflow:"visible"}} aria-hidden>{links.map(([a,b,y],i)=>
         <path key={i} d={wire({x:pos[a].x+width(a),y:pos[a].y+19},

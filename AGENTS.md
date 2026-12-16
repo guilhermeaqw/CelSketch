@@ -37,12 +37,19 @@ Usar o setor como nome de trabalho na primeira linha de cada delegação, nos pl
 | Engenharia de Desempenho | Memória, latência e medições |
 | Design de Produto (UI/UX) | Fluxos, hierarquia e acessibilidade |
 | Fundamentos de UI/UX | Revisão independente final de toda mudança visual e de interação |
+| Engenharia de Software | Parecer prévio e revisão final independente de todas as alterações |
 | Engenharia de Interface | Componentes, controles e movimento |
 | Garantia de Qualidade | Testes e validação da versão |
 
 ## Regra permanente de trabalho em equipe
 
 Em toda solicitação do CelSketch, identificar as frentes independentes e delegar o máximo de trabalho útil aos setores disponíveis, em paralelo. Distribuir também implementação, testes e revisão independente, respeitando o escopo autorizado. Em tarefas de análise, manter todos em leitura. Para mudanças autorizadas, separar responsáveis por arquivo ou trecho e definir critérios de aceitação. Se as vagas acabarem, organizar uma segunda rodada. Evitar duplicar esforço ou gerar edições concorrentes. Manter com a coordenação as decisões compartilhadas, integração, testes finais e comunicação dos resultados. Registrar limitações quando faltar capacidade de delegação.
+
+## Consulta e revisão obrigatórias de Engenharia de Software
+
+Em toda tarefa no projeto, consultar o agente `engenharia_software` definido em `.codex/agents/engenharia-software.toml` antes de decidir a abordagem. Pedir conselho sobre a necessidade da mudança, a organização do código e oportunidades relevantes de melhoria. Considerar o custo de tecnologias e linguagens alternativas quando fizer sentido. Exigir evidência antes de propor migrações. A consulta pode ocorrer em paralelo ao levantamento e à reprodução do problema.
+
+Após integrar alterações e antes de entregar ou publicar, enviar o conjunto final a um revisor de Engenharia de Software independente dos autores. Checar as recomendações, resolver bloqueios, repetir testes afetados e devolver as correções para revisão. Registrar riscos pendentes. Essa revisão complementa a de UI/UX. Se o perfil não estiver disponível, usar as mesmas instruções com outro agente independente, em nova rodada se necessário. Se não houver delegação, aplicar localmente e informar a limitação.
 
 ## Revisão final obrigatória de interface
 

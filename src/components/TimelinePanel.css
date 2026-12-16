@@ -117,3 +117,66 @@
   outline: 1px solid var(--accent-blue);
   outline-offset: 1px;
 }
+
+.timeline-pane .timeline-clip,
+.timeline-pane .timeline-key {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 3px;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+  cursor: pointer;
+}
+
+.timeline-pane .timeline-clip {
+  flex: 0 0 auto;
+  max-width: 68px;
+  gap: 2px;
+  color: var(--text-main);
+  background: var(--bg-panel);
+}
+
+.timeline-pane .timeline-clip-base {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.timeline-pane .timeline-clip[data-clipping-badge] {
+  background: #942044;
+  color: white;
+}
+
+.timeline-pane .timeline-clip[data-orphan=true] {
+  background: #ffcf75;
+  color: #382000;
+  gap: 0;
+}
+
+.timeline-pane .timeline-clip:hover { text-decoration: underline; }
+
+.timeline-pane .timeline-key {
+  flex: 1;
+  background: #1d4ed8;
+  color: white;
+  border-color: transparent;
+}
+
+.timeline-pane .timeline-key:hover { background: #1e40af; }
+.timeline-pane .timeline-key[aria-pressed=true] {
+  background: #173582;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.timeline-pane :is(.timeline-clip, .timeline-key):focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -3px;
+}
