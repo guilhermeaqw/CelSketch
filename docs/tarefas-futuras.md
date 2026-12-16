@@ -3,6 +3,7 @@
 ## Pendentes
 
 ### Prioridade · Desempenho
+- [ ] Isolar leituras de pixels no pico de 940 ms e comparar a fila gráfica com e sem Navegador.
 - [ ] Ampliar QA entre ferramentas e fluxos completos, incluindo seleção de camadas, sessões longas, falhas e uso de memória.
 - [ ] Validar sessões longas com mesa física, borracha e pincéis por nós.
 - [ ] Verificar salvamento e REC em disco físico lento.

@@ -147,3 +147,6 @@
   position:absolute;
   right:0;
 }
+
+.layer-stack .layer-block { content-visibility:auto; contain-intrinsic-height:auto calc(24 * var(--row-height)); }
+.layer-stack .layer-block:last-child { content-visibility:visible; }

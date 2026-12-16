@@ -63,7 +63,7 @@ function createMeasurement({ app, wc, js, pause, x, y, report, save }) {
     modifiers:held?['leftButtonDown']:[],x:x+Math.round(270*Math.sin(i/67)),y:y+Math.round(110*Math.sin(i/24))});
   async function run(name,n,stroke=0){
     await pause(300);
-    await js('inStroke=[];frames=[];releases=[];events=[];window.dispatchTimes=[];moves=0;stalls=[];counts={};void 0');
+    await js('inStroke=[];frames=[];releases=[];events=[];window.dispatchTimes=[];moves=0;stalls=[];window.pixelReads=[];window.slowFrames=[];window.gapDetails=[];counts={};void 0');
     await js('performance.mark('+JSON.stringify(name)+');void 0');
     const before = snapshot();
     const workingSetMiB = {};
@@ -88,9 +88,21 @@ function createMeasurement({ app, wc, js, pause, x, y, report, save }) {
     record(before);
     let after, end, endMs, sampleError;
     const startMs = Date.now(), start = performance.now();
+    let previous = before, at = start, peakCpuCores = 0;
+    function sample(current) {
+      const now = performance.now();
+      const elapsed = now - at;
+      if (elapsed >= 100) {
+        const delta = current.renderer.cpu.cumulativeCPUUsage - previous.renderer.cpu.cumulativeCPUUsage;
+        peakCpuCores = Math.max(peakCpuCores, delta * 1000 / elapsed);
+        previous = current;
+        at = now;
+      }
+      record(current);
+    }
     const sampler = setInterval(() => {
       try {
-        record(snapshot());
+        sample(snapshot());
       } catch (error) {
         sampleError = error;
         clearInterval(sampler);
@@ -102,7 +114,7 @@ function createMeasurement({ app, wc, js, pause, x, y, report, save }) {
       endMs = Date.now();
       if (sampleError) throw sampleError;
       after = snapshot();
-      record(after);
+      sample(after);
     } finally {
       clearInterval(sampler);
     }
@@ -112,7 +124,7 @@ function createMeasurement({ app, wc, js, pause, x, y, report, save }) {
     if (includeHeap && !Number.isFinite(heapBytes)) throw Error('Missing renderer heap usage');
     const d=await js(`(()=>{
       function pct(a){a.sort((a,b)=>a-b);return [a.length,...[.5,.95,1].map(x=>Math.round(a[Math.ceil(a.length*x)-1]||0))]}
-      return {during:pct(inStroke),over50:inStroke.filter(ms=>ms>50).length,release:pct(releases),frames:pct(frames),eventAgeMs:pct(events),syntheticDispatchMs:pct(dispatchTimes),moves,stalls:pct(stalls),counts};
+      return {during:pct(inStroke),over50:inStroke.filter(ms=>ms>50).length,release:pct(releases),frames:pct(frames),eventAgeMs:pct(events),syntheticDispatchMs:pct(dispatchTimes),moves,stalls:pct(stalls),pixelReads:window.pixelReads,gaps:window.gapDetails,slowFrames:window.slowFrames.slice(-10),counts};
     })()`);
     const cpuMs = key => Math.round(
       (after[key].cpu.cumulativeCPUUsage - before[key].cpu.cumulativeCPUUsage) * 1000
@@ -124,7 +136,7 @@ function createMeasurement({ app, wc, js, pause, x, y, report, save }) {
       mainProcessCpu: after.main ? cpuMs('main') : null,
       peak: Math.round(workingSetMiB.renderer.peak),
       MiB: Math.round(workingSetMiB.renderer.after),
-      workingSetMiB, samples, ...d
+      workingSetMiB, samples, peakCpuCores: Number(peakCpuCores.toFixed(2)), ...d
     };
     if (includeHeap) {
       block.heapBytes = heapBytes;

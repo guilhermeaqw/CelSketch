@@ -13,18 +13,34 @@ export function canEditStrokes(layer: DrawingLayer | undefined): layer is Drawin
   return !!layer && !layer.adjustment && !layer.locked && layer.type !== 'folder' && layer.type !== 'camera';
 }
 
+// Stroke edits preserve order and IDs. Only reuse positions on that exact immutable array.
+const strokeTargets = new WeakMap<DrawingLayer[], { id: string; indices: number[] }>();
+
+function editStrokeLayers(s: HarmonyState, edit: (layer: DrawingLayer) => DrawingLayer) {
+  const { layers, activeLayerId: id } = s;
+  const cached = strokeTargets.get(layers);
+  const indices = cached?.id === id ? cached.indices : [];
+  if (!indices.length) {
+    for (let i = 0; i < layers.length; i++) {
+      if (layers[i].id === id) indices.push(i);
+    }
+  }
+  // Legacy duplicate IDs: the first match gates editing, all matches receive the edit.
+  if (!indices.length || !canEditStrokes(layers[indices[0]])) return null;
+  const next = layers.slice();
+  for (const i of indices) next[i] = edit(layers[i]);
+  strokeTargets.set(next, { id, indices });
+  return next;
+}
+
 export const createStrokeSlice = (set: HarmonySet) => ({
   addStroke: (stroke, insertAtBottom = false) =>
     set((s) => {
-      const targetLayer = s.layers.find((l) => l.id === s.activeLayerId);
-      if (!canEditStrokes(targetLayer)) return s;
-      const finalStroke: Stroke =
-        targetLayer.alphaLock && stroke.tool !== 'eraser' && stroke.tool !== 'erase_poly' && !insertAtBottom
+      let finalStroke: Stroke | undefined;
+      const layers = editStrokeLayers(s, l => {
+        finalStroke ??= l.alphaLock && stroke.tool !== 'eraser' && stroke.tool !== 'erase_poly' && !insertAtBottom
           ? { ...stroke, alphaLock: true }
           : stroke;
-      const snapshot = makeSnapshot(s);
-      const layers = s.layers.map((l) => {
-        if (l.id !== s.activeLayerId) return l;
         const isDirectUndefined = l.frames[s.currentFrame] === undefined;
         let existing: Stroke[];
         if (!isDirectUndefined) {
@@ -95,8 +111,9 @@ export const createStrokeSlice = (set: HarmonySet) => ({
             : l.celDurations
         };
       });
+      if (!layers) return s;
       return {
-        undoStack: pushHistory(s.undoStack, snapshot),
+        undoStack: pushHistory(s.undoStack, makeSnapshot(s)),
         redoStack: [],
         layers,
         isDirty: true
@@ -106,11 +123,7 @@ export const createStrokeSlice = (set: HarmonySet) => ({
   addStrokesBatch: (newStrokes, materializeHeld = true, bypassAlphaLock = false) =>
     set((s) => {
       if (newStrokes.length === 0) return s;
-      const targetLayer = s.layers.find((l) => l.id === s.activeLayerId);
-      if (!canEditStrokes(targetLayer)) return s;
-      const snapshot = makeSnapshot(s);
-      const layers = s.layers.map((l) => {
-        if (l.id !== s.activeLayerId) return l;
+      const layers = editStrokeLayers(s, l => {
         const isDirectUndefined = l.frames[s.currentFrame] === undefined;
         let base: Stroke[] = !isDirectUndefined ? l.frames[s.currentFrame] : [];
         if (isDirectUndefined && (materializeHeld || l.holdFrames || l.alphaLock)) {
@@ -133,8 +146,9 @@ export const createStrokeSlice = (set: HarmonySet) => ({
             : l.celDurations
         };
       });
+      if (!layers) return s;
       return {
-        undoStack: pushHistory(s.undoStack, snapshot),
+        undoStack: pushHistory(s.undoStack, makeSnapshot(s)),
         redoStack: [],
         layers,
         isDirty: true

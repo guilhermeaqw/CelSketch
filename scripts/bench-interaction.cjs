@@ -24,6 +24,13 @@ if(fixture && !selectLayers){
   ipcMain.handle('file:getLaunchFile',()=>filePath);
   ipcMain.handle('file:openProjectByPath',async()=>({filePath,bytes:await bytes}));
 }
+if (process.argv.includes('--stress')) {
+  ipcMain.removeHandler('file:autoSave');
+  ipcMain.handle('file:autoSave', (_event, payload) => {
+    console.log('auto-save IPC', Date.now(), payload?.content?.byteLength);
+    return {ok:true};
+  });
+}
 const output=path.join(profile,'interaction.json');
 const report={version,target,blocks:[],unresponsive:0};
 const save=()=>fs.writeFileSync(output,JSON.stringify(report,null,2));
@@ -76,14 +83,8 @@ app.whenReady().then(async()=>{
   await wait(rows+'>0');
   await pause(stack ? 6500 : 2000);
   await pause(500);
-  const {x,y}=await js(`(()=>{
-    const c=document.querySelector('[data-drawing-canvas]'),r=c.getBoundingClientRect();
-    window.stalls=[];window.moves=0;
-    new PerformanceObserver(l=>stalls.push(...l.getEntries().map(e=>e.duration))).observe({type:'longtask'});
-    window.addEventListener('pointermove',e=>{if(e.buttons&1)window.moves++},true);
-    return {x:Math.round(r.left+r.width/2),y:Math.round(r.top+r.height/2)};
-  })()`);
-
+  const instrument = require('./interaction/instrument.cjs');
+  const {x,y}=await js('('+instrument+')('+process.argv.includes('--stress')+')');
   console.log(await js("[document.querySelector('.stage-status')?.innerText,document.querySelector('.quick-brush')?.innerText]"));const status=app.getGPUFeatureStatus();
   report.acceleration={canvas:status.canvas??status['2d_canvas'],compositing:status.gpu_compositing,webgl:status.webgl,renderer:(await app.getGPUInfo('basic')).gpuDevice.map(d=>[d.deviceId,d.active])};
   console.log(report.acceleration);
@@ -107,17 +108,29 @@ app.whenReady().then(async()=>{
     window.frames=[];window.events=[];window.counts={};
     for(const k of ['getImageData','putImageData','drawImage','clearRect','stroke','fill']){
       const proto=CanvasRenderingContext2D.prototype,fn=proto[k];
-      proto[k]=function(...a){counts[k]=(counts[k]||0)+1;return fn.apply(this,a)};
+      proto[k]=function(...a){
+        counts[k]=(counts[k]||0)+1;
+        if (${process.argv.includes('--stress')} && k==='getImageData' && counts[k]<=3) {
+          window.pixelReads.push({at:Date.now(), width:a[2],height:a[3],
+            tool:document.querySelector('.tool-btn.active')?.title,
+            stack:new Error().stack?.split('\\n').slice(1,6).map(s=>s.replace(/file:.*[/\\\\]/,'').trim())});
+        }
+        return fn.apply(this,a);
+      };
     }
     let last=performance.now(), penDown=false;
-    window.addEventListener('pointerdown',()=>{penDown=true},true);
+    window.addEventListener('pointerdown',()=>{penDown=true;window.lastPenStart=performance.now()},true);
     window.addEventListener('pointerup',()=>{penDown=false},true);
     window.inStroke=[];
     function frame(t){
       frames.push(t-last);
       if(penDown){
         inStroke.push(t-last);
-        if(t-last>50)performance.mark('pen-gap-'+Math.round(t-last));
+        if(t-last>50){
+          performance.mark('pen-gap-'+Math.round(t-last));
+          window.gapDetails.push({ms:Math.round(t-last),callbackDelay:Math.round(performance.now()-t),
+            sinceDown:Math.round(performance.now()-window.lastPenStart),at:Date.now()});
+        }
       }
       last=t;
       requestAnimationFrame(frame);
@@ -126,23 +139,12 @@ app.whenReady().then(async()=>{
     window.addEventListener('pointermove',e=>events.push(performance.now()-e.timeStamp),true);
   })()`);
   const { metrics, send, run } = createMeasurement({ app, wc, js, pause, x, y, report, save });
+  if (process.argv.includes('--navigator')) {
+    await require('./interaction/navigator.cjs')({js, wait, click, pause});
+    if (!process.argv.includes('--session')) { finish(); return; }
+  }
   if (process.argv.includes('--monitor')) {
-    await js("window.dispatchEvent(new Event('celsketch:monitor'))");
-    await wait("!!document.querySelector('.perf-monitor')");
-    if (stack > 100) {
-      await js("document.querySelector('.layer-entry:last-child').scrollIntoView()");
-      await wait("!!document.querySelector('.layer-entry:last-child .layer-preview')");
-      const mounted = await js("document.querySelectorAll('.panel-layers .layer-preview').length");
-      if (!mounted || mounted >= stack) throw Error('Unexpected mounted previews: '+mounted);
-    }
-    await pause(5800);
-    const stats = await js("Array.from(document.querySelectorAll('.perf-monitor output'),o=>o.innerText)");
-    if (stats.length !== 5 || [0,1,2,4].some(i=>!Number.isFinite(parseFloat(stats[i]))))
-      throw Error('Missing diagnostic samples: '+stats);
-    console.log('Monitor', stats);
-    await js("document.querySelector('.perf-monitor button').click()");
-    await wait("!document.querySelector('.perf-monitor')");
-    await pause(5200);
+    await require('./interaction/monitor.cjs')({js, wait, stack, pause});
     finish();
     return;
   }

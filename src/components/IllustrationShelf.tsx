@@ -38,6 +38,9 @@ export const IllustrationShelf = memo(function IllustrationShelf() {
   const [size,setSize] = useState(()=>Number(localStorage.getItem(sizeKey)??1));
 
   const rows = useMemo(()=>layerTree(layers).filter(row=>!row.hidden),[layers]);
+  // Keep short lists flat. Chromium can skip entire offscreen blocks in long lists.
+  const blocks = useMemo(() => rows.length <= 72 ? [rows] :
+    Array.from({length: Math.ceil(rows.length / 24)}, (_, i) => rows.slice(24*i, 24*i+24)), [rows]);
   const activeIndex = rows.findIndex(row => row.layer.id === activeId);
 
   const drawing = selected.every(l=>l.type==='drawing');
@@ -69,11 +72,13 @@ export const IllustrationShelf = memo(function IllustrationShelf() {
     </div>}
     <div className="illustration-layers" data-layer-list><div className="layer-stack">
       {activeIndex >= 0 && <i className="layer-highlight" style={{'--active-index':activeIndex} as CSSProperties} aria-hidden="true"/>}
-      {rows.map(({layer,depth}) => <LayerEntry lazy={rows.length>72} key={layer.id} layer={layer} depth={depth}
+      {blocks.map((block, index) => <div key={index} className={blocks.length > 1 ? "layer-block" : undefined}>
+      {block.map(({layer,depth}) => <LayerEntry lazy={rows.length>72} key={layer.id} layer={layer} depth={depth}
         active={layer.id===activeId} selected={selectedSet.has(layer.id)} editing={editing===layer.id}
         clipBase={layer.clippingMask ? clips.byChild.get(layer.id)?.name ?? null : undefined}
         maskName={layer.maskLayerId ? names.get(layer.maskLayerId) : undefined} canSelect={canSelect}
         beginMove={editing===null?beginMove:undefined} setEditing={setEditing} setAdjustId={setAdjustId}/>)}
+      </div>)}
     </div></div>
   {adjustId && <LayerAdjustments key={adjustId} id={adjustId} close={() => setAdjustId(null)} />}
   </section>;

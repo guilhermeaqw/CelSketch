@@ -11,6 +11,17 @@ import { renderStroke } from '../../utils/canvasRenderer';
 import { applyPostProcessToCanvas, hasActivePostProcess } from '../../utils/postProcessUtils';
 import { applyCameraTransformToCtx, getActiveCameraLayer, getInterpolatedCamera } from '../../utils/cameraUtils';
 
+// Scene edits replace the immutable layer array. Pen samples share it.
+const features = new WeakMap<DrawingLayer[], { camera: DrawingLayer | null; adjustments: boolean }>();
+function stageFeatures(layers: DrawingLayer[]) {
+  let result = features.get(layers);
+  if (!result) {
+    result = { camera: getActiveCameraLayer(layers), adjustments: layers.some(l => !!l.adjustment) };
+    features.set(layers, result);
+  }
+  return result;
+}
+
 type SceneInputs = Parameters<typeof createLayerPainter>[0] & {
   studyView: Pick<ReturnType<typeof useStudyPreview>, 'editingStudy' | 'study' | 'studyImage'>;
   gesture: { isPanning: boolean };
@@ -29,7 +40,7 @@ export function paintStageScene(
   const { width: targetW, height: targetH } = ctx.canvas;
   const worldWidth = scene.canvasWidth,
     worldHeight = scene.canvasHeight;
-  const activeCamLayer = getActiveCameraLayer(scene.layers);
+  const { camera: activeCamLayer, adjustments } = stageFeatures(scene.layers);
   const activeCamState = activeCamLayer ? getInterpolatedCamera(activeCamLayer, scene.currentFrame) : null;
   const isThroughCamera = Boolean(scene.cameraViewMode && activeCamLayer && activeCamState);
   // Finite scenes rasterize at document resolution. Infinite scenes rasterize
@@ -164,7 +175,7 @@ export function paintStageScene(
       stageCtx.restore();
     }
     const destination = stageCtx;
-    stageCtx = beginAdjustmentStack(destination, scene.layers, canvasWidth, canvasHeight);
+    if (adjustments) stageCtx = beginAdjustmentStack(destination, scene.layers, canvasWidth, canvasHeight);
 
     const drawRawLayer = createLayerPainter(
       { scene, bucket, gesture, transformState, surfaces, selection },

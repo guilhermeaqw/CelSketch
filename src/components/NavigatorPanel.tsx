@@ -2,11 +2,12 @@ import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import { Minus, Plus, Scan } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { useHarmonyStore as store } from '../store/useHarmonyStore';
-import { getEffectiveFrameStrokes, getInterpolatedLayerTransform, renderFrameToCanvas } from '../utils/canvasRenderer';
+import { getEffectiveFrameStrokes, getInterpolatedLayerTransform } from '../utils/canvasRenderer';
 import { getActiveCameraLayer, getInterpolatedCamera } from '../utils/cameraUtils';
 import { exportImages, getCachedImage } from '../utils/layerResolver';
 import { paperColor } from '../utils/canvasPaper';
 import { viewportLayer } from './canvas/infiniteView';
+import { frameSlices } from '../utils/frameRenderer';
 import './NavigatorPanel.css';
 
 type Box = { x:number; y:number; w:number; h:number };
@@ -39,7 +40,8 @@ function viewMatrix(){
 
 export default function NavigatorPanel(){
   const canvas=useRef<HTMLCanvasElement>(null);
-  const [box,setBox]=useState<Box>(bounds);
+  const [loadingPreview,setLoadingPreview]=useState(true);
+  const [box,setBox]=useState<Box>(()=>({x:0,y:0,w:store.getState().canvasWidth,h:store.getState().canvasHeight}));
   const [size,setSize]=useState({w:0,h:0,vw:0,vh:0});
   const {w,h,vw,vh}=size;
   const {zoom,rotation,flipX,panX,panY}=store(useShallow(s=>({
@@ -61,11 +63,16 @@ export default function NavigatorPanel(){
   useEffect(()=>{
     if(!w||!h)return;
     const el=canvas.current!;
-    let timer=0;
+    let timer=0, raf=0;
+    let dirty=false;
+    let completedScene:string | undefined;
+    const buffer=document.createElement('canvas');
     let retry=false;
     let loading:ReturnType<typeof exportImages>|undefined;
     function paint(){
       timer=0;
+      if (drawing()) { schedule(); return; }
+      dirty=false;
       const s=store.getState(), area=bounds();
       let missing=false;
       const scale=Math.min(640/area.w,480/area.h,w*devicePixelRatio/area.w,h*devicePixelRatio/area.h);
@@ -77,7 +84,7 @@ export default function NavigatorPanel(){
           .scale(Math.min(8,Math.max(.2,cam.zoom||1))).rotate(-cam.rotation)
           .translate(-s.canvasWidth/2-cam.x,-s.canvasHeight/2-cam.y);
       }
-      renderFrameToCanvas(el,s.layers,s.currentFrame,Math.max(1,Math.round(area.w*scale)),Math.max(1,Math.round(area.h*scale)),
+      const job=frameSlices(buffer,s.layers,s.currentFrame,Math.max(1,Math.round(area.w*scale)),Math.max(1,Math.round(area.h*scale)),
         paperColor(s),false,s.postProcess,undefined,{scale,painter:layer=>{
           const k=getInterpolatedLayerTransform(layer,s.currentFrame);
           const raster=viewportLayer(view,s.canvasWidth,s.canvasHeight,k);
@@ -89,7 +96,36 @@ export default function NavigatorPanel(){
             raster.paintCommitted(ctx,stroke);
           };
         }});
-      setBox(area);
+      let lastPreview = performance.now();
+      function present() {
+        if(el.width!==buffer.width)el.width=buffer.width;
+        if(el.height!==buffer.height)el.height=buffer.height;
+        const ctx=el.getContext('2d')!;
+        ctx.clearRect(0,0,el.width,el.height);
+        ctx.drawImage(buffer,0,0);
+        setBox(area);
+      }
+      function advance() {
+        raf=0;
+        const current=store.getState();
+        if(current.activeSceneId!==s.activeSceneId) { schedule(); return; }
+        const paused = drawing();
+        if(paused || !job.next().done) {
+          if (!paused && completedScene!==s.activeSceneId && performance.now()-lastPreview>100) {
+            present();
+            lastPreview=performance.now();
+          }
+          raf=requestAnimationFrame(advance);
+          return;
+        }
+        present();
+        completedScene=s.activeSceneId;
+        setLoadingPreview(false);
+        if(dirty) { schedule(); return; }
+        finish();
+      }
+      advance();
+      function finish() {
       loading?.release();
       loading=undefined;
       if(missing && !retry && !s.isPlaying){
@@ -104,19 +140,25 @@ export default function NavigatorPanel(){
         });
       }
     }
-    function schedule(){if(!timer)timer=window.setTimeout(paint,store.getState().isPlaying?250:120)}
+    }
+    function drawing(){return (window as Window & {__celsketchDrawing?:boolean}).__celsketchDrawing}
+    function schedule(){
+      dirty=true;
+      if (!raf && !timer) timer=window.setTimeout(paint,store.getState().isPlaying?250:120);
+    }
     const unsub=store.subscribe((s,p)=>{
       if(s.isPlaying!==p.isPlaying||s.layers!==p.layers||s.currentFrame!==p.currentFrame||s.activeSceneId!==p.activeSceneId||
         s.postProcess!==p.postProcess||s.cameraViewMode!==p.cameraViewMode||
         s.canvasWidth!==p.canvasWidth||s.canvasHeight!==p.canvasHeight){
+          if (s.activeSceneId!==p.activeSceneId) setLoadingPreview(true);
           retry=false;
           loading?.release();
           loading=undefined;
           schedule();
         }
     });
-    paint();
-    return ()=>{unsub();clearTimeout(timer);loading?.release();loading=undefined};
+    raf=requestAnimationFrame(()=>{raf=0;paint()});
+    return ()=>{cancelAnimationFrame(raf);buffer.width=buffer.height=0;unsub();clearTimeout(timer);loading?.release();loading=undefined};
   },[w,h]);
   const ratio=Math.min(w/box.w,h/box.h);
   const inverse=viewMatrix().inverse();
@@ -146,7 +188,8 @@ export default function NavigatorPanel(){
   return <div className="panel-navigator" data-flipped={flipX}>
     <div className="navigator-area">
       <div style={{position:'relative',width:box.w*ratio,height:box.h*ratio}}>
-        <canvas ref={canvas} aria-label="Visão geral da cena" title="Arraste para navegar · Roda para aproximar ou afastar"
+        {loadingPreview && <span role="status" style={{position:'absolute',left:4,top:4,pointerEvents:'none',zIndex:1,padding:'3px 6px',borderRadius:4,background:'var(--bg-panel)',color:'var(--text-muted)',fontSize:11}}>Gerando prévia…</span>}
+        <canvas aria-busy={loadingPreview} ref={canvas} aria-label="Visão geral da cena" title="Arraste para navegar · Roda para aproximar ou afastar"
           onPointerDown={e=>{if(e.button===0){e.currentTarget.setPointerCapture(e.pointerId);move(e)}}}
           onPointerMove={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId))move(e)}}
           onWheel={e=>{e.stopPropagation();magnify(e.deltaY<0?1.15:1/1.15)}}/>

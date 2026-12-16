@@ -67,7 +67,14 @@ export interface CaptureRaster {
 }
 let scratchOwner: CaptureRaster | undefined;
 
-export function renderFrameToCanvas(
+export function renderFrameToCanvas(...args: Parameters<typeof frameSlices>) {
+  const job = frameSlices(...args);
+  while (!job.next().done) { /* synchronous export */ }
+}
+
+// Only the navigator yields. All scratch canvases are consumed within a
+// complete clipping group, except the adjustment output owned by this job.
+export function* frameSlices(
   canvas: HTMLCanvasElement,
   layers: DrawingLayer[],
   frame: number,
@@ -165,9 +172,17 @@ export function renderFrameToCanvas(
     return true;
   };
 
-  const output=beginAdjustmentStack(ctx,layers,width,height);
+  const solo = layers.some(l => l.solo && l.type !== 'folder');
+  const incremental = preview && drawingStack.length > 8;
+  const output = incremental && layers.some(l=>l.adjustment && l.visible && !l.clippingMask)
+    ? isolatedOutput(width,height) : beginAdjustmentStack(ctx,layers,width,height);
+  let deadline = incremental ? performance.now()+3 : Infinity;
   const drawTransformedLayer = withLayerMasks(layers, width, height, drawRawLayer);
   for (let i = 0; i < drawingStack.length; i++) {
+    if (incremental && performance.now() >= deadline) {
+      yield;
+      deadline = performance.now()+3;
+    }
     const layer = drawingStack[i];
     // Orphan clippingMask at very bottom has no base -> skip
     if (layer.clippingMask) continue;
@@ -176,7 +191,7 @@ export function renderFrameToCanvas(
     let j = i + 1;
     while (j < drawingStack.length && drawingStack[j].clippingMask) j++;
 
-    const baseVisible = isLayerEffectivelyVisible(layer, layers);
+    const baseVisible = isLayerEffectivelyVisible(layer, layers, solo);
     if (!baseVisible) {
       i = j - 1;
       continue;
@@ -184,7 +199,7 @@ export function renderFrameToCanvas(
 
     const visibleChildren: DrawingLayer[] = [];
     for (let k = i + 1; k < j; k++) {
-      if (isLayerEffectivelyVisible(drawingStack[k], layers)) {
+      if (isLayerEffectivelyVisible(drawingStack[k], layers, solo)) {
         visibleChildren.push(drawingStack[k]);
       }
     }
@@ -243,4 +258,11 @@ export function renderFrameToCanvas(
   if (postProcess && hasActivePostProcess(postProcess)) {
     applyPostProcessToCanvas(canvas, postProcess);
   }
+}
+
+function isolatedOutput(width:number,height:number) {
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  return canvas.getContext('2d')!;
 }

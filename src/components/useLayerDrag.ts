@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, type PointerEvent as ReactPointer } fro
 import { layerBlock, layerDestination, planLayerMove } from '../store/layerMove';
 import { makeSnapshot } from '../store/storeHelpers';
 import { useHarmonyStore } from '../store/useHarmonyStore';
+import { endLayerRowMove } from './useLayerRow';
 import './LayerDrag.css';
 
 export function useLayerDrag() {
@@ -150,7 +151,9 @@ export function useLayerDrag() {
       if(marked)delete marked.dataset.dropEdge;
       if (dragging) {
         delete list!.dataset.layerDragging;
-        for(const n of rowNodes())delete n.dataset.moving;
+        for (const row of rowNodes()) {
+          if (row.dataset.moving) endLayerRowMove(row);
+        }
       }
       window.removeEventListener('pointermove',move,true);
       window.removeEventListener('pointerup',finish,true);
