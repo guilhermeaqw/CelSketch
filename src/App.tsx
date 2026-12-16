@@ -1,3 +1,4 @@
+import { watchSceneMemory } from './store/sceneMemory';
 import { usePrimaryPointer } from './usePrimaryPointer';
 import { useSceneStrip } from './useSceneStrip';
 import { useAutoSave } from './useAutoSave';
@@ -60,6 +61,7 @@ export const App: React.FC = () => {
   const [startingFromLibrary, setStartingFromLibrary] = useState(true);
   const startupStarted=React.useRef(false);
   useActivityClock();
+  useEffect(watchSceneMemory,[]);
   useEffect(watchCopies,[]);
   useEffect(watchImages,[]);
   React.useEffect(watchRecordings,[]);

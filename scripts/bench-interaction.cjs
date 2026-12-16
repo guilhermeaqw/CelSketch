@@ -26,7 +26,7 @@ const output=path.join(profile,'interaction.json');
 const report={version,target,blocks:[],unresponsive:0};
 const save=()=>fs.writeFileSync(output,JSON.stringify(report,null,2));
 const fail=error=>{report.error=String(error);save();console.error(error);app.exit(1)};
-const watchdog=setTimeout(()=>fail('timeout'),process.argv.includes('--post')?110000:95000);
+const watchdog=setTimeout(()=>fail('timeout'),process.argv.includes('--session') ? 360000 : process.argv.includes('--post')?110000:95000);
 console.log(version,output);
 app.commandLine.appendSwitch('force-device-scale-factor','1');
 app.whenReady().then(async()=>{
@@ -124,6 +124,11 @@ app.whenReady().then(async()=>{
     window.addEventListener('pointermove',e=>events.push(performance.now()-e.timeStamp),true);
   })()`);
   const { metrics, send, run } = createMeasurement({ app, wc, js, pause, x, y, report, save });
+  if (process.argv.includes('--session')) {
+    await require('./interaction/session.cjs')({ wc, js, run, pause, click, wait, metrics });
+    finish();
+    return;
+  }
   async function navigate(){
     console.log('navigation',await js(rows),app.getAppMetrics().find(m=>m.type==='GPU')?.pid);
     for(const pan of [false,true]){

@@ -93,7 +93,8 @@ function filteredCache() {
     return { width: 300, height: 150 };
   }};
   new Function('exports', 'require', 'document', outputText)(api, id => imports[id], document);
-  return (img, h = 1) => api.getFilteredImage(img, [{ h, s: 0, v: 0, colorize: false }], []);
+  const get = (img, h = 1) => api.getFilteredImage(img, [{ h, s: 0, v: 0, colorize: false }], []);
+  return Object.assign(get, { retain: api.retainFilteredImages });
 }
 
 test('filters | 256 MiB boundary, recency, oversized bypass and multi-eviction', () => {
@@ -125,4 +126,17 @@ test('filters | 10,000 distinct sources retain only 64 canvases', () => {
     if (i >= 64) assert.equal(frames[i - 64].width, 0);
   }
   assert.equal(frames.filter(frame => frame.width && frame.height).length, 64);
+});
+
+test('closing a scene releases only its filtered surfaces', () => {
+  const get = filteredCache();
+  const kept = { width: 1024, height: 1024 };
+  const old = { ...kept };
+  const a = get(kept), b = get(old), c = get(old, 2);
+  get.retain([kept]);
+  assert.equal(b.width + c.height, 0);
+  assert.equal(a.width, 1024);
+  assert.equal(get(kept), a);
+  get.retain([]);
+  assert.equal(a.width, 0);
 });

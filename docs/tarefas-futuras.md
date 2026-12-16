@@ -7,7 +7,7 @@
 - [ ] Validar sessões longas com mesa física, borracha e pincéis por nós.
 - [ ] Verificar salvamento e REC em disco físico lento.
 - [ ] Reduzir espera do balde 4K sem prévia.
-- [ ] Investigar pausas na apresentação e retenção de RAM em sessões prolongadas.
+- [ ] Investigar o pico de RAM durante desenho com 502 camadas e repetir em sessões prolongadas.
 
 ### Anotações de 15/12 · Ferramentas e interface
 - [ ] Criar pincel a partir de camada ou seleção e organizar pontas por textura.
@@ -93,6 +93,8 @@
 ---
 
 ## Concluídas
+
+- [x] Liberar imagens e filtros sem uso ao fechar abas e testar a retenção entre projetos.
 
 - [x] Mostrar a base do recorte na linha e localizar camadas sem conteúdo em todos os quadros.
 - [x] Aplicar o gradiente azul e roxo na seleção e nos controles de Camadas nos dois temas.

@@ -31,3 +31,24 @@ test('export loads only effective cels, holds and stamps with at most four decod
     assert.equal(seen.length, 7);
   } finally { session.release(); }
 });
+
+test('closing tabs preserves shared images, stamp overlays and pending exports', async t => {
+  const { getCachedImage, retainSceneImages } = require('../src/utils/layerResolver.ts');
+  const original = global.Image;
+  global.Image = class { complete = true; naturalWidth = 10; };
+  const job = exportImages();
+  t.after(() => { job.release(); global.Image = original; });
+  const image = imageDataUrl => ({tool:'image', imageDataUrl});
+  const shared = getCachedImage('shared'), pinned = getCachedImage('pin');
+  const overlay = getCachedImage('overlay'), discarded = getCachedImage('discarded');
+  await job.prepareFrame([{frames:{1:[image('pin')]}}], 1);
+  retainSceneImages([[{frames:{7:[image('shared'), {
+    pressureMapping:{stamp:{frames:[], overlays:[{frames:['overlay']}]}}
+  }]}}]]);
+  assert.equal(getCachedImage('pin'), pinned);
+  assert.equal(getCachedImage('shared'), shared);
+  assert.equal(getCachedImage('overlay'), overlay);
+  assert.notEqual(getCachedImage('discarded'), discarded);
+  job.release();
+  assert.notEqual(getCachedImage('pin'), pinned);
+});

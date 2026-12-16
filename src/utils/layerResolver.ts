@@ -149,6 +149,20 @@ function collectImageUrls(strokes: Stroke[], urls: Set<string>) {
   }
 }
 
+// Keep shared assets resident. Exports pin their own references independently.
+export function retainSceneImages(stacks: DrawingLayer[][]) {
+  const urls = new Set<string>();
+  if (imageCache.size) {
+    for (const layers of stacks) for (const layer of layers) {
+      for (const strokes of Object.values(layer.frames ?? {})) collectImageUrls(strokes ?? [], urls);
+    }
+    for (const url of imageCache.keys()) {
+      if (!urls.has(url)) imageCache.delete(url);
+    }
+  }
+  return Array.from(imageCache.values());
+}
+
 async function loadImages(urls: Set<string>, held?: Map<string, HTMLImageElement>) {
   // Avoid launching hundreds of simultaneous decodes for animated stamps.
   const queue = urls.values();

@@ -52,3 +52,13 @@ export function getFilteredImage(
   usedBytes += bytes;
   return out;
 }
+
+export function retainFilteredImages(images: HTMLImageElement[]) {
+  const retained = new Set(images.map(image => identities.get(image)));
+  for (const [key, entry] of entries) {
+    if (retained.has(Number.parseInt(key, 10))) continue;
+    entries.delete(key);
+    usedBytes -= entry.bytes;
+    entry.canvas.width = entry.canvas.height = 0;
+  }
+}
