@@ -4,11 +4,11 @@ import type { useStageSelection } from './useStageSelection';
 import type { useStageSurfaces } from './useStageSurfaces';
 import type { useStrokeSession } from './useStrokeSession';
 import type { useStageTransform } from './useStageTransform';
-import { useRef, useEffect, useState, useCallback } from 'react';
+import { useMemo, useRef, useEffect, useState, useCallback } from 'react';
 import { useHarmonyStore } from '../../store/useHarmonyStore';
 import { Point } from '../../types/harmony';
 import { isLayerEffectivelyVisible } from '../../utils/canvasRenderer';
-import { performFloodFill } from '../../utils/floodFill';
+import { performFloodFill, type BucketRaster } from '../../utils/floodFill';
 import { performEncloseAndFill } from '../../utils/smartFill';
 type Inputs = {
   scene: ReturnType<typeof useStageScene>;
@@ -41,6 +41,7 @@ export function useStageBucket({ scene, feedback, selection, surfaces, gesture, 
     flipX,
     cameraViewMode,
     isPlaying,
+    isEcoMode,
     cropMode,
     pushRecentColor,
     addStroke,
@@ -120,6 +121,12 @@ export function useStageBucket({ scene, feedback, selection, surfaces, gesture, 
   const [hoverSeed, setHoverSeed] = useState<Point | null>(null);
   const hoverTimer = useRef<number | undefined>(undefined);
   const [bucketMask, setBucketMask] = useState<ReturnType<typeof performFloodFill>>(null);
+  // Color, seed, selection and gap settings affect the mask only. A new source
+  // revision drops the previous RGBA buffer, including when leaving the tool.
+  const raster = useMemo<BucketRaster | undefined>(
+    () => activeTool === 'paint' && !isPlaying ? { eco: isEcoMode } : undefined,
+    [activeTool, isPlaying, isEcoMode, layers, activeLayerId, bucketReference, currentFrame, canvasWidth, canvasHeight, imageTick]
+  );
   const calculateBucket = useCallback(
     (point: Point) => {
       const layer = layers.find((l) => l.id === activeLayerId);
@@ -138,7 +145,8 @@ export function useStageBucket({ scene, feedback, selection, surfaces, gesture, 
         bucketExpand,
         bucketCloseGap,
         lassoClosed ? selectionPolys : null,
-        lassoInverted
+        lassoInverted,
+        raster
       );
     },
     [
@@ -155,7 +163,8 @@ export function useStageBucket({ scene, feedback, selection, surfaces, gesture, 
       lassoClosed,
       selectionPolys,
       lassoInverted,
-      imageTick
+      imageTick,
+      raster
     ]
   );
 

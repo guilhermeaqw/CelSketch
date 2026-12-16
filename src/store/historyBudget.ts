@@ -58,6 +58,12 @@ function estimate(value: unknown, adjacent?: unknown): number {
     } else {
       const peer = Array.isArray(other) ? other : undefined;
       if (peer && prefixes.get(peer)?.has(value)) return bytes;
+      // Undo builds redo in reverse order. The array slots are already
+      // charged above, so only the appended strokes need their own estimate.
+      if (peer && prefixes.get(value)?.has(peer)) {
+        for (let i = peer.length; i < value.length; i++) bytes += estimate(value[i]);
+        return bytes;
+      }
       for (let i = 0; i < value.length; i++) {
         if (peer && value[i] === peer[i]) continue;
         bytes += estimate(value[i], peer?.[i]);

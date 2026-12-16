@@ -1,3 +1,4 @@
+import { SelectionBar, type SelectionActions } from './SelectionBar';
 import type React from 'react';
 import type { DrawingLayer } from '../../types/harmony';
 import { StageCropDialog, type CropDialogProps } from './StageCropDialog';
@@ -12,7 +13,7 @@ export interface BrushSizeHudState {
   y: number;
 }
 
-export interface StageFloatingPanelsProps extends TransformControlsProps, CropDialogProps {
+export interface StageFloatingPanelsProps extends TransformControlsProps, CropDialogProps, SelectionActions {
   containerHeight: number;
   brushSizeHud: BrushSizeHudState | null;
   cameraViewMode: boolean;
@@ -21,9 +22,6 @@ export interface StageFloatingPanelsProps extends TransformControlsProps, CropDi
   onExitCameraView: () => void;
   lassoClosed: boolean;
   selectionCount: number;
-  onFillSelection: () => void;
-  onDeleteSelection: () => void;
-  onClearSelection: () => void;
   canvasWidth: number;
   canvasHeight: number;
 }
@@ -174,41 +172,13 @@ export const StageFloatingPanels: React.FC<StageFloatingPanelsProps> = ({
         </div>
       )}
 
-      {/* Floating Selection Action Bar */}
-      {lassoClosed && selectionCount > 0 && !cropMode && (
-        <div
-          style={{
-            position: 'absolute',
-            top: 10,
-            left: '50%',
-            transform: 'translateX(-50%)',
-            background: 'rgba(34, 34, 34, 0.95)',
-            border: '1px solid #4a4a4a',
-            borderRadius: 5,
-            padding: '4px 8px',
-            display: 'flex',
-            alignItems: 'center',
-            gap: 6,
-            boxShadow: '0 6px 18px rgba(0,0,0,0.55)',
-            zIndex: 40
-          }}
-        >
-          <span style={{ fontSize: 11, color: '#999', marginRight: 4 }}>Seleção ativa:</span>
-          <button className="icon-btn active" onClick={onFillSelection} title="Preencher seleção (Alt+Backspace)">
-            Preencher
-          </button>
-          <button
-            className="icon-btn"
-            onClick={onDeleteSelection}
-            style={{ background: '#5c2626', borderColor: '#8c3b3b', color: '#ffdada' }}
-            title="Apagar conteúdo da seleção na layer ativa (Delete)"
-          >
-            Apagar (Del)
-          </button>
-          <button className="icon-btn" onClick={onClearSelection} title="Desfazer seleção (Ctrl+D)">
-            Desselecionar
-          </button>
-        </div>
+      {lassoClosed && selectionCount > 0 && !cropMode && !transformActive && (
+        <SelectionBar
+          belowCamera={!!activeCameraLayer}
+          onFillSelection={onFillSelection}
+          onDeleteSelection={onDeleteSelection}
+          onClearSelection={onClearSelection}
+        />
       )}
 
       <StageCropDialog

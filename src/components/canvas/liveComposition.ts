@@ -14,6 +14,7 @@ function independent(layer: DrawingLayer) {
 export class LiveComposition {
   private bands: (Band | undefined)[] = [];
   private signature: unknown[] = [];
+  private activeIndex = -1;
   private activeId?: string;
   private above = {from:0,length:0};
   private belowEnd=0;
@@ -26,12 +27,14 @@ export class LiveComposition {
     }
     this.bands = [];
     this.signature = [];
+    this.activeIndex = -1;
     this.previous=[];
   }
 
   draw(target: CanvasRenderingContext2D, layers: DrawingLayer[], activeId: string,
        live: boolean, eco: boolean, dependencies: unknown[], paint: PaintRange, isolatedStack = false, paper?: {width:number; height:number}) {
-    const index = layers.findIndex(l => l.id === activeId);
+    const sameOrder = this.previous === layers && this.activeId === activeId;
+    const index = sameOrder ? this.activeIndex : layers.findIndex(l => l.id === activeId);
     const budget = (eco ? 16 : 64) * 1024 * 1024;
     const native = !!paper && paper.width * paper.height * 4 <= budget;
     const { width, height } = native ? paper : target.canvas;
@@ -72,12 +75,14 @@ export class LiveComposition {
       !!layers[index].clippingMask,...dependencies];
     const sameView=signature.length===this.signature.length && signature.every((v,i)=>v===this.signature[i]);
     // CanvasStage keeps the immutable render order stable between pen samples.
-    const repeat = sameView && this.previous === layers && this.activeId === activeId;
+    const repeat = sameView && sameOrder;
     // The adjustment canvas starts transparent. Its whole lower prefix can be
     // replayed verbatim, including blends and global effects. A mask can read
     // from the live layer, and a clipped active layer still needs its base.
-    const cachePrefix = !repeat && isolatedStack && !layers[index].clippingMask &&
-      layers.slice(0, index).every(layer => !layer.maskLayerId);
+    let cachePrefix = !repeat && isolatedStack && !layers[index].clippingMask;
+    for (let i = 0; cachePrefix && i < index; i++) {
+      if (layers[i].maskLayerId) cachePrefix = false;
+    }
     const below = repeat ? {from:this.belowStart,length:this.belowEnd-this.belowStart} : cachePrefix ? { from: 0, length: index } : longest(0, index);
     const above = repeat ? this.above : longest(index + 1, layers.length);
     const belowEnd=below.from+below.length;
@@ -113,6 +118,7 @@ export class LiveComposition {
       return true;
     }
     this.signature=signature;
+    this.activeIndex = index;
     this.activeId=activeId;
     this.previous=layers;
     this.above=above;

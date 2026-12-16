@@ -81,28 +81,35 @@ class WebGLPostProcessor {
   private ensureFbo(slot: 'base' | 'halfA' | 'halfB', w: number, h: number): FboTarget | null {
     const gl = this.gl;
     if (!gl) return null;
-    const existing = slot === 'base' ? this.fboBase : slot === 'halfA' ? this.fboHalfA : this.fboHalfB;
+    const key = slot === 'base' ? 'fboBase' : slot === 'halfA' ? 'fboHalfA' : 'fboHalfB';
+    const existing = this[key];
     if (existing && existing.w === w && existing.h === h) return existing;
 
     if (existing) {
+      this[key] = null;
       gl.deleteFramebuffer(existing.fbo);
       gl.deleteTexture(existing.tex);
     }
     const tex = this.createTexture(gl);
+    if (!tex) return null;
     const fbo = gl.createFramebuffer();
-    if (!tex || !fbo) return null;
-
-    gl.bindTexture(gl.TEXTURE_2D, tex);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-
-    const target: FboTarget = { fbo, tex, w, h };
-    if (slot === 'base') this.fboBase = target;
-    else if (slot === 'halfA') this.fboHalfA = target;
-    else this.fboHalfB = target;
-    return target;
+    try {
+      if (!fbo) return null;
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+      if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) return null;
+      return this[key] = { fbo, tex, w, h };
+    } catch {
+      return null;
+    } finally {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      if (!this[key]) {
+        if (fbo) gl.deleteFramebuffer(fbo);
+        gl.deleteTexture(tex);
+      }
+    }
   }
 
   private init() {
@@ -145,7 +152,7 @@ class WebGLPostProcessor {
   }
 
   public apply(targetCanvas: HTMLCanvasElement, pp: PostProcessSettings): boolean {
-    if (!this.isAvailable() || !this.gl || !this.srcTex || !this.vao) return false;
+    if (!this.isAvailable() || !this.gl || this.gl.isContextLost() || !this.srcTex || !this.vao) return false;
     const gl = this.gl;
     const w = targetCanvas.width;
     const h = targetCanvas.height;
@@ -187,7 +194,8 @@ class WebGLPostProcessor {
       const bh = Math.max(2, Math.round(h * 0.5));
       const halfA = this.ensureFbo('halfA', bw, bh);
       const halfB = this.ensureFbo('halfB', bw, bh);
-      if (halfA && halfB) {
+      if (!halfA || !halfB) return false;
+      {
         // Extract highlights
         gl.bindFramebuffer(gl.FRAMEBUFFER, halfA.fbo);
         gl.viewport(0, 0, bw, bh);
@@ -248,6 +256,7 @@ class WebGLPostProcessor {
     gl.uniform2f(gl.getUniformLocation(this.progComposite!, 'uResolution'), w, h);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
 
+    if (gl.getError() !== gl.NO_ERROR || gl.isContextLost()) return false;
     // Copy GPU result back onto the 2D targetCanvas in one hardware-accelerated blit
     const ctx = targetCanvas.getContext('2d');
     if (!ctx) return false;

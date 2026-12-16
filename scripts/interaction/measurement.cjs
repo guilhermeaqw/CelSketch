@@ -1,15 +1,25 @@
 function createMeasurement({ app, wc, js, pause, x, y, report, save }) {
-  function metrics(){const all=app.getAppMetrics(),r=all.find(m=>m.pid===wc.getOSProcessId()),g=all.find(m=>m.type==='GPU');
-    return [r.cpu.cumulativeCPUUsage,g?.cpu.cumulativeCPUUsage,Math.round(r.memory.workingSetSize/1024)]}
-  const send=(type,i,held)=>wc.sendInputEvent({type,button:'left',clickCount:1,
-    modifiers:held?['leftButtonDown']:[],x:x+Math.round(270*Math.sin(i/67)),y:y+Math.round(110*Math.sin(i/24))});
-  async function run(name,n,stroke=0){
-    await pause(300);
-    await js('inStroke=[];frames=[];releases=[];events=[];window.dispatchTimes=[];moves=0;stalls=[];counts={};void 0');
-    await js('performance.mark('+JSON.stringify(name)+');void 0');
-    const before=metrics(),startMs=Date.now(),start=performance.now();
-    let peak=before[2];
-    const sampler=setInterval(()=>{peak=Math.max(peak,metrics()[2])},150);
+  const includeHeap = process.argv.includes('--memory');
+  function snapshot() {
+    const all = app.getAppMetrics();
+    const pid = wc.getOSProcessId();
+    const renderer = all.find(m => m.pid === pid);
+    if (!renderer) throw Error('Missing renderer metrics for PID ' + pid);
+    return {
+      renderer,
+      gpu: all.find(m => m.type === 'GPU'),
+      main: all.find(m => m.type === 'Browser')
+    };
+  }
+
+  // Keep the tuple consumed by navigation and session mode.
+  function metrics() {
+    const { renderer, gpu } = snapshot();
+    return [renderer.cpu.cumulativeCPUUsage, gpu?.cpu.cumulativeCPUUsage,
+      Math.round(renderer.memory.workingSetSize / 1024)];
+  }
+
+  async function playInput(n, stroke, start) {
     if(!n)await pause(1200);
     if(n && stroke>0 && process.argv.includes('--pen')){
       const result=await js(`(async()=>{
@@ -47,14 +57,79 @@ function createMeasurement({ app, wc, js, pause, x, y, report, save }) {
       if(stroke&&(i%stroke===stroke-1||i===n-1))send('mouseUp',i,false);
     }
     await js('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(true))))');
-    const end=performance.now(),endMs=Date.now(),after=metrics();
+  }
+
+  const send=(type,i,held)=>wc.sendInputEvent({type,button:'left',clickCount:1,
+    modifiers:held?['leftButtonDown']:[],x:x+Math.round(270*Math.sin(i/67)),y:y+Math.round(110*Math.sin(i/24))});
+  async function run(name,n,stroke=0){
+    await pause(300);
+    await js('inStroke=[];frames=[];releases=[];events=[];window.dispatchTimes=[];moves=0;stalls=[];counts={};void 0');
+    await js('performance.mark('+JSON.stringify(name)+');void 0');
+    const before = snapshot();
+    const workingSetMiB = {};
+    let samples = 0;
+    function record(current) {
+      for (const key of ['renderer', 'main', 'gpu']) {
+        const proc = current[key];
+        if (proc?.pid !== before[key]?.pid) throw Error(key + ' process changed');
+        if (!proc) {
+          workingSetMiB[key] = null;
+          continue;
+        }
+        const value = proc.memory?.workingSetSize / 1024;
+        if (!Number.isFinite(value)) throw Error('Missing working set for ' + key);
+        const stats = workingSetMiB[key] ??= { pid: proc.pid, before: value, peak: value };
+        stats.peak = Math.max(stats.peak, value);
+        stats.after = value;
+      }
+      samples++;
+    }
+
+    record(before);
+    let after, end, endMs, sampleError;
+    const startMs = Date.now(), start = performance.now();
+    const sampler = setInterval(() => {
+      try {
+        record(snapshot());
+      } catch (error) {
+        sampleError = error;
+        clearInterval(sampler);
+      }
+    }, 150);
+    try {
+      await playInput(n, stroke, start);
+      end = performance.now();
+      endMs = Date.now();
+      if (sampleError) throw sampleError;
+      after = snapshot();
+      record(after);
+    } finally {
+      clearInterval(sampler);
+    }
+
+    // Read the renderer heap before sorting and allocating the statistics report.
+    const heapBytes = includeHeap ? await js('performance.memory.usedJSHeapSize') : undefined;
+    if (includeHeap && !Number.isFinite(heapBytes)) throw Error('Missing renderer heap usage');
     const d=await js(`(()=>{
       function pct(a){a.sort((a,b)=>a-b);return [a.length,...[.5,.95,1].map(x=>Math.round(a[Math.ceil(a.length*x)-1]||0))]}
       return {during:pct(inStroke),over50:inStroke.filter(ms=>ms>50).length,release:pct(releases),frames:pct(frames),eventAgeMs:pct(events),syntheticDispatchMs:pct(dispatchTimes),moves,stalls:pct(stalls),counts};
     })()`);
-    clearInterval(sampler);
-    const block={name,startMs,endMs,peak:Math.max(peak,after[2]),ms:Math.round(end-start),cpu:Math.round((after[0]-before[0])*1000),gpuProcessCpu:Math.round((after[1]-before[1])*1000),MiB:after[2],...d};
-    if(process.argv.includes('--memory'))block.heapMiB=await js('Math.round(performance.memory.usedJSHeapSize/1048576)');
+    const cpuMs = key => Math.round(
+      (after[key].cpu.cumulativeCPUUsage - before[key].cpu.cumulativeCPUUsage) * 1000
+    );
+    const block = {
+      name, startMs, endMs, ms: Math.round(end - start),
+      cpu: cpuMs('renderer'),
+      gpuProcessCpu: after.gpu ? cpuMs('gpu') : null,
+      mainProcessCpu: after.main ? cpuMs('main') : null,
+      peak: Math.round(workingSetMiB.renderer.peak),
+      MiB: Math.round(workingSetMiB.renderer.after),
+      workingSetMiB, samples, ...d
+    };
+    if (includeHeap) {
+      block.heapBytes = heapBytes;
+      block.heapMiB = Math.round(heapBytes / 1048576);
+    }
     if(stroke && (d.release[0]!==n/stroke || !d.moves || !d.counts.drawImage))throw Error('Invalid input batch '+JSON.stringify(block));
     report.blocks.push(block);save();console.log(JSON.stringify(block));
   }

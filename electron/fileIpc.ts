@@ -11,8 +11,15 @@ function sanitizeFilename(name: string, fallback = 'Untitled'): string {
   const cleaned = (name || '').replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').trim();
   return cleaned || fallback;
 }
+
 function toWritableBuffer(content: string | Uint8Array): string | Buffer {
-  return typeof content === 'string' ? content : Buffer.from(content);
+  if (typeof content === 'string') return content;
+  // IPC clones ordinary buffers into the main process. The writers only read this view.
+  if (content instanceof Uint8Array && content.buffer instanceof ArrayBuffer) {
+    return Buffer.from(content.buffer, content.byteOffset, content.byteLength);
+  }
+  // Shared memory can still change while the write is queued.
+  return Buffer.from(content);
 }
 
 interface FileIpcOptions {

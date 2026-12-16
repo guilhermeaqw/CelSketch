@@ -1,0 +1,68 @@
+.selection-bar {
+  position: absolute;
+  z-index: 40;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  width: max-content;
+  max-width: calc(100% - 12px);
+  padding: 4px;
+  background: var(--bg-panel);
+  color: var(--text-main);
+  border: 1px solid var(--border-light);
+  border-radius: 10px;
+  box-shadow: 0 2px 5px #0003, 0 6px 18px #0003;
+  overflow-x: auto;
+}
+
+.selection-bar[data-below-camera="true"] {
+  top: 56px;
+}
+
+.selection-bar > span {
+  flex: 0 0 1px;
+  height: 18px;
+  margin-inline: 3px;
+  background: currentColor;
+  opacity: 0.25;
+}
+
+.selection-bar > button {
+  display: grid;
+  place-items: center;
+  flex: 0 0 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  color: inherit;
+  background: transparent;
+  cursor: pointer;
+}
+
+.selection-bar > button svg {
+  width: 18px;
+  height: 18px;
+  stroke-width: 1.8;
+}
+
+.selection-bar > button:enabled:is(:hover, :focus-visible) {
+  background: color-mix(in srgb, var(--accent-blue) 22%, transparent);
+}
+
+.selection-bar > .selection-delete:enabled:is(:hover, :focus-visible) {
+  background: color-mix(in srgb, var(--playhead-red) 22%, transparent);
+}
+
+.selection-bar > button:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
+}
+
+.selection-bar > button:disabled {
+  cursor: default;
+  opacity: 0.45;
+}

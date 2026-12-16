@@ -28,14 +28,17 @@ export function layerPresentation(
     sourceCanvas = applyTonalCurve(sourceCanvas, layer.effects?.curveMid, layer.effects?.curvePoints);
     const lightTableDim = !snapshot && !asMask && lightTable && !isCurrent ? 0.3 : 1;
 
-    const filters: string[] = [];
-    if (layer.effects) {
-      if (layer.effects.blur > 0) filters.push(`blur(${layer.effects.blur}px)`);
-      if (layer.effects.glow > 0) {
-        filters.push(`drop-shadow(0 0 ${layer.effects.glow}px ${layer.effects.glowColor})`);
+    const effects = layer.effects;
+    let filter = '';
+    if (effects) {
+      if (effects.blur > 0) filter = `blur(${effects.blur}px)`;
+      if (effects.glow > 0) {
+        if (filter) filter += ' ';
+        filter += `drop-shadow(0 0 ${effects.glow}px ${effects.glowColor})`;
       }
-      if (layer.effects.dropShadow) {
-        filters.push('drop-shadow(6px 6px 8px rgba(0,0,0,0.45))');
+      if (effects.dropShadow) {
+        if (filter) filter += ' ';
+        filter += 'drop-shadow(6px 6px 8px rgba(0,0,0,0.45))';
       }
     }
     const activeHsv = isCurrent && hsvPreview && !isNoopHsv(hsvPreview) ? hsvPreview : null;
@@ -92,8 +95,8 @@ export function layerPresentation(
     targetCtx.save();
     targetCtx.globalAlpha = effOpacity * lightTableDim;
     targetCtx.globalCompositeOperation = compositeOp;
-    if (filters.length > 0) {
-      targetCtx.filter = filters.join(' ');
+    if (filter) {
+      targetCtx.filter = filter;
     }
     if (hasSelectionHsv) {
       clipUnselectedRegion(targetCtx);
@@ -116,8 +119,8 @@ export function layerPresentation(
       clipSelectedRegion(targetCtx);
       targetCtx.globalAlpha = effOpacity * lightTableDim;
       targetCtx.globalCompositeOperation = compositeOp;
-      if (filters.length > 0) {
-        targetCtx.filter = filters.join(' ');
+      if (filter) {
+        targetCtx.filter = filter;
       }
       if (viewport) targetCtx.translate(canvasWidth / 2, canvasHeight / 2);
       else {

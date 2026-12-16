@@ -1,0 +1,13 @@
+.perf-monitor {
+  position:fixed; top:84px; left:64px; z-index:150; width:344px;
+  max-width:100vw; padding:10px 14px; color:var(--text-main); background:var(--bg-panel);
+  box-shadow:0 12px 35px #0005; border:1px solid color-mix(in srgb,currentColor 14%,transparent);
+  border-radius:12px; font-size:12px; font-variant-numeric:tabular-nums;
+}
+.perf-monitor header,.perf-monitor div {display:flex;align-items:center;justify-content:space-between}
+.perf-monitor header {cursor:move;touch-action:none;font-weight:600;margin-bottom:6px}
+.perf-monitor button {background:none;border:0;color:inherit;cursor:pointer;padding:5px}
+.perf-monitor div {display:grid;grid-template-columns:1fr 118px 68px;height:36px}
+.perf-monitor line {stroke:var(--accent-blue);stroke-width:1.7;stroke-linecap:round}
+.perf-monitor output {text-align:right}
+.perf-monitor small {display:block;color:var(--text-muted);margin-top:6px}

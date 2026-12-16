@@ -1,3 +1,4 @@
+import { PerformanceMonitor } from './components/PerformanceMonitor';
 import { watchSceneMemory } from './store/sceneMemory';
 import { usePrimaryPointer } from './usePrimaryPointer';
 import { useSceneStrip } from './useSceneStrip';
@@ -153,6 +154,7 @@ export const App: React.FC = () => {
       {shortcutEditor}
       {graphOpen&&<NodeView close={()=>setGraphOpen(false)}/>}
       <EditorUpdateOffer />
+      <PerformanceMonitor />
       <TitleBar actionsHost={focused ? null : actionsHost} commandsBlocked={closeConfirmOpen || !!wheelOrigin} onToggleFocus={()=>setFocused(value=>!value)}
         onOpenWheel={() => setWheelOrigin({x:window.innerWidth/2,y:window.innerHeight/2})} />
       {wheelOrigin && <ToolWheel origin={wheelOrigin} onClose={()=>setWheelOrigin(null)} />}

@@ -28,53 +28,71 @@ export function useLayerDrag() {
     const badge=document.createElement('div');
     badge.className='layer-drag-badge';
     const initialX=e.clientX,initialY=e.clientY,pointer=e.pointerId;
-    let x=initialX,y=initialY,dragging=false,raf=0;
+    let x=initialX,y=initialY,dragging=false;
+    let raf:number | null=null;
+    let scrollSpeed=0;
+    let moved=false;
+    const byId=new Map<string,typeof source>();
+    let startedInFolder=false;
     let plan:ReturnType<typeof planLayerMove>=null;
     let marked:HTMLElement|undefined;
     let lastKey='';
     const rowNodes=()=>Array.from(list!.querySelectorAll<HTMLElement>('[data-move-layer]'));
-    function preview(){
-      const area=list!.getBoundingClientRect();
-      const rows=rowNodes();
+    function edgeSpeed(area:DOMRect){
+      if(x<area.left || x>area.right || y<area.top || y>area.bottom)return 0;
+      return y<area.top+25?-7:y>area.bottom-25?7:0;
+    }
+    function schedulePreview(){
+      if(raf!==null)return;
+      raf=requestAnimationFrame(()=>{
+        raf=null;
+        const area=list!.getBoundingClientRect();
+        if(scrollSpeed && edgeSpeed(area)===scrollSpeed){
+          const prev=list!.scrollTop;
+          list!.scrollTop+=scrollSpeed;
+          if(list!.scrollTop===prev && !moved)return;
+        }
+        moved=false;
+        preview(area);
+      });
+    }
+    function preview(area=list!.getBoundingClientRect()){
       const hit=document.elementFromPoint(x,y);
       let row=hit?.closest<HTMLElement>('[data-move-layer]');
-      if(!row && hit && list!.contains(hit) && rows.length){
-        const last=rows[rows.length-1], r=last.getBoundingClientRect();
-        if(y>=r.bottom && x>=r.left && x<=r.right)row=last;
+      if(!row && hit && list!.contains(hit)){
+        const rows=rowNodes();
+        const last=rows[rows.length-1], r=last?.getBoundingClientRect();
+        if(r && y>=r.bottom && x>=r.left && x<=r.right)row=last;
       }
       if (!row || !list!.contains(row)) row=null;
       const bounds=row?.getBoundingClientRect();
-      const target=layers.find(l=>l.id===row?.dataset.moveLayer);
-      const drop=target && bounds ? layerDestination(layers,target.id,(y-bounds.top)/bounds.height,
+      const target=row && byId.get(row.dataset.moveLayer!);
+      const drop=target && bounds ? layerDestination([target],target.id,(y-bounds.top)/bounds.height,
         !!target.parentId && (x<bounds.left+48 || y>bounds.bottom)) : null;
       const key=drop?drop.id+drop.edge:'outside';
       if(lastKey!==key || (marked && !marked.isConnected)){
         lastKey=key;
         if(marked)delete marked.dataset.dropEdge;
         plan=drop?planLayerMove(layers,ids,drop):null;
-        marked=rows.find(n=>n.dataset.moveLayer===plan?.marker.id);
+        const markerId=plan?.marker.id;
+        marked=markerId && row?.dataset.moveLayer===markerId ? row :
+          markerId ? rowNodes().find(n=>n.dataset.moveLayer===markerId) : undefined;
         if(marked && plan)marked.dataset.dropEdge=plan.marker.edge;
         const name=ids.length>1?ids.length+' camadas':source!.name;
-        const folder=layers.find(l=>l.id===plan?.parentId);
-        const exiting = ids.some(key=>layers.find(l=>l.id===key)?.parentId) && !folder;
+        const folder=plan?.parentId ? byId.get(plan.parentId) : undefined;
+        const exiting = startedInFolder && !folder;
         const prefix = drop?.edge==='before'?'Acima':'Abaixo';
         const label = drop?.edge==='inside'?'Dentro de '+folder?.name:
           exiting?'Fora da pasta':prefix+(folder?' em '+folder.name:'');
         badge.textContent=plan?name+' · '+label:'Solte para cancelar';
         badge.dataset.valid=String(!!plan);
       }
-      const left = x+badge.offsetWidth+18<innerWidth ? x+14 : area.left-badge.offsetWidth-8;
+      const width=badge.offsetWidth;
+      const left = x+width+18<innerWidth ? x+14 : area.left-width-8;
       badge.style.left=Math.max(4,left)+'px';
       badge.style.top=(y>innerHeight-55?y-42:y+15)+'px';
-      if(!raf && x>=area.left && x<=area.right && y>=area.top && y<=area.bottom){
-        const speed=y<area.top+25?-7:y>area.bottom-25?7:0;
-        if(speed)raf=requestAnimationFrame(()=>{
-          raf=0;
-          const prev=list!.scrollTop;
-          list!.scrollTop+=speed;
-          if(list!.scrollTop!==prev)preview();
-        });
-      }
+      scrollSpeed=edgeSpeed(area);
+      if(scrollSpeed)schedulePreview();
     }
     function move(ev:PointerEvent){
       if(ev.pointerId!==pointer)return;
@@ -82,6 +100,8 @@ export function useLayerDrag() {
       if(!dragging){
         if(Math.hypot(x-initialX,y-initialY)<(penTarget?3:5))return;
         dragging=true;
+        for(const layer of layers)if(!byId.has(layer.id))byId.set(layer.id,layer);
+        startedInFolder=ids.some(key=>byId.get(key)?.parentId);
         const {moving}=layerBlock(layers,ids);
         document.body.append(badge);
         list!.dataset.layerDragging='true';
@@ -92,7 +112,9 @@ export function useLayerDrag() {
       }
       ev.preventDefault();
       ev.stopPropagation();
-      preview();
+      // Release resolves the final position even before this frame runs.
+      moved=true;
+      schedulePreview();
     }
     function finish(ev:PointerEvent){
       if(ev.pointerId!==pointer)return;
@@ -123,7 +145,7 @@ export function useLayerDrag() {
       penTarget?.removeEventListener('lostpointercapture',lostCapture);
       const owner=penTarget ?? list!;
       if(owner.hasPointerCapture(pointer))owner.releasePointerCapture(pointer);
-      cancelAnimationFrame(raf);
+      if(raf!==null)cancelAnimationFrame(raf);
       badge.remove();
       if(marked)delete marked.dataset.dropEdge;
       if (dragging) {

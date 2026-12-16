@@ -7,12 +7,13 @@
 - [ ] Validar sessões longas com mesa física, borracha e pincéis por nós.
 - [ ] Verificar salvamento e REC em disco físico lento.
 - [ ] Reduzir espera do balde 4K sem prévia.
-- [ ] Investigar o pico de RAM durante desenho com 502 camadas e repetir em sessões prolongadas.
+- [ ] Repetir o teste de 502 camadas por várias horas com salvamento automático em disco e caneta física.
 
 ### Anotações de 15/12 · Ferramentas e interface
 - [ ] Criar pincel a partir de camada ou seleção e organizar pontas por textura.
 - [ ] Simplificar a lateral de pincéis, propriedades e cor. Ampliar editor, usar ícone para nós e tirar texto e pincéis irrelevantes da borracha.
 - [ ] Revisar pistas visuais de interação e permitir configurar atalhos e favoritos da roda pelo botão direito.
+- [ ] Revisar a legibilidade das miniaturas de camadas nos temas claro e escuro, com traços finos, fundos transparentes e diferentes tamanhos de exibição.
 - [ ] Usar miniaturas quadradas, seleção discreta e menu de contexto para alternar conteúdo ou tela inteira. Expor duplicar e retirar reticências.
 - [ ] Excluir pasta com conteúdo e separar Desagrupar, avaliando Ctrl+U sem conflito com ajustes.
 - [ ] Restringir preenchimento inteligente ao laço ou pincel.

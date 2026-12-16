@@ -2,6 +2,7 @@ import type { LibraryAction } from './libraryAction';
 import { contextBridge, ipcRenderer } from 'electron';
 
 contextBridge.exposeInMainWorld('harmonyAPI', {
+  monitorSample: () => ipcRenderer.invoke('monitor:sample'),
   minimize: () => ipcRenderer.invoke('window:minimize'),
   maximize: () => ipcRenderer.invoke('window:maximize'),
   close: () => ipcRenderer.invoke('window:close'),

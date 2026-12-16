@@ -8,10 +8,12 @@ const target=path.resolve(process.argv.slice(2).find(arg=>!arg.startsWith('--'))
 const version=JSON.parse(fs.readFileSync(path.join(target,'package.json'),'utf8')).version;
 if(process.argv.includes('--software-only')) app.disableHardwareAcceleration();
 for(const flag of ['enable-gpu-rasterization','enable-accelerated-2d-canvas','disable-renderer-backgrounding'])app.commandLine.appendSwitch(flag);
+if (process.argv.includes('--memory')) app.commandLine.appendSwitch('enable-precise-memory-info');
 const profile=fs.mkdtempSync(path.join(os.tmpdir(),'celsketch-perf-'));
 app.setPath('userData',profile);
 const pause=ms=>new Promise(r=>setTimeout(r,ms));
 require('./bench-shell.cjs').registerBenchmarkShell(ipcMain, version);
+if (process.argv.includes('--monitor')) require(path.join(target, 'dist-electron/monitor.js')).registerMonitor();
 const fixture=process.env.CEL_TEST_FILE;
 const stack=Number(process.argv.find(v=>v.startsWith('--stack='))?.split('=')[1]||0);
 const selectLayers = process.argv.includes('--select-layers');
@@ -124,6 +126,26 @@ app.whenReady().then(async()=>{
     window.addEventListener('pointermove',e=>events.push(performance.now()-e.timeStamp),true);
   })()`);
   const { metrics, send, run } = createMeasurement({ app, wc, js, pause, x, y, report, save });
+  if (process.argv.includes('--monitor')) {
+    await js("window.dispatchEvent(new Event('celsketch:monitor'))");
+    await wait("!!document.querySelector('.perf-monitor')");
+    if (stack > 100) {
+      await js("document.querySelector('.layer-entry:last-child').scrollIntoView()");
+      await wait("!!document.querySelector('.layer-entry:last-child .layer-preview')");
+      const mounted = await js("document.querySelectorAll('.panel-layers .layer-preview').length");
+      if (!mounted || mounted >= stack) throw Error('Unexpected mounted previews: '+mounted);
+    }
+    await pause(5800);
+    const stats = await js("Array.from(document.querySelectorAll('.perf-monitor output'),o=>o.innerText)");
+    if (stats.length !== 5 || [0,1,2,4].some(i=>!Number.isFinite(parseFloat(stats[i]))))
+      throw Error('Missing diagnostic samples: '+stats);
+    console.log('Monitor', stats);
+    await js("document.querySelector('.perf-monitor button').click()");
+    await wait("!document.querySelector('.perf-monitor')");
+    await pause(5200);
+    finish();
+    return;
+  }
   if (process.argv.includes('--session')) {
     await require('./interaction/session.cjs')({ wc, js, run, pause, click, wait, metrics });
     finish();
