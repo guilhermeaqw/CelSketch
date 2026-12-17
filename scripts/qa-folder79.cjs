@@ -118,7 +118,11 @@ async function exercise(win) {
     const toggle = () => document.querySelector(button);
     const proto = CanvasRenderingContext2D.prototype;
     const fill = proto.fillRect;
-    let paints=0, clicks=0, start=0;
+    let paints=0, clicks=0, start=0, dispatch=0, committed=0;
+    const observer=new MutationObserver(()=>{
+      if(start && dispatch && !committed) committed=performance.now()-dispatch;
+    });
+    observer.observe(toggle(),{attributes:true,attributeFilter:['aria-expanded']});
     // drawStagePaper starts each redraw with a full backdrop fill at DPR 1.
     proto.fillRect=function(x,y,w,h) {
       if (this.canvas.hasAttribute('data-drawing-canvas') && x===0 && y===0 &&
@@ -128,11 +132,11 @@ async function exercise(win) {
     document.addEventListener('mousedown', e=>{
       if(e.isTrusted && toggle()?.contains(e.target)) {
         start=performance.now();
-        paints=0;
+        paints=0; committed=0; dispatch=0;
       }
     },true);
     document.addEventListener('click', e=>{
-      if(e.isTrusted && toggle()?.contains(e.target)) clicks++;
+      if(e.isTrusted && toggle()?.contains(e.target)){ clicks++; dispatch=performance.now(); }
     },true);
     const expanded = () => toggle()?.getAttribute('aria-expanded');
     window.snapshotRows = () => {
@@ -142,7 +146,7 @@ async function exercise(win) {
         const rect=r.getBoundingClientRect();
         return r.contains(document.elementFromPoint(rect.left+rect.width/2,rect.top+rect.height/2));
       }).map(id);
-      return {expanded:expanded(),ids:rows.map(id),visible,clicks,paints};
+      return {expanded:expanded(),ids:rows.map(id),visible,clicks,paints,committed};
     };
     window.measureToggle = expected => new Promise((resolve,reject)=>{
       const deadline=performance.now()+5000;
@@ -183,11 +187,20 @@ async function exercise(win) {
     const s=await js('snapshotRows()');
     assert.equal(s.clicks,i+1);
     validate(s,expand);
-    samples[expand?'expand':'collapse'].push({ms,paints:s.paints});
+    assert.ok(s.committed > 0 && s.committed <= ms + 0.1, "Missing folder commit");
+    samples[expand?'expand':'collapse'].push({ms,paints:s.paints,commitMs:s.committed});
   }
   assert.ok(await image()===before,'Artwork changed after folder toggles');
   if(process.env.QA_NO_REPAINT) {
     assert.ok([...samples.expand,...samples.collapse].every(s=>s.paints===0),'Unexpected stage repaint');
+  }
+  // Check actual menu contents after the timed run, including a second open.
+  const menu = '[aria-controls=layer-options]';
+  for (let cycle = 0; cycle < 2; cycle++) {
+    await press(menu);
+    await wait('layer menu controls', "!!document.querySelector('#layer-options:popover-open .layer-delete')");
+    await press(menu);
+    await wait('layer menu closed', "!document.querySelector('#layer-options:popover-open')");
   }
   function stats(rows) {
     const ms=rows.map(r=>r.ms).sort((a,b)=>a-b);

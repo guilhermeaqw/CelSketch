@@ -1,3 +1,4 @@
+import { artworkLayers } from '../../store/layerPresentation';
 import { exposePost } from './postProjection';
 import { hasActivePostProcess } from '../../utils/postProcessUtils';
 import { exposeComposition } from '../../utils/sharedBands';
@@ -23,7 +24,8 @@ function releaseCanvas(ref: { current: HTMLCanvasElement | null }) {
 }
 
 export function useStageSurfaces({ scene }: Inputs) {
-  const { symmetrySettings, symmetryMode, layers } = scene;
+  const { symmetrySettings, symmetryMode } = scene;
+  const layers = artworkLayers(scene.layers);
 
   const containerRef = useRef<HTMLDivElement>(null);
   const containerRectRef = useRef<DOMRect | null>(null);

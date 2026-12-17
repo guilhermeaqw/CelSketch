@@ -1,3 +1,4 @@
+import { artworkLayers } from '../../store/layerPresentation';
 import type { useStageScene } from './useStageScene';
 import type { useStrokeSession } from './useStrokeSession';
 import type { useStageTransform } from './useStageTransform';
@@ -25,7 +26,7 @@ export function useStageWarmup({ scene, gesture, transformState, studyView, surf
     lightTable,
     infiniteCanvas,
     transparentPaper,
-    layers,
+    layers: documentLayers,
     postProcess,
     cameraViewMode,
     canvasWidth,
@@ -33,6 +34,7 @@ export function useStageWarmup({ scene, gesture, transformState, studyView, surf
     activeLayerId,
     currentFrame
   } = scene;
+  const layers = artworkLayers(documentLayers);
   const { isDrawing } = gesture;
   const { transformActive } = transformState;
   const { study } = studyView;

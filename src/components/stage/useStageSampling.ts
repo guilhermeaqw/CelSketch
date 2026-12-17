@@ -1,3 +1,4 @@
+import { artworkLayers } from '../../store/layerPresentation';
 import { strokesAtProbe } from '../canvas/pickCoverage';
 import type { useStageScene } from './useStageScene';
 import type { useStageRulers } from './useStageRulers';
@@ -42,11 +43,12 @@ export function useStageSampling({ scene, ruler, surfaces, feedback }: Inputs) {
     canvasWidth,
     canvasHeight,
     currentFrame,
-    layers,
+    layers: documentLayers,
     setActiveColor,
     pushRecentColor,
     setActiveLayer
   } = scene;
+  const layers = artworkLayers(documentLayers);
   const { screenToCanvas } = ruler;
   const {
     canvasRef,

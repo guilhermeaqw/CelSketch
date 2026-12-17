@@ -42,3 +42,32 @@ test('timeline hides nested descendants even when children precede folders',()=>
   layers=toggleDisclosure(layers,'nested');
   assert.deepEqual(ids(),['inside','nested','outer','outside']);
 });
+
+test('folder disclosure preserves animation warmup, editing invalidates it', () => {
+  const ts = require('typescript');
+  const source = require('node:fs').readFileSync('src/components/stage/useStageWarmup.ts', 'utf8');
+  const {outputText} = ts.transpileModule(source, {compilerOptions:{module:ts.ModuleKind.CommonJS}});
+  const model = {};
+  const scheduled = [];
+  let prev;
+  const hooks = {
+    artworkLayers,
+    schedulePlaybackWarmup: (_, scene) => scheduled.push(scene.layers),
+    useEffect(fn, deps) {
+      if (!prev || deps.some((value, i) => !Object.is(prev[i], value))) fn();
+      prev = deps;
+    }
+  };
+  new Function('exports','require',outputText)(model, () => hooks);
+  const original = [{type:'folder',id:'f'}, {type:'drawing',id:'d'}];
+  const scene = {layers:original, animationWorkspace:true, graphics:{playbackCache:true}, totalFrames:8};
+  const run = () => model.useStageWarmup({scene, gesture:{}, transformState:{}, studyView:{}, surfaces:{}});
+  run();
+  scene.layers = toggleDisclosure(original,'f');
+  run();
+  assert.equal(scheduled.length, 1);
+  scene.layers = [scene.layers[0], {...scene.layers[1], visible:false}];
+  run();
+  assert.equal(scheduled.length, 2);
+  assert.equal(scheduled[1], scene.layers);
+});
