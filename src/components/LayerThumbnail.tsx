@@ -63,6 +63,11 @@ export const LayerThumbnail = memo(function LayerThumbnail({ layer }: { layer: D
   return <DrawingThumbnail layer={layer} />;
 });
 
+// Expanding a folder can mount many canvases together. Unobserve only the
+// departing canvas so queued intersections for sibling rows stay intact.
+const visibility = new WeakMap<Element, (visible: boolean) => void>();
+let thumbnailObserver: IntersectionObserver | undefined;
+
 function DrawingThumbnail({ layer }: { layer: DrawingLayer }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const id = layer.id;
@@ -95,6 +100,8 @@ function DrawingThumbnail({ layer }: { layer: DrawingLayer }) {
         partial.height === height && partial.infinite === infinite && !pending.size ? partial.next : 0;
       partial = undefined;
       const last = previous;
+      if (last && last.strokes === strokes && last.width === width && last.height === height &&
+          last.infinite === infinite && !ctx.isContextLost?.()) return;
       // Immutable stroke lists allow appending only new marks between edits.
       const append = last && last.width === width && last.height === height && last.infinite === infinite && strokes &&
         last.strokes.length <= strokes.length && last.strokes.every((st, i) => strokes[i] === st);
@@ -154,8 +161,11 @@ function DrawingThumbnail({ layer }: { layer: DrawingLayer }) {
       request = null;
       detachImages();
     }
-    const observer = new IntersectionObserver(entries => {
-      if (!entries[entries.length - 1].isIntersecting) {
+    const observer = thumbnailObserver ??= new IntersectionObserver(entries => {
+      for (const entry of entries) visibility.get(entry.target)?.(entry.isIntersecting);
+    });
+    visibility.set(el, visible => {
+      if (!visible) {
         stop();
         return;
       }
@@ -171,8 +181,8 @@ function DrawingThumbnail({ layer }: { layer: DrawingLayer }) {
     });
     observer.observe(el);
     return () => {
-      observer.disconnect();
-      observer.takeRecords();
+      visibility.delete(el);
+      observer.unobserve(el);
       stop();
     };
   }, [id]);

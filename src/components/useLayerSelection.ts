@@ -1,3 +1,4 @@
+import { artworkLayers } from '../store/layerPresentation';
 import { useLayoutEffect, useSyncExternalStore } from 'react';
 import type { Point } from '../types/harmony';
 import { useHarmonyStore } from '../store/useHarmonyStore';
@@ -71,7 +72,7 @@ export async function selectPixels(action: {layerId: string} | {expand: boolean}
         await images.preload([{...layer, frames:{[frame]:strokes}}], frame, frame);
         const now = useHarmonyStore.getState();
         if (id !== request || now.activeSceneId !== s.activeSceneId || now.currentFrame !== frame ||
-            now.layers !== s.layers || now.activeSelectionPolys !== s.activeSelectionPolys ||
+            artworkLayers(now.layers) !== artworkLayers(s.layers) || now.activeSelectionPolys !== s.activeSelectionPolys ||
             now.activeSelectionInverted !== s.activeSelectionInverted || now.isPlaying || now.cropMode ||
             now.canvasWidth !== w || now.canvasHeight !== h) return;
         const k = getInterpolatedLayerTransform(layer, frame);

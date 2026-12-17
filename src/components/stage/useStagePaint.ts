@@ -1,3 +1,4 @@
+import { artworkLayers } from '../../store/layerPresentation';
 import { separateSelection } from './SelectionOutline';
 import { paintWithPostProjection } from './postProjection';
 import { onionFrames } from './onionFrames';
@@ -58,7 +59,7 @@ type Inputs = {
 };
 
 export function useStagePaint({
-  scene,
+  scene: current,
   gesture,
   surfaces,
   transformState,
@@ -68,6 +69,9 @@ export function useStagePaint({
   selection,
   crop
 }: Inputs) {
+  // Only rendering consumes this view. Input and document edits use the live list.
+  const layers = artworkLayers(current.layers);
+  const scene = layers === current.layers ? current : { ...current, layers };
   const ordered = useMemo(
     () => compositionOrder(scene.layers.filter((l) => l.type !== 'camera').reverse()),
     [scene.layers]

@@ -1,3 +1,4 @@
+import { artworkLayers } from '../layerPresentation';
 import { pushHistory } from '../historyBudget';
 import { ensureVisibleMerge, rasterMerge } from './rasterMerge';
 import type { DrawingLayer, Stroke } from '../../types/harmony';
@@ -81,13 +82,13 @@ async function mergeLayers(set: HarmonySet, s: HarmonyState, chosen: DrawingLaye
 
   set(current => {
     // Decoding can overlap an edit, undo, selection change or scene switch.
-    if (current.layers !== s.layers || current.activeSceneId !== s.activeSceneId ||
+    if (artworkLayers(current.layers) !== artworkLayers(s.layers) || current.activeSceneId !== s.activeSceneId ||
         current.currentFrame !== s.currentFrame ||
         current.canvasWidth !== s.canvasWidth || current.canvasHeight !== s.canvasHeight ||
         current.activeLayerId !== s.activeLayerId || current.selectedLayerIds !== s.selectedLayerIds ||
         current.undoStack !== s.undoStack || current.redoStack !== s.redoStack) return current;
     const cleanMergedDur = normalizeCelDurations(mergedFrames, mergedDur);
-    const next = s.layers
+    const next = current.layers
       .map((l) => (l.id === bottom.id ? { ...l, frames: mergedFrames, celDurations: cleanMergedDur } : l))
       .filter((l) => !upperIds.has(l.id));
     const nextBucketRef = upperIds.has(current.bucketReference) ? bottom.id : current.bucketReference;

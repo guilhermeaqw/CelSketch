@@ -1,3 +1,4 @@
+import { toggleDisclosure } from '../layerPresentation';
 import { pushHistory } from '../historyBudget';
 import { layerTree } from '../layerMove';
 import type { DrawingLayer, Stroke } from '../../types/harmony';
@@ -244,7 +245,7 @@ export const createLayerSlice = (set: HarmonySet, get: HarmonyGet) => ({
     })),
   toggleFolderCollapse: (id) =>
     set((s) => ({
-      layers: s.layers.map((l) => (l.id === id ? { ...l, collapsed: !l.collapsed } : l))
+      layers: toggleDisclosure(s.layers, id)
     })),
   setLayerParent: (id, parentId) =>
     set((s) => ({

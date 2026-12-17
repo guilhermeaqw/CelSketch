@@ -59,6 +59,7 @@ function fixture() {
   };
   const exports = {};
   const modules = {
+    '../store/layerPresentation': { artworkLayers: layers => layers },
     react,
     './stage/postProjection': { borrowPost:()=>undefined },
     'react/jsx-runtime': { jsx() {}, jsxs() {} },

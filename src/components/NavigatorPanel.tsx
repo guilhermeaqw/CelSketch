@@ -1,3 +1,4 @@
+import { artworkLayers } from '../store/layerPresentation';
 import { borrowPost } from './stage/postProjection';
 import { drawSharedBand } from '../utils/sharedBands';
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
@@ -76,7 +77,8 @@ export default function NavigatorPanel(){
       if (drawing()) { schedule(); return; }
       dirty=false;
       queuedSince=0;
-      const s=store.getState(), area=bounds();
+      const currentScene=store.getState(), area=bounds();
+      const s={...currentScene, layers:artworkLayers(currentScene.layers)};
       let missing=false;
       const scale=Math.min(640/area.w,480/area.h,w*devicePixelRatio/area.w,h*devicePixelRatio/area.h);
       let view=new DOMMatrix().scale(scale).translate(-area.x,-area.y);
@@ -140,7 +142,7 @@ export default function NavigatorPanel(){
         // Keep initial progress and playback moving even with frequent updates.
         // Later edits can reuse the last complete preview until the new one is ready.
         const superseded = !skippedRefresh && dirty && !current.isPlaying && completedScene === s.activeSceneId &&
-          current.layers !== s.layers;
+          artworkLayers(current.layers) !== s.layers;
         if (current.activeSceneId !== s.activeSceneId || superseded) {
           // Let the replacement finish even if strokes arrive faster than a dense scene renders.
           skippedRefresh = current.activeSceneId === s.activeSceneId;
@@ -201,7 +203,7 @@ export default function NavigatorPanel(){
       }
     }
     const unsub=store.subscribe((s,p)=>{
-      if(s.isPlaying!==p.isPlaying||s.layers!==p.layers||s.currentFrame!==p.currentFrame||s.activeSceneId!==p.activeSceneId||
+      if(s.isPlaying!==p.isPlaying||artworkLayers(s.layers)!==artworkLayers(p.layers)||s.currentFrame!==p.currentFrame||s.activeSceneId!==p.activeSceneId||
         s.postProcess!==p.postProcess||s.cameraViewMode!==p.cameraViewMode||
         s.canvasWidth!==p.canvasWidth||s.canvasHeight!==p.canvasHeight){
           if (s.activeSceneId!==p.activeSceneId) setLoadingPreview(true);

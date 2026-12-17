@@ -1,3 +1,4 @@
+import { artworkLayers } from '../../store/layerPresentation';
 import { useHarmonyStore } from '../../store/useHarmonyStore';
 import { appendHistoryStrokes, pushHistory } from '../../store/historyBudget';
 import { cloneStrokesWithNewIds, makeSnapshot, splitCelDurationsAt } from '../../store/storeHelpers';
@@ -31,7 +32,7 @@ export function applyCuts(cuts: TransformCuts, surfaces: ReturnType<typeof useSt
   let changed = false;
   useHarmonyStore.setState(state => {
     const frame = cuts.currentFrame;
-    if (state.activeSceneId !== cuts.scene || state.currentFrame !== frame || state.layers !== cuts.layers) return state;
+    if (state.activeSceneId !== cuts.scene || state.currentFrame !== frame || artworkLayers(state.layers) !== artworkLayers(cuts.layers)) return state;
     const layers = state.layers.map(layer => {
       const cut = cuts.items.get(layer.id);
       if (!cut) return layer;

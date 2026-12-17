@@ -38,7 +38,7 @@ export function useLayerDrag() {
     let plan:ReturnType<typeof planLayerMove>=null;
     let marked:HTMLElement|undefined;
     let lastKey='';
-    const rowNodes=()=>Array.from(list!.querySelectorAll<HTMLElement>('[data-move-layer]'));
+    const rowNodes=()=>Array.from(list!.querySelectorAll<HTMLElement>('[data-move-layer]:not([hidden])'));
     function edgeSpeed(area:DOMRect){
       if(x<area.left || x>area.right || y<area.top || y>area.bottom)return 0;
       return y<area.top+25?-7:y>area.bottom-25?7:0;

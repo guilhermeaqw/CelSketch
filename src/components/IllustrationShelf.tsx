@@ -37,11 +37,16 @@ export const IllustrationShelf = memo(function IllustrationShelf() {
   const selected = layers.filter(l=>selectedSet.has(l.id) || l.id===activeId);
   const [size,setSize] = useState(()=>Number(localStorage.getItem(sizeKey)??1));
 
-  const rows = useMemo(()=>layerTree(layers).filter(row=>!row.hidden),[layers]);
+  // Preserve mounted thumbnails across disclosure in bounded lists. Large
+  // projects still discard collapsed subtrees to avoid retaining hidden rows.
+  const rows = useMemo(() => {
+    const tree = layerTree(layers);
+    return tree.length <= 72 ? tree : tree.filter(row => !row.hidden);
+  }, [layers]);
   // Keep short lists flat. Chromium can skip entire offscreen blocks in long lists.
   const blocks = useMemo(() => rows.length <= 72 ? [rows] :
     Array.from({length: Math.ceil(rows.length / 24)}, (_, i) => rows.slice(24*i, 24*i+24)), [rows]);
-  const activeIndex = rows.findIndex(row => row.layer.id === activeId);
+  const activeIndex = rows.filter(row => !row.hidden).findIndex(row => row.layer.id === activeId);
 
   const drawing = selected.every(l=>l.type==='drawing');
 
@@ -88,6 +93,7 @@ export const IllustrationShelf = memo(function IllustrationShelf() {
 });
 
 interface EntryProps {
+  hidden: boolean;
   lazy: boolean;
   layer: ReturnType<typeof usePanelLayers>[number];
   depth: number;
@@ -114,7 +120,7 @@ type BlockProps = Pick<EntryProps, 'lazy' | 'canSelect' | 'beginMove' | 'setEdit
 const LayerBlock = memo(function LayerBlock({block, lazy, selection, activeId, editing, clips, names,
   canSelect, beginMove, setEditing, setAdjustId}: BlockProps) {
   return <div className={lazy ? "layer-block" : undefined}>
-      {block.map(({layer,depth}, i) => <LayerEntry lazy={lazy} key={layer.id} layer={layer} depth={depth}
+      {block.map(({layer,depth,hidden}, i) => <LayerEntry hidden={hidden} lazy={lazy} key={layer.id} layer={layer} depth={depth}
         active={layer.id===activeId} selected={typeof selection === 'number' ? !!(selection & (1 << i)) : selection.has(layer.id)} editing={editing===layer.id}
         clipBase={layer.clippingMask ? clips.byChild.get(layer.id)?.name ?? null : undefined}
         maskName={layer.maskLayerId ? names.get(layer.maskLayerId) : undefined} canSelect={canSelect}
@@ -123,7 +129,7 @@ const LayerBlock = memo(function LayerBlock({block, lazy, selection, activeId, e
 });
 
 // Keep the unchanged controls and thumbnails mounted across selection changes.
-const LayerEntry = memo(function LayerEntry({lazy,layer,depth,active,selected,editing,maskName,clipBase,canSelect,beginMove,setEditing,setAdjustId}: EntryProps) {
+const LayerEntry = memo(function LayerEntry({hidden,lazy,layer,depth,active,selected,editing,maskName,clipBase,canSelect,beginMove,setEditing,setAdjustId}: EntryProps) {
   const actions = useHarmonyStore.getState();
   const row = useLayerRow(lazy);
   const clipLabel = clipBase === undefined ? '' : clipBase === null ? 'Sem base' : 'Base · ' + clipBase;
@@ -132,7 +138,7 @@ const LayerEntry = memo(function LayerEntry({lazy,layer,depth,active,selected,ed
     if (name.trim()) actions.renameLayer(id,name.trim());
     setEditing(null);
   }
-  return <div ref={row.ref} style={{'--layer-depth':depth} as CSSProperties} className="layer-entry" key={layer.id} data-selected={selected} data-folder={layer.type==='folder'} data-visible={layer.visible} data-active={active}
+  return <div ref={row.ref} hidden={hidden} style={{display:hidden?'none':undefined,'--layer-depth':depth} as CSSProperties} className="layer-entry" key={layer.id} data-selected={selected} data-folder={layer.type==='folder'} data-visible={layer.visible} data-active={active}
         data-move-layer={layer.id} data-child={depth>0} onDragStart={e=>e.preventDefault()}
         onPointerDown={beginMove}>
         {(row.show || active || editing) && <>
