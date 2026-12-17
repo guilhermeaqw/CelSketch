@@ -1,3 +1,4 @@
+import { useLayerReveal } from './layerReveal';
 import { useLayerRow } from './useLayerRow';
 import { layerClips } from './layerClips';
 import { layerTree } from '../store/layerMove';
@@ -9,7 +10,7 @@ import { editLayers } from '../store/editLayers';
 import './PanelContents.css';
 import './LayerPanel.css';
 import { LayerThumbnail, usePanelLayers } from './LayerThumbnail';
-import { memo, useMemo, useState, type CSSProperties } from 'react';
+import { memo, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Eye, EyeOff, Plus, Folder, FolderOpen, Layers, Camera, Lock, Unlock, Blend, Shield, Trash2, CornerDownRight } from 'lucide-react';
 import { useHarmonyStore } from '../store/useHarmonyStore';
 
@@ -20,6 +21,8 @@ const blendModes = {
 };
 
 export const IllustrationShelf = memo(function IllustrationShelf() {
+  const listRef = useRef<HTMLDivElement>(null);
+  useLayerReveal(listRef);
   const layers = usePanelLayers('layers');
   const activeId = useHarmonyStore(s => s.activeLayerId);
   const active = layers.find(layer => layer.id === activeId);
@@ -75,7 +78,7 @@ export const IllustrationShelf = memo(function IllustrationShelf() {
       <button className="icon-btn" title="Contrair seleção em 1 px" aria-label="Contrair seleção em 1 px" onClick={()=>void selectPixels({expand:false})}>−1 px</button>
       <button className="icon-btn" title="Expandir seleção em 1 px" aria-label="Expandir seleção em 1 px" onClick={()=>void selectPixels({expand:true})}>+1 px</button>
     </div>}
-    <div className="illustration-layers" data-layer-list><div className="layer-stack">
+    <div ref={listRef} className="illustration-layers" data-layer-list><div className="layer-stack">
       {activeIndex >= 0 && <i className="layer-highlight" style={{'--active-index':activeIndex} as CSSProperties} aria-hidden="true"/>}
       {blocks.map((block, index) => {
         const lazy = blocks.length > 1;

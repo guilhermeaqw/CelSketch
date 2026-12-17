@@ -1,3 +1,5 @@
+import { expandPickedPath, requestLayerReveal } from '../layerReveal';
+import { useHarmonyStore } from '../../store/useHarmonyStore';
 import { artworkLayers } from '../../store/layerPresentation';
 import { strokesAtProbe } from '../canvas/pickCoverage';
 import type { useStageScene } from './useStageScene';
@@ -158,7 +160,11 @@ export function useStageSampling({ scene, ruler, surfaces, feedback }: Inputs) {
       const gpu = batch.getContext('2d');
       const pending: typeof layers = [];
       function select(layer: typeof layers[number]) {
+        const current = useHarmonyStore.getState().layers;
+        const expanded = expandPickedPath(current, layer.id);
+        if (expanded !== current) useHarmonyStore.setState({ layers: expanded });
         setActiveLayer(layer.id);
+        requestLayerReveal(layer.id);
         const rect = containerRef.current?.getBoundingClientRect();
         const relX = rect ? clientX - rect.left : clientX;
         const relY = rect ? clientY - rect.top : clientY;

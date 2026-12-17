@@ -40,7 +40,10 @@ export function bitmapAccessTick(cache: LayerBitmapCache) {
 
 // The compositor already owns these pixels. Keep checkpoints, active cels
 // and cache hits. A lookup after composition protects the new owner.
-export function trimComposedBases(cache: LayerBitmapCache, fromTick: number, throughTick: number) {
+export function trimComposedBases(cache: LayerBitmapCache, fromTick: number, throughTick: number, capacity: number) {
+  // Rows include folders, hidden cels and empty layers. Only bitmap requests
+  // consume slots. Discarding a fitting band forces full replay on the next pick.
+  if (throughTick - fromTick <= capacity) return;
   for (const [key, entry] of cache) {
     if (!key.endsWith(':base') || entry.checkpoint || entry.reused !== false ||
         entry.lastUse === undefined || entry.lastUse <= fromTick || entry.lastUse > throughTick) continue;

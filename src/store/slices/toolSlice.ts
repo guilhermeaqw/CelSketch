@@ -94,6 +94,7 @@ export const createToolSlice = (set: HarmonySet, get: HarmonyGet) => ({
     })),
   pushRecentColor: (hex) =>
     set((s) => {
+      if (s.recentColors[0] === hex) return s;
       const norm = hex.toLowerCase();
       const filtered = s.recentColors.filter((c) => c.toLowerCase() !== norm);
       return { recentColors: [hex, ...filtered].slice(0, 18) };

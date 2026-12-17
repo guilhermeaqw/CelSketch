@@ -224,7 +224,7 @@ export function paintStageScene(
         const cache = surfaces.layerBitmapCacheRef.current;
         const before = bitmapAccessTick(cache);
         paintRange(target, start, end);
-        trimComposedBases(cache, before, bitmapAccessTick(cache));
+        trimComposedBases(cache, before, bitmapAccessTick(cache), capacity);
       };
       surfaces.liveComposition.draw(
         stageCtx,

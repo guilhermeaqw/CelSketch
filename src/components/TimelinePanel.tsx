@@ -1,3 +1,4 @@
+import { useLayerReveal } from './layerReveal';
 import { TimelineLayerLabel } from './timeline/TimelineLayerLabel';
 import { TimelineTrack, type HoverPreview } from './timeline/TimelineTrack';
 import { TimelineMenus, useTimelineMenus } from './timeline/TimelineMenus';
@@ -121,9 +122,10 @@ export const TimelinePanel = React.memo(function TimelinePanel({ hidden = false 
     return () => window.removeEventListener('pointerdown', onDocPointerDown);
   }, [setTimelineFocus]);
 
-  const { rowWindow, viewport } = useTimelineViewport({
+  const { rowWindow, viewport, syncVisibleFrames } = useTimelineViewport({
     scrollContainerRef, hidden, layerColumnWidth, timelineCellWidth, totalFrames
   });
+  useLayerReveal(scrollContainerRef, { rows: visibleRows, rulerHeight: RULER_HEIGHT, hidden, sync: syncVisibleFrames });
   const { gridWidth, leftSpacerPx, visibleFrames } = viewport;
 
   const dragDuration = resizingCel?.duration ?? 0;

@@ -64,5 +64,5 @@ export function useTimelineViewport({
   const gridWidth = totalFrames * timelineCellWidth;
 
   const viewport = { gridWidth, leftSpacerPx, visStart, visEnd, visibleFrames, timelineCellWidth, totalFrames };
-  return { rowWindow, viewport };
+  return { rowWindow, viewport, syncVisibleFrames };
 }

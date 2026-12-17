@@ -7,6 +7,8 @@ const assert = require('node:assert/strict');
 const { spawnSync } = require('node:child_process');
 const root = path.resolve(__dirname, '..');
 const appRoot = process.env.QA_APP_ROOT ? path.resolve(process.env.QA_APP_ROOT) : root;
+// QA_PICK=1 alternates picking artwork and painting, exercising the first band split.
+const pick = process.env.QA_PICK === '1';
 const baseline = Boolean(process.env.BASELINE);
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -128,7 +130,7 @@ async function exercise(win) {
         x: Math.round(point.x + dx * t), y: Math.round(point.y + dy * t),
         button: 'left', clickCount: 1, modifiers: end ? [] : ['leftButtonDown']
       });
-      await pause(16);
+      await pause(pick ? 4 : 16);
     }
   }
 
@@ -178,13 +180,30 @@ async function exercise(win) {
   assert.equal(await js(dirty), false);
   const { x, y } = await center(stage);
   await js('window.qaStart()');
-  for (let i = 0; i < 6; i++) {
+  const picked = new Set();
+  if (pick) {
+    for (let i = 0; i < 18; i++) {
+      send({type:'keyDown',keyCode:'D'});
+      await pause(20);
+      for (const type of ['mouseDown','mouseUp']) {
+        send({type, x:x-75+(i%6)*26, y:y-45+i*5, button:'left', clickCount:1});
+      }
+      await pause(30);
+      send({type:'keyUp',keyCode:'D'});
+      await pause(50);
+      const id = await js("document.querySelector('.layer-entry[data-active=true]')?.dataset.moveLayer");
+      if (id) picked.add(id);
+      await drag({x:x-70, y:y-50+i*5},300,55,76);
+      await pause(65);
+    }
+    assert.ok(picked.size > 1, 'Choose a project with distinct visible layers near the center');
+  } else for (let i = 0; i < 6; i++) {
     await drag({ x: x - 70, y: y - 50 + i * 18 }, 140, 10, 14);
     await pause(350);
   }
   await wait('dirty scene', dirty);
   const drawing = await js('window.qaEnd()');
-  console.log(JSON.stringify({ version:require(path.join(appRoot,'package.json')).version, scene, wasOn, baseline, navigation, drawing, initialHits, peakMiB:global.peakMiB }));
+  console.log(JSON.stringify({ version:require(path.join(appRoot,'package.json')).version, scene, wasOn, baseline, navigation, drawing, picked: picked.size, initialHits, peakMiB:global.peakMiB }));
 }
 
 if (!process.versions.electron) {
@@ -197,7 +216,7 @@ if (!process.versions.electron) {
   desktop(ipcMain, file);
   app.whenReady().then(() => {
     const win = new BrowserWindow({
-      width: 1440, height: 960, useContentSize: true, show: false,
+      width: pick ? 1900 : 1440, height: pick ? 1040 : 960, useContentSize: true, show: false,
       webPreferences: {
         preload: path.join(appRoot, 'dist-electron/preload.js'), backgroundThrottling: false,
         contextIsolation: true, sandbox: true, nodeIntegration: false

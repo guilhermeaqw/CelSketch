@@ -1,3 +1,4 @@
+import { isDirectStrokeAppend } from '../store/historyBudget';
 import { thumbnailSource } from '../utils/layerHistoryCache';
 import { viewportLayer } from './canvas/infiniteView';
 import { SlidersHorizontal } from 'lucide-react';
@@ -104,7 +105,8 @@ function DrawingThumbnail({ layer }: { layer: DrawingLayer }) {
           last.infinite === infinite && !ctx.isContextLost?.()) return;
       // Immutable stroke lists allow appending only new marks between edits.
       const append = last && last.width === width && last.height === height && last.infinite === infinite && strokes &&
-        last.strokes.length <= strokes.length && last.strokes.every((st, i) => strokes[i] === st);
+        (isDirectStrokeAppend(last.strokes, strokes) ||
+          (last.strokes.length <= strokes.length && last.strokes.every((st, i) => strokes[i] === st)));
       detachImages();
       if (!append && !resume) ctx.clearRect(0, 0, el.width, el.height);
       previous = undefined;

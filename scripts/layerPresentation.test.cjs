@@ -71,3 +71,56 @@ test('folder disclosure preserves animation warmup, editing invalidates it', () 
   assert.equal(scheduled.length, 2);
   assert.equal(scheduled[1], scene.layers);
 });
+
+function revealAPI() {
+  const ts = require('typescript');
+  const source = require('node:fs').readFileSync('src/components/layerReveal.ts', 'utf8');
+  const {outputText} = ts.transpileModule(source, {compilerOptions:{
+    module:ts.ModuleKind.CommonJS, target:ts.ScriptTarget.ES2022
+  }});
+  const api = {};
+  new Function('exports','require','CSS',outputText)(api, () => ({toggleDisclosure}), {escape: id => id});
+  return api;
+}
+
+test('D pick opens just the ancestor path and leaves paint identity intact', () => {
+  const {expandPickedPath} = revealAPI();
+  const folder = (id, parentId) => ({id, type:'folder', collapsed:true, parentId});
+  const layers = [folder('other'), folder('outer'), folder('inner','outer'),
+    {id:'picked', type:'drawing', parentId:'inner'}];
+  const next = expandPickedPath(layers, 'picked');
+  assert.equal(next[0], layers[0]);
+  assert.equal(next[1].collapsed, false);
+  assert.equal(next[2].collapsed, false);
+  assert.equal(next[3], layers[3]);
+  assert.equal(artworkLayers(next), layers);
+  assert.equal(expandPickedPath(next, 'picked'), next);
+  assert.equal(expandPickedPath(next, 'gone'), next);
+  const cycle = [folder('a','b'), folder('b','a')];
+  assert.ok(expandPickedPath(cycle, 'a').every(l => !l.collapsed));
+});
+
+test('D pick reveals offscreen rows without moving the canvas or jumping visible rows', () => {
+  const {revealRow} = revealAPI();
+  let top = 800;
+  const row = {getBoundingClientRect: () => ({top, bottom:top+26})};
+  const list = {scrollTop:0, clientHeight:200, clientTop:0,
+    getBoundingClientRect: () => ({top:100}), querySelector: () => row};
+  assert.equal(revealRow(list,'target'), row);
+  assert.equal(list.scrollTop,526);
+  top = 125;
+  revealRow(list,'target');
+  assert.equal(list.scrollTop,526);
+  top = 40;
+  revealRow(list,'target');
+  assert.equal(list.scrollTop,466);
+  let syncs = 0;
+  const timeline = {rows:Array.from({length:502},(_,i)=>({id:String(i)})),
+    rulerHeight:18, hidden:false, sync: () => syncs++};
+  list.querySelector = () => null;
+  assert.equal(revealRow(list,'501',timeline),undefined);
+  assert.equal(list.scrollTop,502*26-182);
+  list.querySelector = () => row;
+  assert.equal(revealRow(list,'501',timeline),row);
+  assert.equal(syncs,1);
+});

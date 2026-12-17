@@ -127,12 +127,41 @@ test('dense band releases only cold base surfaces accessed during composition',(
   const cache=new Map();
   for(const [key,lastUse,reused,checkpoint] of [
     ['cold:base',3,false,false],['active:base',3,true,false],['onion:next',3,false,false],
-    ['old:base',2,false,false],['new:base',4,false,false],['undo:base',3,false,true]
+    ['old:base',1,false,false],['new:base',4,false,false],['undo:base',3,false,true]
   ])cache.set(key,{lastUse,reused,checkpoint,canvas:{width:20,height:20},strokesRef:[]});
   const cold=cache.get('cold:base').canvas;
-  trimComposedBases(cache,2,3);
+  trimComposedBases(cache,2,3,1);
+  assert.ok(cache.has('cold:base'), 'exact fit survives disclosure and layer picks');
+  trimComposedBases(cache,1,3,1);
   assert.equal(cache.size,5);
   assert.equal(cache.has('cold:base'),false);
   assert.equal(cold.width+cold.height,0);
   for(const entry of cache.values())assert.equal(entry.canvas.width,20);
+});
+
+test('37 rows with 28 resident images survive the first pick and brush stroke', () => {
+  const {bitmapAccessTick, trimComposedBases} = require('../src/utils/layerHistoryCache.ts');
+  const previous = global.document;
+  global.document = {createElement: () => ({getContext: () => ({clearRect(){}, drawImage(){}})})};
+  try {
+    const cache = new Map();
+    const rows = Array.from({length:37}, (_, i) => i % 4 === 3 ? null : [{}]);
+    const capacity = 31;
+    let paints = 0;
+    function render(active) {
+      const before = bitmapAccessTick(cache);
+      rows.forEach((marks, i) => {
+        if (marks) cachedLayer(cache, i + ':base', marks, 843, 958, 0, capacity, i === active, () => paints++);
+      });
+      trimComposedBases(cache, before, bitmapAccessTick(cache), capacity);
+      assert.ok(cache.size <= capacity);
+    }
+    render(-1);
+    assert.equal(paints,28);
+    render(12);
+    assert.equal(paints,28);
+    rows[12] = [...rows[12], {}];
+    render(12);
+    assert.equal(paints,29);
+  } finally { global.document = previous; }
 });
