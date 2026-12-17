@@ -103,7 +103,7 @@ function fixture() {
   const { applyPostProcessToCanvas } = load('./postProcessUtils');
   return {
     copies, bindings, fault, textures, framebuffers, stale,
-    apply(size = 8, settings = {}) {
+    apply(size = 8, settings = { motionBlur: 1 }) {
       target.width = target.height = size;
       return applyPostProcessWebGL(target, settings);
     },
@@ -123,7 +123,7 @@ test('a failed resize cannot resurrect deleted GPU handles at the old size', () 
   assert.deepEqual(f.copies, ['GPU', 'GPU']);
 });
 
-for (const slot of [2, 3]) {
+for (const slot of [1, 2]) {
   test('failed bloom framebuffer ' + slot + ' uses the CPU once and recovers', () => {
     const f = fixture();
     f.fault.framebuffer = slot;
@@ -133,8 +133,8 @@ for (const slot of [2, 3]) {
     f.renderBloom();
     assert.deepEqual(f.copies, ['CPU', 'GPU']);
     assert.notEqual(f.bindings.get(0), f.bindings.get(1));
-    assert.equal(f.framebuffers.size, 3);
-    assert.equal(f.textures.size, 4);
+    assert.equal(f.framebuffers.size, 2);
+    assert.equal(f.textures.size, 3);
   });
 }
 
@@ -157,7 +157,7 @@ test('successful bloom reuses both targets and a failed draw never overwrites th
   const f = fixture();
   assert.equal(f.apply(8, bloom), true);
   const originals = [...f.framebuffers];
-  assert.equal(originals.length, 3);
+  assert.equal(originals.length, 2);
   f.fault.draw = true;
   assert.equal(f.apply(8, bloom), false);
   assert.deepEqual(f.copies, ['GPU']);
@@ -167,4 +167,14 @@ test('successful bloom reuses both targets and a failed draw never overwrites th
   f.fault.lost = true;
   assert.equal(f.apply(), false);
   assert.deepEqual(f.copies, ['GPU', 'GPU']);
+});
+
+test('identity offsets skip the full-size target, including bloom', () => {
+  const f = fixture();
+  assert.equal(f.apply(8, { motionBlur: 0.5, chromaticAberration: 0.49 }), true);
+  assert.equal(f.framebuffers.size, 0);
+  assert.equal(f.apply(8, { bloomIntensity: 55 }), true);
+  assert.equal(f.framebuffers.size, 2);
+  assert.equal(f.apply(8, { chromaticAberration: 0.5 }), true);
+  assert.equal(f.framebuffers.size, 3);
 });

@@ -166,8 +166,13 @@ class WebGLPostProcessor {
     if (this.canvas.width !== w) this.canvas.width = w;
     if (this.canvas.height !== h) this.canvas.height = h;
 
-    const baseFbo = this.ensureFbo('base', w, h);
-    if (!baseFbo) return false;
+    const motion = Math.min(28, pp.motionBlur || 0);
+    const chromatic = Math.min(24, pp.chromaticAberration || 0);
+    // Identity pass can sample the upload directly, saving one full-size RGBA target.
+    const offsets = motion > 0.5 || chromatic >= 0.5;
+    const baseFbo = offsets ? this.ensureFbo('base', w, h) : null;
+    if (offsets && !baseFbo) return false;
+    const baseTex = baseFbo?.tex ?? this.srcTex;
 
     // Upload 2D canvas directly to GPU texture (flipped vertically for WebGL convention)
     gl.bindVertexArray(this.vao);
@@ -177,27 +182,24 @@ class WebGLPostProcessor {
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, targetCanvas);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0);
 
-    // Pass 1: Motion Blur + Chromatic Aberration -> baseFbo
-    gl.bindFramebuffer(gl.FRAMEBUFFER, baseFbo.fbo);
-    gl.viewport(0, 0, w, h);
-    gl.useProgram(this.progPass1!);
-    const motion = Math.min(28, pp.motionBlur || 0);
-    const chromatic = Math.min(24, pp.chromaticAberration || 0);
-    gl.uniform1f(gl.getUniformLocation(this.progPass1!, 'uMotionDist'), motion);
-    gl.uniform1f(gl.getUniformLocation(this.progPass1!, 'uChromaticPx'), chromatic);
-    // PASS1_FRAG reads direction only for motion and texel size only for offsets.
-    if (motion > 0.5 || chromatic > 0) {
-      gl.uniform2f(gl.getUniformLocation(this.progPass1!, 'uTexel'), 1 / w, 1 / h);
+    if (baseFbo) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, baseFbo.fbo);
+      gl.viewport(0, 0, w, h);
+      gl.useProgram(this.progPass1!);
+      gl.uniform1f(gl.getUniformLocation(this.progPass1!, 'uMotionDist'), motion);
+      gl.uniform1f(gl.getUniformLocation(this.progPass1!, 'uChromaticPx'), chromatic);
+      if (motion > 0.5 || chromatic > 0) {
+        gl.uniform2f(gl.getUniformLocation(this.progPass1!, 'uTexel'), 1 / w, 1 / h);
+      }
+      if (motion > 0.5) {
+        const rad = ((pp.motionBlurAngle || 0) * Math.PI) / 180;
+        gl.uniform2f(gl.getUniformLocation(this.progPass1!, 'uMotionDir'), Math.cos(rad), -Math.sin(rad));
+      }
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
     }
-    if (motion > 0.5) {
-      const rad = ((pp.motionBlurAngle || 0) * Math.PI) / 180;
-      gl.uniform2f(gl.getUniformLocation(this.progPass1!, 'uMotionDir'), Math.cos(rad), -Math.sin(rad));
-    }
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
 
-    // Pass 2-4: Optional Half-Res Anime Bloom (Extract + Separable H/V Gaussian Blur)
     const bloomAlpha = Math.max(0, Math.min(1, (pp.bloomIntensity || 0) / 100));
-    let bloomTex: WebGLTexture = baseFbo.tex;
+    let bloomTex: WebGLTexture = baseTex;
     if (bloomAlpha > 0.001) {
       const bw = Math.max(2, Math.round(w * 0.5));
       const bh = Math.max(2, Math.round(h * 0.5));
@@ -209,7 +211,7 @@ class WebGLPostProcessor {
         gl.bindFramebuffer(gl.FRAMEBUFFER, halfA.fbo);
         gl.viewport(0, 0, bw, bh);
         gl.useProgram(this.progExtract!);
-        gl.bindTexture(gl.TEXTURE_2D, baseFbo.tex);
+        gl.bindTexture(gl.TEXTURE_2D, baseTex);
         gl.uniform1f(
           gl.getUniformLocation(this.progExtract!, 'uThreshold'),
           Math.max(60, Math.min(250, pp.bloomThreshold ?? 175)) / 255
@@ -240,11 +242,10 @@ class WebGLPostProcessor {
       }
     }
 
-    // Pass 5: Final Composite -> default framebuffer (this.canvas)
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, w, h);
     gl.useProgram(this.progComposite!);
-    gl.bindTexture(gl.TEXTURE_2D, baseFbo.tex);
+    gl.bindTexture(gl.TEXTURE_2D, baseTex);
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, bloomTex);
     gl.uniform1f(gl.getUniformLocation(this.progComposite!, 'uBloomAlpha'), bloomAlpha);

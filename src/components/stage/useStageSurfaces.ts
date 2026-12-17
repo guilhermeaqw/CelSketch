@@ -1,4 +1,5 @@
 import { exposePost } from './postProjection';
+import { hasActivePostProcess } from '../../utils/postProcessUtils';
 import { exposeComposition } from '../../utils/sharedBands';
 import type { useStageScene } from './useStageScene';
 import { createPlaybackCache } from '../canvas/playbackCache';
@@ -8,7 +9,18 @@ import { exposeStageBitmaps, type LayerBitmapCache } from '../../utils/layerHist
 import { useRef, useEffect, useState, useCallback } from 'react';
 import { Stroke } from '../../types/harmony';
 import { createLiveDabState, type LiveDabState } from '../../utils/canvasRenderer';
-type Inputs = { scene: Pick<ReturnType<typeof useStageScene>, 'symmetrySettings' | 'symmetryMode' | 'layers'> };
+type Inputs = {
+  scene: Pick<ReturnType<typeof useStageScene>,
+    'symmetrySettings' | 'symmetryMode' | 'layers' | 'postProcess' |
+    'isPlaying' | 'infiniteCanvas' | 'transparentPaper'>;
+};
+
+function releaseCanvas(ref: { current: HTMLCanvasElement | null }) {
+  const canvas = ref.current;
+  if (!canvas) return;
+  ref.current = null;
+  canvas.width = canvas.height = 0;
+}
 
 export function useStageSurfaces({ scene }: Inputs) {
   const { symmetrySettings, symmetryMode, layers } = scene;
@@ -40,6 +52,13 @@ export function useStageSurfaces({ scene }: Inputs) {
   const clipBlendScratchRef = useRef<HTMLCanvasElement | null>(null);
   const postProcessCanvasRef = useRef<HTMLCanvasElement | null>(null);
   useEffect(()=>exposePost(postProcessCanvasRef),[]);
+  // Playback copies frames from this same surface. Keep it through transient
+  // drawing and comparison states, but release its 4 bytes/pixel once idle.
+  const keepPostSurface = hasActivePostProcess(scene.postProcess) ||
+    (scene.isPlaying && !scene.infiniteCanvas && !scene.transparentPaper);
+  useEffect(() => {
+    if (!keepPostSurface) releaseCanvas(postProcessCanvasRef);
+  }, [keepPostSurface]);
   const [playback] = useState(createPlaybackCache);
   const clearPlaybackCache = playback.clear;
   const eyedropperCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -76,10 +95,7 @@ export function useStageSurfaces({ scene }: Inputs) {
       postProcessCanvasRef,
       eyedropperCanvasRef
     ]) {
-      if (ref.current) {
-        ref.current.width = ref.current.height = 0;
-        ref.current = null;
-      }
+      releaseCanvas(ref);
     }
     eyedropperKeyRef.current = hsvPreviewKeyRef.current = '';
     eyedropperLayersRef.current = hsvPreviewStrokesRef.current = null;
