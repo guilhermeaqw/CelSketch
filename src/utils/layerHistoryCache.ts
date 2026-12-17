@@ -10,6 +10,8 @@ interface Bitmap {
   checkpoint?: boolean;
   lastUse?: number;
   reused?: boolean;
+  costly?: boolean;
+  skips?: number;
 }
 
 export type LayerBitmapCache = Map<string, Bitmap>;
@@ -45,7 +47,7 @@ export function trimComposedBases(cache: LayerBitmapCache, fromTick: number, thr
   // consume slots. Discarding a fitting band forces full replay on the next pick.
   if (throughTick - fromTick <= capacity) return;
   for (const [key, entry] of cache) {
-    if (!key.endsWith(':base') || entry.checkpoint || entry.reused !== false ||
+    if (!key.endsWith(':base') || entry.checkpoint || entry.costly || entry.reused !== false ||
         entry.lastUse === undefined || entry.lastUse <= fromTick || entry.lastUse > throughTick) continue;
     cache.delete(key);
     entry.canvas.width = entry.canvas.height = 0;
@@ -66,7 +68,8 @@ function matchesPrefix(prefix: Stroke[], strokes: Stroke[]) {
 export function cachedLayer(
   cache: LayerBitmapCache, key: string, strokes: Stroke[], width: number, height: number,
   imgTick: number, capacity: number, allowCheckpoint: boolean,
-  paint: (ctx: CanvasRenderingContext2D, stroke: Stroke) => void
+  paint: (ctx: CanvasRenderingContext2D, stroke: Stroke) => void,
+  protectedKey?: string
 ): HTMLCanvasElement {
   const tick=bitmapAccessTick(cache)+1;
   accesses.set(cache,tick);
@@ -76,6 +79,7 @@ export function cachedLayer(
   if (current) cache.delete(key);
   if (valid(current) && current.strokesRef === strokes) {
     current.lastUse=tick;
+    current.skips=0;
     current.reused=true;
     cache.set(key, current);
     return current.canvas;
@@ -93,13 +97,21 @@ export function cachedLayer(
     // redraw. Recycle one cold slot instead of evicting each next visible cel.
     // Age entries out quickly after a tab, frame or infinite viewport change.
     let victim: string | undefined;
+    let priority = Infinity;
     for (const [id,entry] of cache) {
-      victim ??= id;
-      if(!valid(entry) || tick-(entry.lastUse ?? 0)>Math.max(64,capacity*4)){
-        victim=id;
-        break;
+      if (id === protectedKey && valid(entry) && cache.size > 1) continue;
+      if (!valid(entry)) { victim = id; break; }
+      // Age only under eviction pressure. Hundreds of samples of the same
+      // stroke must not make the entire rest of the scene cold.
+      entry.skips = (entry.skips ?? 0) + 1;
+      const stale = entry.skips > Math.max(64, capacity * 4);
+      const rank = stale ? 0 : entry.costly ? 3 : entry.reused ? 2 : 1;
+      // Recycle the newest cheap scratch slot on a sequential scan. Among
+      // hot surfaces retain normal least-recently-used ordering.
+      if (rank < priority || (rank === priority && rank === 1)) {
+        victim = id;
+        priority = rank;
       }
-      if(!entry.reused)victim=id;
     }
     if(victim===undefined)return;
     const canvas=cache.get(victim)!.canvas;
@@ -152,6 +164,10 @@ export function cachedLayer(
     }
     paint(ctx, strokes[i]);
   }
-  cache.set(key, { canvas, strokesRef: strokes, width, height, imgTick, lastUse:tick, reused:allowCheckpoint || !!current });
+  // A single image copy or a short mark is cheap to reconstruct. Prefer
+  // keeping multi-stroke cels and long paths within the existing slot cap.
+  const costly = strokes.length > 1 || (strokes[0]?.points?.length ?? 0) > 128;
+  cache.set(key, { canvas, strokesRef: strokes, width, height, imgTick, lastUse:tick,
+    reused:allowCheckpoint || !!current, costly });
   return canvas;
 }

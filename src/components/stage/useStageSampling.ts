@@ -188,8 +188,7 @@ export function useStageSampling({ scene, ruler, surfaces, feedback }: Inputs) {
       }
       const hasSolo = layers.some((l) => l.solo && l.type !== 'folder');
       for (const layer of layers) {
-        if (!isLayerEffectivelyVisible(layer, layers)) continue;
-        if (hasSolo && !layer.solo) continue;
+        if (!isLayerEffectivelyVisible(layer, layers, hasSolo)) continue;
         const strokes = getEffectiveFrameStrokes(layer, currentFrame);
         if (strokes.length === 0) continue;
 
@@ -236,7 +235,6 @@ export function useStageSampling({ scene, ruler, surfaces, feedback }: Inputs) {
             pctx.restore();
             continue;
           }
-          if (flush()) return;
           for (const stroke of nearby) renderStroke(pctx, stroke);
         }
         pctx.restore();
@@ -250,6 +248,8 @@ export function useStageSampling({ scene, ruler, surfaces, feedback }: Inputs) {
           }
         }
         if (hit) {
+          // Earlier cached layers win. An empty local probe needs no GPU readback.
+          if (flush()) return;
           select(layer);
           return;
         }

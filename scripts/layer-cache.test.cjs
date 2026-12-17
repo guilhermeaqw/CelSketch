@@ -165,3 +165,65 @@ test('37 rows with 28 resident images survive the first pick and brush stroke', 
     assert.equal(paints,29);
   } finally { global.document = previous; }
 });
+
+test('a dense pass keeps the active base even when it spans several cache generations', () => {
+  const {bitmapAccessTick,trimComposedBases} = require('../src/utils/layerHistoryCache.ts');
+  const previous = global.document;
+  global.document = {createElement: () => ({getContext: () => ({clearRect(){},drawImage(){}})})};
+  try {
+    for (const capacity of [1, 3, 12]) {
+      const cache = new Map();
+      const active = 'picked:1:base';
+      const marks = Array.from({length:40}, () => ({}));
+      let repaints = 0;
+      function draw(key, strokes, epoch=0) {
+        cachedLayer(cache, key, strokes, 1920, 1080, epoch, capacity, key === active,
+          () => { if (key === active) repaints++; }, active);
+        assert.ok(cache.size <= capacity);
+      }
+      draw(active, marks);
+      const start = bitmapAccessTick(cache);
+      for (let i=0; i<533; i++) draw(i+':base', [{}]);
+      trimComposedBases(cache, start, bitmapAccessTick(cache), capacity);
+      repaints = 0;
+      draw(active, [...marks, {}]);
+      assert.equal(repaints, capacity === 1 ? 41 : 1);
+      repaints = 0;
+      draw(active, marks, 1);
+      assert.equal(repaints,40);
+    }
+  } finally { global.document = previous; }
+});
+
+test('over budget, prefer replaying a short mark to a long path or many strokes', () => {
+  const {bitmapAccessTick,trimComposedBases} = require('../src/utils/layerHistoryCache.ts');
+  const previous = global.document;
+  global.document = {createElement: () => ({getContext: () => ({clearRect(){}})})};
+  try {
+    const cache = new Map();
+    const layers = [[{}],[{points:Array(500)}],[{},{}],[{}],[{}]];
+    layers.forEach((marks,i) => cachedLayer(cache,i+':base',marks,1920,1080,0,3,false,()=>{}));
+    trimComposedBases(cache,0,bitmapAccessTick(cache),3);
+    assert.deepEqual([...cache.keys()], ['1:base','2:base']);
+  } finally { global.document = previous; }
+});
+
+test('brush samples do not age other expensive images out of the cache', () => {
+  const previous = global.document;
+  global.document = {createElement: () => ({getContext: () => ({clearRect(){}})})};
+  try {
+    const cache = new Map();
+    const draw = (key, marks) => cachedLayer(cache, key, marks, 64, 64, 0, 3, false, () => {}, 'active');
+    const active = [{}], cheap = [{}];
+    draw('complex', [{},{}]);
+    draw('cheap', cheap);
+    draw('cheap', cheap);
+    for (let i=0; i<500; i++) draw('active',active);
+    draw('next',[{}]);
+    assert.ok(cache.has('complex'));
+    assert.ok(cache.has('active'));
+    assert.ok(!cache.has('cheap'));
+    for (let i=0; i<70; i++) draw(String(i),[{}]);
+    assert.ok(!cache.has('complex'));
+  } finally { global.document = previous; }
+});

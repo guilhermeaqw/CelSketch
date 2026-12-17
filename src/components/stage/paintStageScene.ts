@@ -10,18 +10,9 @@ import { layerCacheCapacity, playbackCacheLayout } from '../../utils/bitmapBudge
 import type { Stroke, DrawingLayer } from '../../types/harmony';
 import { renderStroke } from '../../utils/canvasRenderer';
 import { applyPostProcessToCanvas, hasActivePostProcess } from '../../utils/postProcessUtils';
-import { applyCameraTransformToCtx, getActiveCameraLayer, getInterpolatedCamera } from '../../utils/cameraUtils';
+import { applyCameraTransformToCtx, getInterpolatedCamera } from '../../utils/cameraUtils';
 
-// Scene edits replace the immutable layer array. Pen samples share it.
-const features = new WeakMap<DrawingLayer[], { camera: DrawingLayer | null; adjustments: boolean }>();
-function stageFeatures(layers: DrawingLayer[]) {
-  let result = features.get(layers);
-  if (!result) {
-    result = { camera: getActiveCameraLayer(layers), adjustments: layers.some(l => !!l.adjustment) };
-    features.set(layers, result);
-  }
-  return result;
-}
+import { activeBitmapKey, stageFeatures } from './stageFeatures';
 
 type SceneInputs = Parameters<typeof createLayerPainter>[0] & {
   studyView: Pick<ReturnType<typeof useStudyPreview>, 'editingStudy' | 'study' | 'studyImage'>;
@@ -66,6 +57,8 @@ export function paintStageScene(
   const lctx = layerBuffer.getContext('2d');
 
   const capacity = layerCacheCapacity(canvasWidth, canvasHeight, scene.isEcoMode);
+  const protectedKey = !viewport && ordered.length > capacity
+    ? activeBitmapKey(scene.layers, scene.activeLayerId, scene.currentFrame) : undefined;
   const getCachedLayerBitmap = (
     key: string,
     strokes: Stroke[],
@@ -85,7 +78,8 @@ export function paintStageScene(
         !tint &&
         key.startsWith(scene.activeLayerId + ':'),
       (target, stroke) =>
-        view ? view.paintCommitted(target, stroke, tint) : renderStroke(target, stroke, tint, 1)
+        view ? view.paintCommitted(target, stroke, tint) : renderStroke(target, stroke, tint, 1),
+      protectedKey
     );
 
   // Defer expensive CPU getImageData post-processing while actively dragging a brush stroke so painting stays 60-144fps!

@@ -12,11 +12,24 @@ const pick = process.env.QA_PICK === '1';
 const baseline = Boolean(process.env.BASELINE);
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 
-function launch() {
+async function launch() {
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'cs-shared-real-'));
   try {
     const file = path.join(profile, 'icon-test65.celsketch');
     fs.copyFileSync(process.argv[2] || path.resolve(root, '../icon-test65.celsketch'), file);
+    const extra = Number(process.env.QA_EXTRA_CELS || 0);
+    if (extra) {
+      assert.ok(Number.isInteger(extra) && extra > 0 && extra <= 500);
+      const {unpackProjectPayload,packProjectToZip} = require('../src/utils/projectCodec.ts');
+      const project = await unpackProjectPayload({bytes:fs.readFileSync(file)});
+      for(let i=0; i<extra; i++) {
+        const id='qa-cel-'+i;
+        const mark={id, tool:'line', size:2, opacity:1, color:'#112233',
+          points:[{x:4,y:4+i,pressure:1},{x:18,y:4+i,pressure:1}]};
+        project.layers.push({id, name:id, type:'drawing', visible:true, opacity:1, frames:{1:[mark]}});
+      }
+      fs.writeFileSync(file,await packProjectToZip(project));
+    }
     const env = { ...process.env, QA_SHARED_FILE: file };
     delete env.ELECTRON_RUN_AS_NODE;
     const child = spawnSync(require('electron'), [__filename, '--user-data-dir=' + profile],
@@ -207,7 +220,7 @@ async function exercise(win) {
 }
 
 if (!process.versions.electron) {
-  launch();
+  launch().catch(error => { console.error(error); process.exitCode=1; });
 } else {
   const { app, BrowserWindow, ipcMain } = require('electron');
   const file = process.env.QA_SHARED_FILE;
