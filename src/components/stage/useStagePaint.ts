@@ -1,3 +1,5 @@
+import { StageTiles, localStack } from '../../tiles/stageTiles';
+import { hasActivePostProcess } from '../../utils/postProcessUtils';
 import { artworkLayers } from '../../store/layerPresentation';
 import { separateSelection } from './SelectionOutline';
 import { paintWithPostProjection } from './postProjection';
@@ -175,6 +177,12 @@ export function useStagePaint({
       !selection.lassoCursor && !ruler.ellipseRuler.guide &&
       (targetType === 'drawing' || targetType === 'folder');
 
+    const tiles = new StageTiles();
+    const local = gesture.isDrawing && scene.activeTool === 'brush' && !scene.infiniteCanvas &&
+      !scene.cameraViewMode && !scene.isPlaying && !gesture.isPanning && !transformState.transformActive &&
+      !scene.hsvPreview && !scene.levelsPreview && !scene.blurPreview && !hasActivePostProcess(scene.postProcess) &&
+      scene.symmetryMode === 'none' && !selection.lassoClosed && !selection.lassoPoints.length &&
+      !ruler.ellipseRuler.guide && !studyView.study && !hasOnion && !scene.lightTable && localStack(ordered);
     const paintStage = (snapshot?: (canvas: HTMLCanvasElement) => void, layerSwitch = false) => {
       // An incomplete paint must never certify the canvas for another switch.
       const previous = displayed.current;
@@ -221,7 +229,11 @@ export function useStagePaint({
       if (!snapshot) surfaces.cancelLivePaint();
       ctx.save();
       try {
+        const finish = !snapshot && local && tiles.begin(ctx,
+          resized || ruler.linePreview.current ? null : draftStroke, stabilizerCursor,
+          [rect.width, rect.height, dpr].join('/'));
         drawStagePaper(ctx, scene, rect, dpr, !!snapshot);
+        const matrix = finish && ctx.getTransform();
         const { composed, isThroughCamera, activeCamState, activeCamLayer } = paintWithPostProjection(paintStageScene,
           { scene, bucket, gesture, transformState, surfaces, selection, studyView },
           ctx, ordered, soloActive, draftStroke, snapshot, hasOnion
@@ -234,6 +246,7 @@ export function useStagePaint({
           { scene, ruler, gesture, transformState, selection: detached ? { ...selection, lassoClosed: false } : selection, crop },
           { ctx, isThroughCamera, activeCamState, draftStroke, stabilizerCursor, activeCamLayer }
         );
+        if (finish && matrix && composed && !ctx.isContextLost?.()) finish(matrix);
         if (reusable && composed) {
           displayed.current = { revision, canvas, dpr, width: rect.width, height: rect.height };
         }

@@ -9,6 +9,9 @@ const root = path.resolve(__dirname, '..');
 const appRoot = process.env.QA_APP_ROOT ? path.resolve(process.env.QA_APP_ROOT) : root;
 // QA_PICK=1 alternates picking artwork and painting, exercising the first band split.
 const pick = process.env.QA_PICK === '1';
+// QA_ROUNDS repeats the drawing workload in the same document and renderer.
+const rounds = Number(process.env.QA_ROUNDS ?? 1);
+assert.ok(Number.isSafeInteger(rounds) && rounds > 0, 'QA_ROUNDS must be a positive integer');
 const baseline = Boolean(process.env.BASELINE);
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -33,7 +36,7 @@ async function launch() {
     const env = { ...process.env, QA_SHARED_FILE: file };
     delete env.ELECTRON_RUN_AS_NODE;
     const child = spawnSync(require('electron'), [__filename, '--user-data-dir=' + profile],
-      { env, stdio: 'inherit', timeout: 120000 });
+      { env, stdio: 'inherit', timeout: Math.min(120000 * rounds, 0x7fffffff) });
     if (child.error) throw child.error;
     process.exitCode = child.status ?? 1;
   } finally {
@@ -63,6 +66,12 @@ function setup(disable, noOnion) {
   if (disable) window.__disableSharedProjection = true;
   localStorage.setItem('celsketch_user_prefs', JSON.stringify({ autoSaveEnabled: false, onionSkin: !noOnion }));
   const hits = () => window.__sharedHits ?? null;
+  let regions = 0;
+  const clip = CanvasRenderingContext2D.prototype.clip;
+  CanvasRenderingContext2D.prototype.clip = function (...args) {
+    if (args[0] instanceof Path2D && this.canvas.hasAttribute('data-drawing-canvas')) regions++;
+    return clip.apply(this,args);
+  };
   let raf, start, last, initial, frames, paints;
   function tick(now) {
     if (last !== undefined) frames.push(now - last);
@@ -70,6 +79,7 @@ function setup(disable, noOnion) {
     raf = requestAnimationFrame(tick);
   }
   window.qaStart = () => {
+    regions = 0;
     frames = [];
     paints = [];
     last = undefined;
@@ -94,7 +104,7 @@ function setup(disable, noOnion) {
     const sharedHits = hits();
     frames.sort((a, b) => a - b);
     return {
-      elapsedMs, frames: frames.length, p50:frames[Math.floor(frames.length*.5)],p99:frames[Math.ceil(frames.length*.99)-1], p95FrameMs: frames[Math.ceil(frames.length * .95) - 1] ?? null,
+      regions, elapsedMs, frames: frames.length, p50:frames[Math.floor(frames.length*.5)],p99:frames[Math.ceil(frames.length*.99)-1], p95FrameMs: frames[Math.ceil(frames.length * .95) - 1] ?? null,
       maxFrameMs: frames.at(-1) ?? null, over50ms: frames.filter(ms => ms > 50).length,
       navigatorPaints: paints.length, firstPaintMs: paints[0] ?? null,
       sharedHits, hitDelta: Number.isFinite(sharedHits) && Number.isFinite(initial)
@@ -103,7 +113,9 @@ function setup(disable, noOnion) {
   };
 }
 
-async function exercise(win) {
+const monitorMemory = require('./interaction/monitorMemory.cjs');
+
+async function exercise(win, memory) {
   const wc = win.webContents;
   const js = code => wc.executeJavaScript(code);
   const send = event => wc.sendInputEvent(event);
@@ -153,6 +165,9 @@ async function exercise(win) {
   await wc.debugger.sendCommand('Page.addScriptToEvaluateOnNewDocument', {
     source: '(' + setup + ')(' + baseline + ',' + Boolean(process.env.QA_NO_ONION) + ')'
   });
+  if (process.env.QA_MIRROR) await wc.debugger.sendCommand('Page.addScriptToEvaluateOnNewDocument', {
+    source: '(' + require('./interaction/stageMirror.cjs') + ')()'
+  });
   await win.loadFile(path.join(appRoot, 'dist/index.html'));
   wc.debugger.detach();
   win.show();
@@ -198,31 +213,51 @@ async function exercise(win) {
   const dirty = "!!document.querySelector('.panel-tab.active .scene-name b')";
   assert.equal(await js(dirty), false);
   const { x, y } = await center(stage);
-  await js('window.qaStart()');
-  const picked = new Set();
-  if (pick) {
-    for (let i = 0; i < 18; i++) {
-      send({type:'keyDown',keyCode:'D'});
-      await pause(20);
-      for (const type of ['mouseDown','mouseUp']) {
-        send({type, x:x-75+(i%6)*26, y:y-45+i*5, button:'left', clickCount:1});
+  async function drawRound() {
+    await js('window.qaStart()');
+    const picked = new Set();
+    if (pick) {
+      for (let i = 0; i < 18; i++) {
+        send({type:'keyDown',keyCode:'D'});
+        await pause(20);
+        for (const type of ['mouseDown','mouseUp']) {
+          send({type, x:x-75+(i%6)*26, y:y-45+i*5, button:'left', clickCount:1});
+        }
+        await pause(30);
+        send({type:'keyUp',keyCode:'D'});
+        await pause(50);
+        const id = await js("document.querySelector('.layer-entry[data-active=true]')?.dataset.moveLayer");
+        if (id) picked.add(id);
+        await drag({x:x-70, y:y-50+i*5},300,55,76);
+        await pause(65);
       }
-      await pause(30);
-      send({type:'keyUp',keyCode:'D'});
-      await pause(50);
-      const id = await js("document.querySelector('.layer-entry[data-active=true]')?.dataset.moveLayer");
-      if (id) picked.add(id);
-      await drag({x:x-70, y:y-50+i*5},300,55,76);
-      await pause(65);
+      assert.ok(picked.size > 1, 'Choose a project with distinct visible layers near the center');
+    } else for (let i = 0; i < 6; i++) {
+      await drag({ x: x - 70, y: y - 50 + i * 18 }, 140, 10, 14);
+      await pause(350);
     }
-    assert.ok(picked.size > 1, 'Choose a project with distinct visible layers near the center');
-  } else for (let i = 0; i < 6; i++) {
-    await drag({ x: x - 70, y: y - 50 + i * 18 }, 140, 10, 14);
-    await pause(350);
+    await wait('dirty scene', dirty);
+    const drawing = await js('window.qaEnd()');
+    return { drawing, picked: picked.size };
   }
-  await wait('dirty scene', dirty);
-  const drawing = await js('window.qaEnd()');
-  console.log(JSON.stringify({ version:require(path.join(appRoot,'package.json')).version, scene, wasOn, baseline, navigation, drawing, picked: picked.size, initialHits, peakMiB:global.peakMiB }));
+
+  const results = [];
+  let last;
+  for (let round = 1; round <= rounds; round++) {
+    if (rounds > 1) memory.begin();
+    last = await drawRound();
+    if (rounds > 1) results.push({ round, ...last, ram: memory.end() });
+  }
+  if (process.env.QA_MIRROR) {
+    const comparison = await js('window.stageComparison');
+    console.log('Stage mirror',comparison);
+    assert.ok(comparison.frames > 0 && comparison.outside === 0);
+  }
+  console.log(JSON.stringify({
+    version: require(path.join(appRoot, 'package.json')).version, scene, wasOn, baseline,
+    navigation, ...last, initialHits, peakMiB: memory.peakMiB,
+    rounds: rounds > 1 ? results : undefined
+  }));
 }
 
 if (!process.versions.electron) {
@@ -246,12 +281,8 @@ if (!process.versions.electron) {
       app.exit(1);
     });
 
-    global.peakMiB=0;
-    const interval=setInterval(()=>{
-      const sample=app.getAppMetrics().find(p=>p.pid===win.webContents.getOSProcessId());
-      if(sample)global.peakMiB=Math.max(global.peakMiB,sample.memory.workingSetSize/1024);
-    },50);
-    return exercise(win).finally(()=>clearInterval(interval));
+    const memory = monitorMemory(app, win.webContents);
+    return exercise(win, memory).finally(memory.stop);
   }).then(() => app.exit(0), error => {
     console.error(error);
     app.exit(1);

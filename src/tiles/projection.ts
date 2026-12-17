@@ -142,7 +142,10 @@ export class TileProjection {
     // No backdrop survives a transition to a single layer.
     if (next.length <= 1) this.clearBases();
     let tmp = this.scratch;
-    const capacity = Math.min(64, Math.floor((64*1024**2-this.width*this.height*8)/(4*this.grid.size**2)));
+    // Bound backing bytes as well as canvas count, within the existing total budget.
+    const remainingBytes = 64 * 1024 ** 2 - this.width * this.height * 8;
+    const cacheBytes = Math.min(2 * 1024 ** 2, remainingBytes);
+    const capacity = Math.min(64, Math.floor(cacheBytes / (4 * this.grid.size ** 2)));
     // Large papers use one padded block for all layer rasterization. Keep
     // complete paths, translating by integer pixels only. Never resample ink.
     const pad = 16;
@@ -196,6 +199,11 @@ export class TileProjection {
       // across the next write. Build the cache from the same layer fragments
       // instead. A bare tile has no replay here, so defer caching until then.
       const cacheable = capacity > 0 && foreground && next[0].bins.has(key);
+      // Once restored, an uncovered background already lives in the output.
+      if (cached && !cacheable) {
+        cached.width = 0;
+        this.bases.delete(key);
+      }
       let base: CanvasRenderingContext2D | undefined;
       for (let i = cached || bare ? 0 : next.length - 1; i > 0; i--) {
         const { layer, bins } = next[i];

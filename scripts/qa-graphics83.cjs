@@ -80,6 +80,12 @@ async function launch() {
 
 // Renderer instrumentation consumed by interaction/measurement.cjs.
 function track() {
+  const clip = CanvasRenderingContext2D.prototype.clip;
+  CanvasRenderingContext2D.prototype.clip = function (...args) {
+    if (args[0] instanceof Path2D && this.canvas.hasAttribute('data-drawing-canvas'))
+      window.counts.stageTiles = (window.counts.stageTiles || 0) + 1;
+    return clip.apply(this,args);
+  };
   Object.assign(window, { releases: [], frames: [], events: [], counts: {}, inStroke: [] });
   const proto = CanvasRenderingContext2D.prototype;
   const draw = proto.drawImage;

@@ -1,0 +1,59 @@
+const {app,BrowserWindow}=require('electron');
+const {buildSync}=require('esbuild');
+const assert=require('node:assert/strict');
+app.setPath('userData',process.env.CELSKETCH_TEST_PROFILE);
+function compare({StageTiles,localStack,renderStroke}) {
+  const width=840, height=540;
+  const surface=(alpha=false)=>Object.assign(document.createElement('canvas'),{width,height}).getContext('2d',{alpha});
+  const actual=surface(), expected=surface(), ink=surface(true), cache=new StageTiles();
+  const read=surface(true);
+  let max=0, regions=0,frames=0;
+  const clip=actual.clip.bind(actual);
+  actual.clip=(...args)=>{regions++;clip(...args)};
+  if(localStack([{adjustment:{} }]) || localStack([{effects:{glow:4}}]) || !localStack([{clippingMask:true}]))
+    throw Error('stack locality');
+  for(const scale of [.41,1,1.73]){
+    const stroke={tool:'brush',preset:'sai_pen',size:21,color:'#c04028',opacity:.7,points:[]};
+    for(let i=0;i<21;i++){
+      if(i===9)stroke.points.length=1;
+      stroke.points.push({x:54+i*14,y:110+35*Math.sin(i),pressure:.7});
+      ink.clearRect(0,0,width,height);
+      renderStroke(ink,stroke,undefined,1,true);
+      const cursor={x:i===12?430:100+i*12,y:200};
+      for(const c of [actual,expected]){
+        c.save();
+        const finish=c===actual && cache.begin(c,i===15?null:stroke,cursor,String(scale));
+        c.clearRect(0,0,width,height);
+        c.setTransform(scale,0,0,scale,15.5,23.25);
+        const view=c.getTransform();
+        c.fillStyle='#7788cc6a';
+        c.fillRect(10,0,790,400);
+        c.globalAlpha=.83;
+        c.drawImage(ink.canvas,0,0);
+        c.globalCompositeOperation='multiply';
+        c.fillStyle='#0044aa88';
+        c.fillRect(120,12,250,480);
+        c.fillRect(cursor.x,cursor.y,2,2);
+        c.restore();
+        if(finish)finish(view);
+      }
+      const pixels=c=>{read.drawImage(c.canvas,0,0);return read.getImageData(0,0,width,height).data};
+      const a=pixels(actual),b=pixels(expected);
+      for(let j=0;j<a.length;j++)max=Math.max(max,Math.abs(a[j]-b[j]));
+      frames++;
+    }
+  }
+  return {regions,frames,max};
+}
+app.whenReady().then(async()=>{
+  const source=buildSync({stdin:{contents:"export * from './src/tiles/stageTiles'; export {renderStroke} from './src/utils/strokePainter'",resolveDir:process.cwd()},
+    bundle:true,write:false,platform:'browser',format:'iife',globalName:'paint',define:{'import.meta.env.DEV':'false'}}).outputFiles[0].text;
+  const win=new BrowserWindow({show:false});
+  await win.loadURL('about:blank');
+  const result=await win.webContents.executeJavaScript(source+'\n('+compare+')(paint)');
+  console.log(result);
+  assert.equal(result.frames,63);
+  assert.ok(result.max<=2);
+  assert.ok(result.regions>=30);
+  app.exit(0);
+}).catch(e=>{console.error(e);app.exit(1)});
