@@ -9,6 +9,7 @@ require.extensions['.ts'] = (mod, file) => {
   mod._compile(transformSync(source, { loader: 'ts', format: 'cjs' }).code, file);
 };
 const { kuroPreview } = require('../src/utils/kuroPreview.ts');
+const experiment = require("./kuroExperiment.ts");
 const { smoothPoints, subdivideCurve } = require('../src/utils/brushGeometry.ts');
 const { sizePressure } = require('../src/utils/pressureInk.ts');
 const { dryGraph } = require('../src/utils/dryBrushes.ts');
@@ -79,4 +80,40 @@ test('Kuro reuses procedural widths only for matching inputs and rebuilds the ti
     const result = paint();
     assert.equal(result.calls, result.length);
   }
+});
+
+test('long Kuro preserves the stable prefix across the old cutoff and invalidates edits', () => {
+  const { kuroPreview } = experiment;
+  const points = Array.from({ length: 2048 }, (_, i) => point(i));
+  const stroke = { points, size: 18, pressureMapping: { sizeCode: [] } };
+  function check(strength) {
+    const preview = kuroPreview(stroke, strength);
+    assert.deepEqual(preview.points, subdivideCurve(smoothPoints(points, strength)));
+    let calls = 0;
+    const width = preview.cacheRadius((p, i) => {
+      calls++;
+      return preview.points[i].x + p;
+    });
+    preview.points.forEach((pt, i) => {
+      assert.equal(width(pt.pressure, i, preview.points.length), pt.x + pt.pressure);
+    });
+    return calls;
+  }
+  for (const strength of [75, 0, 35]) {
+    check(strength);
+    points.push(point(points.length));
+    assert.ok(check(strength) < 60);
+    points[1500].x += 3;
+    points[1501].pressure = .34;
+    delete points[1502].elapsedMs;
+    check(strength);
+    points.pop();
+    check(strength);
+  }
+  for (let i = points.length; i < 8192; i++) points.push(point(i));
+  check(75);
+  points.push(point(8192));
+  assert.ok(check(75) > 8192);
+  points.pop();
+  check(75);
 });

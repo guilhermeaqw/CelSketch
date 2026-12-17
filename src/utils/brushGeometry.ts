@@ -63,6 +63,10 @@ export function interpolateElapsedMs(a: Point, b: Point, t: number): number | un
 }
 
 export function smoothPoints(pts: Point[], strength: number, maxPassesOverride?: number): Point[] {
+  return smoothSpaced(spaceControls(pts, strength), strength, maxPassesOverride);
+}
+
+export function spaceControls(pts: Point[], strength: number): Point[] {
   const cleaned = trimEndpointHooks(pts);
   if (cleaned.length < 3 || strength <= 0) return cleaned;
 
@@ -81,7 +85,11 @@ export function smoothPoints(pts: Point[], strength: number, maxPassesOverride?:
       acc = 0;
     }
   }
-  if (spaced.length < 3) return spaced;
+  return spaced;
+}
+
+export function smoothSpaced(spaced: Point[], strength: number, maxPassesOverride?: number): Point[] {
+  if (spaced.length < 3 || strength <= 0) return spaced;
 
   // Gentle micro-smoothing (1-2 passes max) preserving endpoints and sharp intentional corners
   const rawPasses = strength > 50 ? 2 : 1;

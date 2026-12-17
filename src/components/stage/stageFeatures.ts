@@ -25,3 +25,19 @@ export function activeBitmapKey(layers: DrawingLayer[], activeId: string, frame:
   if (active?.type !== 'drawing') return;
   return active.id + ':' + (getEffectiveCelSourceFrame(active, frame) || frame) + ':base';
 }
+
+// Only the isolated lower band can contain a cached adjustment. An effect
+// above the active drawing is painted separately on each completed frame.
+const firstPost = new WeakMap<DrawingLayer[], number>();
+export function postBelowActive(ordered: DrawingLayer[], activeId: string) {
+  let first = firstPost.get(ordered);
+  if (first === undefined) {
+    first = ordered.findIndex(l => l.adjustment && l.postProcess);
+    firstPost.set(ordered, first);
+  }
+  if (first < 0) return false;
+  for (let i = ordered.length - 1; i > first; i--) {
+    if (ordered[i].id === activeId) return true;
+  }
+  return false;
+}

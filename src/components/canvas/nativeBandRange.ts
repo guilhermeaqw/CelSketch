@@ -1,0 +1,25 @@
+import type { DrawingLayer } from '../../types/harmony';
+
+// A complete source-over clip group is independent of the backdrop.
+// Never cache half a group, including when editing one of its children.
+export function longestBand(layers: DrawingLayer[], native: boolean, start: number, end: number) {
+  let from = start, length = 0, run = 0;
+  for (let i = start; i < end;) {
+    const base = layers[i];
+    let next=i+1;
+    while(next<end && layers[next].clippingMask)next++;
+    let safe=!base.clippingMask && !layers[next]?.clippingMask &&
+      (!base.blendMode || base.blendMode==='source-over');
+    for(let k=i;safe && k<next;k++){
+      const layer=layers[k];
+      if(layer.adjustment || layer.maskLayerId)safe=false;
+      // Screen-space filters and animated transforms must keep their own sampling.
+      if(native && (layer.effects?.blur || layer.effects?.dropShadow || layer.effects?.glow ||
+        (layer.keyframes && Object.keys(layer.keyframes).length)))safe=false;
+    }
+    run=safe?run+next-i:0;
+    if(run>length){length=run;from=next-run}
+    i=next;
+  }
+  return { from, length };
+}

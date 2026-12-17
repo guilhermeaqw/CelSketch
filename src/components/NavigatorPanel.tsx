@@ -124,7 +124,7 @@ export default function NavigatorPanel(){
           .scale(Math.min(8,Math.max(.2,cam.zoom||1))).rotate(-cam.rotation)
           .translate(-s.canvasWidth/2-cam.x,-s.canvasHeight/2-cam.y);
       }
-      const processed = post && !s.infiniteCanvas && !s.isPlaying && !s.cameraViewMode &&
+      const processed = !comparing && !s.infiniteCanvas && !s.isPlaying && !s.cameraViewMode &&
         !s.lightTable && !s.hsvPreview && !s.levelsPreview && !s.blurPreview &&
         !(window as Window & {__disableSharedProjection?:boolean}).__disableSharedProjection && borrowPost(s);
       if (processed) {
@@ -156,7 +156,7 @@ export default function NavigatorPanel(){
         if(el.height!==height)el.height=height;
         const ctx=el.getContext('2d')!;
         ctx.clearRect(0,0,width,height);
-        if(separatePaper && paper){ctx.fillStyle=paper;ctx.fillRect(0,0,width,height)}
+        if((separatePaper || (source!==buffer && !post)) && paper){ctx.fillStyle=paper;ctx.fillRect(0,0,width,height)}
         ctx.imageSmoothingQuality='high';
         ctx.drawImage(source,0,0,width,height);
         setBox(previous =>

@@ -48,7 +48,9 @@ export class TileProjection {
     for (const c of this.bases.values()) c.width = 0;
     this.bases.clear();
   }
+  private expiry?: ReturnType<typeof setTimeout>;
   private releaseScratch() {
+    clearTimeout(this.expiry);
     if (this.scratch) this.scratch.canvas.width = 0;
     this.scratch = undefined;
   }
@@ -168,7 +170,6 @@ export class TileProjection {
     const foreground = next[0]?.layer.visible && next[0].layer.opacity !== 0 && next[0].bins.size > 0;
     if (next.length <= 1) this.clearBases();
     let tmp = this.scratch;
-    // Bound backing bytes as well as canvas count, within the existing total budget.
     const remainingBytes = 64 * 1024 ** 2 - this.width * this.height * 8;
     const cacheBytes = Math.min(2 * 1024 ** 2, remainingBytes);
     const capacity = Math.min(64, Math.floor(cacheBytes / (4 * this.grid.size ** 2)));
@@ -180,6 +181,10 @@ export class TileProjection {
     if (tmp && (tmp.canvas.width !== (span ?? this.width) || tmp.canvas.height !== (span ?? this.height))) {
       this.releaseScratch();
       tmp=undefined;
+    }
+    if ((translucent || dense) && this.width*this.height > 3_000_000) {
+      clearTimeout(this.expiry);
+      this.expiry = setTimeout(() => this.releaseScratch(), 1500);
     }
     // Replay broad edits and overlapping alpha in native layer order.
     const broad = dirty.size > this.grid.count/4 &&
@@ -215,9 +220,7 @@ export class TileProjection {
         this.bases.delete(key);
       }
       const { x, y, width: w, height: h } = this.grid.rect(key);
-      // A newly reached tile already contains the exact backdrop when no
-      // previous foreground mark touched it and lower rows haven't changed.
-      const bare = !dirtyBase.has(key) && !this.rows[0]?.bins.has(key);
+          const bare = !dirtyBase.has(key) && !this.rows[0]?.bins.has(key);
       if (!bare) dst.clearRect(x,y,w,h);
       const cached = this.bases.get(key);
       if (cached && !bare) dst.drawImage(cached,x,y);
@@ -266,8 +269,6 @@ export class TileProjection {
         dst.globalAlpha=1;
       }
     }
-    // Scratch finishes every revision with the complete foreground, including
-    // erased pixels. Append once even when a mark crosses multiple boundaries.
     if (foreground && !compact) {
       const append = tmp && !replay && prior.length <= current.length && prior.every((s,i)=>s===current[i]);
       tmp ??= this.scratch = this.surface();

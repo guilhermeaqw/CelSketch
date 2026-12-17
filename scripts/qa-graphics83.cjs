@@ -47,16 +47,27 @@ async function fixture() {
   }
   target(top, 2220, '#18d040');
   target(p.layers.at(-1), 1620, '#e02050');
+  const adjustment = process.argv.includes('--post-layer');
+  if (adjustment) {
+    assert.ok(p.postProcess?.enabled, 'Use --post with --post-layer');
+    p.layers.splice(1, 1);
+    p.layers.at(-1).background = true;
+    top.background = false;
+    p.activeLayerId = top.id;
+    p.layers.unshift({id:'effects', name:'Post', type:'drawing', adjustment:true, visible:true,
+      locked:false, opacity:1, postProcess:p.postProcess, frames:{}});
+    delete p.postProcess;
+  }
   zip.file('scene.json', JSON.stringify(p));
   const bytes = await zip.generateAsync({ type: 'nodebuffer' });
   const checked = await JSZip.loadAsync(bytes, { checkCRC32: true });
   const scene = JSON.parse(await checked.file('scene.json').async('string'));
   assert.deepEqual([scene.width, scene.height, scene.layers.length], [3840, 2160, count]);
   assert.equal(new Set(scene.layers.map(l => l.id)).size, count);
-  assert.ok(scene.layers.every(l => l.visible && l.frames[1].length >= 3 &&
+  assert.ok(scene.layers.slice(adjustment ? 1 : 0).every(l => l.visible && l.frames[1].length >= 3 &&
     l.frames[1].every(s => s.points.length && s.points.every(pt =>
       pt.x >= 0 && pt.x < 3840 && pt.y >= 0 && pt.y < 2160))));
-  console.log(JSON.stringify({ width: 3840, height: 2160, layers: count, marks: count * 3 + 2, bytes: bytes.length }));
+  console.log(JSON.stringify({ width: 3840, height: 2160, layers: count, adjustment, marks: (count - Number(adjustment)) * 3 + 2, bytes: bytes.length }));
   return bytes;
 }
 

@@ -1,3 +1,4 @@
+import { isLayerEffectivelyVisible } from '../../utils/layerResolver';
 import { pushHistory, releaseActiveHistory } from '../historyBudget';
 import { readSymmetry } from '../../utils/symmetry';
 import { projectData } from '../projectData';
@@ -178,7 +179,10 @@ export const createProjectSlice = (set: HarmonySet, get: HarmonyGet) => ({
       const pStart = Math.max(1, Math.min(total, data.playStart ?? 1));
       const pEnd = Math.max(pStart, Math.min(total, data.playEnd ?? total));
       const markers = data.timelineMarkers || {};
-      const firstActive = loadedLayers.find((l) => l.type !== 'folder')?.id || loadedLayers[0].id;
+      const first = loadedLayers.find(l => l.type !== 'folder') ?? loadedLayers[0];
+      // A post layer is not a paint target. Prepare the editable band on load.
+      const firstActive = (first.postProcess && loadedLayers.find(l =>
+        l.type === 'drawing' && !l.adjustment && !l.locked && isLayerEffectivelyVisible(l, loadedLayers))?.id) || first.id;
       const loadedRefBoard =
         data.referenceBoard && Array.isArray(data.referenceBoard.items)
           ? {

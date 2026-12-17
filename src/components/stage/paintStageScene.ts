@@ -1,3 +1,4 @@
+import { hasPostLayer } from './postProjection';
 import { hasNeighborInk } from './onionFrames';
 import { stagePostUpdate } from './stagePostUpdate';
 import { invalidateDraft } from '../../tiles/draftRestore';
@@ -14,7 +15,7 @@ import type { Stroke, DrawingLayer } from '../../types/harmony';
 import { renderStroke } from '../../utils/canvasRenderer';
 import { applyPostProcessToCanvas, hasActivePostProcess } from '../../utils/postProcessUtils';
 import { applyCameraTransformToCtx, getInterpolatedCamera } from '../../utils/cameraUtils';
-import { activeBitmapKey, stageFeatures } from './stageFeatures';
+import { activeBitmapKey, stageFeatures, postBelowActive } from './stageFeatures';
 type SceneInputs = Parameters<typeof createLayerPainter>[0] & {
   studyView: Pick<ReturnType<typeof useStudyPreview>, 'editingStudy' | 'study' | 'studyImage'>;
   gesture: { isPanning: boolean };
@@ -166,7 +167,12 @@ export function paintStageScene(
       stageCtx.restore();
     }
     const destination = stageCtx;
-    if (adjustments) stageCtx = beginAdjustmentStack(destination, scene.layers, canvasWidth, canvasHeight);
+    if (adjustments) {
+      const owned = !useOffscreenStage && !viewport && !scene.cameraViewMode &&
+        !hasActivePostProcess(scene.postProcess) && hasPostLayer(scene.layers);
+      stageCtx = beginAdjustmentStack(destination, scene.layers, canvasWidth, canvasHeight,
+        owned ? surfaces.postProcessCanvasRef : undefined);
+    }
     const drawRawLayer = createLayerPainter(
       { scene, bucket, gesture, transformState, surfaces, selection },
       {
@@ -230,7 +236,8 @@ export function paintStageScene(
           scene.currentFrame,
           surfaces.imageTick,
           soloActive,
-          adjustments && deferPost, adjustments && scene.transparentPaper, scene.lightTable,
+          adjustments && deferPost && postBelowActive(ordered, scene.activeLayerId),
+          adjustments && scene.transparentPaper, scene.lightTable,
           scene.onionSkin,
           scene.onionPrev,
           scene.onionNext,

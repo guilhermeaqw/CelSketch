@@ -127,7 +127,18 @@ function verify4K(size: number) {
     }
     if (!engine.update([...separate,dense],1) || engine['scratch']?.canvas.width !== w)
       throw Error('4K visible layer with 128 strokes should use full scratch');
-    return sizes;
+    const denseBytes = 4 * engine['scratch']!.canvas.width * engine['scratch']!.canvas.height;
+    const alternate = [{...top, opacity:.42}, ...overlap.slice(1)];
+    const timings: number[] = [];
+    for (let i=0; i<24; i++) {
+      const start = performance.now();
+      const output = engine.update(i%2 ? alternate : overlap,1);
+      const elapsed = performance.now() - start;
+      if (!output || !engine.stats.tiles) throw Error('4K alpha edit refused');
+      if (i>=4) timings.push(elapsed);
+    }
+    timings.sort((a,b)=>a-b);
+    return {scratchBytes:sizes, denseBytes, alphaUpdateP95Ms:timings[18]};
   } finally {
     engine.dispose();
     oracle.width = 0;

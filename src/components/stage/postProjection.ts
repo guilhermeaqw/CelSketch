@@ -25,6 +25,17 @@ export function borrowPost(s:Signature) {
         !c.getContext('2d')?.isContextLost?.()) return c;
   }
 }
+// A layer pass already renders to an isolated canvas. Keep that exact
+// surface for the stage instead of allocating a second full document copy.
+const layered = new WeakMap<Signature['layers'], boolean>();
+export function hasPostLayer(layers: Signature['layers']) {
+  const cached = layered.get(layers);
+  if (cached !== undefined) return cached;
+  const active = layers.some(l => l.visible && l.adjustment && !l.clippingMask &&
+    !!l.postProcess && hasActivePostProcess(l.postProcess));
+  layered.set(layers, active);
+  return active;
+}
 const observed = new WeakSet<HTMLCanvasElement>();
 
 // Reuse the stage's own post-process surface only across viewport changes.
@@ -34,7 +45,7 @@ export function paintWithPostProjection(paint:typeof paintStageScene, ...args:Pa
   const ref=surfaces.postProcessCanvasRef;
   const previous=ref.current;
   const eligible = !snapshot && !draft && !scene.infiniteCanvas && !scene.isPlaying &&
-    !scene.comparingPost && hasActivePostProcess(scene.postProcess) &&
+    !scene.comparingPost && (hasActivePostProcess(scene.postProcess) || (hasPostLayer(scene.layers) && !scene.cameraViewMode)) &&
     !scene.hsvPreview && !scene.levelsPreview && !scene.blurPreview &&
     !gesture.liquifySessionRef.current && !bucket.bucketMask && !transformState.transformActive &&
     !transformState.activeTransformHandle && !studyView.study && !selection.selectionPolys?.length;

@@ -15,8 +15,9 @@ function prepare(canvas:HTMLCanvasElement,w:number,h:number){
   ctx.clearRect(0,0,w,h);
   return ctx;
 }
-export function beginAdjustmentStack(target:CanvasRenderingContext2D,layers:DrawingLayer[],w:number,h:number){
+export function beginAdjustmentStack(target:CanvasRenderingContext2D,layers:DrawingLayer[],w:number,h:number, owner?:{current:HTMLCanvasElement|null}){
   if(!layers.some(l=>l.adjustment&&l.visible&&!l.clippingMask))return target;
+  if (owner) return prepare(owner.current ??= document.createElement('canvas'), w, h);
   return prepare(stack??=document.createElement('canvas'),w,h);
 }
 

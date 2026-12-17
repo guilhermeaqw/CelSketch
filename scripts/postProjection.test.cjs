@@ -62,3 +62,29 @@ test('post surface is borrowed only for the current scene without onion frames',
   assert.equal(borrowPost(scene),undefined);
   release();
 });
+
+test('isolated post layer is reused for zoom and Navigator only with a matching revision',()=>{
+  const {paintWithPostProjection,borrowPost,exposePost}=loaded.exports;
+  const canvas={width:400,height:200,getContext:()=>({}),addEventListener(){}};
+  const ref={current:canvas};
+  const release=exposePost(ref);
+  const layer={visible:true,adjustment:true,postProcess:{enabled:true}};
+  const scene={layers:[layer],currentFrame:1,canvasWidth:400,canvasHeight:200,postProcess:{enabled:false}};
+  const args={scene,surfaces:{postProcessCanvasRef:ref},selection:{},transformState:{},gesture:{liquifySessionRef:{}},bucket:{},studyView:{}};
+  let count=0;
+  const ctx={save(){},restore(){},drawImage(){},rect(){},clip(){},beginPath(){}};
+  const draw=()=>paintWithPostProjection(()=>{count++;return {composed:true}},args,ctx,[],false,null,undefined,false);
+  draw();
+  scene.zoom=.25;
+  draw();
+  assert.equal(count,1);
+  assert.equal(borrowPost(scene),canvas);
+  scene.layers=[{...layer,opacity:.45}];
+  assert.equal(borrowPost(scene),undefined);
+  draw();
+  assert.equal(count,2);
+  scene.cameraViewMode=true;
+  draw();
+  assert.equal(borrowPost(scene),undefined);
+  release();
+});

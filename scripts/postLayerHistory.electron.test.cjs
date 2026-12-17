@@ -30,6 +30,7 @@ function verify(store, projectData, addPostLayer, postOpacity, editPostLayer) {
   editPostLayer(id, l=>({...l,postProcess:{...l.postProcess,vignette:35}}));
   const saved = JSON.parse(JSON.stringify(projectData(get())));
   get().loadProjectData(saved, null);
+  check(get().activeLayerId === 'ink', 'open on the drawing beneath the post layer');
   check(top().keyframes[6].opacity === .85 && top().postProcess.vignette === 35, 'reopen');
   check(!get().postProcess.enabled && get().layers.length===2, 'no duplicated pass');
 }

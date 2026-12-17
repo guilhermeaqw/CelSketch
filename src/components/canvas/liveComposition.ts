@@ -1,3 +1,5 @@
+import { longestBand } from './nativeBandRange.ts';
+import { TileBackdrop } from './tileBackdrop.ts';
 import { DistantBand } from './distantBand.ts';
 import type { DrawingLayer } from '../../types/harmony';
 type PaintRange = (ctx: CanvasRenderingContext2D, start: number, end: number) => void;
@@ -12,6 +14,7 @@ function independent(layer: DrawingLayer) {
 // Fixed documents can reuse static bands at native resolution across view changes.
 // Infinite canvases use screen space. The destination owns the paper and clip.
 export class LiveComposition {
+  private tiles = new TileBackdrop();
   private distant?: DistantBand;
   constructor(options?: { experimentalDistantBand?: boolean }) {
     if (options?.experimentalDistantBand) this.distant = new DistantBand();
@@ -43,6 +46,7 @@ export class LiveComposition {
   }
 
   clear() {
+    this.tiles.clear();
     this.distant?.clear();
     this.shared = undefined;
     this.ranges.length = 0;
@@ -74,29 +78,6 @@ export class LiveComposition {
       return;
     }
     const matrix = native ? undefined : target.getTransform();
-    // A complete source-over clip group is independent of the backdrop.
-    // Never cache half a group, including when editing one of its children.
-    function longest(start: number, end: number) {
-      let from = start, length = 0, run = 0;
-      for (let i = start; i < end;) {
-        const base = layers[i];
-        let next=i+1;
-        while(next<end && layers[next].clippingMask)next++;
-        let safe=!base.clippingMask && !layers[next]?.clippingMask &&
-          (!base.blendMode || base.blendMode==='source-over');
-        for(let k=i;safe && k<next;k++){
-          const layer=layers[k];
-          if(layer.adjustment || layer.maskLayerId)safe=false;
-          // Screen-space filters and animated transforms must keep their own sampling.
-          if(native && (layer.effects?.blur || layer.effects?.dropShadow || layer.effects?.glow ||
-            (layer.keyframes && Object.keys(layer.keyframes).length)))safe=false;
-        }
-        run=safe?run+next-i:0;
-        if(run>length){length=run;from=next-run}
-        i=next;
-      }
-      return { from, length };
-    }
     const signature = [isolatedStack, native, width, height, matrix?.a, matrix?.b, matrix?.c, matrix?.d, matrix?.e, matrix?.f,
       target.imageSmoothingEnabled,native ? "high" : target.imageSmoothingQuality,eco,!!layers[index].solo,
       !!layers[index].clippingMask,...dependencies];
@@ -111,8 +92,8 @@ export class LiveComposition {
     for (let i = 0; cachePrefix && i < index; i++) {
       if (layers[i].maskLayerId) cachePrefix = false;
     }
-    const below = repeat ? {from:this.belowStart,length:this.belowEnd-this.belowStart} : cachePrefix ? { from: 0, length: index } : longest(0, index);
-    const above = repeat ? this.above : longest(index + 1, layers.length);
+    const below = repeat ? {from:this.belowStart,length:this.belowEnd-this.belowStart} : cachePrefix ? { from: 0, length: index } : longestBand(layers, native, 0, index);
+    const above = repeat ? this.above : longestBand(layers, native, index + 1, layers.length);
     const belowEnd=below.from+below.length;
     // When a layer is added on top, append only the old active cel to the
     // existing band. Reuse requires identical lower layers and all ancestors.
@@ -185,6 +166,12 @@ export class LiveComposition {
       this.bands[2] = undefined;
     }
     this.checkpointEnd = checkpoint;
+    // Only replace a complete native backdrop. The active cel owns all transient previews.
+    if (native && width * height > 1920 * 1080) this.distant ??= new DistantBand();
+    const tileShare = native && !isolatedStack && !checkpoint &&
+      index === layers.length - 1 && below.from === 0 && belowEnd === index && appendFrom === null
+      ? paper.share : undefined;
+    if (!tileShare || !sameView) this.tiles.clear();
     const larger = below.length >= above.length ? 0 : 1;
     if (slots === 1) {
       // Retire the other slot before growing the winner. When the active
@@ -274,7 +261,9 @@ export class LiveComposition {
           }
           offset = checkpoint;
         }
-        if(offset<end)paint(ctx, offset, end);
+        const projected = slot === 0 && tileShare && offset === 0 &&
+          this.tiles.paint(ctx, layers, tileShare, budget);
+        if (!projected && offset < end) paint(ctx, offset, end);
         if (ctx.isContextLost?.()) return paint(target, start, end);
         band.shareable = !!paper?.share && (appendFrom === null || slot !== 0 || !!band.shareable);
         for(let j=start; band.shareable && j<end; j++){

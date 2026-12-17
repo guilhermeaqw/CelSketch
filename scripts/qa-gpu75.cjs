@@ -21,11 +21,17 @@ if (!process.versions.electron) {
         backgroundThrottling: false, partition: 'qa-gpu75' }
     });
     await win.loadURL('data:text/html,<body style="margin:0"></body>');
-    const result = await win.webContents.executeJavaScript('(' + compare.toString() + ')()');
+    const { outputFiles } = require('esbuild').buildSync({
+      entryPoints: [require.resolve('../src/tiles/gpuComposition.ts')],
+      bundle: true, write: false, format: 'iife', globalName: 'gpu'
+    });
+    const result = await win.webContents.executeJavaScript(
+      outputFiles[0].text + '\n(' + compare.toString() + ')(gpu.createGpuComposition)'
+    );
     console.log(JSON.stringify({ chrome: process.versions.chrome, ...result }, null, 2));
     win.destroy();
     const mismatch = result.scenes.some(scene => scene.results.some(sample =>
-      sample.canvasRGBA.overTwo > 0 || sample.webglRGBA.overTwo > 0
+      sample.canvasRGBA.changed > 0 || sample.webglRGBA.changed > 0
     ));
     app.exit(mismatch ? 1 : 0);
   }).catch(error => {
@@ -34,7 +40,7 @@ if (!process.versions.electron) {
   });
 }
 
-async function compare() {
+async function compare(createGpuComposition) {
   function canvas(width, height) {
     const c = document.createElement('canvas');
     c.width = width;
@@ -49,37 +55,7 @@ async function compare() {
   if (!gl) throw Error('WebGL2 unavailable');
   const debug = gl.getExtension('WEBGL_debug_renderer_info');
   const renderer = gl.getParameter(debug ? debug.UNMASKED_RENDERER_WEBGL : gl.RENDERER);
-  const program = gl.createProgram();
-  function attach(type, text) {
-    const shader = gl.createShader(type);
-    gl.shaderSource(shader, '#version 300 es\n' + text);
-    gl.compileShader(shader);
-    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(shader));
-    gl.attachShader(program, shader);
-    gl.deleteShader(shader);
-  }
-  attach(gl.VERTEX_SHADER, `
-    void main() {
-      vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
-      gl_Position = vec4(2.0 * p - 1.0, 0.0, 1.0);
-    }`);
-  attach(gl.FRAGMENT_SHADER, `
-    precision highp float;
-    uniform highp sampler2D source;
-    uniform float opacity;
-    out vec4 color;
-    void main() {
-      color = texelFetch(source, ivec2(gl_FragCoord.xy), 0) * opacity;
-    }`);
-  gl.linkProgram(program);
-  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(program));
-  gl.useProgram(program);
-  const opacity = gl.getUniformLocation(program, 'opacity');
-  gl.enable(gl.BLEND);
-  gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-  gl.disable(gl.DITHER);
-  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
-  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+  const compositor = createGpuComposition(gl);
 
   function stats(values) {
     values.sort((a, b) => a - b);
@@ -135,22 +111,11 @@ async function compare() {
       return { ctx, texture, alpha: [1, .65, .35][i % 3] };
     });
 
-    function render(path, dirty, full = false) {
+    function render(path, dirty, full = false, region) {
       const gpu = path === 'webgl';
       const start = performance.now();
       if (gpu) {
-        gl.clear(gl.COLOR_BUFFER_BIT);
-        for (let i = 0; i < count; i++) {
-          const layer = layers[i];
-          gl.bindTexture(gl.TEXTURE_2D, layer.texture);
-          if (dirty === i || dirty === 'all') {
-            gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, layer.ctx.canvas);
-          }
-          // Match Canvas2D's 8-bit globalAlpha before premultiplied source-over.
-          // A one-byte rounding difference is amplified when getImageData unpremultiplies.
-          gl.uniform1f(opacity, Math.round(layer.alpha * 255) / 255);
-          gl.drawArrays(gl.TRIANGLES, 0, 3);
-        }
+        compositor.draw(layers, dirty, region);
       } else {
         const dest = path === 'direct' ? present : flat;
         dest.globalCompositeOperation = 'source-over';
@@ -173,29 +138,39 @@ async function compare() {
     }
 
     const results = [];
-    for (const mode of ['resident', 'oneUpload']) {
+    for (const mode of ['resident', 'oneUpload', 'region']) {
       const samples = { direct: [], canvas: [], webgl: [] };
       const paths = Object.keys(samples);
       render('webgl', 'all');
+      let region;
       for (let i = 0; i < 36; i++) {
         if (i % 8 === 0) await new Promise(resolve => setTimeout(resolve, 0));
         const dirty = mode === 'resident' ? -1 : i % count;
         if (dirty >= 0) {
           const ctx = layers[dirty].ctx;
           ctx.fillStyle = i % 2 ? '#2079fc' : '#ec3135';
-          ctx.fillRect(13 * i, 8 * i, 32, 24);
+          const x = i === 35 ? w - 32 : 13 * i;
+          const y = i === 35 ? h - 24 : 8 * i;
+          if (i % 3) ctx.fillRect(x, y, 32, 24);
+          else ctx.clearRect(x, y, 32, 24);
+          if (mode === 'region') region = { x, y, width: 32, height: 24 };
         }
         for (let j = 0; j < paths.length; j++) {
           const path = paths[(i + j) % paths.length];
-          const ms = render(path, dirty);
+          const ms = render(path, dirty, false, region);
           if (i >= 6) samples[path].push(ms);
         }
       }
+      // Read the preserved result before a full redraw can hide stale pixels.
+      present.globalAlpha = 1;
+      present.globalCompositeOperation = 'copy';
+      present.drawImage(output, 0, 0);
+      const actual = present.getImageData(0, 0, w, h).data;
       const direct = render('direct', -1, true);
       results.push({
         mode, directMs: stats(samples.direct), canvasMs: stats(samples.canvas), webglMs: stats(samples.webgl),
         canvasRGBA: diff(direct, render('canvas', -1, true)),
-        webglRGBA: diff(direct, render('webgl', -1, true))
+        webglRGBA: diff(direct, actual)
       });
     }
     for (const layer of layers) {
@@ -206,9 +181,9 @@ async function compare() {
     return { w, h, count, opaque, results };
   }
   const scenes = [];
-  for (const args of [[960, 540, 8, false], [1920, 1080, 12, true]]) {
+  for (const args of [[961, 541, 8, false], [1920, 1080, 12, true]]) {
     scenes.push(await scene(...args));
   }
-  gl.deleteProgram(program);
+  compositor.dispose();
   return { renderer, samplesPerPath: 30, scenes };
 }

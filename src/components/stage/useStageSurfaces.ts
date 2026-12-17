@@ -1,5 +1,5 @@
 import { artworkLayers } from '../../store/layerPresentation';
-import { exposePost } from './postProjection';
+import { exposePost, hasPostLayer } from './postProjection';
 import { hasActivePostProcess } from '../../utils/postProcessUtils';
 import { exposeComposition } from '../../utils/sharedBands';
 import type { useStageScene } from './useStageScene';
@@ -56,7 +56,7 @@ export function useStageSurfaces({ scene }: Inputs) {
   useEffect(()=>exposePost(postProcessCanvasRef),[]);
   // Playback copies frames from this same surface. Keep it through transient
   // drawing and comparison states, but release its 4 bytes/pixel once idle.
-  const keepPostSurface = hasActivePostProcess(scene.postProcess) ||
+  const keepPostSurface = hasActivePostProcess(scene.postProcess) || (!scene.infiniteCanvas && hasPostLayer(scene.layers)) ||
     (scene.isPlaying && !scene.infiniteCanvas && !scene.transparentPaper);
   useEffect(() => {
     if (!keepPostSurface) releaseCanvas(postProcessCanvasRef);
