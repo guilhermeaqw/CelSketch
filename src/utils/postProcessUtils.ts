@@ -1,3 +1,4 @@
+import type { PostUpdate } from '../tiles/postRegion';
 import { PostProcessSettings } from '../types/harmony';
 import { applyPostProcessWebGL } from './webglPostProcess';
 
@@ -157,7 +158,7 @@ function getGrainTile(): HTMLCanvasElement {
  */
 export function applyPostProcessToCanvas(
   canvas: HTMLCanvasElement,
-  pp?: PostProcessSettings | null
+  pp?: PostProcessSettings | null, update?:PostUpdate
 ): void {
   if (!hasActivePostProcess(pp) || !pp) return;
   const w = canvas.width;
@@ -165,7 +166,7 @@ export function applyPostProcessToCanvas(
   if (w <= 0 || h <= 0) return;
 
   // GPU Fast-Path (WebGL2 multi-pass shaders: < 1ms at 1080p!). Seamlessly falls back to Canvas 2D if unavailable.
-  if (applyPostProcessWebGL(canvas, pp)) {
+  if (applyPostProcessWebGL(canvas, pp, update)) {
     return;
   }
 

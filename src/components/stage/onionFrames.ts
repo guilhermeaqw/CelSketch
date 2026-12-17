@@ -13,3 +13,9 @@ export function onionFrames(layer: DrawingLayer, frame: number, previous: number
     nextSlice: drawn.slice(next, next + following)
   };
 }
+
+export function hasNeighborInk(layer: DrawingLayer, frame: number, previous: number, following: number) {
+  if (layer.type === 'folder' || layer.adjustment || layer.clippingMask || layer.holdFrames) return false;
+  const {prevSlice,nextSlice} = onionFrames(layer,frame,previous,following);
+  return prevSlice.length > 0 || nextSlice.length > 0;
+}

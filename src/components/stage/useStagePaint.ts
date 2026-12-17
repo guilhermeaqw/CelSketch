@@ -1,9 +1,8 @@
 import { StageTiles, localStack } from '../../tiles/stageTiles';
-import { hasActivePostProcess } from '../../utils/postProcessUtils';
 import { artworkLayers } from '../../store/layerPresentation';
 import { separateSelection } from './SelectionOutline';
 import { paintWithPostProjection } from './postProjection';
-import { onionFrames } from './onionFrames';
+import { hasNeighborInk } from './onionFrames';
 import { isLayerEffectivelyVisible } from '../../utils/canvasRenderer';
 import type { useStageScene } from './useStageScene';
 import type { useStrokeSession } from './useStrokeSession';
@@ -81,9 +80,7 @@ export function useStagePaint({
   const soloActive = useMemo(() => scene.layers.some((l) => l.solo && l.type !== 'folder'), [scene.layers]);
   // Determine this once per stack/frame, never once per switch or pen sample.
   const hasOnion = useMemo(() => scene.onionSkin && ordered.some(layer => {
-    if (layer.type === 'folder' || layer.holdFrames || layer.clippingMask || layer.adjustment) return false;
-    const { prevSlice, nextSlice } = onionFrames(layer, scene.currentFrame, scene.onionPrev, scene.onionNext);
-    return (prevSlice.length > 0 || nextSlice.length > 0) &&
+    return hasNeighborInk(layer,scene.currentFrame,scene.onionPrev,scene.onionNext) &&
       isLayerEffectivelyVisible(layer, scene.layers, soloActive);
   }), [ordered, scene.layers, scene.onionSkin, scene.currentFrame, scene.onionPrev, scene.onionNext, soloActive]);
   const displayed = useRef<{
@@ -180,9 +177,9 @@ export function useStagePaint({
     const tiles = new StageTiles();
     const local = gesture.isDrawing && scene.activeTool === 'brush' && !scene.infiniteCanvas &&
       !scene.cameraViewMode && !scene.isPlaying && !gesture.isPanning && !transformState.transformActive &&
-      !scene.hsvPreview && !scene.levelsPreview && !scene.blurPreview && !hasActivePostProcess(scene.postProcess) &&
+      !scene.hsvPreview && !scene.levelsPreview && !scene.blurPreview &&
       scene.symmetryMode === 'none' && !selection.lassoClosed && !selection.lassoPoints.length &&
-      !ruler.ellipseRuler.guide && !studyView.study && !hasOnion && !scene.lightTable && localStack(ordered);
+      !ruler.ellipseRuler.guide && !studyView.study && !scene.lightTable && localStack(ordered);
     const paintStage = (snapshot?: (canvas: HTMLCanvasElement) => void, layerSwitch = false) => {
       // An incomplete paint must never certify the canvas for another switch.
       const previous = displayed.current;

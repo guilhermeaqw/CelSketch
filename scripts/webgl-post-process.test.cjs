@@ -176,5 +176,16 @@ test('identity offsets skip the full-size target, including bloom', () => {
   assert.equal(f.apply(8, { bloomIntensity: 55 }), true);
   assert.equal(f.framebuffers.size, 2);
   assert.equal(f.apply(8, { chromaticAberration: 0.5 }), true);
-  assert.equal(f.framebuffers.size, 3);
+  assert.equal(f.framebuffers.size, 1); // Bloom buffers were released.
+});
+
+test('switching to a local effect releases unused motion and bloom targets', () => {
+  const f=fixture();
+  assert.ok(f.apply(8,{...bloom,motionBlur:12}));
+  assert.equal(f.framebuffers.size,3);
+  assert.ok(f.apply(8,{vignette:12}));
+  assert.equal(f.framebuffers.size,0);
+  assert.equal(f.textures.size,1);
+  assert.ok(f.apply(8,bloom));
+  assert.equal(f.framebuffers.size,2);
 });
