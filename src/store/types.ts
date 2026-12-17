@@ -242,7 +242,7 @@ export interface HarmonyState extends EditorToolState {
   moveFrameRange: (layerId: string, startFrame: number, endFrame: number, delta: number) => void;
   renameLayer: (id: string, name: string) => void;
   setLayerOpacity: (id: string, opacity: number) => void;
-  setSelectedLayersOpacity: (opacity: number) => void;
+  setSelectedLayersOpacity: (opacity: number, gesture?: { last?: DrawingLayer[] }) => void;
   updateNodePosition: (id: string, x: number, y: number) => void;
 
   setSymmetrySettings: (patch: Partial<SymmetrySettings>) => void;
@@ -257,7 +257,7 @@ export interface HarmonyState extends EditorToolState {
   attachLoadedAudio: (sceneId: string, track: AudioTrackData) => void;
 
   pushUndoSnapshot: () => void;
-  addStroke: (stroke: Stroke, insertAtBottom?: boolean) => void;
+  addStroke: (stroke: Stroke, insertAtBottom?: boolean) => boolean | void;
   addStrokesBatch: (strokes: Stroke[], materializeHeld?: boolean, bypassAlphaLock?: boolean) => void;
   moveStrokes: (strokeIds: string[], dx: number, dy: number) => void;
   replaceStrokes: (updated: Stroke[]) => void;

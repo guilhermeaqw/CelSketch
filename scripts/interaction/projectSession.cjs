@@ -24,7 +24,7 @@ function setup(disable, noOnion, animation) {
   if (disable) window.__disableSharedProjection = true;
   localStorage.setItem('celsketch_user_prefs', JSON.stringify({ autoSaveEnabled: false, onionSkin: !noOnion }));
   const hits = () => window.__sharedHits ?? null;
-  let regions = 0, scissors = 0;
+  let regions = 0, scissors = 0, native4k = 0;
   const scissor = WebGL2RenderingContext.prototype.scissor;
   WebGL2RenderingContext.prototype.scissor = function (...args) {
     scissors++;
@@ -42,7 +42,7 @@ function setup(disable, noOnion, animation) {
     raf = requestAnimationFrame(tick);
   }
   window.qaStart = () => {
-    regions = scissors = 0;
+    regions = scissors = native4k = 0;
     frames = [];
     paints = [];
     last = undefined;
@@ -56,6 +56,7 @@ function setup(disable, noOnion, animation) {
       const original = ctx[key];
       ctx[key] = function (...args) {
         const result = original.apply(this, args);
+        if (args[0]?.width===3840 && args[0]?.height===2160) native4k++;
         paints.push(performance.now() - start);
         return result;
       };
@@ -67,7 +68,7 @@ function setup(disable, noOnion, animation) {
     const sharedHits = hits();
     frames.sort((a, b) => a - b);
     return {
-      scissors, regions, elapsedMs, frames: frames.length, p50:frames[Math.floor(frames.length*.5)],p99:frames[Math.ceil(frames.length*.99)-1], p95FrameMs: frames[Math.ceil(frames.length * .95) - 1] ?? null,
+      native4k, scissors, regions, elapsedMs, frames: frames.length, p50:frames[Math.floor(frames.length*.5)],p99:frames[Math.ceil(frames.length*.99)-1], p95FrameMs: frames[Math.ceil(frames.length * .95) - 1] ?? null,
       maxFrameMs: frames.at(-1) ?? null, over50ms: frames.filter(ms => ms > 50).length,
       navigatorPaints: paints.length, firstPaintMs: paints[0] ?? null,
       sharedHits, hitDelta: Number.isFinite(sharedHits) && Number.isFinite(initial)

@@ -1,4 +1,5 @@
 import { usePostComparison } from './canvas/postComparison';
+import { originalLayers } from './ComparePost';
 import { hasActivePostProcess } from '../utils/postProcessUtils';
 import { artworkLayers } from '../store/layerPresentation';
 import { borrowPost } from './stage/postProjection';
@@ -17,8 +18,7 @@ import { frameSlices } from '../utils/frameRenderer';
 import './NavigatorPanel.css';
 
 type Box = { x:number; y:number; w:number; h:number };
-function bounds() {
-  const s=store.getState();
+function bounds(s: ReturnType<typeof store.getState>) {
   const w=s.canvasWidth, h=s.canvasHeight;
   if (!s.infiniteCanvas) return {x:0,y:0,w,h};
   let x=0,y=0,right=w,bottom=h;
@@ -103,15 +103,17 @@ export default function NavigatorPanel(){
       if (drawing()) { timer=window.setTimeout(begin,editDelay); return; }
       dirty=false;
       queuedSince=0;
-      const currentScene=store.getState(), area=bounds();
-      const s={...currentScene, layers:artworkLayers(currentScene.layers)};
+      const currentScene=store.getState(), source=artworkLayers(currentScene.layers);
+      const comparing=usePostComparison.getState().owner !== null;
+      const s={...currentScene, layers:comparing ? originalLayers(source) : source};
+      const area=bounds(s);
       let missing=false;
       const fitScale=Math.min(640/area.w,480/area.h,w*devicePixelRatio/area.w,h*devicePixelRatio/area.h);
       const width=Math.max(1,Math.round(area.w*fitScale)), height=Math.max(1,Math.round(area.h*fitScale));
       // Compose before reduction, with a bounded intermediate for large pages.
       const scale=s.infiniteCanvas ? fitScale : Math.min(1,Math.sqrt(1920*1080/(area.w*area.h)),8192/Math.max(area.w,area.h));
       const native=!s.infiniteCanvas && scale===1;
-      const post=!usePostComparison.getState().owner && hasActivePostProcess(s.postProcess) ? s.postProcess : null;
+      const post=!comparing && hasActivePostProcess(s.postProcess) ? s.postProcess : null;
       const paper=paperColor(s);
       const separatePaper=post && hasTransparentPaper(s);
       let view=new DOMMatrix().scale(scale).translate(-area.x,-area.y);
@@ -122,7 +124,7 @@ export default function NavigatorPanel(){
           .scale(Math.min(8,Math.max(.2,cam.zoom||1))).rotate(-cam.rotation)
           .translate(-s.canvasWidth/2-cam.x,-s.canvasHeight/2-cam.y);
       }
-      const processed = post && !separatePaper && !s.infiniteCanvas && !s.isPlaying && !s.cameraViewMode &&
+      const processed = post && !s.infiniteCanvas && !s.isPlaying && !s.cameraViewMode &&
         !s.lightTable && !s.hsvPreview && !s.levelsPreview && !s.blurPreview &&
         !(window as Window & {__disableSharedProjection?:boolean}).__disableSharedProjection && borrowPost(s);
       if (processed) {
@@ -167,11 +169,12 @@ export default function NavigatorPanel(){
         timer=0;
         const current=store.getState();
         const superseded = !skippedRefresh && dirty && !current.isPlaying && completedScene === s.activeSceneId &&
-          artworkLayers(current.layers) !== s.layers;
-        if (current.activeSceneId !== s.activeSceneId || superseded) {
+          artworkLayers(current.layers) !== source;
+        const changedComparison = comparing !== (usePostComparison.getState().owner !== null);
+        if (changedComparison || current.activeSceneId !== s.activeSceneId || superseded) {
           job.return();
           skippedRefresh = current.activeSceneId === s.activeSceneId;
-          schedule();
+          schedule(changedComparison);
           return;
         }
         if (drawing()) {
@@ -214,21 +217,21 @@ export default function NavigatorPanel(){
     }
     }
     function drawing(){return (window as Window & {__celsketchDrawing?:boolean}).__celsketchDrawing}
-    function schedule(){
+    function schedule(compare = false){
       dirty=true;
       const current=store.getState();
       const defer=!!current.postProcess?.enabled && !current.isPlaying && completedScene===current.activeSceneId;
       // Never cancel the resume timer of a suspended frame.
-      if (timer && waitingForEdit && defer) { clearTimeout(timer); timer=0; }
+      if (timer && waitingForEdit && (defer || compare)) { clearTimeout(timer); timer=0; }
       if (!raf && !timer && idle===undefined) {
         waitingForEdit=true;
         const now=performance.now();
         queuedSince ||= now;
-        const delay=defer ? Math.min(250,Math.max(0,750-(now-queuedSince))) : current.isPlaying?250:editDelay;
+        const delay=compare ? 0 : defer ? Math.min(250,Math.max(0,750-(now-queuedSince))) : current.isPlaying?250:editDelay;
         timer=window.setTimeout(begin,delay);
       }
     }
-    const stopComparison=usePostComparison.subscribe(schedule);
+    const stopComparison=usePostComparison.subscribe(() => schedule(true));
     const unsub=store.subscribe((s,p)=>{
       if(s.isPlaying!==p.isPlaying||artworkLayers(s.layers)!==artworkLayers(p.layers)||s.currentFrame!==p.currentFrame||s.activeSceneId!==p.activeSceneId||
         s.infiniteCanvas!==p.infiniteCanvas||s.postProcess!==p.postProcess||s.cameraViewMode!==p.cameraViewMode||

@@ -1,14 +1,16 @@
+import { commitLassoFill } from './fillSymmetry';
 import type { useStageScene } from './useStageScene';
 import { useRef, useEffect, useState, useCallback } from 'react';
 import { Point, Stroke } from '../../types/harmony';
 import { getEffectiveFrameStrokes } from '../../utils/canvasRenderer';
-import { combineSelections, getSelectionBounds, isPointInSelection } from '../../utils/selectionUtils';
+import { combineSelections, selectionIntersectsImage, isPointInSelection } from '../../utils/selectionUtils';
 type Inputs = { scene: ReturnType<typeof useStageScene> };
 
 export function useStageSelection({ scene }: Inputs) {
   const {
     setActiveSelectionPoly,
     invertSelectionTrigger,
+    activeTool, symmetryMode, symmetrySettings,
     canvasWidth,
     canvasHeight,
     layers,
@@ -80,7 +82,8 @@ export function useStageSelection({ scene }: Inputs) {
         inverted,
         opMode,
         canvasWidth,
-        canvasHeight
+        canvasHeight,
+        { activeTool, symmetryMode, symmetrySettings }
       );
 
       if (combined.polys.length === 0) {
@@ -95,12 +98,6 @@ export function useStageSelection({ scene }: Inputs) {
 
       const activeLayer = layers.find((l) => l.id === activeLayerId);
       const strokes = activeLayer ? getEffectiveFrameStrokes(activeLayer, currentFrame) : [];
-      const bounds = getSelectionBounds(combined.polys, combined.inverted, canvasWidth, canvasHeight);
-      const pMinX = bounds ? bounds.minX : 0;
-      const pMinY = bounds ? bounds.minY : 0;
-      const pMaxX = bounds ? bounds.maxX : canvasWidth;
-      const pMaxY = bounds ? bounds.maxY : canvasHeight;
-
       const hits = strokes
         .filter((st) => {
           if (st.tool === 'image') {
@@ -108,26 +105,15 @@ export function useStageSelection({ scene }: Inputs) {
             const iy = st.imageY ?? 0;
             const iw = st.imageW ?? canvasWidth;
             const ih = st.imageH ?? canvasHeight;
-            const samples: Point[] = st.imageQuad
-              ? [
-                  st.imageQuad.tl,
-                  st.imageQuad.tr,
-                  st.imageQuad.br,
-                  st.imageQuad.bl,
-                  {
-                    x: (st.imageQuad.tl.x + st.imageQuad.tr.x + st.imageQuad.br.x + st.imageQuad.bl.x) / 4,
-                    y: (st.imageQuad.tl.y + st.imageQuad.tr.y + st.imageQuad.br.y + st.imageQuad.bl.y) / 4
-                  }
-                ]
+            const q = st.imageQuad;
+            return selectionIntersectsImage(combined, q
+              ? [q.tl, q.tr, q.br, q.bl]
               : [
                   { x: ix, y: iy },
                   { x: ix + iw, y: iy },
                   { x: ix + iw, y: iy + ih },
-                  { x: ix, y: iy + ih },
-                  { x: ix + iw / 2, y: iy + ih / 2 }
-                ];
-            if (samples.some((p) => isPointInSelection(p, combined.polys, combined.inverted))) return true;
-            return !combined.inverted && pMaxX >= ix && pMinX <= ix + iw && pMaxY >= iy && pMinY <= iy + ih;
+                  { x: ix, y: iy + ih }
+                ]);
           }
           if (st.tool === 'text' && st.points.length >= 1) {
             const tx = st.points[0].x;
@@ -168,39 +154,17 @@ export function useStageSelection({ scene }: Inputs) {
       setLassoCursor(null);
       setSelectedStrokeIds(hits);
     },
-    [lassoClosed, selectionPolys, lassoInverted, layers, activeLayerId, currentFrame, canvasWidth, canvasHeight]
+    [lassoClosed, selectionPolys, lassoInverted, layers, activeLayerId, currentFrame,
+      canvasWidth, canvasHeight, activeTool, symmetryMode, symmetrySettings]
   );
 
   const commitPolyFill = useCallback(
     (poly: Point[]) => {
-      if (poly.length < 3) {
-        setLassoPoints([]);
-        setLassoClosed(false);
-        setLassoCursor(null);
-        setSelectedStrokeIds([]);
-        return;
-      }
-      const newStroke: Stroke = {
-        id: `st-polyfill-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        tool: 'fill',
-        artLayer: activeArtLayer,
-        swatchId: activeSwatch.id,
-        color: activeColor,
-        size: 1,
-        opacity: brushOpacity,
-        smoothing: 0,
-        points: poly.map((p) => ({ x: p.x, y: p.y })),
-        filled: true
-      };
-      addStroke(newStroke);
-      pushRecentColor(activeColor);
-      captureTimelapseStep();
+      commitLassoFill(scene, poly, lassoClosed ? selectionPolys : undefined, lassoInverted);
       setLassoPoints([]);
-      setLassoClosed(false);
       setLassoCursor(null);
-      setSelectedStrokeIds([]);
     },
-    [activeArtLayer, activeSwatch.id, activeColor, brushOpacity, addStroke, pushRecentColor, captureTimelapseStep]
+    [scene, lassoClosed, selectionPolys, lassoInverted]
   );
 
   const fillSelection = useCallback(() => {

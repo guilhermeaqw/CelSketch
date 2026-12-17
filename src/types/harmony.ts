@@ -176,6 +176,7 @@ export type PoseTag = 'key' | 'breakdown' | 'inbetween';
 export interface DrawingLayer {
   background?: boolean;
   adjustment?: boolean;
+  postProcess?: PostProcessSettings;
   fillSourceId?: string;
   id: string;
   name: string;

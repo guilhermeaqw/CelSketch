@@ -11,7 +11,7 @@ export function releaseActiveHistory(tabs: SceneTab[], activeId: string): SceneT
 }
 
 // Per scene and direction. Undo/redo move entries, edits discard redo.
-// Always retain the latest action, even for a single oversized document.
+// The newest action is mandatory. HISTORY_BYTES caps additional retained data.
 export const HISTORY_LIMIT = 256;
 export const HISTORY_BYTES = 128 * 1024 * 1024;
 
@@ -92,8 +92,8 @@ function estimate(value: unknown, adjacent?: unknown): number {
   return bytes;
 }
 
-// Charge the newest snapshot in full, then only the extra data retained by
-// each older one. Moved objects can be overcounted, never serialized or copied.
+// Charge each older snapshot relative to its immediate successor.
+// Moved objects can be overcounted, never serialized or copied.
 function retained(older: HistorySnapshot, newer: HistorySnapshot) {
   let pairs = differences.get(older);
   if (!pairs) differences.set(older, pairs = new WeakMap());
@@ -106,12 +106,13 @@ function retained(older: HistorySnapshot, newer: HistorySnapshot) {
 
 export function pushHistory(stack: readonly HistorySnapshot[], snapshot: HistorySnapshot): HistorySnapshot[] {
   let start = stack.length;
-  let bytes = estimate(snapshot);
+  let remaining = HISTORY_BYTES;
   let newer = snapshot;
-  while (start > 0 && stack.length - start < HISTORY_LIMIT - 1 && bytes < HISTORY_BYTES) {
+  while (start > 0 && stack.length - start < HISTORY_LIMIT - 1) {
     const older = stack[start - 1];
-    bytes += retained(older, newer);
-    if (bytes > HISTORY_BYTES) break;
+    const extra = retained(older, newer);
+    if (!Number.isSafeInteger(extra) || extra < 0 || extra > remaining) break;
+    remaining -= extra;
     newer = older;
     start--;
   }

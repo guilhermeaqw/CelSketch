@@ -51,8 +51,9 @@ test('successive undo steps build redo without walking shared stroke prefixes', 
 test('reverse append charges every added stroke and matches ordinary redo eviction', () => {
   // Sparse samples exercise the point estimate without allocating a large drawing.
   function stroke(id) {
-    const points = new Array(500000);
-    points[0] = { x: 1, y: 2 };
+    // One additional stroke fits, two exceed 128 MiB even without the base.
+    const points = [{ x: 1, y: 2 }];
+    points[700000] = { x: 2, y: 3 };
     return { id, points };
   }
   const base = [stroke('base')];

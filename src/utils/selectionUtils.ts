@@ -1,4 +1,5 @@
-import { Point } from '../types/harmony';
+import type { Point, SymmetrySettings, ToolId } from '../types/harmony';
+import { symmetryCopies } from './symmetry';
 import { extractAllMaskContours } from './maskContours';
 
 export interface SelectionResult {
@@ -92,6 +93,36 @@ export function getSelectionBounds(
   return { minX, minY, maxX, maxY };
 }
 
+interface SelectionGesture {
+  activeTool: ToolId;
+  symmetryMode: 'none' | 'vertical';
+  symmetrySettings: SymmetrySettings;
+}
+
+function gestureCopies(points: Point[], width: number, height: number, gesture?: SelectionGesture) {
+  if (!gesture || gesture.symmetryMode === 'none' ||
+      !['lasso', 'polylasso', 'rectselect', 'ellipseselect', 'magicwand'].includes(gesture.activeTool)) return [];
+
+  // Ctrl+A also closes a polygon, even when a gesture tool is active.
+  if (points.length === 4 && points[0].x === 0 && points[0].y === 0 &&
+      points[1].x === width && points[1].y === 0 && points[2].x === width &&
+      points[2].y === height && points[3].x === 0 && points[3].y === height) return [];
+
+  // A polygon mask rotates every vertex, unlike a two-point shape stroke.
+  return symmetryCopies({
+    id: 'selection', tool: 'erase_poly', points, artLayer: 'LA',
+    swatchId: '', color: '', size: 1, opacity: 1, smoothing: 0
+  }, gesture.symmetrySettings, width, height).map(copy => copy.points);
+}
+
+// Disjoint islands already form a valid even-odd selection. Keep subpixel vertices.
+function separateIslands(polys: Point[][], width: number, height: number) {
+  const boxes = polys.map(poly => getSelectionBounds([poly], false, width, height));
+  return boxes.every((a, i) => a && a.minX >= 0 && a.minY >= 0 && a.maxX <= width && a.maxY <= height &&
+    boxes.every((b, j) => j >= i || (b && (a.maxX < b.minX || b.maxX < a.minX ||
+      a.maxY < b.minY || b.maxY < a.minY))));
+}
+
 /**
  * Combines an existing selection with a new polygon using Boolean Replace, Add (Shift), or Subtract (Alt).
  * Supports multiple separate islands, holes, and inverted selections!
@@ -103,45 +134,80 @@ export function combineSelections(
   newInverted: boolean,
   mode: 'replace' | 'add' | 'subtract',
   canvasWidth: number,
-  canvasHeight: number
+  canvasHeight: number,
+  gesture?: SelectionGesture
 ): SelectionResult {
   if (newPoly.length < 3) {
     return { polys: existingPolys, inverted: existingInverted };
   }
-  if (mode === 'replace' || existingPolys.length === 0) {
-    if (mode === 'subtract' && existingPolys.length === 0) {
-      return { polys: [], inverted: false };
-    }
-    return { polys: [newPoly], inverted: newInverted };
+  if (mode === 'subtract' && !existingPolys.length) return { polys: [], inverted: false };
+  const copies = gestureCopies(newPoly, canvasWidth, canvasHeight, gesture);
+  const keepExisting = mode !== 'replace' && existingPolys.length > 0;
+  if (!keepExisting && !copies.length) return { polys: [newPoly], inverted: newInverted };
+
+  const contours = [newPoly, ...copies];
+  if (!keepExisting && separateIslands(contours, canvasWidth, canvasHeight)) {
+    return { polys: contours, inverted: newInverted };
   }
 
-  // Downscale slightly only on huge >2200px canvases to keep boolean ops < 5ms
-  const maxDim = Math.max(canvasWidth, canvasHeight);
+  // Bound the raster work for overlapping contours on large canvases.
+  // A replacement only needs its local bounds. Preserve small overlaps at 1:1.
+  const bounds = keepExisting ? null : getSelectionBounds(contours, false, canvasWidth, canvasHeight);
+  const left = bounds ? Math.max(0, Math.floor(bounds.minX)) : 0;
+  const top = bounds ? Math.max(0, Math.floor(bounds.minY)) : 0;
+  const width = bounds ? Math.min(canvasWidth, Math.ceil(bounds.maxX)) - left : canvasWidth;
+  const height = bounds ? Math.min(canvasHeight, Math.ceil(bounds.maxY)) - top : canvasHeight;
+  if (width <= 0 || height <= 0) return { polys: [], inverted: false };
+  const maxDim = Math.max(width, height);
   const scale = maxDim > 2200 ? 1600 / maxDim : 1;
   const invScale = 1 / scale;
-  const mw = Math.max(2, Math.round(canvasWidth * scale));
-  const mh = Math.max(2, Math.round(canvasHeight * scale));
+  const mw = Math.max(2, Math.round(width * scale));
+  const mh = Math.max(2, Math.round(height * scale));
 
   const maskCanvas = document.createElement('canvas');
   maskCanvas.width = mw;
   maskCanvas.height = mh;
   const mctx = maskCanvas.getContext('2d', { willReadFrequently: true });
-  if (!mctx) return { polys: [newPoly], inverted: newInverted };
+  if (!mctx) return { polys: existingPolys, inverted: existingInverted };
 
-  mctx.clearRect(0, 0, mw, mh);
   mctx.save();
   mctx.scale(scale, scale);
+  mctx.translate(-left, -top);
+  if (keepExisting) {
+    traceSelectionPath(mctx, existingPolys, existingInverted, canvasWidth, canvasHeight);
+    mctx.fill('evenodd');
+  }
 
-  // 1. Paint existing selection
-  mctx.fillStyle = '#ffffff';
-  mctx.globalCompositeOperation = 'source-over';
-  traceSelectionPath(mctx, existingPolys, existingInverted, canvasWidth, canvasHeight);
-  mctx.fill('evenodd');
-
-  // 2. Apply boolean Add (Shift) or Subtract (Alt)
-  mctx.globalCompositeOperation = mode === 'add' ? 'source-over' : 'destination-out';
-  traceSelectionPath(mctx, [newPoly], newInverted, canvasWidth, canvasHeight);
-  mctx.fill('evenodd');
+  // An exterior is the complement of the entire union. Intersect the base
+  // with the union for Alt, or add its complement for Shift.
+  const exterior = newInverted && copies.length > 0;
+  if (exterior && keepExisting) {
+    const union = document.createElement('canvas');
+    union.width = mw;
+    union.height = mh;
+    const ctx = union.getContext('2d');
+    if (!ctx) return { polys: existingPolys, inverted: existingInverted };
+    ctx.scale(scale, scale);
+    if (mode === 'add') {
+      ctx.fillRect(0, 0, canvasWidth, canvasHeight);
+      ctx.globalCompositeOperation = 'destination-out';
+    }
+    for (const contour of contours) {
+      traceSelectionPath(ctx, [contour], false, canvasWidth, canvasHeight);
+      ctx.fill('evenodd');
+    }
+    mctx.resetTransform();
+    if (mode === 'subtract') mctx.globalCompositeOperation = 'destination-in';
+    mctx.drawImage(union, 0, 0);
+    union.width = 0;
+  } else {
+    // Separate fills avoid even-odd cancellation between overlapping copies.
+    mctx.globalCompositeOperation = mode === 'subtract' ? 'destination-out' : 'source-over';
+    for (const contour of contours) {
+      traceSelectionPath(mctx, [contour], newInverted && !exterior, canvasWidth, canvasHeight);
+      mctx.fill('evenodd');
+    }
+  }
   mctx.restore();
 
   const imgData = mctx.getImageData(0, 0, mw, mh).data;
@@ -159,5 +225,36 @@ export function combineSelections(
   }
 
   const loops = extractAllMaskContours(mask, mw, mh, invScale);
-  return { polys: loops, inverted: false };
+  if (left || top) {
+    for (const loop of loops) {
+      for (const point of loop) {
+        point.x += left;
+        point.y += top;
+      }
+    }
+  }
+  return { polys: loops, inverted: exterior && !keepExisting && loops.length > 0 };
+}
+
+function side(a: Point, b: Point, p: Point) {
+  return (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x);
+}
+
+// Corner containment alone misses thin crossings and islands enclosed by the image.
+export function selectionIntersectsImage(selection: SelectionResult, quad: Point[]): boolean {
+  const { polys, inverted } = selection;
+  if (quad.some(p => isPointInSelection(p, polys, inverted))) return true;
+  for (const poly of polys) {
+    let a = poly[poly.length - 1];
+    for (const b of poly) {
+      if (isPointInSinglePoly(b, quad)) return true;
+      let c = quad[quad.length - 1];
+      for (const d of quad) {
+        if (side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0) return true;
+        c = d;
+      }
+      a = b;
+    }
+  }
+  return false;
 }

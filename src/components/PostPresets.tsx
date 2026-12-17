@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { Trash2 } from 'lucide-react';
-import { useHarmonyStore } from '../store/useHarmonyStore';
 import type { PostProcessSettings } from '../types/harmony';
 import { DEFAULT_POST_PROCESS } from '../utils/postProcessUtils';
 import './PostPresets.css';
@@ -24,9 +23,10 @@ function readPresets(): Preset[] {
   }
 }
 
-export function PostPresets() {
-  const postProcess = useHarmonyStore(s => s.postProcess);
-  const setPostProcess = useHarmonyStore(s => s.setPostProcess);
+export function PostPresets({postProcess, setPostProcess}: {
+  postProcess: PostProcessSettings;
+  setPostProcess: (value: PostProcessSettings) => void;
+}) {
   const [presets, setPresets] = useState(readPresets);
   const [selected, setSelected] = useState('');
   const [draft, setDraft] = useState('');

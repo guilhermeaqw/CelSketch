@@ -1,3 +1,4 @@
+import { commitLassoFill, fillPaths, smartUnion } from './fillSymmetry';
 import type { useStrokeSession } from './useStrokeSession';
 import type { useStageScene } from './useStageScene';
 import type { useStageSelection } from './useStageSelection';
@@ -8,19 +9,19 @@ import { getCachedImage } from '../../utils/layerResolver';
 
 export function finishStageFill(
   scene: Pick<ReturnType<typeof useStageScene>,
-    'captureTimelapseStep' | 'encloseMode' | 'layers' | 'activeLayerId' | 'bucketReference' |
+    'symmetryMode' | 'symmetrySettings' | 'captureTimelapseStep' | 'encloseMode' | 'layers' | 'activeLayerId' | 'bucketReference' |
     'currentFrame' | 'canvasWidth' | 'canvasHeight' | 'activeColor' | 'bucketTolerance' |
     'bucketExpand' | 'bucketCloseGap' | 'encloseBridgeLines' | 'encloseAutoRescueGap' |
     'pushRecentColor' | 'addStroke' | 'activeArtLayer' | 'activeSwatch' | 'brushOpacity' | 'bucketBehind'>,
   gesture: Pick<ReturnType<typeof useStrokeSession>, 'enclosePointsRef' | 'encloseActiveRef' | 'setIsDrawing'>,
   selection: Pick<ReturnType<typeof useStageSelection>, 'lassoClosed' | 'selectionPolys' | 'lassoInverted' |
-    'freeLasso' | 'setLassoPoints' | 'setLassoClosed'>,
+    'freeLasso' | 'setLassoPoints'>,
   surfaces: Pick<ReturnType<typeof useStageSurfaces>, 'layerBitmapCacheRef' | 'scheduleLivePaint'>,
   showFillToast: ReturnType<typeof useStageFeedback>['showFillToast'],
   mode: 'enclosefill' | 'lassofill'
 ) {
   const { enclosePointsRef, encloseActiveRef, setIsDrawing } = gesture;
-  const { lassoClosed, selectionPolys, lassoInverted, freeLasso, setLassoPoints, setLassoClosed } = selection;
+  const { lassoClosed, selectionPolys, lassoInverted, freeLasso, setLassoPoints } = selection;
   const { layerBitmapCacheRef, scheduleLivePaint } = surfaces;
   const {
     captureTimelapseStep,
@@ -50,7 +51,7 @@ export function finishStageFill(
     encloseActiveRef.current = false;
     setIsDrawing(false);
     if (poly.length >= 1) {
-      const outcome =
+      void smartUnion(fillPaths(poly, scene), path =>
         encloseMode === 'brush' || poly.length < 3
           ? performSmartBrushFill(
               layers,
@@ -59,7 +60,7 @@ export function finishStageFill(
               currentFrame,
               canvasWidth,
               canvasHeight,
-              poly,
+              path,
               activeColor,
               bucketTolerance,
               bucketExpand,
@@ -74,7 +75,7 @@ export function finishStageFill(
             currentFrame,
             canvasWidth,
             canvasHeight,
-            poly,
+            path,
             activeColor,
             bucketTolerance,
             bucketExpand,
@@ -83,40 +84,43 @@ export function finishStageFill(
             lassoClosed && selectionPolys.length > 0 ? selectionPolys : null,
             lassoInverted,
             encloseAutoRescueGap
+          ), outcome => {
+        if (outcome.fill) {
+          const fillRes = outcome.fill;
+          const applied = addStroke(
+            {
+              id: `st-enclose-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+              tool: 'image',
+              artLayer: activeArtLayer,
+              swatchId: activeSwatch.id,
+              color: activeColor,
+              size: 1,
+              opacity: brushOpacity,
+              smoothing: 0,
+              points: [{ x: fillRes.x, y: fillRes.y }],
+              imageDataUrl: fillRes.dataUrl,
+              imageX: fillRes.x,
+              imageY: fillRes.y,
+              imageW: fillRes.w,
+              imageH: fillRes.h
+            },
+            bucketBehind
           );
-      if (outcome.fill) {
-        const fillRes = outcome.fill;
-        getCachedImage(fillRes.dataUrl);
-        for (const key of Array.from(layerBitmapCacheRef.current.keys())) {
-          if (key.startsWith(`${activeLayerId}:`)) {
-            layerBitmapCacheRef.current.delete(key);
+          if (applied !== false) {
+            getCachedImage(fillRes.dataUrl);
+            for (const key of Array.from(layerBitmapCacheRef.current.keys())) {
+              if (key.startsWith(`${activeLayerId}:`)) {
+                layerBitmapCacheRef.current.delete(key);
+              }
+            }
+            pushRecentColor(activeColor);
+            captureTimelapseStep();
+            showFillToast(outcome.message, true);
           }
+        } else {
+          showFillToast(outcome.message, false);
         }
-        pushRecentColor(activeColor);
-        addStroke(
-          {
-            id: `st-enclose-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-            tool: 'image',
-            artLayer: activeArtLayer,
-            swatchId: activeSwatch.id,
-            color: activeColor,
-            size: 1,
-            opacity: brushOpacity,
-            smoothing: 0,
-            points: [{ x: fillRes.x, y: fillRes.y }],
-            imageDataUrl: fillRes.dataUrl,
-            imageX: fillRes.x,
-            imageY: fillRes.y,
-            imageW: fillRes.w,
-            imageH: fillRes.h
-          },
-          bucketBehind
-        );
-        captureTimelapseStep();
-        showFillToast(outcome.message, true);
-      } else {
-        showFillToast(outcome.message, false);
-      }
+      }, () => showFillToast('Preenchimento cancelado.', false));
     }
     scheduleLivePaint();
     return;
@@ -124,22 +128,6 @@ export function finishStageFill(
   const polygon = freeLasso.current ?? [];
   freeLasso.current = null;
   setIsDrawing(false);
-  if (polygon.length >= 3) {
-    pushRecentColor(activeColor);
-    addStroke({
-      id: `st-lfill-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      tool: 'fill',
-      artLayer: activeArtLayer,
-      swatchId: activeSwatch.id,
-      color: activeColor,
-      size: 1,
-      opacity: brushOpacity,
-      smoothing: 0,
-      points: polygon.map((p) => ({ x: p.x, y: p.y })),
-      filled: true
-    });
-    captureTimelapseStep();
-  }
+  commitLassoFill(scene, polygon, lassoClosed ? selectionPolys : undefined, lassoInverted);
   setLassoPoints([]);
-  setLassoClosed(false);
 }

@@ -34,6 +34,7 @@ export class PostRegion {
     this.work = expand(out,margin);
     gl.enable(gl.SCISSOR_TEST);
     this.set(gl,w,h);
+    return dirty;
   }
 
   set(gl: WebGL2RenderingContext, w:number, h:number, half=false, final=false) {

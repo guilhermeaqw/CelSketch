@@ -1,3 +1,5 @@
+import { getInterpolatedLayerTransform } from '../utils/layerResolver';
+import { PostOpacity, useOpacityDrag } from './PostOpacity';
 import { useLayerReveal } from './layerReveal';
 import { useLayerRow } from './useLayerRow';
 import { layerClips } from './layerClips';
@@ -21,6 +23,7 @@ const blendModes = {
 };
 
 export const IllustrationShelf = memo(function IllustrationShelf() {
+  const opacityDrag = useOpacityDrag();
   const listRef = useRef<HTMLDivElement>(null);
   useLayerReveal(listRef);
   const layers = usePanelLayers('layers');
@@ -38,6 +41,9 @@ export const IllustrationShelf = memo(function IllustrationShelf() {
   const names = useMemo(()=>new Map(layers.map(l=>[l.id,l.name])),[layers]);
   const selectedSet = useMemo(()=>new Set(selectedIds),[selectedIds]);
   const selected = layers.filter(l=>selectedSet.has(l.id) || l.id===activeId);
+  const animated = selected.some(l => l.keyframes);
+  const frame = useHarmonyStore(s => animated ? s.currentFrame : 1);
+  const opacity = active ? getInterpolatedLayerTransform(active, frame).opacity : 0;
   const [size,setSize] = useState(()=>Number(localStorage.getItem(sizeKey)??1));
 
   // Preserve mounted thumbnails across disclosure in bounded lists. Large
@@ -75,16 +81,16 @@ export const IllustrationShelf = memo(function IllustrationShelf() {
       {active && <LayerMenu adjust={setAdjustId} active={active} selected={selected} size={size} resize={n=>{setSize(n);localStorage.setItem(sizeKey,String(n));}}/>}
     </div></header>
     {active && <div className="layer-properties" role="group" aria-label={`Propriedades de ${active.name}`}>
-      <select aria-label="Modo de mesclagem" disabled={!drawing} value={selected.every(l=>(l.blendMode||'source-over')===(active.blendMode||'source-over')) ? active.blendMode || 'source-over' : 'mixed'} onChange={e=>editLayers(selected.map(l=>l.id),{blendMode:e.target.value as GlobalCompositeOperation})}>
+      {!active.postProcess && <select aria-label="Modo de mesclagem" disabled={!drawing} value={selected.every(l=>(l.blendMode||'source-over')===(active.blendMode||'source-over')) ? active.blendMode || 'source-over' : 'mixed'} onChange={e=>editLayers(selected.map(l=>l.id),{blendMode:e.target.value as GlobalCompositeOperation})}>
         {selected.length>1 && <option value="mixed" disabled>Vários</option>}
         {Object.entries(blendModes).map(([id,name])=><option key={id} value={id}>{name}</option>)}
-      </select>
-      <label className="layer-opacity" title="Opacidade da camada">
-        <input aria-label="Opacidade da camada" type="range" style={{'--layer-level':Math.round(active.opacity*100)+'%'} as CSSProperties} min={0} max={100}
-          disabled={selected.some(l=>l.type==='camera')} value={Math.round(active.opacity*100)}
-          onChange={e=>actions.setSelectedLayersOpacity(+e.target.value/100)}/>
-        <output>{selected.every(l=>l.opacity===active.opacity)?Math.round(active.opacity*100)+'%':'—'}</output>
-      </label>
+      </select>}
+      {active.postProcess && selected.length <= 1 ? <PostOpacity layer={active}/> : <label className="layer-opacity" title="Opacidade da camada">
+        <input aria-label="Opacidade da camada" type="range" style={{'--layer-level':Math.round(opacity*100)+'%'} as CSSProperties} min={0} max={100}
+          disabled={selected.some(l=>l.type==='camera')} value={Math.round(opacity*100)}
+          {...opacityDrag}/>
+        <output>{selected.every(l=>getInterpolatedLayerTransform(l, frame).opacity===opacity)?Math.round(opacity*100)+'%':'—'}</output>
+      </label>}
     </div>}
     {canSelect && hasSelection && <div role="group" aria-label="Tamanho da seleção" style={{display:'flex',alignItems:'center',gap:6,fontSize:12}}>
       <span>Seleção</span>

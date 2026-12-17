@@ -25,7 +25,10 @@ export function presentProjection(
     ctx.globalCompositeOperation = 'source-over'
     ctx.filter = 'none'
     ctx.shadowColor = 'transparent'
-    ctx.clearRect(0, 0, width, height)
+    // Opaque hex paper replaces every pixel. Other CSS colors may blend.
+    if (paper === null || !/^#(?:[a-f\d]{3}|[a-f\d]{6})$/i.test(paper)) {
+      ctx.clearRect(0, 0, width, height)
+    }
 
     if (paper !== null) {
       ctx.fillStyle = paper

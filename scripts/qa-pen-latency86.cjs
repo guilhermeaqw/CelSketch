@@ -1,4 +1,6 @@
-// node scripts/qa-pen-latency86.cjs [--layers=502]
+// node scripts/qa-pen-latency86.cjs [--layers=502] [--long] [--rounds=N]
+// --post enables vignette 25. --navigator opens the Navigator panel.
+// --matrix runs all four combinations in separate Electron profiles.
 // QA_APP_ROOT may select another asar or extracted build for comparison.
 'use strict';
 const assert = require('node:assert/strict');
@@ -11,10 +13,47 @@ process.env.QA_APP_ROOT = root;
 if (!process.argv.some(a => a.startsWith('--layers='))) process.argv.push('--layers=502');
 const layers = Number(process.argv.find(a => a.startsWith('--layers=')).slice(9));
 const { launch, electronMain, targets } = require('./qa-graphics83.cjs');
-const rounds = 20;
+// launch forwards layers and environment, but not custom switches.
+const flag = name => process.argv.includes('--' + name);
+const config = process.versions.electron ? JSON.parse(process.env.QA_PEN_CONFIG) : {
+  moves: flag('long') ? 240 : 24,
+  rounds: Number(process.argv.find(a => a.startsWith('--rounds='))?.slice(9) ?? (flag('long') ? 5 : 20)),
+  post: flag('post'), navigator: flag('navigator')
+};
+const { rounds, moves } = config;
+assert.ok(Number.isInteger(rounds) && rounds >= 1 && rounds <= 50, 'Expected 1–50 rounds');
+
+async function configure({ post, navigator }) {
+  const find = (selector, label) => [...document.querySelectorAll(selector)]
+    .find(el => (el.firstElementChild || el).textContent.trim() === label);
+  async function click(button) {
+    button.click();
+    await new Promise(requestAnimationFrame);
+  }
+  const filters = find('.menu-btn', 'Filtros');
+  await click(filters);
+  await click(find('.dropdown-item', 'Efeitos'));
+  const status = find('.dropdown-item', 'Pós-produção').lastElementChild.textContent.trim();
+  if (status !== (post ? 'Ativa' : '')) throw Error('Unexpected post status: ' + status);
+  await click(filters);
+  const view = document.querySelector('[data-action="view"]');
+  await click(view);
+  await click(find('.dropdown-item', 'Painéis'));
+  const toggle = document.querySelector('[data-panel-toggle="navigator"]');
+  if (toggle.getAttribute('aria-checked') !== String(navigator)) await click(toggle);
+  if (toggle.getAttribute('aria-checked') !== String(navigator)) throw Error('Navigator toggle failed');
+  await click(view);
+  const deadline = performance.now() + 15000;
+  while (true) {
+    const nav = document.querySelector('.panel-navigator canvas');
+    if (navigator ? nav?.offsetWidth && nav.getAttribute('aria-busy') === 'false' : !nav) return;
+    if (performance.now() > deadline) throw Error('Navigator not ready');
+    await new Promise(r => setTimeout(r, 80));
+  }
+}
 
 // Executed entirely in the renderer. No IPC or pixel readback during timing.
-async function benchmark() {
+async function benchmark(moves) {
   const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
   const frame = () => new Promise(requestAnimationFrame);
   const canvas = document.querySelector('[data-drawing-canvas]');
@@ -40,28 +79,36 @@ async function benchmark() {
       const event = new PointerEvent(type, {
         pointerId: 91, pointerType: 'pen', isPrimary: true, bubbles: true, cancelable: true,
         buttons: up ? 0 : erase ? 32 : 1, button: type === 'pointermove' ? -1 : erase ? 5 : 0,
-        pressure: up ? 0 : .8, clientX: x - 36 + 3*i, clientY: y
+        pressure: up ? 0 : .8, clientX: x - 36 + 3 * (24 - Math.abs(24 - i % 48)), clientY: y
       });
       canvas.dispatchEvent(event);
     }
+    let previous;
     async function timed(type, i) {
+      const sample = {};
       const start = performance.now();
+      if (type === 'pointermove') sample.gap = start - previous;
+      previous = start;
       send(type, i);
-      const dispatch = performance.now() - start;
+      sample.dispatch = performance.now() - start;
       // Two rAF callbacks give the editor a paint opportunity, not a display timestamp.
       await frame();
       await frame();
-      return { dispatch, raf2: performance.now() - start };
+      sample.raf2 = performance.now() - start;
+      return sample;
     }
     await sleep(60);
     const pointerdown = await timed('pointerdown', 0);
-    for (let i = 1; i <= 24; i++) {
+    const pending = [];
+    for (let i = 1; i <= moves; i++) {
       await sleep(8);
-      send('pointermove', i);
+      // Keep injecting while earlier samples wait for paint opportunities.
+      pending.push(timed('pointermove', i));
     }
-    const pointerup = await timed('pointerup', 24);
+    const pointerup = await timed('pointerup', moves);
+    const pointermove = await Promise.all(pending);
     await sleep(100);
-    return { pointerdown, pointerup, pixels: changed() };
+    return { pointerdown, pointermove, pointerup, pixels: changed() };
   }
   window.qaPair = async () => {
     const before = changed();
@@ -72,12 +119,37 @@ async function benchmark() {
   return { width: canvas.width, height: canvas.height, x, y };
 }
 
-function stats(values) {
-  assert.equal(values.length, rounds);
-  assert.ok(values.every(v => Number.isFinite(v) && v >= 0));
-  values.sort((a,b) => a-b);
-  const quantile = p => +values[Math.ceil(values.length*p)-1].toFixed(2);
-  return { p50: quantile(.5), p95: quantile(.95), max: quantile(1) };
+function stats(samples, key) {
+  const values = samples.map(({ event, round, move }) => ({ ms: event[key], round, move }));
+  assert.ok(values.length && values.every(v => Number.isFinite(v.ms) && v.ms >= 0), key);
+  const rounded = ms => +ms.toFixed(2);
+  const first = rounded(values[0].ms);
+  values.sort((a, b) => a.ms - b.ms);
+  const quantile = p => rounded(values[Math.ceil(values.length * p) - 1].ms);
+  const worst = values.slice(-3).reverse().map(v => ({ ...v, ms: rounded(v.ms) }));
+  return { count: values.length, first, p50: quantile(.5), p95: quantile(.95), max: quantile(1), worst };
+}
+
+function summarize(pairs, startRound) {
+  const ms = {};
+  for (const tool of ['brush', 'eraser']) {
+    const events = ms[tool] = {};
+    for (const type of ['pointerdown', 'pointermove', 'pointerup']) {
+      const moving = type === 'pointermove';
+      const samples = pairs.flatMap((pair, index) => {
+        const data = pair[tool][type];
+        const list = moving ? data : [data];
+        assert.equal(list.length, moving ? moves : 1);
+        return list.map((event, i) => ({ event, round: startRound + index, move: moving ? i + 1 : undefined }));
+      });
+      events[type] = { dispatch: stats(samples, 'dispatch'), raf2: stats(samples, 'raf2') };
+      if (moving) {
+        // Down waits two frames, so exclude down-to-first from inter-move gaps.
+        events[type].gap = stats(samples.filter(s => s.move > 1), 'gap');
+      }
+    }
+  }
+  return ms;
 }
 
 async function exercise(app, win) {
@@ -98,39 +170,47 @@ async function exercise(app, win) {
     assert.ok(Date.now() < deadline, 'Missing 4K targets or layers');
     await new Promise(r => setTimeout(r, 120));
   }
+  await js('(' + configure + ')(' + JSON.stringify(config) + ')');
   await new Promise(r => setTimeout(r, 1500));
-  const stage = await js('(' + benchmark + ')()');
-  console.log(JSON.stringify({ root, layers, stage, electron: process.versions.electron,
+  const stage = await js('(' + benchmark + ')(' + moves + ')');
+  console.log(JSON.stringify({ root, layers, config, stage, electron: process.versions.electron,
     acceleration: app.getGPUFeatureStatus() }));
   const pairs = [];
+  let firstPair;
   for (let i = 0; i <= rounds; i++) {
     const pair = await js('window.qaPair()');
-    console.log(JSON.stringify({ round: i, ...pair }));
+    const ms = summarize([pair], i);
+    if (!i) firstPair = ms;
+    const compact = tool => ({ ...pair[tool], pointermove: ms[tool].pointermove });
+    console.log(JSON.stringify({ config, round: i, before: pair.before,
+      brush: compact('brush'), eraser: compact('eraser') }));
     assert.deepEqual(errors, []);
     assert.ok(pair.brush.pixels > pair.before && pair.eraser.pixels < pair.brush.pixels,
       'Expected brush to add ink and stylus eraser to remove it');
     if (i) pairs.push(pair);
   }
-  const ms = {};
-  for (const tool of ['brush', 'eraser']) {
-    ms[tool] = {};
-    for (const event of ['pointerdown', 'pointerup']) {
-      const samples = pairs.map(pair => pair[tool][event]);
-      ms[tool][event] = {
-        dispatch: stats(samples.map(s => s.dispatch)),
-        raf2: stats(samples.map(s => s.raf2))
-      };
-    }
+  console.log(JSON.stringify({ result: 'PASS', layers, rounds, config, warmupPairs: 1,
+    firstPair, ms: summarize(pairs, 1) }));
+}
+
+async function main() {
+  if (!flag('fixture-only') && fs.statSync(root).isFile()) {
+    const sha256 = crypto.createHash('sha256').update(fs.readFileSync(root)).digest('hex');
+    console.log(JSON.stringify({ sha256 }));
   }
-  console.log(JSON.stringify({ result: 'PASS', layers, rounds, warmupPairs: 1, ms }));
+  const scenarios = flag('matrix')
+    ? [false, true].flatMap(post => [false, true].map(navigator => ({ ...config, post, navigator })))
+    : [config];
+  for (const scenario of scenarios) {
+    // selectionBytes reads --post directly in the Node parent.
+    process.argv = process.argv.filter(a => a !== '--post');
+    if (scenario.post) process.argv.push('--post');
+    process.env.QA_PEN_CONFIG = JSON.stringify(scenario);
+    console.log(JSON.stringify({ scenario }));
+    await launch(__filename);
+    if (process.exitCode) break;
+  }
 }
 
 if (process.versions.electron) electronMain(exercise);
-else {
-  if (fs.statSync(root).isFile()) {
-    const sha256 = crypto.createHash('sha256').update(fs.readFileSync(root)).digest('hex');
-    console.log(JSON.stringify({ sha256 }));
-
-  }
-  launch(__filename).catch(error => { console.error(error); process.exitCode = 1; });
-}
+else main().catch(error => { console.error(error); process.exitCode = 1; });

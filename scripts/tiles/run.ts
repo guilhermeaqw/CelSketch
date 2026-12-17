@@ -3,6 +3,7 @@ import { presentProjection } from '../../src/tiles/presentation';
 import { renderFrameToCanvas } from '../../src/utils/frameRenderer';
 import { fixture, mark } from './fixture';
 import { canvas, navigator, reference } from './reference';
+import { verifyRetention } from './retention';
 
 function summary(times:number[]) {
   if (!times.length) return [];
@@ -135,7 +136,7 @@ function verify(size:number,w=769,h=437){
 }
 
 export async function run(mode:string,size:number,only=0,preview="auto"){
-  if(mode==='verify') return {small:verify(size),large:verify(size,2113,1433)};
+  if(mode==='verify') return {small:verify(size),large:verify(size,2113,1433),retention:verifyRetention(size)};
   const cases=[];
   for(const [w,h,n] of [[960,540,1],[1920,1080,502],[3840,2160,31],[960,540,1502]]){
     if(only && n!==only) continue;

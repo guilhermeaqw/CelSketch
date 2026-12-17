@@ -67,8 +67,8 @@ export function paintWithPostProjection(paint:typeof paintStageScene, ...args:Pa
       observed.add(canvas);
     }
     entries.set(canvas,{key,result});
-    if (args[6]===false && !scene.lightTable && !scene.cameraViewMode && !scene.transparentPaper &&
-        canvas.width*canvas.height<=1920*1080 && scene.layers.every(l=>bandAssetsReady(l,scene.currentFrame))) {
+    if (args[6]===false && !scene.lightTable && !scene.cameraViewMode &&
+        scene.layers.every(l=>bandAssetsReady(l,scene.currentFrame))) {
       const {activeSceneId,layers,currentFrame,canvasWidth,canvasHeight,postProcess}=scene;
       clean.set(canvas,{activeSceneId,layers,currentFrame,canvasWidth,canvasHeight,postProcess});
     }

@@ -11,10 +11,18 @@ app.setPath('userData', profile);
 app.setPath('sessionData', profile);
 const cycles=Number(process.env.QA_CYCLES || 3);
 if(!Number.isInteger(cycles)||cycles<1||cycles>500)throw Error('Invalid QA_CYCLES');
-setTimeout(() => { console.error('Navigator session timed out'); app.exit(2); }, 30000 + cycles * 2000);
+let peak = 0, samples = 0;
+// Two scene changes and two comparison transitions per cycle, each with its own 4s wait.
+setTimeout(() => {
+  console.error('Navigator session timed out', { cycles, samples, rendererPeakKiB: peak });
+  app.exit(2);
+}, 60000 + cycles * 16000);
 
 app.whenReady().then(async () => {
-  const win = new BrowserWindow({ show: false, webPreferences: {
+  // Exercise foreground frame scheduling without taking focus or showing test artwork.
+  const foreground = process.env.QA_FOREGROUND === '1';
+  const win = new BrowserWindow({ show: foreground, focusable: false, skipTaskbar: true,
+    opacity: foreground ? 0 : 1, webPreferences: {
     partition: 'navigator-test', backgroundThrottling: false
   } });
   // A private origin supports the real store's localStorage without loading the app.
@@ -38,18 +46,46 @@ app.whenReady().then(async () => {
     define: { 'process.env.NODE_ENV': '"production"' }
   });
   const code = ext => outputFiles.find(file => file.path.endsWith(ext)).text;
-  const result = await win.webContents.executeJavaScript(`
+  await win.webContents.executeJavaScript(`
     document.head.appendChild(document.createElement('style')).textContent =
       ${JSON.stringify(code('.css'))};
     ${code('.js')}
-    window.exercise(${cycles}).catch(error => String(error.stack || error))
+    void 0;
   `);
-  if (result !== true) throw new Error(result);
-  console.log('PASS Navigator: animated mask, alpha, rotated viewport, playback, scene switches');
+  const pid = win.webContents.getOSProcessId();
+  const memory = () => app.getAppMetrics().find(m => m.pid === pid)?.memory.workingSetSize;
+  const start = memory();
+  if (!Number.isFinite(start)) throw Error('Renderer working set unavailable');
+  peak = start;
+  const timer = setInterval(() => {
+    const current = memory();
+    if (Number.isFinite(current)) {
+      samples++;
+      peak = Math.max(peak, current);
+    }
+  }, 100);
+  try {
+    const result = await win.webContents.executeJavaScript(
+      `window.exercise(${cycles}).catch(error => String(error.stack || error))`
+    );
+    if (typeof result === 'string') throw Error(result);
+    const end = memory();
+    await new Promise(resolve => setTimeout(resolve, 2000));
+    const idle = memory();
+    if (!samples || ![end,idle].every(Number.isFinite)) throw Error('Incomplete memory samples');
+    const mib = kb => +(kb / 1024).toFixed(2);
+    console.log('PASS Navigator', JSON.stringify({ cycles, foreground, ...result, samples,
+      rendererWorkingSetMiB: { start: mib(start), peak: mib(Math.max(peak,end,idle)),
+        unmounted: mib(end), idle2s: mib(idle), delta: mib(idle-start) }
+    }));
+  } finally {
+    clearInterval(timer);
+  }
   app.exit(0);
 }).catch(error => { console.error(error); app.exit(1); });
 
 async function exercise(cycles) {
+  const started = performance.now();
   const state = store.getState;
   const root = createRoot(document.querySelector('main'));
   const fill = (color, w, h) => ({
@@ -149,32 +185,58 @@ async function exercise(cycles) {
   const base = {...ink, id:'paper', background:true, frames:{1:[fill('#f6ae62',768,384)]}};
   const top = {...ink, blendMode:'multiply', opacity:.8, frames:{1:[fill('#3377dd',380,270)]}};
   const post = {...state().postProcess, enabled:true, chromaticAberration:14, motionBlur:12, motionBlurAngle:0, vignette:35};
-  async function compare(label, layers, settings) {
+  function reference(layers, settings) {
     const full=document.createElement('canvas');
     renderFrameToCanvas(full,layers,1,768,384,'#ffffff',false,settings);
-    await wait(label,()=>{
+    let expected;
+    return () => {
       const c=canvas();
       if (c.width!==2*c.height) return 'waiting for resize';
-      const ref=Object.assign(document.createElement('canvas'),{width:c.width,height:c.height}).getContext('2d');
-      ref.imageSmoothingQuality='high';
-      ref.drawImage(full,0,0,c.width,c.height);
+      if (c.getAttribute('aria-busy') !== 'false') return 'preview pending';
       const pixels=ctx=>ctx.getImageData(0,0,c.width,c.height).data;
-      const a=pixels(ref), b=pixels(c.getContext('2d'));
+      if (!expected || expected.length !== c.width*c.height*4) {
+        const ref=Object.assign(document.createElement('canvas'),{width:c.width,height:c.height}).getContext('2d');
+        ref.imageSmoothingQuality='high';
+        ref.drawImage(full,0,0,c.width,c.height);
+        expected=pixels(ref);
+      }
+      const a=expected, b=pixels(c.getContext('2d'));
       const i=a.findIndex((v,i)=>Math.abs(v-b[i])>2);
       if(i>=0)return 'channel '+i+' expected '+a[i]+' got '+b[i];
-    });
+    };
   }
   const plain=[top,base];
   store.setState({layers:plain,postProcess:{...post,enabled:false}});
-  await compare('blend without effects',plain,null);
+  await wait('blend without effects',reference(plain,null));
   const fx=[{...top,effects:{blur:3,glow:9,glowColor:'#dc2477',dropShadow:true}},base];
   store.setState({layers:fx,postProcess:post});
-  await compare('effects before reduction',fx,post);
+  await wait('effects before reduction',reference(fx,post));
+  const masked = [
+    { ...fx[0], maskLayerId: 'clip' },
+    { ...ink, id: 'clip', visible: false, frames: { 1: [fill('#ffffff',220,180)] } },
+    base
+  ];
+  const original = reference(masked,null), processed = reference(masked,post);
+  store.setState({ layers: masked });
+  await wait('masked effects',processed);
   const owner=Symbol();
-  holdOriginal(owner);
-  await compare('original',fx,null);
-  releaseOriginal(owner);
-  await compare('restored effects',fx,post);
+  const delays = [];
+  for (let i = 0; i < cycles; i++) {
+    let t = performance.now();
+    holdOriginal(owner);
+    try {
+      await wait('original ' + i,original);
+      delays.push(performance.now()-t);
+    } finally {
+      t = performance.now();
+      releaseOriginal(owner);
+    }
+    await wait('restored effects ' + i,processed);
+    delays.push(performance.now()-t);
+  }
   root.unmount();
-  return true;
+  delays.sort((a,b) => a-b);
+  return { durationMs: Math.round(performance.now()-started), comparisons: delays.length,
+    comparisonP95Ms: Math.round(delays[Math.ceil(delays.length*.95)-1]),
+    comparisonMaxMs: Math.round(delays.at(-1)) };
 }

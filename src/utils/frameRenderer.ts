@@ -1,9 +1,8 @@
 import { rasterPreviewLayer } from './rasterPreviewLayer';
-import { applyAdjustment, beginAdjustmentStack, compositionOrder } from './adjustmentStack';
+import { applyAdjustment, applyScaledPost, beginAdjustmentStack, compositionOrder } from './adjustmentStack';
 import { applyTonalCurve } from './tonalCurve';
 import { DrawingLayer, PostProcessSettings, Stroke } from '../types/harmony';
 import { getEffectiveFrameStrokes, getInterpolatedLayerTransform, getLayerEffectiveOpacity, isLayerEffectivelyVisible } from './layerResolver';
-import { applyPostProcessToCanvas, hasActivePostProcess } from './postProcessUtils';
 import { applyCameraTransformToCtx, getActiveCameraLayer, getInterpolatedCamera } from './cameraUtils';
 import { renderStroke } from './strokePainter';
 import { lineSutImg, sketchSutImg, sketchPaperImg } from './brushSurfaces';
@@ -122,8 +121,6 @@ export function* frameSlices(
 
     const drawingStack = compositionOrder([...layers].reverse().filter(l => preview ? l.type !== 'camera' : l.type === 'drawing'));
     const scale = preview?.scale ?? 1;
-    const adjustment = (layer: DrawingLayer) => layer.effects?.blur && scale !== 1
-      ? {...layer,effects:{...layer.effects,blur:layer.effects.blur*scale}} : layer;
     if (!preview && !privateLayer && (scratchCanvases.layer?.width !== width || scratchCanvases.layer.height !== height)) {
       scratchOwner = undefined;
     }
@@ -218,7 +215,7 @@ export function* frameSlices(
       }
 
       if(layer.adjustment){
-        applyAdjustment(output,adjustment(layer),layers,frame,drawRawLayer);
+        applyAdjustment(output, layer, layers, frame, drawRawLayer, scale, bgColor === '#ffffff' || bgColor === '#fff' || bgColor === 'rgba(255,255,255,1)' ? bgColor : null);
         i=j-1;
         continue;
       }
@@ -241,7 +238,10 @@ export function* frameSlices(
           const drewBase = drawTransformedLayer(gctx, layer, 'source-over');
           if (drewBase) {
             for (const child of visibleChildren) {
-              if(child.adjustment){applyAdjustment(gctx,adjustment(child),layers,frame,drawRawLayer);continue}
+              if (child.adjustment) {
+                applyAdjustment(gctx, child, layers, frame, drawRawLayer, scale);
+                continue;
+              }
               const childBlend = child.blendMode || 'source-over';
               if (childBlend === 'source-over') {
                 drawTransformedLayer(gctx, child, 'source-atop');
@@ -278,14 +278,7 @@ export function* frameSlices(
     if (privateLayer) privateLayer.canvas.width = 0;
     if (privateOutput) privateOutput.canvas.width = 0;
   }
-  if (postProcess && hasActivePostProcess(postProcess)) {
-    const scale=preview?.scale ?? 1;
-    applyPostProcessToCanvas(canvas, scale===1 ? postProcess : {
-      ...postProcess, bloomRadius:(postProcess.bloomRadius || 14)*scale,
-      motionBlur:Math.min(28,postProcess.motionBlur)*scale,
-      chromaticAberration:Math.min(24,postProcess.chromaticAberration)*scale
-    });
-  }
+  applyScaledPost(canvas, postProcess, preview?.scale);
 }
 
 function isolatedOutput(width: number, height: number) {

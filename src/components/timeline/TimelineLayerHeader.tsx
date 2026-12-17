@@ -1,3 +1,6 @@
+import { getInterpolatedLayerTransform } from '../../utils/layerResolver';
+import { addPostLayer } from '../../store/postLayers';
+import { PostOpacity, useOpacityDrag } from '../PostOpacity';
 import { RULER_HEIGHT } from './TimelineRuler';
 import { Plus, SlidersHorizontal, FolderPlus, Copy, Layers, Trash2, Video } from 'lucide-react';
 import { TimelinePopover } from './TimelinePopover';
@@ -22,9 +25,11 @@ export function TimelineLayerHeader({
   layerColumnWidth, compact, layerCount, animation, layersVisible, toggleControls,
   createAdjustment, activeLayerId, activeLayer, selectedLayerIds
 }: LayerHeaderProps) {
+  const frame = useHarmonyStore(s => activeLayer?.keyframes ? s.currentFrame : 1);
+  const opacityDrag = useOpacityDrag();
   const {
     addLayer, addFolderLayer, addCameraLayer, duplicateLayer, mergeLayerDown, mergeSelectedLayers,
-    deleteSelectedLayers, toggleLayerClippingMask, setLayerBlendMode, setSelectedLayersOpacity
+    deleteSelectedLayers, toggleLayerClippingMask, setLayerBlendMode
   } = useHarmonyStore.getState();
 
   return (
@@ -63,6 +68,7 @@ export function TimelineLayerHeader({
         <button className="icon-btn" onClick={createAdjustment}>
           <SlidersHorizontal size={13} /> Nova camada de ajuste
         </button>
+        <button className="icon-btn" onClick={() => addPostLayer()}><SlidersHorizontal size={13}/> Pós-produção</button>
         <button className="icon-btn" onClick={() => addFolderLayer()} title="Nova Pasta de Layers">
           <FolderPlus size={13} /> Nova pasta
         </button>
@@ -105,6 +111,7 @@ export function TimelineLayerHeader({
               padding: '2px 6px'
             }}
           >
+            {activeLayer.postProcess && selectedLayerIds.length <= 1 ? <PostOpacity layer={activeLayer}/> : <>
             <select
               value={activeLayer.blendMode || 'source-over'}
               onChange={(e) =>
@@ -133,11 +140,11 @@ export function TimelineLayerHeader({
                 type="range"
                 min={0}
                 max={100}
-                value={Math.round(activeLayer.opacity * 100)}
-                onChange={(e) => setSelectedLayersOpacity(Number(e.target.value) / 100)}
+                value={Math.round(getInterpolatedLayerTransform(activeLayer, frame).opacity * 100)}
+                {...opacityDrag}
                 style={{ width: 48, accentColor: 'var(--accent-blue)' }}
               />
-            </label>
+            </label></>}
 
             {activeLayer.type === 'drawing' && (
               <button

@@ -31,6 +31,7 @@ function stepHistory(s: HarmonyState, undo: boolean): Partial<HarmonyState> {
   return {
     undoStack: undo ? s.undoStack.slice(0, -1) : pushHistory(s.undoStack, makeSnapshot(s)),
     redoStack: undo ? pushHistory(s.redoStack, makeSnapshot(s)) : s.redoStack.slice(0, -1),
+    postProcess: prev.postProcess ?? s.postProcess,
     study: prev.study,
     layers: prev.layers,
     activeLayerId: validActive,

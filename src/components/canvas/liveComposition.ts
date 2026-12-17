@@ -1,9 +1,8 @@
+import { DistantBand } from './distantBand.ts';
 import type { DrawingLayer } from '../../types/harmony';
-
 type PaintRange = (ctx: CanvasRenderingContext2D, start: number, end: number) => void;
 type Share = { layers: DrawingLayer[]; frame: number; ready: (layer: DrawingLayer, frame: number) => boolean };
 type Band = { revision?: object; shareable?: boolean; context: CanvasRenderingContext2D; ready: boolean };
-
 // Only a flat stack has no cross-band visibility, mask or clipping dependencies.
 function independent(layer: DrawingLayer) {
   return layer.type === 'drawing' && !layer.parentId && !layer.solo && !layer.adjustment &&
@@ -13,6 +12,10 @@ function independent(layer: DrawingLayer) {
 // Fixed documents can reuse static bands at native resolution across view changes.
 // Infinite canvases use screen space. The destination owns the paper and clip.
 export class LiveComposition {
+  private distant?: DistantBand;
+  constructor(options?: { experimentalDistantBand?: boolean }) {
+    if (options?.experimentalDistantBand) this.distant = new DistantBand();
+  }
   private bands: (Band | undefined)[] = [];
   private checkpointEnd = 0;
   private signature: unknown[] = [];
@@ -22,7 +25,6 @@ export class LiveComposition {
   private belowEnd=0;
   private belowStart=0;
   private previous:DrawingLayer[]=[];
-
   private shared?: Share;
   private ranges: { start:number; end:number; band:Band }[] = [];
 
@@ -41,6 +43,7 @@ export class LiveComposition {
   }
 
   clear() {
+    this.distant?.clear();
     this.shared = undefined;
     this.ranges.length = 0;
     for (const band of this.bands) {
@@ -100,6 +103,7 @@ export class LiveComposition {
     const sameView=signature.length===this.signature.length && signature.every((v,i)=>v===this.signature[i]);
     // CanvasStage keeps the immutable render order stable between pen samples.
     const repeat = sameView && sameOrder;
+    if (!repeat || !paper?.share) this.distant?.clear();
     // The adjustment canvas starts transparent. Its whole lower prefix can be
     // replayed verbatim, including blends and global effects. A mask can read
     // from the live layer, and a clipped active layer still needs its base.
@@ -282,7 +286,10 @@ export class LiveComposition {
       target.save();
       if (native && paper?.share && band.shareable) this.ranges.push({start,end,band});
       if(!native)target.resetTransform();
-      target.drawImage(canvas, 0, 0);
+      const spare = budget - (checkpoint ? 3 : Math.min(2, slots)) * width * height * 4;
+      const reduced = this.distant && native && repeat && !isolatedStack && paper.share && slot === 0 && start === 0 &&
+        band.shareable && band.revision && this.distant.draw(target, canvas, band.revision, spare);
+      if (!reduced) target.drawImage(canvas, 0, 0);
       target.restore();
     };
     drawBand(0, below.from, below.from + below.length);

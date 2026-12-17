@@ -1,3 +1,4 @@
+import { heldOrigin } from '../store/heldCel.ts';
 import { isDirectStrokeAppend } from '../store/historyBudget.ts';
 import type { Stroke } from '../types/harmony';
 
@@ -15,6 +16,17 @@ interface Bitmap {
 }
 
 export type LayerBitmapCache = Map<string, Bitmap>;
+
+function createBitmapCanvas(cache: LayerBitmapCache) {
+  const canvas = document.createElement('canvas');
+  // A recycled surface may now belong to another cel or a checkpoint.
+  canvas.addEventListener?.('contextrestored', () => {
+    for (const [key, entry] of cache) {
+      if (entry.canvas === canvas) cache.delete(key);
+    }
+  });
+  return canvas;
+}
 
 // Borrow the current bitmap synchronously. Never retain an evictable surface.
 const mounted = new Set<LayerBitmapCache>();
@@ -73,10 +85,22 @@ export function cachedLayer(
 ): HTMLCanvasElement {
   const tick=bitmapAccessTick(cache)+1;
   accesses.set(cache,tick);
-  const current = cache.get(key);
+  let current = cache.get(key);
   const valid = (entry: Bitmap | undefined): entry is Bitmap =>
     !!entry && entry.width === width && entry.height === height && entry.imgTick === imgTick;
   if (current) cache.delete(key);
+  const origin = !current && key.endsWith(':base') && heldOrigin(strokes);
+  if (origin) {
+    const prefix = key.slice(0,key.lastIndexOf(':',key.length-6)+1);
+    for (const [id, entry] of cache) {
+      if (!id.startsWith(prefix) || !id.endsWith(':base') || !valid(entry) ||
+          entry.strokesRef !== origin || entry.canvas.getContext('2d')?.isContextLost?.()) continue;
+      // Transfer ownership instead of allocating a second document-size canvas.
+      cache.delete(id);
+      current = entry;
+      break;
+    }
+  }
   if (valid(current) && current.strokesRef === strokes) {
     current.lastUse=tick;
     current.skips=0;
@@ -119,7 +143,7 @@ export function cachedLayer(
     return canvas;
   }
 
-  function prepare(canvas = document.createElement('canvas')) {
+  function prepare(canvas = createBitmapCanvas(cache)) {
     if (canvas.width !== width) canvas.width = width;
     if (canvas.height !== height) canvas.height = height;
     return canvas;
@@ -135,7 +159,7 @@ export function cachedLayer(
   const ctx = canvas.getContext('2d')!;
   const checkpointKey = key + ':history';
   const checkpoint = cache.get(checkpointKey);
-  const append = valid(current) && matchesPrefix(current.strokesRef, strokes);
+  const append = valid(current) && (current.strokesRef === origin || matchesPrefix(current.strokesRef, strokes));
   let start = append ? current!.strokesRef.length : 0;
   if (!append) {
     ctx.clearRect(0, 0, width, height);

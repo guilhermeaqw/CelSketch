@@ -40,7 +40,7 @@ test('post processing reuses only stable artwork and invalidates after overlays 
   assert.equal(copies,1);
 });
 
-test('post surface is borrowed only for the current opaque scene without onion frames',()=>{
+test('post surface is borrowed only for the current scene without onion frames',()=>{
   const {paintWithPostProjection,borrowPost,exposePost}=loaded.exports;
   const surface={width:100,height:80,getContext:()=>({}),addEventListener(){}};
   const scene={activeSceneId:'a',layers:[],canvasWidth:100,canvasHeight:80,currentFrame:1,postProcess:{enabled:true}};
@@ -52,6 +52,11 @@ test('post surface is borrowed only for the current opaque scene without onion f
   assert.equal(borrowPost(scene),surface);
   for (const change of [{activeSceneId:'b'},{currentFrame:2},{layers:[]},{postProcess:{enabled:true}}])
     assert.equal(borrowPost({...scene,...change}),undefined);
+  scene.transparentPaper=true;
+  scene.canvasWidth=surface.width=3840;
+  scene.canvasHeight=surface.height=2160;
+  draw(false);
+  assert.equal(borrowPost(scene),surface);
   scene.onionSkin=true;
   draw(true);
   assert.equal(borrowPost(scene),undefined);

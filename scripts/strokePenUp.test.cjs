@@ -83,3 +83,18 @@ test('changing the active ID or the layer order invalidates previous positions',
   e.addStroke(pen);
   assert.equal(e.state().undoStack.length, 3);
 });
+
+test('first erase on a held exposure keeps its source and undo snapshot intact',()=>{
+  const marks=Array.from({length:2000},(_,i)=>({...pen,id:'p'+i,
+    points:Array.from({length:100},(_,j)=>({x:i,y:j,pressure:.75}))}));
+  const old=layer('a',{holdFrames:true,frames:{1:marks}});
+  const e=editor([old],'a');
+  e.change({currentFrame:2});
+  e.addStroke({...pen,tool:'eraser'});
+  const {layers,undoStack}=e.state();
+  assert.equal(layers[0].frames[2].length,marks.length+1);
+  assert.equal(layers[0].frames[1],marks);
+  assert.equal(layers[0].frames[2][1000].points,marks[1000].points);
+  assert.notEqual(layers[0].frames[2][1000].id,marks[1000].id);
+  assert.equal(undoStack[0].layers[0].frames[2],undefined);
+});

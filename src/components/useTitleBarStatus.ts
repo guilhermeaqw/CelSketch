@@ -1,6 +1,6 @@
 import { useShallow } from 'zustand/react/shallow';
 import { useHarmonyStore } from '../store/useHarmonyStore';
-import { hasActivePostProcess } from '../utils/postProcessUtils';
+import { hasScenePost } from './ComparePost';
 import { countPendingTasks } from '../utils/notesUtils';
 
 export function useTitleBarStatus() {
@@ -18,7 +18,7 @@ export function useTitleBarStatus() {
       showSafeArea: s.showSafeArea,
       cameraViewMode: s.cameraViewMode,
       hasCameraLayer: s.layers.some((l) => l.type === 'camera' && l.visible),
-      postProcessActive: hasActivePostProcess(s.postProcess),
+      postProcessActive: hasScenePost(s),
       lightTable: s.lightTable,
       onionSkin: s.onionSkin,
       rotation: s.rotation,

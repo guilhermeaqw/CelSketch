@@ -11,6 +11,30 @@ type Row = {
   references: number;
 };
 
+// Cropped draws can round differently with two translucent layers over a third.
+function needsNativeBlend(rows: Row[], count: number) {
+  if (rows.length < 3) return false;
+  let paintedRows = 0, translucentRows = 0;
+  for (const { layer, bins } of rows) {
+    if (!layer.visible || !layer.opacity || !bins.size) continue;
+    paintedRows++;
+    if (layer.opacity < 1) translucentRows++;
+  }
+  if (paintedRows < 3 || translucentRows < 2) return false;
+  const painted = new Uint8Array(count), blends = new Uint8Array(count);
+  let budget = 4096; // Beyond this many layer/tile pairs keep native composition.
+  for (const { layer, bins } of rows) {
+    if (!layer.visible || !layer.opacity) continue;
+    for (const key of bins.keys()) {
+      if (--budget < 0) return true;
+      if (painted[key] < 3) painted[key]++;
+      if (layer.opacity < 1 && blends[key] < 2) blends[key]++;
+      if (painted[key] === 3 && blends[key] === 2) return true;
+    }
+  }
+  return false;
+}
+
 // Experimental. The caller owns the immutable document and must fall back on null.
 // The returned canvas is borrowed until the next update. No UI overlays belong here.
 export class TileProjection {
@@ -24,12 +48,10 @@ export class TileProjection {
     for (const c of this.bases.values()) c.width = 0;
     this.bases.clear();
   }
-
   private releaseScratch() {
     if (this.scratch) this.scratch.canvas.width = 0;
     this.scratch = undefined;
   }
-
   private beginBase(key: number, capacity: number) {
     const { width, height } = this.grid.rect(key);
     let tile: HTMLCanvasElement | undefined;
@@ -54,23 +76,19 @@ export class TileProjection {
     this.bases.set(key, tile);
     return context;
   }
-
   private invalid = false;
   stats = { tiles: 0, strokes: 0, references: 0 };
 
   constructor(private width: number, private height: number, size: number) {
     this.grid = new TileGrid(width, height, size);
   }
-
-  private surface(span?:number, output = false) {
+  private surface(span?: number) {
     const canvas = document.createElement('canvas');
     canvas.width = span ?? this.width;
     canvas.height = span ?? this.height;
     canvas.addEventListener('contextrestored', () => { this.invalid = true; });
-    // Keep large projections read-friendly when consumers sample the result.
-    // Leave the ink rasterizer on its original rendering backend.
-    const readable = output && this.width * this.height > 3_000_000;
-    return canvas.getContext('2d', readable ? { willReadFrequently: true } : undefined) ?? undefined;
+    // Match frameRenderer: forcing CPU readback changes 4K alpha rounding.
+    return canvas.getContext('2d') ?? undefined;
   }
 
   dispose() {
@@ -82,13 +100,19 @@ export class TileProjection {
     this.invalid = false;
     return null;
   }
-
-  private index(layer: DrawingLayer, frame: number, remaining: number): Row | null {
+  private index(layer: DrawingLayer, frame: number, remaining: number, old?: Row): Row | null {
     if (!supportsLayer(layer)) return null;
     const strokes = getEffectiveFrameStrokes(layer, frame);
-    const bins = new Map<number, Stroke[]>();
-    let references = 0;
-    for (const stroke of strokes) {
+    // Immutable prefix: share unchanged bins, copy only on the first write.
+    const prefix = old && old.strokes.length <= strokes.length &&
+      old.strokes.every((s,i) => s === strokes[i]) ? old : undefined;
+    let references = prefix?.references ?? 0;
+    if (references > remaining) return null;
+    if (prefix && strokes.length === prefix.strokes.length)
+      return { layer, strokes, bins: prefix.bins, references };
+    const bins = new Map<number, Stroke[]>(prefix?.bins);
+    for (let i = prefix?.strokes.length ?? 0; i < strokes.length; i++) {
+      const stroke = strokes[i];
       const bounds = strokeBounds(stroke);
       if (!bounds) return null;
       const keys = this.grid.keys(bounds);
@@ -97,6 +121,7 @@ export class TileProjection {
       for (const key of keys) {
         let bin = bins.get(key);
         if (!bin) bins.set(key, bin = []);
+        else if (bin === prefix?.bins.get(key)) bins.set(key, bin = bin.slice());
         bin.push(stroke);
       }
     }
@@ -119,7 +144,7 @@ export class TileProjection {
         if (this.stats.references > 100000) return this.dispose();
         continue;
       }
-      const row = layer && this.index(layer, frame, 100000 - this.stats.references);
+      const row = layer && this.index(layer, frame, 100000 - this.stats.references, old);
       if (layer && !row) return this.dispose();
       if (row) {
         this.stats.references += row.references;
@@ -130,35 +155,36 @@ export class TileProjection {
       if (old) for (const key of old.bins.keys()) if (!row?.bins.has(key)) { dirty.add(key); if (i) dirtyBase.add(key); }
       if (row) for (const [key, bin] of row.bins) {
         const previous = old?.bins.get(key);
+        if (sameStyle && bin === previous) continue;
         if (!sameStyle || previous?.length !== bin.length || !bin.every((s,j) => previous[j] === s)) { dirty.add(key); if (i) dirtyBase.add(key); }
       }
     }
-    const dst = this.output ??= this.surface(undefined, true);
+    const dst = this.output ??= this.surface();
     if (!dst || dst.isContextLost?.() || this.scratch?.isContextLost?.()) return this.dispose();
+    if (next.length === this.rows.length && next.every((row, i) => row === this.rows[i])) return dst.canvas;
     this.invalid = true;
     const prior = this.rows[0]?.strokes ?? [];
     const current = next[0]?.strokes ?? [];
-    const foreground = next[0]?.layer.visible && next[0].bins.size > 0;
-    // No backdrop survives a transition to a single layer.
+    const foreground = next[0]?.layer.visible && next[0].layer.opacity !== 0 && next[0].bins.size > 0;
     if (next.length <= 1) this.clearBases();
     let tmp = this.scratch;
     // Bound backing bytes as well as canvas count, within the existing total budget.
     const remainingBytes = 64 * 1024 ** 2 - this.width * this.height * 8;
     const cacheBytes = Math.min(2 * 1024 ** 2, remainingBytes);
     const capacity = Math.min(64, Math.floor(cacheBytes / (4 * this.grid.size ** 2)));
-    // Large papers use one padded block for all layer rasterization. Keep
-    // complete paths, translating by integer pixels only. Never resample ink.
     const pad = 16;
-    const dense = next.some(row=>row.strokes.length>=128);
-    const compact = !dense && this.width*this.height > 3_000_000 && this.grid.size <= 256;
+    const dense = next.some(({layer, strokes}) => layer.visible && layer.opacity > 0 && strokes.length >= 128);
+    const translucent = needsNativeBlend(next, this.grid.count);
+    const compact = !translucent && !dense && this.width*this.height > 3_000_000 && this.grid.size <= 256;
     const span = compact ? this.grid.size + 2*pad : undefined;
-    if (tmp && tmp.canvas.width !== (span ?? this.width)) {
+    if (tmp && (tmp.canvas.width !== (span ?? this.width) || tmp.canvas.height !== (span ?? this.height))) {
       this.releaseScratch();
       tmp=undefined;
     }
-    // A broad dirty region is cheaper to produce in layer order, retaining
-    // native document coordinates and exactly the renderer's coverage.
-    if (!compact && dirty.size>this.grid.count/4 && (dense || next.some(row=>row.strokes.some(stroke=>stroke.pressureMapping)))) {
+    // Replay broad edits and overlapping alpha in native layer order.
+    const broad = dirty.size > this.grid.count/4 &&
+      (dense || next.some(row=>row.strokes.some(stroke=>stroke.pressureMapping)));
+    if (!compact && (broad || (translucent && dirty.size))) {
       this.clearBases();
       tmp ??= this.scratch=this.surface();
       if(!tmp) return this.dispose();
@@ -195,9 +221,7 @@ export class TileProjection {
       if (!bare) dst.clearRect(x,y,w,h);
       const cached = this.bases.get(key);
       if (cached && !bare) dst.drawImage(cached,x,y);
-      // A cropped draw from the full output can pin its entire backing store
-      // across the next write. Build the cache from the same layer fragments
-      // instead. A bare tile has no replay here, so defer caching until then.
+      // Cache fragments directly to avoid pinning the entire output backing store.
       const cacheable = capacity > 0 && foreground && next[0].bins.has(key);
       // Once restored, an uncovered background already lives in the output.
       if (cached && !cacheable) {
@@ -211,7 +235,6 @@ export class TileProjection {
         if (!strokes || !layer.visible || !layer.opacity) continue;
         tmp ??= this.scratch = this.surface(span);
         if (!tmp || tmp.isContextLost?.()) return this.dispose();
-        // Preserve native path coordinates and antialiasing at tile boundaries.
         replay = true;
         if (compact) tmp.setTransform(1,0,0,1,pad-x,pad-y);
         tmp.clearRect(x,y,w,h);

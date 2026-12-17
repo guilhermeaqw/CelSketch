@@ -1,4 +1,5 @@
-import type {DrawingLayer} from '../types/harmony';
+import type {DrawingLayer, PostProcessSettings} from '../types/harmony';
+import {applyPostProcessToCanvas, hasActivePostProcess} from './postProcessUtils';
 import {getLayerEffectiveOpacity} from './layerResolver';
 import {applyTonalCurve} from './tonalCurve';
 
@@ -19,16 +20,42 @@ export function beginAdjustmentStack(target:CanvasRenderingContext2D,layers:Draw
   return prepare(stack??=document.createElement('canvas'),w,h);
 }
 
-export function applyAdjustment(ctx:CanvasRenderingContext2D,layer:DrawingLayer,layers:DrawingLayer[],frame:number,drawMask:(ctx:CanvasRenderingContext2D,source:DrawingLayer,op:GlobalCompositeOperation,asMask:boolean)=>unknown){
+export function applyScaledPost(canvas: HTMLCanvasElement, pp?: PostProcessSettings | null, scale = 1) {
+  if (!pp || !hasActivePostProcess(pp)) return;
+  applyPostProcessToCanvas(canvas, scale === 1 ? pp : {
+    ...pp,
+    bloomRadius: (pp.bloomRadius || 14) * scale,
+    motionBlur: Math.min(28, pp.motionBlur) * scale,
+    chromaticAberration: Math.min(24, pp.chromaticAberration) * scale
+  });
+}
+
+export function applyAdjustment(
+  ctx: CanvasRenderingContext2D, layer: DrawingLayer, layers: DrawingLayer[], frame: number,
+  drawMask: (ctx: CanvasRenderingContext2D, source: DrawingLayer, op: GlobalCompositeOperation, asMask: boolean) => unknown,
+  scale = 1, paper?: string | null
+){
   const e=layer.effects;
   const opacity=getLayerEffectiveOpacity(layer,layers,frame);
-  if(!opacity||!e||(!e.blur&&(e.curveMid??128)===128&&!e.curvePoints?.length))return;
+  const post = layer.adjustment ? layer.postProcess : undefined;
+  const tonal = e && (e.blur || (e.curveMid ?? 128) !== 128 || e.curvePoints?.length);
+  if (!opacity || (!tonal && !hasActivePostProcess(post))) return;
   const source=ctx.canvas;
+  // The legacy full-scene pass includes opaque paper. Leave transparent
+  // output and clipped groups untouched so their alpha stays independent.
+  if (paper && hasActivePostProcess(post) && !layer.clippingMask && !layer.maskLayerId) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'destination-over';
+    ctx.fillStyle = paper;
+    ctx.fillRect(0, 0, source.width, source.height);
+    ctx.restore();
+  }
   const result=prepare(filtered??=document.createElement('canvas'),source.width,source.height);
   result.save();
-  if(e.blur>0)result.filter='blur('+e.blur+'px)';
-  result.drawImage(applyTonalCurve(source,e.curveMid,e.curvePoints),0,0);
+  if (e && e.blur > 0) result.filter = 'blur(' + e.blur * scale + 'px)';
+  result.drawImage(applyTonalCurve(source,e?.curveMid,e?.curvePoints),0,0);
   result.restore();
+  applyScaledPost(result.canvas, post, scale);
   const sourceMask=layer.maskLayerId&&layers.find(l=>l.id===layer.maskLayerId&&l.type==='drawing'&&!l.adjustment);
   const mask=sourceMask?prepare(maskCanvas??=document.createElement('canvas'),source.width,source.height):null;
   if(mask&&sourceMask){

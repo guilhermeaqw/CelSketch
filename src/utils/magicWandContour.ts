@@ -175,7 +175,6 @@ export function traceWandContour(
   let cy = startPy;
   let backDir = 0; // entered from West (guaranteed empty since startPx is leftmost on top row)
   const maxSteps = Math.min(200_000, (traceMaxX - traceMinX + traceMaxY - traceMinY) * 20 + 256);
-  let startRevisits = 0;
 
   for (let step = 0; step < maxSteps; step++) {
     contour.push({ x: cx, y: cy });
@@ -185,6 +184,13 @@ export function traceWandContour(
       const nx = cx + dirs[d][0];
       const ny = cy + dirs[d][1];
       if (nx >= 0 && ny >= 0 && nx < width && ny < height && traceMask[ny * width + nx]) {
+        // Stop on the first repeated directed edge. Returning to the first
+        // pixel alone is ambiguous at a pinch, but a second lap cancels even-odd.
+        if (step > 1 && cx === startPx && cy === startPy &&
+            nx === contour[1].x && ny === contour[1].y) {
+          contour.pop();
+          break;
+        }
         cx = nx;
         cy = ny;
         backDir = (d + 4) % 8;
@@ -193,10 +199,6 @@ export function traceWandContour(
       }
     }
     if (!found) break;
-    if (cx === startPx && cy === startPy && step > 2) {
-      startRevisits++;
-      if (backDir === 0 || startRevisits >= 2) break;
-    }
   }
 
   if (contour.length < 3) {

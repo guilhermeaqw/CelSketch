@@ -158,6 +158,7 @@ export function createToolPress({ scene, gesture, selection, blocking, surfaces,
 
       // Only drag existing selection when NOT holding Shift (Add) or Alt (Subtract) and NOT mid-poly!
       const inSelectedRegion =
+        !isFillTool &&
         opMode === 'replace' &&
         lassoClosed &&
         selectionPolys.length > 0 &&
@@ -230,7 +231,7 @@ export function createToolPress({ scene, gesture, selection, blocking, surfaces,
       if (isPolyMode) {
         if (lassoPoints.length === 0) {
           selectionOpModeRef.current = opMode;
-          if (opMode === 'replace' && lassoClosed) {
+          if (!isFillTool && opMode === 'replace' && lassoClosed) {
             setSelectionPolys([]);
             setLassoClosed(false);
             setLassoInverted(false);
@@ -261,7 +262,7 @@ export function createToolPress({ scene, gesture, selection, blocking, surfaces,
 
       // Freehand Lasso / LassoFill start
       selectionOpModeRef.current = opMode;
-      if (opMode === 'replace') {
+      if (!isFillTool && opMode === 'replace') {
         setSelectionPolys([]);
         setLassoClosed(false);
         setLassoInverted(false);

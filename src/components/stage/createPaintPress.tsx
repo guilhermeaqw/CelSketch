@@ -157,15 +157,7 @@ export function createPaintPress({
         );
         if (outcome.fill) {
           const fillRes = outcome.fill;
-          // Pre-warm image cache & invalidate active layer bitmap cache so re-fills after deleting/clearing ALWAYS render immediately!
-          getCachedImage(fillRes.dataUrl);
-          for (const key of Array.from(layerBitmapCacheRef.current.keys())) {
-            if (key.startsWith(`${activeLayerId}:`)) {
-              layerBitmapCacheRef.current.delete(key);
-            }
-          }
-          pushRecentColor(activeColor);
-          addStroke(
+          const applied = addStroke(
             {
               id: `st-enclose-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
               tool: 'image',
@@ -184,6 +176,15 @@ export function createPaintPress({
             },
             bucketBehind
           );
+          if (applied === false) return;
+          // Pre-warm image cache & invalidate active layer bitmap cache so re-fills after deleting/clearing ALWAYS render immediately!
+          getCachedImage(fillRes.dataUrl);
+          for (const key of Array.from(layerBitmapCacheRef.current.keys())) {
+            if (key.startsWith(`${activeLayerId}:`)) {
+              layerBitmapCacheRef.current.delete(key);
+            }
+          }
+          pushRecentColor(activeColor);
           captureTimelapseStep();
           showFillToast(outcome.message, true, `${fillRes.x},${fillRes.y},${fillRes.w}x${fillRes.h}`);
         } else {

@@ -1,3 +1,4 @@
+import { bucketUnion, fillPaths } from './fillSymmetry';
 import type { useStageScene } from './useStageScene';
 import type { useStageFeedback } from './useStageFeedback';
 import type { useStageSelection } from './useStageSelection';
@@ -90,8 +91,7 @@ export function useStageBucket({ scene, feedback, selection, surfaces, gesture, 
     if (outcome.fill) {
       const fillRes = outcome.fill;
       const swatch = state.swatches.find((sw) => sw.id === state.activeSwatchId) || state.swatches[0];
-      state.pushRecentColor(state.activeColor);
-      state.addStroke(
+      const applied = state.addStroke(
         {
           id: `st-enclose-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
           tool: 'image',
@@ -110,6 +110,8 @@ export function useStageBucket({ scene, feedback, selection, surfaces, gesture, 
         },
         state.bucketBehind
       );
+      if (applied === false) return;
+      state.pushRecentColor(state.activeColor);
       captureTimelapseStep();
       showFillToast(outcome.message, true, `${fillRes.x},${fillRes.y},${fillRes.w}x${fillRes.h}`);
     } else {
@@ -131,15 +133,15 @@ export function useStageBucket({ scene, feedback, selection, surfaces, gesture, 
     (point: Point) => {
       const layer = layers.find((l) => l.id === activeLayerId);
       if (!layer || layer.type !== 'drawing' || layer.locked || !isLayerEffectivelyVisible(layer, layers)) return null;
-      return performFloodFill(
+      return bucketUnion(fillPaths([point], scene), seed => performFloodFill(
         layers,
         activeLayerId,
         bucketReference,
         currentFrame,
         canvasWidth,
         canvasHeight,
-        point.x,
-        point.y,
+        seed.x,
+        seed.y,
         activeColor,
         bucketTolerance,
         bucketExpand,
@@ -147,7 +149,7 @@ export function useStageBucket({ scene, feedback, selection, surfaces, gesture, 
         lassoClosed ? selectionPolys : null,
         lassoInverted,
         raster
-      );
+      ));
     },
     [
       layers,
@@ -163,6 +165,8 @@ export function useStageBucket({ scene, feedback, selection, surfaces, gesture, 
       lassoClosed,
       selectionPolys,
       lassoInverted,
+      scene.symmetryMode,
+      scene.symmetrySettings,
       imageTick,
       raster
     ]
@@ -196,7 +200,7 @@ export function useStageBucket({ scene, feedback, selection, surfaces, gesture, 
       return;
     const id = window.setTimeout(() => {
       const mask = calculateBucket(seed);
-      lastBucket.current = { calculate: calculateBucket, x: Math.round(seed.x), y: Math.round(seed.y), mask };
+      lastBucket.current = { calculate: calculateBucket, x: seed.x, y: seed.y, mask };
       setBucketMask(mask);
     }, 35);
     return () => window.clearTimeout(id);
@@ -207,12 +211,11 @@ export function useStageBucket({ scene, feedback, selection, surfaces, gesture, 
     setBucketMask(null);
     const cached = lastBucket.current;
     const fillRes =
-      cached?.calculate === calculateBucket && cached.x === Math.round(pt.x) && cached.y === Math.round(pt.y)
+      cached?.calculate === calculateBucket && cached.x === pt.x && cached.y === pt.y
         ? cached.mask
         : calculateBucket(pt);
-    pushRecentColor(activeColor);
     if (fillRes) {
-      addStroke(
+      const applied = addStroke(
         {
           id: `st-bucket-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
           tool: 'image',
@@ -231,6 +234,8 @@ export function useStageBucket({ scene, feedback, selection, surfaces, gesture, 
         },
         bucketBehind
       );
+      if (applied === false) return;
+      pushRecentColor(activeColor);
       captureTimelapseStep();
     }
   };

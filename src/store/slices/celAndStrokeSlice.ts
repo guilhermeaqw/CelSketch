@@ -1,4 +1,5 @@
 import { pushHistory } from '../historyBudget';
+import { getInterpolatedLayerTransform } from '../../utils/layerResolver';
 import { readSymmetry } from '../../utils/symmetry';
 import type { LayerTransformKeyframe, PoseTag, Stroke } from '../../types/harmony';
 import type { HarmonyGet, HarmonySet, HarmonyState } from '../types';
@@ -259,13 +260,24 @@ export const createCelAndStrokeSlice = (set: HarmonySet, _get: HarmonyGet) => ({
       layers: s.layers.map((l) => (l.id === id ? { ...l, opacity } : l)),
       isDirty: true
     })),
-  setSelectedLayersOpacity: (opacity) =>
+  setSelectedLayersOpacity: (opacity, gesture) =>
     set((s) => {
       const targetSet = new Set(s.selectedLayerIds.length > 0 ? s.selectedLayerIds : [s.activeLayerId]);
-      return {
-        layers: s.layers.map((l) => (targetSet.has(l.id) ? { ...l, opacity } : l)),
-        isDirty: true
-      };
+      const frame = s.currentFrame;
+      const layers = s.layers.map(layer => {
+        if (!targetSet.has(layer.id) || layer.locked) return layer;
+        if (!layer.keyframes || !Object.keys(layer.keyframes).length) {
+          return layer.opacity === opacity ? layer : { ...layer, opacity };
+        }
+        const current = getInterpolatedLayerTransform(layer, frame);
+        if (current.opacity === opacity) return layer;
+        const keyframes = { ...layer.keyframes, [frame]: { ...current, opacity } };
+        return { ...layer, keyframes };
+      });
+      if (layers.every((layer, i) => layer === s.layers[i])) return s;
+      const continuous = gesture?.last === s.layers;
+      if (gesture) gesture.last = layers;
+      return { layers, isDirty: true, undoStack: continuous ? s.undoStack : pushHistory(s.undoStack, makeSnapshot(s)), redoStack: [] };
     }),
   updateNodePosition: (id, nodeX, nodeY) =>
     set((s) => ({

@@ -1,3 +1,5 @@
+import { useMemo } from 'react';
+import { originalLayers } from '../ComparePost';
 import { useStudio } from '../../store/illustration';
 import { paperOpacity } from '../../utils/canvasPaper';
 import { usePostComparison } from '../canvas/postComparison';
@@ -108,6 +110,8 @@ export function useStageScene() {
   } = useHarmonyStore.getState();
 
   const comparingPost = usePostComparison((s) => s.owner !== null);
+  const layers = useMemo(() => comparingPost ? originalLayers(values.layers) : values.layers,
+    [comparingPost, values.layers]);
 
   const paperAlpha = useHarmonyStore(paperOpacity);
   const transparentPaper = paperAlpha < 1;
@@ -123,6 +127,7 @@ export function useStageScene() {
 
   return {
     ...values,
+    layers,
     isEcoMode,
     graphics,
     setActiveSelectionPoly,

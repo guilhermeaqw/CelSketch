@@ -1,14 +1,33 @@
 import { useCallback, useLayoutEffect, useRef } from 'react';
 import { useHarmonyStore } from '../store/useHarmonyStore';
 import { hasActivePostProcess } from '../utils/postProcessUtils';
+import { getLayerEffectiveOpacity, isLayerEffectivelyVisible } from '../utils/layerResolver';
+import type { DrawingLayer, PostProcessSettings } from '../types/harmony';
 import { Eye } from 'lucide-react';
 import { holdOriginal, releaseOriginal, usePostComparison } from './canvas/postComparison';
 import './ComparePost.css';
 
 type Hold = { pointer: number; button: HTMLButtonElement } | { key: string };
 
+function isPostLayer(layer: DrawingLayer) {
+  return layer.adjustment && layer.postProcess != null;
+}
+
+export function originalLayers(layers: DrawingLayer[]) {
+  return layers.some(isPostLayer) ? layers.filter(layer => !isPostLayer(layer)) : layers;
+}
+
+type PostScene = { layers: DrawingLayer[]; postProcess: PostProcessSettings; currentFrame: number };
+
+export function hasScenePost({ layers, postProcess, currentFrame }: PostScene) {
+  return hasActivePostProcess(postProcess) || layers.some(layer =>
+    isPostLayer(layer) && hasActivePostProcess(layer.postProcess) &&
+    isLayerEffectivelyVisible(layer, layers) && getLayerEffectiveOpacity(layer, layers, currentFrame) > 0
+  );
+}
+
 export function ComparePost() {
-  const enabled = useHarmonyStore(s => hasActivePostProcess(s.postProcess));
+  const enabled = useHarmonyStore(hasScenePost);
   const scene = useHarmonyStore(s => s.activeSceneId);
   const owner = useRef(Symbol('post comparison')).current;
   const input = useRef<Hold | null>(null);

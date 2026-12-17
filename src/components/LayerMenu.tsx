@@ -1,3 +1,4 @@
+import { addPostLayer } from '../store/postLayers';
 import { EmptyLayers } from './EmptyLayers';
 import { useCallback, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
@@ -47,6 +48,7 @@ export function LayerMenu({adjust, active, selected, size, resize}: {
         const id = actions.addAdjustmentLayer();
         if (id) adjust(id);
       })}><SlidersHorizontal/>Nova camada de ajuste</button>
+      <button onClick={()=>run(()=>adjust(addPostLayer()))}><SlidersHorizontal/>Pós-produção</button>
       {open && <LayerOptions {...{active, selected, size, resize, adjust, close, run}} />}
     </div>
   </>;

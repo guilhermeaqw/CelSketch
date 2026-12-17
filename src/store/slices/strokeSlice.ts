@@ -1,9 +1,9 @@
-import { appendHistoryStrokes, pushHistory } from '../historyBudget';
+import { materializeHeld as copyHeld, appendCel } from '../heldCel';
+import { pushHistory } from '../historyBudget';
 import type { DrawingLayer, Stroke } from '../../types/harmony';
 import type { HarmonySet, HarmonyState } from '../types';
-import { renderStroke } from '../../utils/canvasRenderer';
+import { fillBehind } from './fillBehind';
 import {
-  cloneStrokesWithNewIds,
   makeSnapshot,
   resolveEffectiveStrokes,
   splitCelDurationsAt
@@ -16,7 +16,7 @@ export function canEditStrokes(layer: DrawingLayer | undefined): layer is Drawin
 // Stroke edits preserve order and IDs. Only reuse positions on that exact immutable array.
 const strokeTargets = new WeakMap<DrawingLayer[], { id: string; indices: number[] }>();
 
-function editStrokeLayers(s: HarmonyState, edit: (layer: DrawingLayer) => DrawingLayer) {
+function editStrokeLayers(s: HarmonyState, edit: (layer: DrawingLayer) => DrawingLayer | null) {
   const { layers, activeLayerId: id } = s;
   const cached = strokeTargets.get(layers);
   const indices = cached?.id === id ? cached.indices : [];
@@ -28,13 +28,18 @@ function editStrokeLayers(s: HarmonyState, edit: (layer: DrawingLayer) => Drawin
   // Legacy duplicate IDs: the first match gates editing, all matches receive the edit.
   if (!indices.length || !canEditStrokes(layers[indices[0]])) return null;
   const next = layers.slice();
-  for (const i of indices) next[i] = edit(layers[i]);
+  for (const i of indices) {
+    const edited = edit(layers[i]);
+    if (!edited) return null;
+    next[i] = edited;
+  }
   strokeTargets.set(next, { id, indices });
   return next;
 }
 
 export const createStrokeSlice = (set: HarmonySet) => ({
-  addStroke: (stroke, insertAtBottom = false) =>
+  addStroke: (stroke, insertAtBottom = false) => {
+    let applied = false;
     set((s) => {
       let finalStroke: Stroke | undefined;
       const layers = editStrokeLayers(s, l => {
@@ -48,58 +53,19 @@ export const createStrokeSlice = (set: HarmonySet) => ({
         } else if (
           stroke.tool === 'eraser' ||
           stroke.tool === 'erase_poly' ||
+          insertAtBottom ||
           l.holdFrames ||
           l.alphaLock
         ) {
-          // Materialize the currently displayed held/stretched drawing when erasing, alpha-locked, or on holdFrames layers
-          existing = cloneStrokesWithNewIds(resolveEffectiveStrokes(l, s.currentFrame), 'st-mat');
+          // A stretched cel can be visible even when holdFrames is off.
+          existing = copyHeld(resolveEffectiveStrokes(l, s.currentFrame));
         } else {
           existing = [];
         }
-        let nextFrameStrokes: Stroke[];
-        if (insertAtBottom && existing.some((st) => st.tool === 'eraser' || st.tool === 'erase_poly') && typeof document !== 'undefined') {
-          // Bake existing erased layer cleanly so past eraser/delete strokes NEVER erase the new fill placed behind!
-          const bakeCanvas = document.createElement('canvas');
-          bakeCanvas.width = s.canvasWidth;
-          bakeCanvas.height = s.canvasHeight;
-          const bctx = bakeCanvas.getContext('2d', { willReadFrequently: true });
-          if (bctx) {
-            for (const st of existing) renderStroke(bctx, st);
-            const imgData = bctx.getImageData(0, 0, s.canvasWidth, s.canvasHeight).data;
-            let hasVisible = false;
-            for (let p = 3; p < imgData.length; p += 4) {
-              if (imgData[p] > 0) {
-                hasVisible = true;
-                break;
-              }
-            }
-            if (hasVisible) {
-              const bakedStroke: Stroke = {
-                id: `st-baked-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-                tool: 'image',
-                artLayer: 'LA',
-                swatchId: 'sw-black',
-                color: '#ffffff',
-                size: 1,
-                opacity: 1,
-                smoothing: 0,
-                points: [{ x: 0, y: 0 }],
-                imageDataUrl: bakeCanvas.toDataURL('image/png'),
-                imageX: 0,
-                imageY: 0,
-                imageW: s.canvasWidth,
-                imageH: s.canvasHeight
-              };
-              nextFrameStrokes = [finalStroke, bakedStroke];
-            } else {
-              nextFrameStrokes = [finalStroke];
-            }
-          } else {
-            nextFrameStrokes = [finalStroke, ...existing];
-          }
-        } else {
-          nextFrameStrokes = insertAtBottom ? [finalStroke, ...existing] : appendHistoryStrokes(existing, [finalStroke]);
-        }
+        const nextFrameStrokes = insertAtBottom
+          ? fillBehind(existing, finalStroke, s.canvasWidth, s.canvasHeight, s.infiniteCanvas)
+          : appendCel(existing, [finalStroke]);
+        if (!nextFrameStrokes) return null;
         return {
           ...l,
           frames: {
@@ -112,13 +78,16 @@ export const createStrokeSlice = (set: HarmonySet) => ({
         };
       });
       if (!layers) return s;
+      applied = true;
       return {
         undoStack: pushHistory(s.undoStack, makeSnapshot(s)),
         redoStack: [],
         layers,
         isDirty: true
       };
-    }),
+    });
+    return applied;
+  },
 
   addStrokesBatch: (newStrokes, materializeHeld = true, bypassAlphaLock = false) =>
     set((s) => {
@@ -128,7 +97,7 @@ export const createStrokeSlice = (set: HarmonySet) => ({
         let base: Stroke[] = !isDirectUndefined ? l.frames[s.currentFrame] : [];
         if (isDirectUndefined && (materializeHeld || l.holdFrames || l.alphaLock)) {
           const eff = resolveEffectiveStrokes(l, s.currentFrame);
-          if (eff.length > 0) base = cloneStrokesWithNewIds(eff, 'st-mat');
+          if (eff.length > 0) base = copyHeld(eff);
         }
         const taggedNew = newStrokes.map((st) =>
           !bypassAlphaLock && l.alphaLock && st.tool !== 'eraser' && st.tool !== 'erase_poly'
@@ -139,7 +108,7 @@ export const createStrokeSlice = (set: HarmonySet) => ({
           ...l,
           frames: {
             ...l.frames,
-            [s.currentFrame]: appendHistoryStrokes(base, taggedNew)
+            [s.currentFrame]: appendCel(base, taggedNew)
           },
           celDurations: isDirectUndefined
             ? splitCelDurationsAt(l.celDurations, s.currentFrame, true)

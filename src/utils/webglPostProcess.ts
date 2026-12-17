@@ -1,3 +1,4 @@
+import { uploadSource } from './uploadSource';
 import { PostRegion, type PostUpdate } from '../tiles/postRegion';
 import type { PostProcessSettings } from '../types/harmony';
 import { VERT_SRC, PASS1_FRAG, BLOOM_EXTRACT_FRAG, BLUR_FRAG, COMPOSITE_FRAG, type FboTarget } from './postShaders';
@@ -180,11 +181,9 @@ class WebGLPostProcessor {
     gl.bindVertexArray(this.vao);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.srcTex);
-    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 1);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, targetCanvas);
-    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0);
-    this.region.begin(gl,w,h,pp,update);
+    const dirty = this.region.begin(gl,w,h,pp,update);
     try {
+      uploadSource(gl,targetCanvas,dirty);
       if (baseFbo) {
         gl.bindFramebuffer(gl.FRAMEBUFFER, baseFbo.fbo);
         gl.viewport(0, 0, w, h);

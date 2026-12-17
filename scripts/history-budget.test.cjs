@@ -30,16 +30,69 @@ test('shared JPEG survives edits without being charged for every snapshot', () =
   assert.equal(stack[0].layers[0].frames[1][0], image);
 });
 
+test('large shared document keeps small edits through undo and redo', () => {
+  const store = createTestStore();
+  const state = store.getState;
+  state().createNewScene('Large', 640, 480, 24);
+  // Sparse samples exceed the estimate without allocating millions of objects.
+  const points = [{ x: 0, y: 0 }];
+  points[1500000] = { x: 1, y: 1 };
+  state().addStroke({ id: 'base', tool: 'brush', size: 3, points });
+  store.setState({ undoStack: [] });
+  const strokes = () => state().layers.find(l => l.id === state().activeLayerId).frames[1];
+  for (let i = 1; i <= 8; i++) {
+    state().addStroke({ id: String(i), tool: 'brush', size: 3, points: [{ x: i, y: 1 }] });
+  }
+  assert.equal(state().undoStack.length, 8);
+  for (let i = 8; i > 0; i--) {
+    state().undo();
+    assert.equal(strokes().length, i);
+  }
+  assert.ok(strokes()[0].points === points);
+  assert.equal(state().redoStack.length, 8);
+  for (let i = 1; i <= 8; i++) {
+    state().redo();
+    assert.equal(strokes().at(-1).id, String(i));
+  }
+});
+
 test('independent image data trims history, newest action always survives', () => {
   const payload = 'x'.repeat(HISTORY_BYTES / 8);
   let stack = [];
   for (let i = 0; i < 8; i++) {
     stack = pushHistory(stack, frame([{ imageDataUrl: payload + i }]));
   }
-  assert.equal(stack.length, 3);
-  assert.ok(stack[0].layers[0].frames[1][0].imageDataUrl.endsWith('5'));
+  // Newest plus three independent images. A fourth exceeds the cap with overhead.
+  assert.equal(stack.length, 4);
+  assert.ok(stack[0].layers[0].frames[1][0].imageDataUrl.endsWith('4'));
   const huge = frame([{imageDataUrl:payload.repeat(5)}]);
-  assert.deepEqual(pushHistory(stack, huge), [huge]);
+  const next = pushHistory(stack, huge);
+  assert.equal(next.length, 4);
+  assert.ok(next.at(-1) === huge);
+  const trimmed = pushHistory(next, frame([]));
+  assert.equal(trimmed.length, 1);
+  assert.equal(trimmed[0].layers[0].frames[1].length, 0);
+});
+
+test('additional history accepts exactly the budget and rejects any excess', () => {
+  // Two containers, two properties, one string header and 104 bytes per sample.
+  const available = HISTORY_BYTES - (2 * 64 + 2 * 32 + 24);
+  const points = [{ x: 1, y: 2 }];
+  points[Math.floor(available / 104) - 1] = points[0];
+  const padding = 'x'.repeat((available % 104) / 2);
+  const newest = frame([]);
+  assert.equal(pushHistory([{ points, padding }], newest).length, 2);
+  assert.equal(pushHistory([{ points, padding: padding + 'x' }], newest).length, 1);
+});
+
+test('invalid estimates stop retention before any older entries are admitted', () => {
+  const newest = frame([]);
+  for (const length of [NaN, Infinity, -100, 1.25 / 104]) {
+    const points = new Proxy([{ x: 1, y: 2 }], {
+      get: (target, key) => key === 'length' ? length : target[key]
+    });
+    assert.deepEqual(pushHistory([frame([]), { points }], newest), [newest]);
+  }
 });
 
 test('point-heavy strokes consume budget without enumerating every sample', () => {
@@ -47,7 +100,7 @@ test('point-heavy strokes consume budget without enumerating every sample', () =
   points[0] = { x:1, y:2, pressure:0.5 };
   let stack = [];
   for (let i=0; i<6; i++) stack = pushHistory(stack, frame([{ points:points.slice() }]));
-  assert.equal(stack.length, 2);
+  assert.equal(stack.length, 3);
 });
 
 function createTestStore() {
@@ -163,5 +216,5 @@ test('incremental accounting matches ordinary arrays for appended images and bra
     plain=pushHistory(plain,frame(strokes.slice()));
     assert.equal(fast.length,plain.length);
   }
-  assert.equal(fast.length,1);
+  assert.equal(fast.length,5);
 });

@@ -1,3 +1,6 @@
+import { useRef } from 'react';
+import { addPostLayer, editPostLayer, type PostGesture } from '../store/postLayers';
+import { PostOpacity } from './PostOpacity';
 import { ChevronDown, Film, MoveRight, RotateCcw, Sun } from 'lucide-react';
 import { useHarmonyStore } from '../store/useHarmonyStore';
 import type { PostProcessSettings } from '../types/harmony';
@@ -42,13 +45,37 @@ const factoryLabels: Record<string, [string, string]> = {
   cinema_90s: ['Anime dos anos 90', 'Brilho suave, grão de filme e vinheta']
 };
 
-export function PostProcessModal() {
-  const settings = useHarmonyStore(s => s.postProcess);
-  const update = useHarmonyStore(s => s.setPostProcess);
-  const reset = useHarmonyStore(s => s.resetPostProcess);
-
+export function PostProcessModal({layerId}: {layerId?: string} = {}) {
+  const gesture = useRef<PostGesture | undefined>(undefined);
+  const layer = useHarmonyStore(s => layerId ? s.layers.find(l => l.id === layerId)
+    : s.layers.find(l => l.id === s.activeLayerId && l.postProcess)
+      ?? (s.postProcess.enabled ? undefined : s.layers.find(l => l.postProcess)));
+  const global = useHarmonyStore(s => s.postProcess);
+  const settings = layer?.postProcess ?? global;
+  const update = (patch: Partial<PostProcessSettings>) => {
+    if (!layer) {
+      if (!layerId) addPostLayer(patch, false, gesture.current);
+      return;
+    }
+    editPostLayer(layer.id, target => ({
+      ...target, postProcess: {...DEFAULT_POST_PROCESS, ...target.postProcess, ...patch}
+    }), gesture.current);
+  };
+  const reset = () => update(DEFAULT_POST_PROCESS);
   return (
-    <section className="cs-post" aria-label="Pós-produção">
+    <section className="cs-post" aria-label="Pós-produção"
+      onPointerDownCapture={e => {
+        if (e.target instanceof HTMLInputElement && e.target.type === 'range') gesture.current = {};
+      }}
+      onLostPointerCapture={() => {gesture.current = undefined;}}
+      onPointerUpCapture={() => {gesture.current = undefined;}}>
+      {layer ? <>
+        {!layerId && <div className="post-layer-title">{layer.name}</div>}
+        <PostOpacity layer={layer}/>
+      </> : <button type="button" className="post-create" onClick={() => addPostLayer()}>
+        {global.enabled ? 'Converter em camada' : '+ Criar camada de pós-produção'}
+      </button>}
+      <fieldset disabled={layer?.locked} style={{border:0,margin:0,padding:0,minWidth:0}}>
       <div className="cs-post-actions">
         <label>
           <input type="checkbox" role="switch" checked={settings.enabled}
@@ -76,7 +103,7 @@ export function PostProcessModal() {
           })}
         </div>
       </div>
-      <PostPresets />
+      <PostPresets postProcess={settings} setPostProcess={update} />
       {groups.map(({ title, icon: Icon, controls }) => (
         <details key={title} className="cs-post-group" open>
           <summary>
@@ -104,6 +131,7 @@ export function PostProcessModal() {
           })}
         </details>
       ))}
+      </fieldset>
     </section>
   );
 }

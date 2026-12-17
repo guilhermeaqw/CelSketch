@@ -1,0 +1,35 @@
+.post-opacity, .post-opacity label, .post-layer-title {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  min-width: 0;
+}
+.post-opacity, .post-opacity label { flex: 1; font-size: 11px; }
+.post-opacity input { min-width: 42px; flex: 1; width: 72px; accent-color: var(--accent-blue); }
+.post-opacity output { min-width: 30px; text-align: right; font-variant-numeric: tabular-nums; }
+.post-opacity button, .post-layer-title button, .cs-post .post-create {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px;
+  border: none;
+  border-radius: 5px;
+  background: var(--bg-input);
+  color: var(--text-main);
+  cursor: pointer;
+}
+.post-opacity button[aria-pressed=true] { color: var(--accent-blue); }
+.cs-post .post-opacity, .cs-post .post-create { margin-bottom: 9px; }
+.post-layer-editor {
+  margin: auto 16px auto auto;
+  padding: 0;
+  width: min(330px, 90vw);
+  height: min(640px, 85vh);
+  background: var(--bg-panel);
+  color: var(--text-main);
+  border-radius: 10px;
+  border: 1px solid var(--studio-line);
+  box-shadow: 0 10px 36px #0004;
+}
+.post-layer-editor[open] { display: flex; flex-direction: column; }
+.post-layer-editor::backdrop { background: transparent; backdrop-filter: none; }
+.post-layer-title { justify-content: space-between; padding: 8px 10px; font-size: 12px; }

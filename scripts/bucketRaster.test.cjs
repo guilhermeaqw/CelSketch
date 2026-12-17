@@ -95,6 +95,12 @@ test('stage owns a fresh raster for each source revision and releases it outside
     '../../utils/floodFill': { performFloodFill(...args) { raster = args.at(-1); return null; } }
   };
   const sandbox = { exports: {}, require: id => imports[id], window: { clearTimeout() {} } };
+  const symmetry = { exports: {}, require: sandbox.require };
+  const helper = readFileSync(require.resolve('../src/components/stage/fillSymmetry.ts'), 'utf8');
+  runInNewContext(ts.transpileModule(helper, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 }
+  }).outputText, symmetry);
+  imports['./fillSymmetry'] = symmetry.exports;
   runInNewContext(js, sandbox);
   const scene = {
     activeTool: 'paint', layers: ['a', 'b'].map(id => ({ id, type: 'drawing' })),

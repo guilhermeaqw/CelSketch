@@ -15,6 +15,15 @@ async function test(testGPU,fullGPU){
   };
   let restored=false;
   const proto=WebGL2RenderingContext.prototype;
+  const upload=proto.texSubImage2D;
+  let partial=0;
+  proto.texSubImage2D=function(...args){
+    if(args[8]===a){
+      if(args[4]!==20 || args[5]!==32) throw Error('Unexpected upload size');
+      partial++;
+    }
+    return upload.apply(this,args);
+  };
   const old=proto.scissor;
   proto.scissor=function(...args){clips++;return old.apply(this,args)};
   for(const [w,h] of [[1024,768],[893,697]]){
@@ -74,7 +83,7 @@ async function test(testGPU,fullGPU){
       }
     }
   }
-  return {frames,max,clips,errors,restored};
+  return {frames,max,clips,errors,restored,partial};
 }
 app.whenReady().then(async()=>{
   const src=buildSync({entryPoints:['src/utils/webglPostProcess.ts'],bundle:true,write:false,
@@ -86,6 +95,7 @@ app.whenReady().then(async()=>{
   console.log(result);
   assert.equal(result.frames,90);
   assert.ok(result.clips>0);
+  assert.ok(result.partial>=60);
   assert.equal(result.max,0);
   app.exit(0);
 }).catch(e=>{console.error(e);app.exit(1)});

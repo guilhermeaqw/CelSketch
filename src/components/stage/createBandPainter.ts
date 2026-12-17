@@ -11,15 +11,16 @@ import {
   withLayerMasks
 } from '../../utils/canvasRenderer';
 type Inputs = {
+  deferPost?: boolean;
   scene: Pick<
     ReturnType<typeof useStageScene>,
-    'layers' | 'currentFrame' | 'onionSkin' | 'isPlaying' | 'onionPrev' | 'onionNext'
+    'layers' | 'transparentPaper' | 'currentFrame' | 'onionSkin' | 'isPlaying' | 'onionPrev' | 'onionNext'
   >;
   surfaces: Pick<ReturnType<typeof useStageSurfaces>, 'clipGroupCanvasRef' | 'clipBlendScratchRef'>;
 };
 
 export function createBandPainter(
-  { scene, surfaces }: Inputs,
+  { scene, surfaces, deferPost }: Inputs,
   {
     ordered,
     canvasWidth,
@@ -72,7 +73,7 @@ export function createBandPainter(
       }
 
       if (layer.adjustment) {
-        applyAdjustment(stageCtx, layer, layers, currentFrame, drawRawLayer);
+        if (!deferPost || !layer.postProcess) applyAdjustment(stageCtx, layer, layers, currentFrame, drawRawLayer, 1, scene.transparentPaper ? null : '#fff');
         idx = look;
         continue;
       }
@@ -150,7 +151,7 @@ export function createBandPainter(
           renderLayerInto(gctx, layer, 'source-over');
           for (const clipChild of clippedChildren) {
             if (clipChild.adjustment) {
-              applyAdjustment(gctx, clipChild, layers, currentFrame, drawRawLayer);
+              if (!deferPost || !clipChild.postProcess) applyAdjustment(gctx, clipChild, layers, currentFrame, drawRawLayer);
               continue;
             }
             const childBlend = clipChild.blendMode || 'source-over';

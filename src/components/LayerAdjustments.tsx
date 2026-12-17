@@ -1,3 +1,4 @@
+import { PostProcessModal } from './PostProcessModal';
 import { useEffect, useMemo, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useHarmonyStore } from '../store/useHarmonyStore';
@@ -34,10 +35,8 @@ function AdjustmentPreview({ id, draft }: { id: string; draft: LayerEffects }) {
       const stack = layers.map(layer => {
         const effects = layer.id === id && !original ? draft : layer.effects;
         if (!effects) return layer;
-        // The renderer scales normal blur itself. Adjustment layers use raster pixels.
         return { ...layer, effects: {
-          ...effects, glow: effects.glow * scale,
-          blur: layer.adjustment ? effects.blur * scale : effects.blur
+          ...effects, glow: effects.glow * scale
         }};
       });
       renderFrameToCanvas(target, stack, frame, Math.max(1, Math.round(width * scale)),
@@ -86,6 +85,11 @@ export function LayerAdjustments({ id, close }: { id: string; close: () => void 
     blur, curveMid: table[128], curvePoints: legacy || !knots.length ? undefined : knots
   }), [layer?.effects, blur, table, knots, legacy]);
   if (!editable) return null;
+  if (layer.postProcess) return createPortal(
+    <dialog ref={dialog} className="post-layer-editor" aria-label="Pós-produção" onCancel={close}>
+      <header className="post-layer-title">{layer.name}<button type="button" aria-label="Fechar" onClick={close}>×</button></header>
+      <PostProcessModal layerId={id}/>
+    </dialog>, document.body);
   const changed = blur !== (layer.effects?.blur ?? 0) ||
     JSON.stringify(knots.length ? knots : [[128,128]]) !== JSON.stringify(initial);
   const limits = (index:number) => [(knots[index-1]?.[0] ?? 0)+1, (knots[index+1]?.[0] ?? 255)-1];

@@ -183,8 +183,9 @@ export function paintStageScene(
         layerBuffer
       }
     );
+    const deferPost = !!(draftStroke || transformState.activeTransformHandle);
     const paintRange = createBandPainter(
-      { scene, surfaces },
+      { scene, surfaces, deferPost },
       {
         ordered,
         canvasWidth,
@@ -229,7 +230,7 @@ export function paintStageScene(
           scene.currentFrame,
           surfaces.imageTick,
           soloActive,
-          scene.lightTable,
+          adjustments && deferPost, adjustments && scene.transparentPaper, scene.lightTable,
           scene.onionSkin,
           scene.onionPrev,
           scene.onionNext,

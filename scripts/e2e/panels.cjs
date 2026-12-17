@@ -29,12 +29,29 @@ module.exports = async function checkPanels(sleep, workspaceMenu, menuLayout, to
   closePost();
   await sleep(100);
   if (document.querySelector('[data-group=post]')) throw Error('Ocultar Pós-produção');
+  const postRow = Array.from(document.querySelectorAll('.illustration-shelf .layer-name'))
+    .find(el => el.textContent.trim() === 'Pós-produção');
+  if (!postRow) throw Error('Preset não criou camada de pós-produção');
+  postRow.dispatchEvent(new MouseEvent('dblclick', { bubbles:true }));
+  await sleep(180);
+  const dialog = document.querySelector('dialog.post-layer-editor[open]');
+  if (!dialog?.querySelector('.cs-post-factory button[aria-pressed=true]')) throw Error('Duplo clique na pós-produção');
+  dialog.querySelector('.post-opacity button').click();
+  await sleep(100);
+  if (!dialog.querySelector('.post-opacity button[aria-pressed=true]')) throw Error('Chave de pós-produção');
+  dialog.querySelector('button[aria-label="Fechar"]').click();
+  await sleep(100);
   await workspaceMenu('Pós-produção','Painéis');
   menuLayout.click();
   await sleep(200);
   if (document.querySelector('[aria-label="Meus presets"]')?.value !== 'Teste de acabamento') throw Error('Preset de pós-produção não persistiu');
   closePost();
   await sleep(100);
+
+  // Return a drawing-only stack to the following Ctrl+E merge test.
+  document.querySelector('.illustration-shelf [aria-label="Excluir Pós-produção"]').click();
+  await sleep(160);
+  if (document.querySelector('.illustration-shelf [aria-label="Excluir Pós-produção"]')) throw Error('Excluir pós-produção');
 
   // Test Lazy BlurModal (Ctrl+Shift+B -> GPU Motion/Radial Blur)
   window.dispatchEvent(new KeyboardEvent('keydown', { key: 'b', ctrlKey: true, shiftKey: true, bubbles: true }));

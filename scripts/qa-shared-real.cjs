@@ -21,10 +21,18 @@ async function launch() {
     const file = path.join(profile, 'icon-test65.celsketch');
     fs.copyFileSync(process.argv[2] || process.env.QA_PROJECT || path.resolve(root, '../icon-test65.celsketch'), file);
     const extra = Number(process.env.QA_EXTRA_CELS || 0);
-    if (extra) {
-      assert.ok(Number.isInteger(extra) && extra > 0 && extra <= 500);
+    const uhd = process.env.QA_4K_ALPHA === '1';
+    if (extra || uhd) {
+      assert.ok(Number.isInteger(extra) && extra >= 0 && extra <= 500);
       const {unpackProjectPayload,packProjectToZip} = require('../src/utils/projectCodec.ts');
       const project = await unpackProjectPayload({bytes:fs.readFileSync(file)});
+      if (uhd) {
+        project.width=3840;
+        project.height=2160;
+        project.layerPaper=true;
+        for(const layer of project.layers) layer.background=false;
+        project.postProcess={...project.postProcess,enabled:true,vignette:25,motionBlur:5};
+      }
       for(let i=0; i<extra; i++) {
         const id='qa-cel-'+i;
         const mark={id, tool:'line', size:2, opacity:1, color:'#112233',

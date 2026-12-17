@@ -9,6 +9,7 @@ import type {
 import type { SavedStudy } from '../types/study';
 
 export interface HistorySnapshot {
+  postProcess?: PostProcessSettings;
   study?: SavedStudy;
   layers: DrawingLayer[];
   activeLayerId?: string;
