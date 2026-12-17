@@ -3,19 +3,101 @@ import { committedBounds } from './infiniteView';
 
 // Test the transformed bounds against the entire probe, including edge
 // antialiasing. Unknown footprints always take the exact replay path.
-export function touchesProbe(stroke: Stroke, m: DOMMatrix, scale: number): boolean {
+function footprint(stroke: Stroke) {
   if (!stroke.points.length || stroke.pressureMapping?.stamp || stroke.shapeRotationRad ||
-      stroke.extraPolys?.length || stroke.mirroredStampWidth !== undefined) return true;
+      stroke.extraPolys?.length || stroke.mirroredStampWidth !== undefined) return undefined;
   switch (stroke.tool) {
     case 'brush': case 'pencil': case 'eraser': case 'line': break;
-    default: return true;
+    default: return undefined;
   }
-  const { x, y, rx, ry, long } = committedBounds(stroke);
-  if (long) return true;
+  const box = committedBounds(stroke);
+  return box.long ? undefined : box;
+}
+
+export function touchesProbe(stroke: Stroke, m: DOMMatrix, scale: number): boolean {
+  const box = footprint(stroke);
+  if (!box) return true;
+  const { x, y, rx, ry } = box;
   const pad = 32 + scale * stroke.size * 4;
   const cx = m.a*x + m.c*y + m.e;
   const cy = m.b*x + m.d*y + m.f;
   const ex = Math.abs(m.a)*rx + Math.abs(m.c)*ry + pad;
   const ey = Math.abs(m.b)*rx + Math.abs(m.d)*ry + pad;
   return !(cx + ex < 0 || cy + ey < 0 || cx - ex > 7 || cy - ey > 7);
+}
+
+// Each committed cel has an immutable array. Held exposures share its index,
+// edits get a new one, and undo can reuse the previous array.
+type Grid = Map<string, number[]>;
+type Index = { levels: Map<number, Grid>; always: number[] };
+const indexes = new WeakMap<readonly Stroke[], Index>();
+
+function indexCel(strokes: readonly Stroke[]) {
+  const cached = indexes.get(strokes);
+  if (cached) return cached;
+  const index: Index = { levels: new Map(), always: [] };
+  strokes.forEach((stroke, i) => {
+    const box = footprint(stroke);
+    if (!box || ![box.x, box.y, box.rx, box.ry, stroke.size].every(Number.isFinite)) {
+      index.always.push(i);
+      return;
+    }
+    // Store each center once. Larger footprints use coarser grids so a
+    // single wide stroke cannot inflate the search for all the others.
+    const extent = Math.max(16, box.rx, box.ry, 4 * stroke.size);
+    const step = 8 * 2 ** Math.ceil(Math.log2(extent));
+    let grid = index.levels.get(step);
+    if (!grid) index.levels.set(step, grid = new Map());
+    const key = Math.floor(box.x / step) + ':' + Math.floor(box.y / step);
+    const bucket = grid.get(key);
+    if (bucket) bucket.push(i);
+    else grid.set(key, [i]);
+  });
+  indexes.set(strokes, index);
+  return index;
+}
+
+function candidates(strokes: readonly Stroke[], m: DOMMatrix, scale: number) {
+  if (strokes.length < 64) return;
+  const { a, b, c, d, e, f } = m;
+  const det = a * d - b * c;
+  if (!det || !Number.isFinite(det)) return;
+  const x = (d * (3.5 - e) - c * (3.5 - f)) / det;
+  const y = (a * (3.5 - f) - b * (3.5 - e)) / det;
+  const index = indexCel(strokes);
+  if (index.always.length >= strokes.length / 2) return;
+  const ids = index.always.slice();
+  for (const [step, grid] of index.levels) {
+    // Bound the very same screen-space AABB as touchesProbe, then map
+    // its half-extents back through the absolute inverse linear transform.
+    const radius = step / 8;
+    const pad = 32 + 3.5 + scale * radius;
+    const ex = (Math.abs(a) + Math.abs(c)) * radius + pad;
+    const ey = (Math.abs(b) + Math.abs(d)) * radius + pad;
+    const dx = (Math.abs(d) * ex + Math.abs(c) * ey) / Math.abs(det);
+    const dy = (Math.abs(b) * ex + Math.abs(a) * ey) / Math.abs(det);
+    const left = Math.floor((x - dx) / step);
+    const right = Math.floor((x + dx) / step);
+    const top = Math.floor((y - dy) / step);
+    const bottom = Math.floor((y + dy) / step);
+    // Fall back for extreme zoom, unsafe coordinates or dense cells.
+    if (![left, right, top, bottom].every(Number.isSafeInteger) ||
+        (right - left + 1) * (bottom - top + 1) > 256) return;
+    for (let row = top; row <= bottom; row++) {
+      for (let col = left; col <= right; col++) {
+        const bucket = grid.get(col + ':' + row);
+        if (!bucket) continue;
+        if (ids.length + bucket.length >= strokes.length / 2) return;
+        for (const i of bucket) ids.push(i);
+      }
+    }
+  }
+  return ids.sort((a, b) => a - b);
+}
+
+export function strokesAtProbe(strokes: readonly Stroke[], matrix: DOMMatrix) {
+  const scale = Math.hypot(matrix.a, matrix.b);
+  const ids = candidates(strokes, matrix, scale);
+  const touches = (stroke: Stroke) => touchesProbe(stroke, matrix, scale);
+  return ids ? ids.map(i => strokes[i]).filter(touches) : strokes.filter(touches);
 }

@@ -124,6 +124,12 @@ async function exercise(win) {
     };true`);
   const paints={clear:[],switchLayer:[]};
   const pointer = process.env.QA_PEN ? 'pen' : 'mouse';
+  await js(`window.qaReads=0;
+    const read=CanvasRenderingContext2D.prototype.getImageData;
+    CanvasRenderingContext2D.prototype.getImageData=function(x,y,w,h,...rest){
+      if(w===7 && h%7===0) window.qaReads++;
+      return read.call(this,x,y,w,h,...rest);
+    };true`);
   const picks = [];
   send({type:'keyDown',keyCode:'D'});
   await pause(120);
@@ -147,6 +153,7 @@ async function exercise(win) {
   send({type:'keyUp',keyCode:'D'});
   await pause(100);
   console.log(JSON.stringify(picks));
+  console.log(JSON.stringify({reads:await js('window.qaReads'), probes:picks.length}));
   if(process.env.QA_COMPARE){
     const lines=fs.readFileSync(process.env.QA_COMPARE,'utf8').split(/\r?\n/);
     const before=JSON.parse(lines.find(line=>line.startsWith('[[')));

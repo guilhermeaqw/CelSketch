@@ -122,3 +122,31 @@ test('missing assets and onion passes cannot supply a shared band', t=>{
   draw(5,3);
   assert.equal(composition.borrow(layers,1,layers[0]),undefined);
 });
+
+test('forward jumps paint only the missing lower layers and rebuild the upper band', t => {
+  const {draw, layers, target, composition} = stage(t, 533);
+  target.canvas.share = {layers, frame:1, ready:()=>true};
+  draw(500);
+  assert.deepEqual(draw(520), [[500,512], [512,520], [520,521], [521,533]]);
+  assert.equal(composition.borrow(layers,1,layers[0]).end, 520);
+  assert.deepEqual(draw(532), [[520,528], [528,532], [532,533]]);
+  assert.deepEqual(draw(532), [[532,533]]);
+  assert.deepEqual(draw(531), [[528,531], [531,533]]);
+});
+
+test('forward jumps reject changed dependencies, restored buffers and non-flat stacks', t => {
+  const {draw, buffers, layers} = stage(t, 30);
+  draw(3);
+  assert.equal(draw(7,2)[0][0], 0);
+  buffers[0].restore();
+  assert.equal(draw(12,2)[0][0], 0);
+  const changed = layers.slice();
+  changed[1] = {...changed[1], id:'edited'};
+  assert.equal(draw(17,2,changed)[0][0], 0);
+  for (const props of [{parentId:'2'}, {solo:true}, {clippingMask:true}]) {
+    const stack = layers.slice();
+    stack[8] = {...stack[8], ...props};
+    draw(5,2,stack);
+    assert.equal(draw(14,2,stack)[0][0], 0);
+  }
+});

@@ -1,4 +1,4 @@
-import { touchesProbe } from '../canvas/pickCoverage';
+import { strokesAtProbe } from '../canvas/pickCoverage';
 import type { useStageScene } from './useStageScene';
 import type { useStageRulers } from './useStageRulers';
 import type { useStageSurfaces } from './useStageSurfaces';
@@ -146,6 +146,38 @@ export function useStageSampling({ scene, ruler, surfaces, feedback }: Inputs) {
       const pctx = probe.getContext('2d', { willReadFrequently: true });
       if (!pctx) return;
 
+      // Stack up to 32 cached 7x7 samples in paint order. Keep the surface
+      // GPU-eligible and read only the narrow occupied strip once per batch.
+      // Uncached strokes keep their own local 7x7 coordinates and eraser state.
+      const batch = document.createElement('canvas');
+      batch.width = 128;
+      const capacity = 32;
+      batch.height = 7 * capacity;
+      const gpu = batch.getContext('2d');
+      const pending: typeof layers = [];
+      function select(layer: typeof layers[number]) {
+        setActiveLayer(layer.id);
+        const rect = containerRef.current?.getBoundingClientRect();
+        const relX = rect ? clientX - rect.left : clientX;
+        const relY = rect ? clientY - rect.top : clientY;
+        setPickedLayerToast({ name: layer.name, x: relX, y: relY });
+        if (pickedToastTimerRef.current) window.clearTimeout(pickedToastTimerRef.current);
+        pickedToastTimerRef.current = window.setTimeout(() => setPickedLayerToast(null), 1100);
+      }
+      function flush() {
+        if (!pending.length || !gpu) return false;
+        const bytes = gpu.getImageData(0, 0, 7, pending.length * 7).data;
+        if (gpu.isContextLost?.()) return true; // never select through a lost sample
+        for (let i = 3; i < bytes.length; i += 4) {
+          if (bytes[i] > 15) {
+            select(pending[Math.floor(i / (7 * 7 * 4))]);
+            return true;
+          }
+        }
+        gpu.clearRect(0, 0, 7, pending.length * 7);
+        pending.length = 0;
+        return false;
+      }
       const hasSolo = layers.some((l) => l.solo && l.type !== 'folder');
       for (const layer of layers) {
         if (!isLayerEffectivelyVisible(layer, layers)) continue;
@@ -173,20 +205,31 @@ export function useStageSampling({ scene, ruler, surfaces, feedback }: Inputs) {
           cached.height === canvasHeight &&
           !cached.canvas.getContext('2d')?.isContextLost?.()
         ) {
+          if (gpu) {
+            const y = pending.length * 7;
+            gpu.save();
+            gpu.beginPath();
+            gpu.rect(0, y, 7, 7);
+            gpu.clip();
+            gpu.translate(0, y);
+            const m = pctx.getTransform();
+            gpu.transform(m.a, m.b, m.c, m.d, m.e, m.f);
+            gpu.drawImage(cached.canvas, 0, 0);
+            gpu.restore();
+            pctx.restore();
+            pending.push(layer);
+            if (pending.length === capacity && flush()) return;
+            continue;
+          }
           pctx.drawImage(cached.canvas, 0, 0);
         } else {
-          const matrix = pctx.getTransform();
-          const scale = Math.hypot(matrix.a, matrix.b);
-          let painted = false;
-          for (const st of strokes) {
-            if (!touchesProbe(st, matrix, scale)) continue;
-            renderStroke(pctx, st);
-            painted = true;
-          }
-          if (!painted) {
+          const nearby = strokesAtProbe(strokes, pctx.getTransform());
+          if (!nearby.length) {
             pctx.restore();
             continue;
           }
+          if (flush()) return;
+          for (const stroke of nearby) renderStroke(pctx, stroke);
         }
         pctx.restore();
 
@@ -199,16 +242,11 @@ export function useStageSampling({ scene, ruler, surfaces, feedback }: Inputs) {
           }
         }
         if (hit) {
-          setActiveLayer(layer.id);
-          const rect = containerRef.current?.getBoundingClientRect();
-          const relX = rect ? clientX - rect.left : clientX;
-          const relY = rect ? clientY - rect.top : clientY;
-          setPickedLayerToast({ name: layer.name, x: relX, y: relY });
-          if (pickedToastTimerRef.current) window.clearTimeout(pickedToastTimerRef.current);
-          pickedToastTimerRef.current = window.setTimeout(() => setPickedLayerToast(null), 1100);
+          select(layer);
           return;
         }
       }
+      flush();
     },
     [layers, currentFrame, canvasWidth, canvasHeight, setActiveLayer, infiniteCanvas, imageTick]
   );

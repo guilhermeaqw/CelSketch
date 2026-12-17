@@ -19,8 +19,8 @@ export const HISTORY_BYTES = 128 * 1024 * 1024;
 // pruning the last reference also releases the cached accounting information.
 const sizes = new WeakMap<object, number>();
 const differences = new WeakMap<HistorySnapshot, WeakMap<HistorySnapshot, number>>();
-// Record only the exact prefix created here. Neither end pins evicted history.
-const prefixes = new WeakMap<Stroke[], WeakSet<Stroke[]>>();
+// Result -> exact base -> added payload bytes. Neither array pins the other.
+const prefixes = new WeakMap<Stroke[], WeakMap<Stroke[], number>>();
 
 export function isDirectStrokeAppend(base: Stroke[], result: Stroke[]) {
   return prefixes.get(result)?.has(base) === true;
@@ -28,12 +28,12 @@ export function isDirectStrokeAppend(base: Stroke[], result: Stroke[]) {
 
 export function appendHistoryStrokes(base: Stroke[], added: Stroke[]): Stroke[] {
   const result = base.concat(added);
-  let bytes = estimate(base) + added.length * 8;
+  let addedBytes = 0;
   for (const stroke of added) {
-    bytes += estimate(stroke);
+    addedBytes += estimate(stroke);
   }
-  sizes.set(result, bytes);
-  prefixes.set(result, new WeakSet([base]));
+  sizes.set(result, estimate(base) + added.length * 8 + addedBytes);
+  prefixes.set(result, new WeakMap([[base, addedBytes]]));
   return result;
 }
 
@@ -51,19 +51,18 @@ function estimate(value: unknown, adjacent?: unknown): number {
   let bytes = 64;
   if (Array.isArray(value)) {
     bytes += 8 * value.length;
+    const peer = Array.isArray(other) ? other : undefined;
+    if (peer) {
+      if (prefixes.get(peer)?.has(value)) return bytes;
+      // Undo builds redo in reverse order. Slots are already charged above.
+      const addedBytes = prefixes.get(value)?.get(peer);
+      if (addedBytes !== undefined) return bytes + addedBytes;
+    }
     const first = value[0];
     // Account for Point[] in constant time, including pressure and timing.
     if (first && typeof first.x === 'number' && typeof first.y === 'number' && !('id' in first)) {
       bytes += 96 * value.length;
     } else {
-      const peer = Array.isArray(other) ? other : undefined;
-      if (peer && prefixes.get(peer)?.has(value)) return bytes;
-      // Undo builds redo in reverse order. The array slots are already
-      // charged above, so only the appended strokes need their own estimate.
-      if (peer && prefixes.get(value)?.has(peer)) {
-        for (let i = peer.length; i < value.length; i++) bytes += estimate(value[i]);
-        return bytes;
-      }
       for (let i = 0; i < value.length; i++) {
         if (peer && value[i] === peer[i]) continue;
         bytes += estimate(value[i], peer?.[i]);

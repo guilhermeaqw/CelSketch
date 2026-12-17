@@ -127,9 +127,12 @@ export class LiveComposition {
     // The old active layer was outside the band, so paint it now without its preview.
     // Never subtract pixels or prepend to an already composited upper band.
     const extendLower = sameView && !isolatedStack && previous === layers &&
-      index === this.activeIndex + 1 && this.belowEnd === this.activeIndex &&
+      index > this.activeIndex && this.belowEnd === this.activeIndex &&
       below.from === this.belowStart && belowEnd === index &&
-      independent(layers[this.activeIndex]) && independent(layers[index]);
+      (index === this.activeIndex + 1
+        ? independent(layers[this.activeIndex]) && independent(layers[index])
+        // For longer jumps require a complete native prefix and no cross-layer dependencies.
+        : native && below.from === 0 && layers.every(independent));
     const appendFrom = (canAppend || extendLower) && this.bands[0]?.ready ? this.belowEnd : null;
     if (!unchanged) {
       // A change on one side of the active cel need not replay the other side.
@@ -217,7 +220,8 @@ export class LiveComposition {
         if(matrix)ctx.setTransform(matrix);
         ctx.imageSmoothingEnabled=target.imageSmoothingEnabled;
         ctx.imageSmoothingQuality = native ? "high" : target.imageSmoothingQuality;
-        if (slot===0 && checkpoint && offset===start) {
+        // A jump crossing a checkpoint can snapshot the extended prefix for a reverse switch.
+        if (slot===0 && checkpoint && offset<=checkpoint) {
           const cached = this.bands[2];
           const discardCheckpoint = () => {
             const old = this.bands[2];
@@ -225,14 +229,14 @@ export class LiveComposition {
             this.bands[2] = undefined;
             band.ready = false;
           };
-          if (cached?.ready && !cached.context.isContextLost?.()) {
+          if (offset===start && cached?.ready && !cached.context.isContextLost?.()) {
             ctx.drawImage(cached.context.canvas, 0, 0);
             if (cached.context.isContextLost?.() || ctx.isContextLost?.()) {
               discardCheckpoint();
               return paint(target, start, end);
             }
           } else {
-            paint(ctx, start, checkpoint);
+            if (offset < checkpoint) paint(ctx, offset, checkpoint);
             if (ctx.isContextLost?.()) {
               discardCheckpoint();
               return paint(target, start, end);

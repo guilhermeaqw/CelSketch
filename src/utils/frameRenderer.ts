@@ -1,3 +1,4 @@
+import { rasterPreviewLayer } from './rasterPreviewLayer';
 import { applyAdjustment, beginAdjustmentStack, compositionOrder } from './adjustmentStack';
 import { applyTonalCurve } from './tonalCurve';
 import { DrawingLayer, PostProcessSettings, Stroke } from '../types/harmony';
@@ -9,7 +10,7 @@ import { lineSutImg, sketchSutImg, sketchPaperImg } from './brushSurfaces';
 import { globalEcoMode } from './renderQuality';
 
 // Module-level reusable scratch canvases for renderFrameToCanvas (eliminates 300-600 VRAM canvas leaks per export!)
-type ScratchSlot = 'navigator' | 'layer' | 'group' | 'blend' | 'content' | 'mask';
+type ScratchSlot = 'layer' | 'group' | 'blend' | 'content' | 'mask';
 const scratchCanvases: Partial<Record<ScratchSlot, HTMLCanvasElement>> = {};
 
 function ensureRfScratch(
@@ -72,8 +73,7 @@ export function renderFrameToCanvas(...args: Parameters<typeof frameSlices>) {
   while (!job.next().done) { /* synchronous export */ }
 }
 
-// Yield only between complete clipping groups. Masks, group and blend scratch
-// are acquired and consumed synchronously within each group.
+// Isolate partially painted layers. Shared mask and clipping buffers remain atomic.
 export function* frameSlices(
   canvas: HTMLCanvasElement,
   layers: DrawingLayer[],
@@ -105,7 +105,7 @@ export function* frameSlices(
   }
 
   // Full-resolution previews must never resize or claim the recording scratch.
-  const privateLayer = sliceFrame && !preview ? isolatedOutput(width, height) : undefined;
+  const privateLayer = sliceFrame || preview ? isolatedOutput(width, height) : undefined;
   if (privateLayer) captureRaster = undefined;
 
   // Apply 2D Camera layer transform if present, visible, and enabled!
@@ -127,10 +127,11 @@ export function* frameSlices(
     }
     const layerScratch = privateLayer
       ? { canvas: privateLayer.canvas, ctx: privateLayer }
-      : ensureRfScratch(preview ? 'navigator' : 'layer', width, height);
+      : ensureRfScratch('layer', width, height);
     if (!layerScratch) return;
     const { canvas: layerCanvas, ctx: lctx } = layerScratch;
 
+    let prepared: DrawingLayer | undefined;
     const drawRawLayer = (
       targetCtx: CanvasRenderingContext2D,
       layer: DrawingLayer,
@@ -145,9 +146,9 @@ export function* frameSlices(
       // font changes and other consumers of the scratch surface force a repaint.
       const append = previous && strokes.length > previous.length &&
         previous.every((stroke, index) => strokes[index] === stroke);
-      if (!append) lctx.clearRect(0, 0, width, height);
-      const paint = preview?.painter(layer) ?? renderStroke;
-      for (let i = append ? previous.length : 0; i < strokes.length; i++) {
+      if (!append && prepared !== layer) lctx.clearRect(0, 0, width, height);
+      const paint = prepared === layer ? null : preview?.painter(layer) ?? renderStroke;
+      for (let i = append ? previous.length : 0; paint && i < strokes.length; i++) {
         paint(lctx, strokes[i]);
       }
       if (captureRaster && lineSutImg.complete && sketchSutImg.complete && sketchPaperImg.complete &&
@@ -184,7 +185,7 @@ export function* frameSlices(
     };
 
     const solo = layers.some(l => l.solo && l.type !== 'folder');
-    const incremental = sliceFrame || (preview && drawingStack.length > 8);
+    const incremental = sliceFrame || !!preview;
     if (incremental && layers.some(l => l.adjustment && l.visible && !l.clippingMask)) {
       privateOutput = isolatedOutput(width, height);
     }
@@ -225,7 +226,18 @@ export function* frameSlices(
         continue;
       }
       if (visibleChildren.length === 0) {
+        // One dense cel can monopolize input even in a one-layer document.
+        // Finish its raster privately before applying opacity, masks or effects.
+        if (privateLayer) {
+          const strokes = getEffectiveFrameStrokes(layer, frame);
+          if (strokes.length > 1) {
+            const paint = preview?.painter(layer) ?? renderStroke;
+            deadline = yield* rasterPreviewLayer(lctx, strokes, paint, deadline);
+            prepared = layer;
+          }
+        }
         drawTransformedLayer(output, layer, layer.blendMode || 'source-over');
+        prepared = undefined;
       } else {
         const groupScratch = ensureRfScratch('group', width, height);
         if (groupScratch) {

@@ -9,6 +9,7 @@ import { getActiveCameraLayer, getInterpolatedCamera } from '../utils/cameraUtil
 import { exportImages, getCachedImage } from '../utils/layerResolver';
 import { paperColor } from '../utils/canvasPaper';
 import { viewportLayer } from './canvas/infiniteView';
+import { navigatorStrokeBounds } from './canvas/navigatorBounds';
 import { frameSlices } from '../utils/frameRenderer';
 import './NavigatorPanel.css';
 
@@ -22,14 +23,10 @@ function bounds() {
     if(layer.type!=='drawing')continue;
     const k=getInterpolatedLayerTransform(layer,s.currentFrame);
     const m=new DOMMatrix().translate(w/2+k.x,h/2+k.y).rotate(k.rotation).scale(k.scale).translate(-w/2,-h/2);
-    const include=(u:number,v:number,pad:number)=>{
-      const a=m.a*u+m.c*v+m.e,b=m.b*u+m.d*v+m.f;
-      x=Math.min(x,a-pad);y=Math.min(y,b-pad);
-      right=Math.max(right,a+pad);bottom=Math.max(bottom,b+pad);
-    };
     for(const st of getEffectiveFrameStrokes(layer,s.currentFrame)){
-      for(const p of st.points) include(p.x,p.y,st.size*k.scale);
-      if(st.imageX!=null && st.imageY!=null)include(st.imageX+(st.imageW||0),st.imageY+(st.imageH||0),0);
+      const bounds=navigatorStrokeBounds(st,m,k.scale);
+      x=Math.min(x,bounds.left);y=Math.min(y,bounds.top);
+      right=Math.max(right,bounds.right);bottom=Math.max(bottom,bounds.bottom);
     }
   }
   return {x,y,w:right-x,h:bottom-y};

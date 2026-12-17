@@ -147,3 +147,18 @@ test('animated preview reuses the first poster and held frames, then renders cha
   assert.notEqual(preview.frames[1], preview.frames[2]);
   assert.deepEqual(partial, [3]);
 });
+
+test('dense single layer yields between strokes without exposing partial pixels', async () => {
+  const api = fixture();
+  const strokes = Array.from({length: 60}, (_, i) => ({ id: String(i), tool: 'brush' }));
+  const layers = [drawing('dense', { frames: {1: strokes} })];
+  const expected = new Canvas(), out = new Canvas();
+  api.frameSlices(expected, layers, 1, 90, 50).next();
+  api.painted.length = 0;
+  const job = api.renderPreviewFrame(out, layers, 1, 90, 50);
+  assert.deepEqual(api.painted, ['0']);
+  assert.deepEqual(out.trace, ['#ffffff']);
+  await job;
+  assert.deepEqual(out.trace, expected.trace);
+  assert.equal(api.pauses.length, strokes.length - 1);
+});
