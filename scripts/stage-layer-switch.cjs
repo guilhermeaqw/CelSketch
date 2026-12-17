@@ -144,6 +144,10 @@ async function check(store, mount, flushSync, composition) {
     const start = draws;
     select(store.getState().activeLayerId === 'layer7' ? 'layer11' : 'layer7');
     expect(draws === start, 'unnecessary repaint: ' + label);
+    const cached = pixels();
+    update({ lightTable: true });
+    update({ lightTable: false });
+    expect(pixels() === cached, 'reused image differs from forced redraw: ' + label);
   }
   reuse({ onionNext: 0 }, 'next disabled');
   reuse({ onionNext: 2, layers: withNext.map((l, i) => i ? l : { ...l, visible: false }) }, 'hidden neighbor');
@@ -153,7 +157,7 @@ async function check(store, mount, flushSync, composition) {
   repaint({ currentFrame: 1, onionSkin: false, hsvPreview: { h: 60, s: 0, v: 0 } }, 'color preview');
   const stack = store.getState().layers;
   const marked = flag => stack.map((l, i) => i === 3 ? { ...l, ...flag } : l);
-  repaint({ hsvPreview: null, layers: marked({ maskLayerId: 'layer11' }) }, 'layer mask');
+  reuse({ hsvPreview: null, layers: marked({ maskLayerId: 'layer11' }) }, 'layer mask');
   const beforeClip = draws;
   update({ layers: marked({ clippingMask: true }) });
   expect(draws > beforeClip, 'clip edit skipped');
@@ -186,6 +190,7 @@ async function check(store, mount, flushSync, composition) {
     await wait();
   }
   expect(store.getState().activeSelectionPolys?.length, 'missing rectangle');
+  expect(document.querySelector('[data-selection-outline] path'), 'missing independent outline');
   const original = store.getState().layers;
   const key = async key => {
     window.dispatchEvent(new KeyboardEvent('keydown', { key, ctrlKey: key === 't', bubbles:true }));

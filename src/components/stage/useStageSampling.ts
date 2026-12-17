@@ -1,3 +1,4 @@
+import { touchesProbe } from '../canvas/pickCoverage';
 import type { useStageScene } from './useStageScene';
 import type { useStageRulers } from './useStageRulers';
 import type { useStageSurfaces } from './useStageSurfaces';
@@ -174,7 +175,18 @@ export function useStageSampling({ scene, ruler, surfaces, feedback }: Inputs) {
         ) {
           pctx.drawImage(cached.canvas, 0, 0);
         } else {
-          for (const st of strokes) renderStroke(pctx, st);
+          const matrix = pctx.getTransform();
+          const scale = Math.hypot(matrix.a, matrix.b);
+          let painted = false;
+          for (const st of strokes) {
+            if (!touchesProbe(st, matrix, scale)) continue;
+            renderStroke(pctx, st);
+            painted = true;
+          }
+          if (!painted) {
+            pctx.restore();
+            continue;
+          }
         }
         pctx.restore();
 

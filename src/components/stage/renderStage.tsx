@@ -1,3 +1,4 @@
+import { separateSelection, SelectionOutline } from './SelectionOutline';
 import type { useStageSurfaces } from './useStageSurfaces';
 import type { useStageRulers } from './useStageRulers';
 import type { useStudyPreview } from './useStudyPreview';
@@ -150,6 +151,10 @@ export function renderStage({
           filter: scene.grayscaleMode ? 'url(#nexo-rec709-grayscale)' : 'none'
         }}
       />
+
+      {selection.lassoClosed && selection.selectionPolys.length > 0 &&
+        separateSelection(scene, transformState.transformActive) &&
+        <SelectionOutline scene={scene} polygons={selection.selectionPolys} inverted={selection.lassoInverted} />}
 
       {scene.symmetryMode !== 'none' &&
         !studyView.editingStudy &&

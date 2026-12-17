@@ -1,3 +1,4 @@
+import { separateSelection } from './SelectionOutline';
 import { paintWithPostProjection } from './postProjection';
 import { onionFrames } from './onionFrames';
 import { isLayerEffectivelyVisible } from '../../utils/canvasRenderer';
@@ -89,6 +90,7 @@ export function useStagePaint({
 
   // Every paint dependency except the editing target belongs to this revision.
   // The visible canvas itself is reused. No second frame or bitmap is retained.
+  const detached = separateSelection(scene, transformState.transformActive);
   const revision = useMemo(() => ({}), [
     ruler.ellipseRuler.guide,
     scene.infiniteCanvas,
@@ -125,9 +127,9 @@ export function useStagePaint({
     scene.brushSmoothing,
     gesture.isDrawing,
     gesture.isPanning,
-    selection.lassoPoints,
-    selection.lassoClosed,
-    selection.lassoInverted,
+    selection.lassoPoints.length ? selection.lassoPoints : null,
+    !detached && selection.lassoClosed,
+    !detached && selection.lassoInverted,
     selection.lassoCursor,
     scene.activeTool === 'polylasso' && !selection.lassoPoints.length ? 'lasso' : scene.activeTool,
     scene.encloseMode,
@@ -157,18 +159,15 @@ export function useStagePaint({
     scene.comparingPost,
     scene.isEcoMode,
     scene.graphics,
-    selection.selectionPolys
+    detached ? null : selection.selectionPolys
   ]);
-  // Clipping depends on stack order, not the active drawing. Only reuse the finished image.
-  const independentStack = useMemo(() => scene.layers.every(layer =>
-    !layer.maskLayerId && !layer.adjustment
-  ), [scene.layers]);
+  // Mask and adjustment pixels depend on the stack and frame, not the editing target.
   useEffect(() => {
     const targetType = scene.layers.find(layer => layer.id === scene.activeLayerId)?.type;
-    const stableDrawing = independentStack && !scene.lightTable && !hasOnion && !scene.isPlaying &&
+    const stableDrawing = !scene.lightTable && !hasOnion && !scene.isPlaying &&
       !scene.hsvPreview && !scene.levelsPreview && !scene.blurPreview && !bucket.bucketMask &&
       !gesture.isDrawing && !gesture.isPanning && !transformState.transformActive &&
-      !scene.cropMode && !selection.lassoClosed && !selection.lassoPoints.length &&
+      !scene.cropMode && (detached || !selection.lassoClosed) && !selection.lassoPoints.length &&
       !selection.lassoCursor && !ruler.ellipseRuler.guide &&
       (targetType === 'drawing' || targetType === 'folder');
 
@@ -228,7 +227,7 @@ export function useStagePaint({
           return;
         }
         createOverlayPainter(
-          { scene, ruler, gesture, transformState, selection, crop },
+          { scene, ruler, gesture, transformState, selection: detached ? { ...selection, lassoClosed: false } : selection, crop },
           { ctx, isThroughCamera, activeCamState, draftStroke, stabilizerCursor, activeCamLayer }
         );
         if (reusable && composed) {
@@ -251,5 +250,5 @@ export function useStagePaint({
       window.addEventListener('celsketch:export-view', exportView);
       return () => window.removeEventListener('celsketch:export-view', exportView);
     }
-  }, [revision, scene.activeTool, scene.activeLayerId, independentStack, hasOnion]);
+  }, [revision, scene.activeTool, scene.activeLayerId, hasOnion]);
 }

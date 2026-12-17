@@ -72,13 +72,16 @@ export const IllustrationShelf = memo(function IllustrationShelf() {
     </div>}
     <div className="illustration-layers" data-layer-list><div className="layer-stack">
       {activeIndex >= 0 && <i className="layer-highlight" style={{'--active-index':activeIndex} as CSSProperties} aria-hidden="true"/>}
-      {blocks.map((block, index) => <div key={index} className={blocks.length > 1 ? "layer-block" : undefined}>
-      {block.map(({layer,depth}) => <LayerEntry lazy={rows.length>72} key={layer.id} layer={layer} depth={depth}
-        active={layer.id===activeId} selected={selectedSet.has(layer.id)} editing={editing===layer.id}
-        clipBase={layer.clippingMask ? clips.byChild.get(layer.id)?.name ?? null : undefined}
-        maskName={layer.maskLayerId ? names.get(layer.maskLayerId) : undefined} canSelect={canSelect}
-        beginMove={editing===null?beginMove:undefined} setEditing={setEditing} setAdjustId={setAdjustId}/>)}
-      </div>)}
+      {blocks.map((block, index) => {
+        const lazy = blocks.length > 1;
+        // A long-list block has 24 rows, so its selection fits in one number.
+        const selection = lazy ? block.reduce((bits, {layer}, i) =>
+          selectedSet.has(layer.id) ? bits | (1 << i) : bits, 0) : selectedSet;
+        return <LayerBlock key={index} block={block} lazy={lazy} selection={selection}
+          activeId={block.some(row => row.layer.id === activeId) ? activeId : null}
+          clips={clips} names={names} editing={editing} canSelect={canSelect}
+          beginMove={editing===null?beginMove:undefined} setEditing={setEditing} setAdjustId={setAdjustId}/>;
+      })}
     </div></div>
   {adjustId && <LayerAdjustments key={adjustId} id={adjustId} close={() => setAdjustId(null)} />}
   </section>;
@@ -98,6 +101,26 @@ interface EntryProps {
   setEditing: (id:string|null)=>void;
   setAdjustId: (id:string|null)=>void;
 }
+
+type BlockProps = Pick<EntryProps, 'lazy' | 'canSelect' | 'beginMove' | 'setEditing' | 'setAdjustId'> & {
+  block: ReturnType<typeof layerTree>;
+  selection: number | Set<string>;
+  activeId: string | null;
+  editing: string | null;
+  clips: ReturnType<typeof layerClips>;
+  names: Map<string, string>;
+};
+
+const LayerBlock = memo(function LayerBlock({block, lazy, selection, activeId, editing, clips, names,
+  canSelect, beginMove, setEditing, setAdjustId}: BlockProps) {
+  return <div className={lazy ? "layer-block" : undefined}>
+      {block.map(({layer,depth}, i) => <LayerEntry lazy={lazy} key={layer.id} layer={layer} depth={depth}
+        active={layer.id===activeId} selected={typeof selection === 'number' ? !!(selection & (1 << i)) : selection.has(layer.id)} editing={editing===layer.id}
+        clipBase={layer.clippingMask ? clips.byChild.get(layer.id)?.name ?? null : undefined}
+        maskName={layer.maskLayerId ? names.get(layer.maskLayerId) : undefined} canSelect={canSelect}
+        beginMove={beginMove} setEditing={setEditing} setAdjustId={setAdjustId}/>)}
+  </div>;
+});
 
 // Keep the unchanged controls and thumbnails mounted across selection changes.
 const LayerEntry = memo(function LayerEntry({lazy,layer,depth,active,selected,editing,maskName,clipBase,canSelect,beginMove,setEditing,setAdjustId}: EntryProps) {

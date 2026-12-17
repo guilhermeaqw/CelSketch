@@ -113,15 +113,16 @@ export const createToolSlice = (set: HarmonySet, get: HarmonyGet) => ({
   setTextBold: (textBold) => set({ textBold }),
   setTextItalic: (textItalic) => set({ textItalic }),
   setActiveSelectionPoly: (activeSelectionPoly, activeSelectionInverted = false, polys) =>
-    set({
-      activeSelectionPoly,
-      activeSelectionPolys:
-        polys && polys.length > 0
-          ? polys
-          : activeSelectionPoly && activeSelectionPoly.length >= 3
-            ? [activeSelectionPoly]
-            : null,
-      activeSelectionInverted: activeSelectionPoly && activeSelectionPoly.length >= 3 ? Boolean(activeSelectionInverted) : false
+    set((s) => {
+      const valid = activeSelectionPoly && activeSelectionPoly.length >= 3;
+      const nextPolys = polys?.length ? polys : valid ? [activeSelectionPoly] : null;
+      const inverted = valid ? Boolean(activeSelectionInverted) : false;
+      if (
+        s.activeSelectionPoly === activeSelectionPoly &&
+        s.activeSelectionPolys === nextPolys &&
+        s.activeSelectionInverted === inverted
+      ) return s;
+      return { activeSelectionPoly, activeSelectionPolys: nextPolys, activeSelectionInverted: inverted };
     }),
   requestInvertSelection: () =>
     set((s) => (s.activeSelectionPoly && s.activeSelectionPoly.length >= 3 ? { invertSelectionTrigger: s.invertSelectionTrigger + 1 } : s)),

@@ -7,7 +7,7 @@ type Transform = { x:number; y:number; rotation:number; scale:number };
 // Only committed strokes are immutable. Never cache the growing draft.
 const maxSpan = 16384;
 const extents = new WeakMap<Stroke, {x:number;y:number;rx:number;ry:number;long:boolean}>();
-function bounds(stroke:Stroke) {
+export function committedBounds(stroke:Stroke) {
   const hit=extents.get(stroke);
   if(hit) return hit;
   let left=Infinity, right=-Infinity, top=Infinity, bottom=-Infinity;
@@ -61,7 +61,7 @@ export function viewportLayer(view:DOMMatrix,width:number,height:number,k:Transf
   }
   function paintCommitted(ctx:CanvasRenderingContext2D,stroke:Stroke,tint?:string){
     if(stroke.points.length && ['brush','pencil','eraser'].includes(stroke.tool)){
-      const {x,y,rx,ry,long}=bounds(stroke);
+      const {x,y,rx,ry,long}=committedBounds(stroke);
       const {a,b,c,d,e,f}=matrix;
       const pad=32+scale*stroke.size*(stroke.pressureMapping?.stamp ? 8 : 3);
       const dx=Math.abs(a*x+c*y+e-ctx.canvas.width/2);
