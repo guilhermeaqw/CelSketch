@@ -6,13 +6,26 @@ import type { DrawingLayer } from '../types/harmony';
 export function expandPickedPath(layers: DrawingLayer[], id: string) {
   let parent = layers.find(layer => layer.id === id)?.parentId;
   if (!parent) return layers;
-  const folders = new Map(layers.filter(l => l.type === 'folder').map(l => [l.id, l]));
+  const folders = new Map<string, number>();
+  let duplicateIds = false;
+  for (let i = 0; i < layers.length; i++) {
+    const layer = layers[i];
+    if (layer.type !== 'folder') continue;
+    if (folders.has(layer.id)) duplicateIds = true;
+    folders.set(layer.id, i);
+  }
   let next = layers;
   while (parent) {
-    const folder = folders.get(parent);
-    if (!folder) break;
+    const index = folders.get(parent);
+    if (index === undefined) break;
+    const folder: DrawingLayer = layers[index];
     folders.delete(parent); // Imported projects can have cyclic parent links.
-    if (folder.collapsed) next = toggleDisclosure(next, parent);
+    if (folder.collapsed) {
+      // The first toggle creates a private copy linked to the original artwork.
+      // Keep first-match toggle semantics for malformed imports with duplicate IDs.
+      if (next === layers || duplicateIds) next = toggleDisclosure(next, parent);
+      else next[index] = { ...folder, collapsed: false };
+    }
     parent = folder.parentId;
   }
   return next;

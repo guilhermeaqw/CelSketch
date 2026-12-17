@@ -60,7 +60,7 @@ async function fixture() {
   return bytes;
 }
 
-async function launch() {
+async function launch(entry=__filename) {
   const bytes = await fixture();
   if (process.argv.includes('--fixture-only')) return;
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'cs-graphics83-'));
@@ -69,7 +69,7 @@ async function launch() {
     fs.writeFileSync(file, bytes);
     const env = { ...process.env, QA_GRAPHICS83_FILE: file };
     delete env.ELECTRON_RUN_AS_NODE;
-    const child = spawnSync(require('electron'), [__filename, '--user-data-dir=' + profile,
+    const child = spawnSync(require('electron'), [entry, '--user-data-dir=' + profile,
       '--layers=' + count, '--pen', '--memory'], { env, stdio: 'inherit', timeout: 240000 });
     if (child.error) throw child.error;
     process.exitCode = child.status ?? 1;
@@ -233,7 +233,7 @@ async function exercise(app, win) {
   }
 }
 
-function electronMain() {
+function electronMain(run=exercise) {
   const { app, BrowserWindow, ipcMain } = require('electron');
   const filePath = process.env.QA_GRAPHICS83_FILE;
   assert.ok(filePath, 'Use node scripts/qa-graphics83.cjs');
@@ -253,9 +253,11 @@ function electronMain() {
         sandbox: true, nodeIntegration: false, backgroundThrottling: false } });
     win.webContents.on('render-process-gone', (_, d) => { console.error(d.reason); app.exit(1); });
     console.log(JSON.stringify({ version }));
-    await exercise(app, win);
+    await run(app, win);
   }).then(() => app.exit(0), e => { console.error(e); app.exit(1); });
 }
 
+module.exports = { launch, electronMain, targets, pick };
+if (require.main !== module) return;
 if (process.versions.electron) electronMain();
 else launch().catch(e => { console.error(e); process.exitCode = 1; });

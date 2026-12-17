@@ -45,13 +45,24 @@ export class StageTiles {
         const lo = (v:number) => Math.max(0, Math.floor((v-12)/64)*64);
         const hi = (v:number, limit:number) => Math.min(limit, Math.ceil((v+12)/64)*64);
         const x = lo(Math.min(current.left,prior.left)*a+e);
-        const y = lo(Math.min(current.top,prior.top)*d+f);
+        const top = lo(Math.min(current.top,prior.top)*d+f);
         const w = hi(Math.max(current.right,prior.right)*a+e,canvas.width)-x;
-        const h = hi(Math.max(current.bottom,prior.bottom)*d+f,canvas.height)-y;
-        if (w>0 && h>0 && w*h < canvas.width*canvas.height*0.7) {
+        const bottom = hi(Math.max(current.bottom,prior.bottom)*d+f,canvas.height);
+        const limit = canvas.width*canvas.height*0.7;
+        // Software rasterization at fractional zoom can round differently
+        // when skipping the first tile row. Include it within the same budget.
+        const y = top === 64 && !Number.isInteger(d) && w*bottom < limit ? 0 : top;
+        const h = bottom-y;
+        if (w>0 && h>0 && w*h < limit) {
           ctx.resetTransform();
           const area = new Path2D();
-          area.rect(x,y,w,h);
+          // A single rect lets Skia crop the textured quad before sampling.
+          // At fractional zoom this can change interpolated colors by 1/255.
+          // Two integer-aligned contours in one clip keep the same coverage
+          // while leaving drawImage's sampling geometry intact.
+          const split = Math.floor(h / 2);
+          area.rect(x, y, w, split);
+          area.rect(x, y + split, w, h - split);
           ctx.clip(area);
         }
       }

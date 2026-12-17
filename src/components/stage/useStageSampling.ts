@@ -35,6 +35,22 @@ type Inputs = {
   feedback: Pick<ReturnType<typeof useStageFeedback>, 'setPickedLayerToast' | 'pickedToastTimerRef'>;
 };
 
+// One pair per mounted stage. No layer references or sampled pixel data survive
+// a pick in JS. A new batch clears the strip, including any early-hit residue.
+const probes = new WeakMap<object, {local: HTMLCanvasElement; batch: HTMLCanvasElement}>();
+function pickSurfaces(owner:object) {
+  let pair=probes.get(owner);
+  if (!pair) {
+    const local=document.createElement('canvas'), batch=document.createElement('canvas');
+    local.width=local.height=7;
+    batch.width=128;
+    batch.height=7*32;
+    pair={local,batch};
+    probes.set(owner,pair);
+  }
+  return pair;
+}
+
 export function useStageSampling({ scene, ruler, surfaces, feedback }: Inputs) {
   const {
     activeBrushPreset,
@@ -144,26 +160,25 @@ export function useStageSampling({ scene, ruler, surfaces, feedback }: Inputs) {
 
   const pickLayerAtCanvasPoint = useCallback(
     (pt: Point, clientX: number, clientY: number) => {
-      const probe = document.createElement('canvas');
-      probe.width = 7;
-      probe.height = 7;
+      const { local:probe, batch } = pickSurfaces(layerBitmapCacheRef);
       const pctx = probe.getContext('2d', { willReadFrequently: true });
       if (!pctx) return;
 
       // Stack up to 32 cached 7x7 samples in paint order. Keep the surface
       // GPU-eligible and read only the narrow occupied strip once per batch.
       // Uncached strokes keep their own local 7x7 coordinates and eraser state.
-      const batch = document.createElement('canvas');
-      batch.width = 128;
       const capacity = 32;
-      batch.height = 7 * capacity;
-      const gpu = batch.getContext('2d');
+      const gpu = batch.getContext('2d', { willReadFrequently: false });
+      let needsClear=true;
       const pending: typeof layers = [];
       function select(layer: typeof layers[number]) {
-        const current = useHarmonyStore.getState().layers;
+        const state = useHarmonyStore.getState();
+        const current = state.layers;
         const expanded = expandPickedPath(current, layer.id);
-        if (expanded !== current) useHarmonyStore.setState({ layers: expanded });
-        setActiveLayer(layer.id);
+        if (expanded !== current) {
+          useHarmonyStore.setState({ layers: expanded, activeLayerId:layer.id, selectedLayerIds:[layer.id] });
+        } else if (state.activeLayerId !== layer.id || state.selectedLayerIds?.length !== 1 ||
+                   state.selectedLayerIds[0] !== layer.id) setActiveLayer(layer.id);
         requestLayerReveal(layer.id);
         const rect = containerRef.current?.getBoundingClientRect();
         const relX = rect ? clientX - rect.left : clientX;
@@ -187,23 +202,34 @@ export function useStageSampling({ scene, ruler, surfaces, feedback }: Inputs) {
         return false;
       }
       const hasSolo = layers.some((l) => l.solo && l.type !== 'folder');
+      // The common case needs one translation, not a canvas state round trip
+      // per layer. Keep the exact Canvas matrix for animated transforms.
+      pctx.save();
+      pctx.translate(3-pt.x,3-pt.y);
+      const plain=pctx.getTransform();
+      pctx.restore();
       for (const layer of layers) {
         if (!isLayerEffectivelyVisible(layer, layers, hasSolo)) continue;
         const strokes = getEffectiveFrameStrokes(layer, currentFrame);
         if (strokes.length === 0) continue;
 
-        const kf = getInterpolatedLayerTransform(layer, currentFrame);
-        pctx.clearRect(0, 0, 7, 7);
-        pctx.save();
-        pctx.translate(3 - pt.x, 3 - pt.y);
-        pctx.translate(canvasWidth / 2 + kf.x, canvasHeight / 2 + kf.y);
-        pctx.rotate((kf.rotation * Math.PI) / 180);
-        pctx.scale(kf.scale, kf.scale);
-        pctx.translate(-canvasWidth / 2, -canvasHeight / 2);
         // A layer pick only needs the pixels under the pointer. Reuse the
         // original cel, never a viewport crop, tinted onion skin or stale frame.
         const frame = getEffectiveCelSourceFrame(layer, currentFrame);
         const cached = !infiniteCanvas && layerBitmapCacheRef.current.get(layer.id + ':' + frame + ':base');
+        const animated = layer.keyframes && Object.keys(layer.keyframes).length;
+        const nearbyPlain = !animated && !cached ? strokesAtProbe(strokes,plain) : undefined;
+        if (nearbyPlain && !nearbyPlain.length) continue;
+        pctx.clearRect(0,0,7,7);
+        pctx.save();
+        pctx.translate(3-pt.x,3-pt.y);
+        if (animated) {
+          const kf = getInterpolatedLayerTransform(layer,currentFrame);
+          pctx.translate(canvasWidth/2+kf.x,canvasHeight/2+kf.y);
+          pctx.rotate((kf.rotation*Math.PI)/180);
+          pctx.scale(kf.scale,kf.scale);
+          pctx.translate(-canvasWidth/2,-canvasHeight/2);
+        }
         if (
           cached &&
           cached.strokesRef === strokes &&
@@ -213,6 +239,7 @@ export function useStageSampling({ scene, ruler, surfaces, feedback }: Inputs) {
           !cached.canvas.getContext('2d')?.isContextLost?.()
         ) {
           if (gpu) {
+            if (needsClear) { gpu.clearRect(0,0,7,batch.height); needsClear=false; }
             const y = pending.length * 7;
             gpu.save();
             gpu.beginPath();
@@ -230,7 +257,7 @@ export function useStageSampling({ scene, ruler, surfaces, feedback }: Inputs) {
           }
           pctx.drawImage(cached.canvas, 0, 0);
         } else {
-          const nearby = strokesAtProbe(strokes, pctx.getTransform());
+          const nearby = nearbyPlain ?? strokesAtProbe(strokes, pctx.getTransform());
           if (!nearby.length) {
             pctx.restore();
             continue;

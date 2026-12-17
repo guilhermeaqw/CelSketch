@@ -29,25 +29,54 @@ export function touchesProbe(stroke: Stroke, m: DOMMatrix, scale: number): boole
 // Each committed cel has an immutable array. Held exposures share its index,
 // edits get a new one, and undo can reuse the previous array.
 type Grid = Map<string, number[]>;
-type Index = { levels: Map<number, Grid>; always: number[] };
+type Coverage = {
+  left: number; right: number; top: number; bottom: number;
+  rx: number; ry: number; size: number;
+};
+type Index = { levels?: Map<number, Grid>; always: number[]; coverage: Coverage };
 const indexes = new WeakMap<readonly Stroke[], Index>();
+
+// Bound centers and radii separately to preserve touchesProbe's arithmetic
+// even for reflections, shear and large translations. Keep edge contacts.
+function outside(box: Coverage, m: DOMMatrix, scale: number) {
+  const { left, right, top, bottom, rx, ry, size } = box;
+  const { a, b, c, d, e, f } = m;
+  const pad = 32 + scale * size * 4;
+  const ex = Math.abs(a)*rx + Math.abs(c)*ry + pad;
+  const ey = Math.abs(b)*rx + Math.abs(d)*ry + pad;
+  return a*(a < 0 ? left : right) + c*(c < 0 ? top : bottom) + e + ex < 0 ||
+    a*(a < 0 ? right : left) + c*(c < 0 ? bottom : top) + e - ex > 7 ||
+    b*(b < 0 ? left : right) + d*(d < 0 ? top : bottom) + f + ey < 0 ||
+    b*(b < 0 ? right : left) + d*(d < 0 ? bottom : top) + f - ey > 7;
+}
 
 function indexCel(strokes: readonly Stroke[]) {
   const cached = indexes.get(strokes);
   if (cached) return cached;
-  const index: Index = { levels: new Map(), always: [] };
+  const levels = strokes.length >= 64 ? new Map<number, Grid>() : undefined;
+  const coverage = { left: Infinity, right: -Infinity, top: Infinity, bottom: -Infinity,
+    rx: 0, ry: 0, size: 0 };
+  const index: Index = { levels, always: [], coverage };
   strokes.forEach((stroke, i) => {
     const box = footprint(stroke);
     if (!box || ![box.x, box.y, box.rx, box.ry, stroke.size].every(Number.isFinite)) {
       index.always.push(i);
       return;
     }
+    coverage.left = Math.min(coverage.left, box.x);
+    coverage.right = Math.max(coverage.right, box.x);
+    coverage.top = Math.min(coverage.top, box.y);
+    coverage.bottom = Math.max(coverage.bottom, box.y);
+    coverage.rx = Math.max(coverage.rx, box.rx);
+    coverage.ry = Math.max(coverage.ry, box.ry);
+    coverage.size = Math.max(coverage.size, stroke.size);
+    if (!levels) return;
     // Store each center once. Larger footprints use coarser grids so a
     // single wide stroke cannot inflate the search for all the others.
     const extent = Math.max(16, box.rx, box.ry, 4 * stroke.size);
     const step = 8 * 2 ** Math.ceil(Math.log2(extent));
-    let grid = index.levels.get(step);
-    if (!grid) index.levels.set(step, grid = new Map());
+    let grid = levels.get(step);
+    if (!grid) levels.set(step, grid = new Map());
     const key = Math.floor(box.x / step) + ':' + Math.floor(box.y / step);
     const bucket = grid.get(key);
     if (bucket) bucket.push(i);
@@ -58,14 +87,16 @@ function indexCel(strokes: readonly Stroke[]) {
 }
 
 function candidates(strokes: readonly Stroke[], m: DOMMatrix, scale: number) {
-  if (strokes.length < 64) return;
+  if (!strokes.length) return;
+  const index = indexCel(strokes);
+  if (index.always.length === strokes.length) return;
+  if (outside(index.coverage, m, scale)) return index.always;
+  if (!index.levels || index.always.length >= strokes.length / 2) return;
   const { a, b, c, d, e, f } = m;
   const det = a * d - b * c;
   if (!det || !Number.isFinite(det)) return;
   const x = (d * (3.5 - e) - c * (3.5 - f)) / det;
   const y = (a * (3.5 - f) - b * (3.5 - e)) / det;
-  const index = indexCel(strokes);
-  if (index.always.length >= strokes.length / 2) return;
   const ids = index.always.slice();
   for (const [step, grid] of index.levels) {
     // Bound the very same screen-space AABB as touchesProbe, then map
@@ -99,5 +130,11 @@ export function strokesAtProbe(strokes: readonly Stroke[], matrix: DOMMatrix) {
   const scale = Math.hypot(matrix.a, matrix.b);
   const ids = candidates(strokes, matrix, scale);
   const touches = (stroke: Stroke) => touchesProbe(stroke, matrix, scale);
-  return ids ? ids.map(i => strokes[i]).filter(touches) : strokes.filter(touches);
+  if (!ids) return strokes.filter(touches);
+  const result: Stroke[] = [];
+  for (const i of ids) {
+    const stroke = strokes[i];
+    if (touches(stroke)) result.push(stroke);
+  }
+  return result;
 }

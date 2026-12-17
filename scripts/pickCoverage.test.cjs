@@ -15,6 +15,32 @@ hook.deregister();
 const dot = (x,y,extra={}) => ({tool:'brush',size:2,points:[{x,y}],...extra});
 const identity = {a:1,b:0,c:0,d:1,e:0,f:0};
 
+test('repeated picks skip distant cels including single strokes and dense buckets',()=>{
+  let reads=0;
+  const layers=Array.from({length:1000},(_,i)=>Array.from({length:[1,8,63,64][i%4]},
+    ()=>({...dot(110,110),get tool(){reads++;return 'brush'}})));
+  for(const strokes of layers) assert.deepEqual(strokesAtProbe(strokes,identity),[]);
+  assert.ok(reads>0);
+  reads=0;
+  for(const strokes of layers) assert.deepEqual(strokesAtProbe(strokes,{...identity,e:-5}),[]);
+  assert.equal(reads,0);
+  for(const strokes of layers) compare(strokes,{...identity,e:-110,f:-110});
+});
+
+test('cel rejection keeps unknown footprints, duplicates and transformed contacts',()=>{
+  const fill=dot(500,500,{tool:'fill'});
+  const invalid=dot(NaN,500);
+  const far=dot(600,500);
+  const mixed=[fill,far,invalid,far,fill];
+  compare(mixed,identity);
+  assert.deepEqual(strokesAtProbe(mixed,identity),[fill,invalid,fill]);
+  for(const count of [1,12,63,64,100]){
+    const strokes=[dot(47,0,{tool:'eraser'}),...Array(count-1).fill(far)];
+    for(const m of [identity,{...identity,a:-1,e:7},{a:0,b:-1,c:1,d:0,e:0,f:7},
+      {...identity,c:-1.2,f:-500},{...identity,d:0},{...identity,e:NaN}]) compare(strokes,m);
+  }
+});
+
 function compare(strokes, m) {
   const scale = Math.hypot(m.a,m.b);
   const expected = strokes.filter(s => touchesProbe(s,m,scale));

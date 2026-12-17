@@ -136,8 +136,8 @@ export default function NavigatorPanel(){
       }
       const job=frameSlices(buffer,s.layers,s.currentFrame,Math.max(1,Math.round(area.w*scale)),Math.max(1,Math.round(area.h*scale)),
         paperColor(s),false,s.postProcess,undefined,{scale,
-          share:camera || s.infiniteCanvas || s.isPlaying ? undefined : (ctx,stack,i)=>
-            drawSharedBand(ctx,stack,i,s.layers,s.currentFrame,s.canvasWidth,s.canvasHeight,scale),
+          share:camera || s.infiniteCanvas || s.isPlaying ? undefined : (ctx,stack,i,paper)=>
+            drawSharedBand(ctx,stack,i,s.layers,s.currentFrame,s.canvasWidth,s.canvasHeight,scale,paper),
           painter:layer=>{
           const k=getInterpolatedLayerTransform(layer,s.currentFrame);
           const raster=viewportLayer(view,s.canvasWidth,s.canvasHeight,k);

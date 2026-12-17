@@ -31,7 +31,7 @@ function pick(alphas, uncached = []) {
         return {data};
       }
     };
-    return {getContext(type, options){ctx.batch=!options;return ctx;}};
+    return {getContext(type, options){ctx.batch=this.width===128; if(ctx.batch) assert.equal(options?.willReadFrequently,false);return ctx;}};
   }};
   const identity = x=>x;
   const mocks = {

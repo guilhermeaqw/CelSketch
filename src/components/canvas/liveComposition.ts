@@ -2,7 +2,7 @@ import type { DrawingLayer } from '../../types/harmony';
 
 type PaintRange = (ctx: CanvasRenderingContext2D, start: number, end: number) => void;
 type Share = { layers: DrawingLayer[]; frame: number; ready: (layer: DrawingLayer, frame: number) => boolean };
-type Band = { shareable?: boolean; context: CanvasRenderingContext2D; ready: boolean };
+type Band = { revision?: object; shareable?: boolean; context: CanvasRenderingContext2D; ready: boolean };
 
 // Only a flat stack has no cross-band visibility, mask or clipping dependencies.
 function independent(layer: DrawingLayer) {
@@ -35,7 +35,7 @@ export class LiveComposition {
       let from = start;
       while (from < end && this.previous[from].type === 'folder') from++;
       if (from < end && this.previous[from] === first) {
-        return {canvas:band.context.canvas, ordered:this.previous, from, end};
+        return {revision:band.revision,canvas:band.context.canvas, ordered:this.previous, from, end};
       }
     }
   }
@@ -276,6 +276,7 @@ export class LiveComposition {
         for(let j=start; band.shareable && j<end; j++){
           band.shareable = paper!.share!.ready(layers[j],paper!.share!.frame);
         }
+        band.revision = {};
         band.ready = true;
       }
       target.save();

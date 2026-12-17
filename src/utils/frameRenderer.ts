@@ -86,7 +86,7 @@ export function* frameSlices(
   captureRaster?: CaptureRaster,
   preview?: {
     scale:number;
-    share?:(ctx:CanvasRenderingContext2D, stack:DrawingLayer[], start:number)=>number;
+    share?:(ctx:CanvasRenderingContext2D, stack:DrawingLayer[], start:number, paper:string|null)=>number;
     painter:(layer:DrawingLayer)=>(ctx:CanvasRenderingContext2D,stroke:Stroke)=>void;
   },
   sliceFrame = false
@@ -197,7 +197,7 @@ export function* frameSlices(
         yield;
         deadline = performance.now()+3;
       }
-      const consumed = preview?.share?.(output,drawingStack,i);
+      const consumed = preview?.share?.(output,drawingStack,i,output===ctx ? bgColor : null);
       if(consumed){i+=consumed-1;continue;}
       const layer = drawingStack[i];
       // Orphan clippingMask at very bottom has no base -> skip

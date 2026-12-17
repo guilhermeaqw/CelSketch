@@ -10,7 +10,7 @@ import { editLayers } from '../store/editLayers';
 import './PanelContents.css';
 import './LayerPanel.css';
 import { LayerThumbnail, usePanelLayers } from './LayerThumbnail';
-import { memo, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { memo, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Eye, EyeOff, Plus, Folder, FolderOpen, Layers, Camera, Lock, Unlock, Blend, Shield, Trash2, CornerDownRight } from 'lucide-react';
 import { useHarmonyStore } from '../store/useHarmonyStore';
 
@@ -51,6 +51,19 @@ export const IllustrationShelf = memo(function IllustrationShelf() {
     Array.from({length: Math.ceil(rows.length / 24)}, (_, i) => rows.slice(24*i, 24*i+24)), [rows]);
   const activeIndex = rows.filter(row => !row.hidden).findIndex(row => row.layer.id === activeId);
 
+  // Skip the trip across offscreen rows. Preserve the short slide for
+  // neighboring selections and the flash on the destination itself.
+  const highlight = useRef<HTMLElement>(null);
+  const priorIndex = useRef(activeIndex);
+  useLayoutEffect(() => {
+    if (Math.abs(activeIndex - priorIndex.current) > 4) {
+      for (const animation of highlight.current?.getAnimations() ?? []) {
+        if (animation instanceof CSSTransition && animation.transitionProperty === 'transform') animation.finish();
+      }
+    }
+    priorIndex.current = activeIndex;
+  }, [activeIndex]);
+
   const drawing = selected.every(l=>l.type==='drawing');
 
   return <section className="illustration-shelf panel-layers" data-size={size} aria-label="Camadas">
@@ -79,7 +92,7 @@ export const IllustrationShelf = memo(function IllustrationShelf() {
       <button className="icon-btn" title="Expandir seleção em 1 px" aria-label="Expandir seleção em 1 px" onClick={()=>void selectPixels({expand:true})}>+1 px</button>
     </div>}
     <div ref={listRef} className="illustration-layers" data-layer-list><div className="layer-stack">
-      {activeIndex >= 0 && <i className="layer-highlight" style={{'--active-index':activeIndex} as CSSProperties} aria-hidden="true"/>}
+      {activeIndex >= 0 && <i ref={highlight} className="layer-highlight" style={{'--active-index':activeIndex} as CSSProperties} aria-hidden="true"/>}
       {blocks.map((block, index) => {
         const lazy = blocks.length > 1;
         // A long-list block has 24 rows, so its selection fits in one number.

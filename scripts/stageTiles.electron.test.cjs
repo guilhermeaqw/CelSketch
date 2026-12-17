@@ -7,12 +7,22 @@ function compare({StageTiles,localStack,renderStroke}) {
   const surface=(alpha=false)=>Object.assign(document.createElement('canvas'),{width,height}).getContext('2d',{alpha});
   const actual=surface(), expected=surface(), ink=surface(true), cache=new StageTiles();
   const read=surface(true);
-  let max=0, regions=0,frames=0;
+  let max=0, regions=0, frames=0, firstDifference;
+  const clippedByScale = {};
   const clip=actual.clip.bind(actual);
-  actual.clip=(...args)=>{regions++;clip(...args)};
+  actual.clip=(...args)=>{
+    const path = args[0];
+    // A full-canvas clip would trivially match the reference.
+    if ([[0,0],[width-1,0],[0,height-1],[width-1,height-1]].every(
+      ([x,y]) => actual.isPointInPath(path,x+.5,y+.5)
+    )) throw Error('Expected a regional clip');
+    regions++;
+    clip(...args);
+  };
   if(localStack([{adjustment:{} }]) || localStack([{effects:{glow:4}}]) || !localStack([{clippingMask:true}]))
     throw Error('stack locality');
   for(const scale of [.41,1,1.73]){
+    const before = regions;
     const stroke={tool:'brush',preset:'sai_pen',size:21,color:'#c04028',opacity:.7,points:[]};
     for(let i=0;i<21;i++){
       if(i===9)stroke.points.length=1;
@@ -39,11 +49,19 @@ function compare({StageTiles,localStack,renderStroke}) {
       }
       const pixels=c=>{read.drawImage(c.canvas,0,0);return read.getImageData(0,0,width,height).data};
       const a=pixels(actual),b=pixels(expected);
-      for(let j=0;j<a.length;j++)max=Math.max(max,Math.abs(a[j]-b[j]));
+      for(let j=0;j<a.length;j++){
+        if(a[j]===b[j]) continue;
+        firstDifference ??= {
+          scale, frame:i, x:(j>>2)%width, y:Math.floor(j/(4*width)),
+          channel:'RGBA'[j%4], actual:a[j], expected:b[j]
+        };
+        max=Math.max(max,Math.abs(a[j]-b[j]));
+      }
       frames++;
     }
+    clippedByScale[scale] = regions-before;
   }
-  return {regions,frames,max};
+  return {regions,frames,max,clippedByScale,firstDifference};
 }
 app.whenReady().then(async()=>{
   const source=buildSync({stdin:{contents:"export * from './src/tiles/stageTiles'; export {renderStroke} from './src/utils/strokePainter'",resolveDir:process.cwd()},
@@ -53,7 +71,8 @@ app.whenReady().then(async()=>{
   const result=await win.webContents.executeJavaScript(source+'\n('+compare+')(paint)');
   console.log(result);
   assert.equal(result.frames,63);
-  assert.ok(result.max<=2);
+  assert.equal(result.max,0,JSON.stringify(result.firstDifference));
+  for(const scale of [.41,1,1.73]) assert.ok(result.clippedByScale[scale]>0);
   assert.ok(result.regions>=30);
   app.exit(0);
 }).catch(e=>{console.error(e);app.exit(1)});

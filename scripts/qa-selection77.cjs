@@ -124,11 +124,14 @@ async function exercise(win) {
     };true`);
   const paints={clear:[],switchLayer:[]};
   const pointer = process.env.QA_PEN ? 'pen' : 'mouse';
-  await js(`window.qaReads=0;
+  await js(`window.qaReads=0;window.qaCost=[];
     const read=CanvasRenderingContext2D.prototype.getImageData;
     CanvasRenderingContext2D.prototype.getImageData=function(x,y,w,h,...rest){
       if(w===7 && h%7===0) window.qaReads++;
-      return read.call(this,x,y,w,h,...rest);
+      const start=performance.now();
+      const result=read.call(this,x,y,w,h,...rest);
+      if(w===7 && h>7) window.qaCost.push(+(performance.now()-start).toFixed(1));
+      return result;
     };true`);
   const picks = [];
   send({type:'keyDown',keyCode:'D'});
@@ -137,8 +140,14 @@ async function exercise(win) {
   if(process.env.QA_GRID) {
     for(let y=-240;y<=240;y+=40) for(let x=-220;x<=220;x+=40) points.push([x,y]);
   }
+  const held = "document.querySelector('.stage-status')?.textContent.includes('D + Clique')";
   for(const [dx,dy] of points){
+    if (!await js(held)) {
+      await js("window.dispatchEvent(new KeyboardEvent('keydown',{key:'d',code:'KeyD',bubbles:true,cancelable:true}))");
+      await pause(60);
+    }
     const ms = await js(`(()=>{
+      if (!(${held})) throw Error('Lost D before probe');
       const canvas=document.querySelector('[data-drawing-canvas]'), box=canvas.getBoundingClientRect();
       const start=performance.now();
       for(const type of ['pointerdown','pointerup'])canvas.dispatchEvent(new PointerEvent(type,{
@@ -147,12 +156,13 @@ async function exercise(win) {
       }));
       return performance.now()-start;
     })()`);
-    await pause(process.env.QA_GRID ? 32 : 80);
+    await pause(process.env.QA_GRID ? 60 : 80);
     picks.push([ms,await js(active)]);
   }
   send({type:'keyUp',keyCode:'D'});
   await pause(100);
   console.log(JSON.stringify(picks));
+  console.log('batch read times',await js('JSON.stringify(window.qaCost.slice(0,25))'));
   console.log(JSON.stringify({reads:await js('window.qaReads'), probes:picks.length}));
   if(process.env.QA_COMPARE){
     const lines=fs.readFileSync(process.env.QA_COMPARE,'utf8').split(/\r?\n/);
