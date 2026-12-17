@@ -31,7 +31,8 @@ function exercise({ TileProjection, renderFrameToCanvas, fixture }) {
     const small = { ...top, frames: { 1: top.frames[1].slice(0, 1) } };
     const read = c => c.getContext('2d').getImageData(0, 0, size, size).data;
     let peak = 0;
-    for (const upper of [top, small, top, { ...top, opacity: .75 }]) {
+    const solid = { ...top, opacity: 1 }, short = { ...small, opacity: 1 };
+    for (const upper of [solid, short, solid, top, small, top, { ...top, opacity: .75 }]) {
       const layers = [upper, back];
       const actual = engine.update(layers, 1);
       renderFrameToCanvas(oracle, layers, 1, size, size, null, false);
@@ -42,8 +43,9 @@ function exercise({ TileProjection, renderFrameToCanvas, fixture }) {
       const bytes = tiles.reduce((n, c) => n + 4 * c.width * c.height, 0);
       peak = Math.max(peak, bytes);
       if (bytes > 2 * 1024 ** 2) throw Error('Cache bytes: ' + bytes);
-      if (upper === top && !tiles.length && !peak) throw Error('Cache never populated');
-      if (upper === small && [...engine.bases.keys()].some(k => k >= 6))
+      if (upper === solid && !tiles.length && !peak) throw Error('Cache never populated');
+      if (upper.opacity < 1 && tiles.length) throw Error("Overlapping alpha retained cropped tiles");
+      if ((upper === small || upper === short) && [...engine.bases.keys()].some(k => k >= 6))
         throw Error('Retained background outside foreground');
     }
     return [{ name: name + ' (peak cache ' + peak + ' bytes)' }];

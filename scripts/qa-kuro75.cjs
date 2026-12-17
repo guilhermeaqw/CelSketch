@@ -20,14 +20,15 @@ function compare(factory, original, long) {
   };
   if (!pressureMapping.sizeCode || !pressureMapping.inkCode) throw Error('Missing Kuro programs');
   const w = 480, h = 288;
-  function surface() {
+  function surface(readOften = false) {
     const canvas = document.createElement('canvas');
     canvas.width = w;
     canvas.height = h;
-    return canvas.getContext('2d');
+    return canvas.getContext('2d', { willReadFrequently: readOften });
   }
   const targets = [surface(), surface(), surface(), surface()];
-  const reader = surface();
+  // Keep both readbacks on the same backend from the very first frame.
+  const reader = surface(true);
   function pixels(ctx) {
     if (ctx.isContextLost() || reader.isContextLost()) throw Error('Canvas lost');
     reader.globalCompositeOperation = 'copy';
@@ -189,10 +190,7 @@ async function run() {
     ` },
     bundle: true, write: false, format: 'iife', globalName: 'api', platform: 'browser'
   })).outputFiles[0].text;
-  const experiment = { name:'long-preview', setup(builder) {
-    builder.onResolve({filter:/\/kuroPreview$/}, () => ({path:path.join(__dirname,'kuroExperiment.ts')}));
-  }};
-  const [source, baseline] = await Promise.all([bundle(long ? [experiment] : []), bundle([snapshot])]);
+  const [source, baseline] = await Promise.all([bundle([]), bundle([snapshot])]);
   console.log(revision);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'qa-kuro75-'));
   try {

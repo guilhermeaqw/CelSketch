@@ -43,6 +43,7 @@ function verify(api, project, size) {
   const originals = candidates.filter(c => c.intact && c.eligible).slice(0, 2);
   const mixed = candidates.find(c => !c.intact);
   const checks = [];
+  let gpu;
   function pixels(canvas) {
     if (canvas.width !== w || canvas.height !== h || canvas.getContext('2d').isContextLost()) {
       throw Error('Invalid rendering surface');
@@ -102,8 +103,9 @@ function verify(api, project, size) {
         ...layer, frames: { [mixed.frame]: strokes(layer, mixed.frame).filter(s => strokeBounds(s)) }
       }));
       exercise(subset, mixed.frame, 'subset');
+      if (api.compareGpu) gpu = api.compareGpu(subset, mixed.frame, w, h);
     }
-    return { size, w, h, originals, fallback: mixed, checks };
+    return { gpu, size, w, h, originals, fallback: mixed, checks };
   } finally {
     engine.dispose();
     oracle.width = 0;
@@ -115,6 +117,7 @@ function bundle() {
     stdin: {
       resolveDir: path.resolve(__dirname, '../src'),
       contents: `
+        ${process.env.QA_GPU ? "export { compareGpu } from '../scripts/compareRealGpu';" : ""}
         export { TileProjection } from './tiles/projection';
         export { supportsLayer, strokeBounds } from './tiles/eligibility';
         export { getEffectiveFrameStrokes } from './utils/frameIndex';
@@ -179,6 +182,7 @@ async function main() {
       const result = await inspect(file, executable, source, size);
       console.log(JSON.stringify(result));
       compared += result.checks.length;
+      if (result.gpu?.changed || result.gpu?.repeatedDiff) process.exitCode = 1;
       differences += result.checks.filter(c => c.changed).length;
       visible += result.checks.filter(c => c.painted).length;
     } catch (error) {

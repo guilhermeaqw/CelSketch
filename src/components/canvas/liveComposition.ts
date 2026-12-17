@@ -1,15 +1,10 @@
-import { longestBand } from './nativeBandRange.ts';
+import { independent, longestBand } from './nativeBandRange.ts';
 import { TileBackdrop } from './tileBackdrop.ts';
 import { DistantBand } from './distantBand.ts';
 import type { DrawingLayer } from '../../types/harmony';
 type PaintRange = (ctx: CanvasRenderingContext2D, start: number, end: number) => void;
 type Share = { layers: DrawingLayer[]; frame: number; ready: (layer: DrawingLayer, frame: number) => boolean };
 type Band = { revision?: object; shareable?: boolean; context: CanvasRenderingContext2D; ready: boolean };
-// Only a flat stack has no cross-band visibility, mask or clipping dependencies.
-function independent(layer: DrawingLayer) {
-  return layer.type === 'drawing' && !layer.parentId && !layer.solo && !layer.adjustment &&
-    !layer.maskLayerId && !layer.clippingMask;
-}
 
 // Fixed documents can reuse static bands at native resolution across view changes.
 // Infinite canvases use screen space. The destination owns the paper and clip.
@@ -79,7 +74,7 @@ export class LiveComposition {
     }
     const matrix = native ? undefined : target.getTransform();
     const signature = [isolatedStack, native, width, height, matrix?.a, matrix?.b, matrix?.c, matrix?.d, matrix?.e, matrix?.f,
-      target.imageSmoothingEnabled,native ? "high" : target.imageSmoothingQuality,eco,!!layers[index].solo,
+      target.imageSmoothingEnabled,native ? "low" : target.imageSmoothingQuality,eco,!!layers[index].solo,
       !!layers[index].clippingMask,...dependencies];
     const sameView=signature.length===this.signature.length && signature.every((v,i)=>v===this.signature[i]);
     // CanvasStage keeps the immutable render order stable between pen samples.
@@ -172,6 +167,10 @@ export class LiveComposition {
       index === layers.length - 1 && below.from === 0 && belowEnd === index && appendFrom === null
       ? paper.share : undefined;
     if (!tileShare || !sameView) this.tiles.clear();
+    if (tileShare && this.bands[1]) {
+      this.bands[1].context.canvas.width = 0;
+      this.bands[1] = undefined;
+    }
     const larger = below.length >= above.length ? 0 : 1;
     if (slots === 1) {
       // Retire the other slot before growing the winner. When the active
@@ -218,10 +217,12 @@ export class LiveComposition {
         if (canvas.height !== height) canvas.height = height;
         ctx.resetTransform();
         let offset=slot===0 && appendFrom!==null ? appendFrom : start;
-        if(offset===start)ctx.clearRect(0, 0, width, height);
+        const preserved = offset === start && this.tiles.ownsPixels(ctx);
+        if(offset===start && !preserved)ctx.clearRect(0, 0, width, height);
         if(matrix)ctx.setTransform(matrix);
         ctx.imageSmoothingEnabled=target.imageSmoothingEnabled;
-        ctx.imageSmoothingQuality = native ? "high" : target.imageSmoothingQuality;
+        // Native bands composite at 1:1. Only the final view scales the result.
+        ctx.imageSmoothingQuality = native ? "low" : target.imageSmoothingQuality;
         // A jump crossing a checkpoint can snapshot the extended prefix for a reverse switch.
         if (slot===0 && checkpoint && offset<=checkpoint) {
           const cached = this.bands[2];
@@ -263,7 +264,14 @@ export class LiveComposition {
         }
         const projected = slot === 0 && tileShare && offset === 0 &&
           this.tiles.paint(ctx, layers, tileShare, budget);
-        if (!projected && offset < end) paint(ctx, offset, end);
+        if (!projected && offset < end) {
+          if (preserved) {
+            ctx.globalAlpha = 1;
+            ctx.resetTransform();
+            ctx.clearRect(0, 0, width, height);
+          }
+          paint(ctx, offset, end);
+        }
         if (ctx.isContextLost?.()) return paint(target, start, end);
         band.shareable = !!paper?.share && (appendFrom === null || slot !== 0 || !!band.shareable);
         for(let j=start; band.shareable && j<end; j++){
@@ -276,7 +284,7 @@ export class LiveComposition {
       if (native && paper?.share && band.shareable) this.ranges.push({start,end,band});
       if(!native)target.resetTransform();
       const spare = budget - (checkpoint ? 3 : Math.min(2, slots)) * width * height * 4;
-      const reduced = this.distant && native && repeat && !isolatedStack && paper.share && slot === 0 && start === 0 &&
+      const reduced = this.distant && !this.tiles.ownsPixels(ctx) && native && repeat && !isolatedStack && paper.share && slot === 0 && start === 0 &&
         band.shareable && band.revision && this.distant.draw(target, canvas, band.revision, spare);
       if (!reduced) target.drawImage(canvas, 0, 0);
       target.restore();

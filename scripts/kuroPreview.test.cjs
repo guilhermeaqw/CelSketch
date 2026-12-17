@@ -9,7 +9,6 @@ require.extensions['.ts'] = (mod, file) => {
   mod._compile(transformSync(source, { loader: 'ts', format: 'cjs' }).code, file);
 };
 const { kuroPreview } = require('../src/utils/kuroPreview.ts');
-const experiment = require("./kuroExperiment.ts");
 const { smoothPoints, subdivideCurve } = require('../src/utils/brushGeometry.ts');
 const { sizePressure } = require('../src/utils/pressureInk.ts');
 const { dryGraph } = require('../src/utils/dryBrushes.ts');
@@ -83,7 +82,6 @@ test('Kuro reuses procedural widths only for matching inputs and rebuilds the ti
 });
 
 test('long Kuro preserves the stable prefix across the old cutoff and invalidates edits', () => {
-  const { kuroPreview } = experiment;
   const points = Array.from({ length: 2048 }, (_, i) => point(i));
   const stroke = { points, size: 18, pressureMapping: { sizeCode: [] } };
   function check(strength) {
@@ -116,4 +114,25 @@ test('long Kuro preserves the stable prefix across the old cutoff and invalidate
   assert.ok(check(75) > 8192);
   points.pop();
   check(75);
+});
+
+test('long Kuro only smooths the affected tail after spacing', t => {
+  const points = Array.from({ length: 3200 }, (_, i) => point(i));
+  const stroke = { points };
+  for (const strength of [35, 75]) {
+    kuroPreview(stroke, strength);
+    points.push(point(points.length));
+    const hypot = t.mock.method(Math, 'hypot', Math.hypot);
+    const preview = kuroPreview(stroke, strength);
+    const calls = hypot.mock.callCount();
+    hypot.mock.restore();
+    // One linear spacing scan plus bounded hook, smoothing and subdivision work.
+    assert.ok(calls < points.length + 32, String(calls));
+    assert.deepEqual(preview.points, subdivideCurve(smoothPoints(points, strength)));
+    points.splice(-4);
+    delete points.at(-1).pressure;
+    for (let repeat = 0; repeat < 2; repeat++) {
+      assert.deepEqual(kuroPreview(stroke, strength).points, subdivideCurve(smoothPoints(points, strength)));
+    }
+  }
 });

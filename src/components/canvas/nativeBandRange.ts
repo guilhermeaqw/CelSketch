@@ -23,3 +23,9 @@ export function longestBand(layers: DrawingLayer[], native: boolean, start: numb
   }
   return { from, length };
 }
+
+// Only a flat stack has no cross-band visibility, mask or clipping dependencies.
+export function independent(layer: DrawingLayer) {
+  return layer.type === 'drawing' && !layer.parentId && !layer.solo && !layer.adjustment &&
+    !layer.maskLayerId && !layer.clippingMask;
+}

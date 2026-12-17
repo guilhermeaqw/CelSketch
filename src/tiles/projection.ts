@@ -1,39 +1,11 @@
+import { needsNativeBlend, overlapsTranslucentTop } from './nativeBlend';
 import type { DrawingLayer, Stroke } from '../types/harmony';
 import { getEffectiveFrameStrokes } from '../utils/frameIndex';
 import { renderStroke } from '../utils/strokePainter';
 import { TileGrid } from './grid';
 import { supportsLayer, strokeBounds } from './eligibility';
 
-type Row = {
-  layer: DrawingLayer;
-  strokes: Stroke[];
-  bins: Map<number, Stroke[]>;
-  references: number;
-};
-
-// Cropped draws can round differently with two translucent layers over a third.
-function needsNativeBlend(rows: Row[], count: number) {
-  if (rows.length < 3) return false;
-  let paintedRows = 0, translucentRows = 0;
-  for (const { layer, bins } of rows) {
-    if (!layer.visible || !layer.opacity || !bins.size) continue;
-    paintedRows++;
-    if (layer.opacity < 1) translucentRows++;
-  }
-  if (paintedRows < 3 || translucentRows < 2) return false;
-  const painted = new Uint8Array(count), blends = new Uint8Array(count);
-  let budget = 4096; // Beyond this many layer/tile pairs keep native composition.
-  for (const { layer, bins } of rows) {
-    if (!layer.visible || !layer.opacity) continue;
-    for (const key of bins.keys()) {
-      if (--budget < 0) return true;
-      if (painted[key] < 3) painted[key]++;
-      if (layer.opacity < 1 && blends[key] < 2) blends[key]++;
-      if (painted[key] === 3 && blends[key] === 2) return true;
-    }
-  }
-  return false;
-}
+type Row = { layer: DrawingLayer; strokes: Stroke[]; bins: Map<number, Stroke[]>; references: number };
 
 // Experimental. The caller owns the immutable document and must fall back on null.
 // The returned canvas is borrowed until the next update. No UI overlays belong here.
@@ -64,7 +36,7 @@ export class TileProjection {
     }
     if (!tile) {
       tile = document.createElement('canvas');
-      tile.addEventListener('contextlost', () => { this.invalid = true; });
+      tile.addEventListener('contextlost', this.invalidate);
     }
     if (tile.width !== width) tile.width = width;
     if (tile.height !== height) tile.height = height;
@@ -80,21 +52,24 @@ export class TileProjection {
   }
   private invalid = false;
   stats = { tiles: 0, strokes: 0, references: 0 };
-
-  constructor(private width: number, private height: number, size: number) {
+  private invalidate = () => { this.invalid = true; };
+  // Exclusive, exact-size RGBA target. First use and recovery reset pixels and state.
+  constructor(private width: number, private height: number, size: number,
+              private borrowed?: CanvasRenderingContext2D) {
     this.grid = new TileGrid(width, height, size);
   }
   private surface(span?: number) {
     const canvas = document.createElement('canvas');
     canvas.width = span ?? this.width;
     canvas.height = span ?? this.height;
-    canvas.addEventListener('contextrestored', () => { this.invalid = true; });
+    canvas.addEventListener('contextrestored', this.invalidate);
     // Match frameRenderer: forcing CPU readback changes 4K alpha rounding.
     return canvas.getContext('2d') ?? undefined;
   }
 
   dispose() {
-    if (this.output) this.output.canvas.width = 0;
+    this.output?.canvas.removeEventListener('contextrestored', this.invalidate);
+    if (this.output && !this.borrowed) this.output.canvas.width = 0;
     this.output = undefined;
     this.releaseScratch();
     this.clearBases();
@@ -161,8 +136,14 @@ export class TileProjection {
         if (!sameStyle || previous?.length !== bin.length || !bin.every((s,j) => previous[j] === s)) { dirty.add(key); if (i) dirtyBase.add(key); }
       }
     }
-    const dst = this.output ??= this.surface();
+    const dst = this.output ?? this.borrowed ?? this.surface();
     if (!dst || dst.isContextLost?.() || this.scratch?.isContextLost?.()) return this.dispose();
+    if (dst.canvas.width !== this.width || dst.canvas.height !== this.height) return this.dispose();
+    if (!this.output && this.borrowed) {
+      dst.canvas.addEventListener('contextrestored', this.invalidate);
+      dst.reset();
+    }
+    this.output = dst;
     if (next.length === this.rows.length && next.every((row, i) => row === this.rows[i])) return dst.canvas;
     this.invalid = true;
     const prior = this.rows[0]?.strokes ?? [];
@@ -175,14 +156,14 @@ export class TileProjection {
     const capacity = Math.min(64, Math.floor(cacheBytes / (4 * this.grid.size ** 2)));
     const pad = 16;
     const dense = next.some(({layer, strokes}) => layer.visible && layer.opacity > 0 && strokes.length >= 128);
-    const translucent = needsNativeBlend(next, this.grid.count);
-    const compact = !translucent && !dense && this.width*this.height > 3_000_000 && this.grid.size <= 256;
+    const translucent = overlapsTranslucentTop(next) || needsNativeBlend(next, this.grid.count);
+    const compact = !this.borrowed && !translucent && !dense && this.width*this.height > 3_000_000 && this.grid.size <= 256;
     const span = compact ? this.grid.size + 2*pad : undefined;
     if (tmp && (tmp.canvas.width !== (span ?? this.width) || tmp.canvas.height !== (span ?? this.height))) {
       this.releaseScratch();
       tmp=undefined;
     }
-    if ((translucent || dense) && this.width*this.height > 3_000_000) {
+    if (!compact && this.width*this.height > 3_000_000) {
       clearTimeout(this.expiry);
       this.expiry = setTimeout(() => this.releaseScratch(), 1500);
     }
@@ -220,7 +201,7 @@ export class TileProjection {
         this.bases.delete(key);
       }
       const { x, y, width: w, height: h } = this.grid.rect(key);
-          const bare = !dirtyBase.has(key) && !this.rows[0]?.bins.has(key);
+      const bare = !dirtyBase.has(key) && !this.rows[0]?.bins.has(key);
       if (!bare) dst.clearRect(x,y,w,h);
       const cached = this.bases.get(key);
       if (cached && !bare) dst.drawImage(cached,x,y);
@@ -287,10 +268,7 @@ export class TileProjection {
     }
     dst.globalAlpha = 1;
     if (dst.isContextLost?.() || tmp?.isContextLost?.()) return this.dispose();
-    if (!foreground) {
-      this.releaseScratch();
-      this.clearBases();
-    }
+    if (!foreground) { this.releaseScratch(); this.clearBases(); }
     this.stats.tiles = dirty.size;
     this.rows = next;
     this.invalid = false;

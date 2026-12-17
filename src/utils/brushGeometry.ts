@@ -88,11 +88,16 @@ export function spaceControls(pts: Point[], strength: number): Point[] {
   return spaced;
 }
 
+// Each pass extends the smoothing dependency by one sample on each side.
+export function smoothingPasses(strength: number) {
+  return strength <= 0 ? 0 : strength > 50 ? 2 : 1;
+}
+
 export function smoothSpaced(spaced: Point[], strength: number, maxPassesOverride?: number): Point[] {
   if (spaced.length < 3 || strength <= 0) return spaced;
 
   // Gentle micro-smoothing (1-2 passes max) preserving endpoints and sharp intentional corners
-  const rawPasses = strength > 50 ? 2 : 1;
+  const rawPasses = smoothingPasses(strength);
   const passes = maxPassesOverride !== undefined ? Math.min(rawPasses, maxPassesOverride) : rawPasses;
   // Never mutate the input. The first pass reads the original samples directly.
   const copyPoint = (p: Point) => {

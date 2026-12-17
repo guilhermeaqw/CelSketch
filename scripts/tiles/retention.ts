@@ -138,9 +138,57 @@ function verify4K(size: number) {
       if (i>=4) timings.push(elapsed);
     }
     timings.sort((a,b)=>a-b);
-    return {scratchBytes:sizes, denseBytes, alphaUpdateP95Ms:timings[18]};
+    engine.dispose();
+    oracle.width = 0;
+    const borrowedBytes = verifyBorrowed(size,w,h,[[...separate,dense],overlap,separate]);
+    return {scratchBytes:sizes, denseBytes, borrowedBytes, alphaUpdateP95Ms:timings[18]};
   } finally {
     engine.dispose();
     oracle.width = 0;
+  }
+}
+
+function verifyBorrowed(size: number, w: number, h: number, scenes: ReturnType<typeof fixture>[]) {
+  const oracle = canvas(w,h);
+  const band = canvas(w,h);
+  const ctx = band.getContext('2d')!;
+  const engine = new TileProjection(w,h,size,ctx);
+  const bytes = (c: HTMLCanvasElement) => 4*c.width*c.height;
+  let peak = 0;
+  try {
+    for (const layers of scenes) {
+      ctx.fillRect(0,0,w,h);
+      if (engine.update(layers,1) !== band) throw Error('Borrowed output replaced');
+      for (let pass=0; pass<2; pass++) {
+        if (pass) {
+          ctx.fillRect(0,0,w,h);
+          band.dispatchEvent(new Event('contextrestored'));
+          if (engine.update(layers,1) !== band || !engine.stats.tiles) throw Error('Restore skipped');
+        }
+        renderFrameToCanvas(oracle,layers,1,w,h,null,false);
+        const expected = oracle.getContext('2d')!.getImageData(0,0,w,h).data;
+        const actual = ctx.getImageData(0,0,w,h).data;
+        for (let i=0; i<actual.length; i++)
+          if (actual[i] !== expected[i]) throw Error('Borrowed RGBA mismatch at byte '+i+' scene '+scenes.indexOf(layers)+' pass '+pass+' got '+actual[i]+' expected '+expected[i]);
+        const scratch = engine['scratch']!.canvas;
+        const bases = [...engine['bases'].values()];
+        peak = Math.max(peak,bytes(band)+bytes(scratch)+bases.reduce((n,c)=>n+bytes(c),0));
+        if (peak > 64*1024**2) throw Error('Borrowed projection over budget');
+      }
+      engine.dispose();
+      band.dispatchEvent(new Event('contextrestored'));
+      if (engine['invalid'] || band.width !== w || band.height !== h) throw Error('Borrowed disposal');
+    }
+    if (engine.update([],1) !== band || ctx.getImageData(0,0,w,h).data.some(Boolean))
+      throw Error('Empty restart retained pixels');
+    if (new TileProjection(w-1,h,size,ctx).update([],1) || band.width !== w)
+      throw Error('Accepted mismatched output');
+    band.height = 2200;
+    if (new TileProjection(w,2200,size,ctx).update([],1) || band.height !== 2200)
+      throw Error('Borrowed output bypassed budget');
+    return peak;
+  } finally {
+    engine.dispose();
+    oracle.width = band.width = 0;
   }
 }

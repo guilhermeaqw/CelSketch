@@ -25,7 +25,8 @@ export class DistantBand {
     const quality = target.imageSmoothingQuality;
     const bytes = width * height * 4;
     if (b !== 0 || c !== 0 || a !== d ||
-        (a !== 0.25 && a !== 0.125 && a !== 0.0625) ||
+        // Exact binary reductions keep nearest-neighbor samples aligned under integer pans.
+        ![1/2, 1/4, 1/8, 1/16, 1/32].includes(a) ||
         ![width,height,e,f].every(Number.isSafeInteger) || width < 1 || height < 1 ||
         bytes > 1024 * 1024 || !Number.isFinite(spareBytes) || bytes > spareBytes || smoothing ||
         target.globalAlpha !== 1 || target.globalCompositeOperation !== 'source-over' ||

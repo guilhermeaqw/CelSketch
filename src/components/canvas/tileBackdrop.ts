@@ -19,20 +19,30 @@ if (typeof window !== 'undefined') {
 export class TileBackdrop {
   private projection?: TileProjection;
 
+  private borrowed?: CanvasRenderingContext2D;
+
+  ownsPixels(ctx: CanvasRenderingContext2D) {
+    return this.borrowed === ctx;
+  }
+
   clear() {
+    this.borrowed = undefined;
     this.projection?.dispose();
     this.projection = undefined;
     return false;
   }
 
-  // LiveComposition clears this owner before a view/size change. Keep two
-  // band slots, output, full scratch and up to 2 MiB of background fragments
-  // within the existing RGBA budget. The index has its own reference cap.
+  // At 4K the band itself is the projection output. There is no upper
+  // band, so the second surface fits in the same 64 MiB as the two bands.
   paint(ctx: CanvasRenderingContext2D, ordered: DrawingLayer[], share: Share, budget: number) {
     const { width, height } = ctx.canvas;
     const pixels = width * height;
-    if (!Engine || !pixels || pixels > 1920 * 1080 || pixels * 16 + 2 * 1024 ** 2 > budget ||
-        ordered.length > 128 || share.layers.length !== ordered.length) return this.clear();
+    const large = pixels > 1920 * 1080;
+    const fits = large
+      ? budget >= 64 * 1024 ** 2 && pixels <= 3840 * 2160
+      : pixels * 16 + 2 * 1024 ** 2 <= budget;
+    if (!Engine || !pixels || !fits ||
+        ordered.length > (large ? 512 : 128) || share.layers.length !== ordered.length) return this.clear();
 
     const { layers, frame } = share;
     for (let i = 0; i < layers.length; i++) {
@@ -43,11 +53,14 @@ export class TileBackdrop {
     }
 
     try {
-      this.projection ??= new Engine(width, height, 128);
+      const output = large ? ctx : undefined;
+      if (this.borrowed !== output) this.clear();
+      this.borrowed = output;
+      this.projection ??= new Engine(width, height, large ? 256 : 128, output);
       const source = this.projection.update(layers.slice(1), frame);
       if (!source) return this.clear();
       // Never lend mutable projection pixels or append a layer into its output.
-      ctx.drawImage(source, 0, 0);
+      if (source !== ctx.canvas) ctx.drawImage(source, 0, 0);
       if (!source.getContext('2d')?.isContextLost()) return true;
     } catch (error) {
       console.warn('Tile backdrop failed, repainting native band', error);

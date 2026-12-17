@@ -1,9 +1,11 @@
 import type { Point, Stroke } from '../types/harmony';
-import { appendCurveSegments, smoothPoints, subdivideCurve } from './brushGeometry';
+import { appendCurveSegments, spaceControls, smoothingPasses, smoothSpaced, subdivideCurve } from './brushGeometry';
 
 type Radius = (pressure: number, index: number, total: number) => number;
 type SizeCode = NonNullable<Stroke['pressureMapping']>['sizeCode'];
 type Preview = {
+  samples: Point[];
+  smoothing: number;
   controls: Point[];
   points: Point[];
   ends: number[];
@@ -17,6 +19,7 @@ type Preview = {
 
 // One bounded preview, independent of the layer, canvas and committed stroke cache.
 // Subdivision emits at most twelve points per control.
+const MAX_CONTROLS = 8192;
 let previous: Preview | undefined;
 
 function same(a: Point, b: Point) {
@@ -24,17 +27,35 @@ function same(a: Point, b: Point) {
 }
 
 export function kuroPreview(stroke: Stroke, smoothing: number) {
-  const controls = smoothPoints(stroke.points, smoothing);
+  const spaced = spaceControls(stroke.points, smoothing);
   const old = previous;
   previous = undefined;
-  if (controls.length < 3 || controls.length > 2048) {
+  if (spaced.length < 3 || spaced.length > MAX_CONTROLS) {
+    const controls = smoothSpaced(spaced, smoothing);
     return { points: subdivideCurve(controls), cacheRadius: (calculate: Radius) => calculate };
   }
+
+  let shared = 0;
+  if (old && old.smoothing === smoothing) {
+    const limit = Math.min(spaced.length, old.samples.length);
+    while (shared < limit && same(spaced[shared], old.samples[shared])) shared++;
+  }
+  // The tablet can edit input objects in place between frames.
+  const samples = old && shared ? old.samples.slice(0, shared) : [];
+  for (let i = shared; i < spaced.length; i++) samples.push({ ...spaced[i] });
+  // Recompute affected outputs with enough left neighbours for every pass.
+  const reach = smoothingPasses(smoothing);
+  const stable = Math.max(0, shared - reach);
+  // Keep at least three inputs so smoothSpaced normalizes endpoint pressure.
+  const from = Math.max(0, Math.min(stable - reach, samples.length - 3));
+  const controls = smoothing <= 0 ? samples : old && stable
+    ? old.controls.slice(0, stable).concat(smoothSpaced(samples.slice(from), smoothing).slice(stable - from))
+    : smoothSpaced(samples, smoothing);
 
   // Smoothing can move earlier samples. Compare the actual controls, even on
   // equal-length edits. The last segment ends at the tip instead of a midpoint,
   // so it must be rebuilt on either extension or truncation.
-  let common = 0;
+  let common = stable;
   if (old) {
     const limit = Math.min(controls.length, old.controls.length);
     while (common < limit && same(controls[common], old.controls[common])) common++;
@@ -45,10 +66,8 @@ export function kuroPreview(stroke: Stroke, smoothing: number) {
   const prefix = old && start > 1 ? old.ends[start - 1] : 0;
   const points = old && prefix ? old.points.slice(0, prefix) : [{ ...controls[0] }];
   const ends = old && prefix ? old.ends.slice(0, start) : [];
-  if(prefix){points.length=prefix;ends.length=start;}
   appendCurveSegments(controls, points, start, ends);
 
-  // Zero smoothing can return the mutable input itself. Snapshot its values.
   const code = stroke.pressureMapping?.sizeCode;
   const seed = stroke.pressureMapping?.seed;
   const size = stroke.size;
@@ -57,9 +76,12 @@ export function kuroPreview(stroke: Stroke, smoothing: number) {
     old.size === size && old.minimum === minimum;
   const radii = reusable ? old.radii : [];
   const pressures = reusable ? old.pressures : [];
-  if(reusable){radii.length=prefix;pressures.length=prefix;}
+  if (reusable) {
+    radii.length = Math.min(prefix, radii.length);
+    pressures.length = Math.min(prefix, pressures.length);
+  }
   previous = {
-    controls: smoothing > 0 ? controls : controls.map(p => ({ ...p })),
+    samples, smoothing, controls,
     points, ends, code, seed, size, minimum, pressures, radii
   };
 
