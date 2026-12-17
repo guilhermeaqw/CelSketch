@@ -175,7 +175,7 @@ export function useStagePaint({
       (targetType === 'drawing' || targetType === 'folder');
 
     const tiles = new StageTiles();
-    const local = gesture.isDrawing && scene.activeTool === 'brush' && !scene.infiniteCanvas &&
+    const local = gesture.isDrawing && (scene.activeTool === 'brush' || scene.activeTool === 'eraser') && !scene.infiniteCanvas &&
       !scene.cameraViewMode && !scene.isPlaying && !gesture.isPanning && !transformState.transformActive &&
       !scene.hsvPreview && !scene.levelsPreview && !scene.blurPreview &&
       scene.symmetryMode === 'none' && !selection.lassoClosed && !selection.lassoPoints.length &&
@@ -204,7 +204,7 @@ export function useStagePaint({
       }
 
       // Never use desynchronized: true on Windows Electron 33 — avoids silent 2D GPU surface loss / blanking!
-      const ctx = canvas.getContext('2d', { alpha: !!snapshot });
+      const ctx = canvas.getContext('2d', { alpha: !!snapshot, willReadFrequently: false });
       if (!ctx) return;
       if (ctx.isContextLost?.()) {
         surfaces.setCanvasRecoveryKey((k) => k + 1);

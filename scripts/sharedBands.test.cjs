@@ -17,6 +17,8 @@ test('shares complete groups only and releases the source on unmount',t=>{
   const paint=(start=0)=>drawSharedBand(ctx,stack,start,layers,1,800,600,.25);
   assert.equal(paint(),2);
   assert.deepEqual(calls,[[band.canvas,0,0,200,150]]);
+  const withFolder=[base,child,band.ordered[2],other];
+  assert.equal(drawSharedBand(ctx,withFolder,0,layers,1,800,600,.25),3);
   assert.equal(paint(1),0);
   band.end=1;
   assert.equal(paint(),0);
@@ -29,5 +31,5 @@ test('shares complete groups only and releases the source on unmount',t=>{
   band.canvas.width=800;
   release();
   assert.equal(paint(),0);
-  assert.equal(calls.length,1);
+  assert.equal(calls.length,2);
 });

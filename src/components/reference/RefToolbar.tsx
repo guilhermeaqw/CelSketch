@@ -2,6 +2,7 @@ import { RefWindowHeading, type WindowHeadingProps } from './RefWindowHeading';
 import React from 'react';
 import {
   ImagePlus,
+  FileInput, Images,
   Pipette,
   Trash2,
   FlipHorizontal2,
@@ -130,6 +131,18 @@ export const RefToolbar: React.FC<RefToolbarProps> = ({
           >
             <ImagePlus size={16} />
           </button>
+          {([['.celsketch', 'CelSketch', FileInput], ['.pur', 'PureRef', Images]] as const)
+            .map(([ext, format, Icon]) => (
+              <button key={ext} type="button" className="icon-btn"
+                title={`Importar referências de ${format} (${ext})`} aria-label={`Importar referências de ${format}`}
+                onClick={() => {
+                  const input = document.createElement('input');
+                  input.type = 'file';
+                  input.accept = ext;
+                  input.onchange = () => { if (input.files) onReadFiles(input.files); };
+                  input.click();
+                }}><Icon size={16} /></button>
+            ))}
           <button
             className="icon-btn"
             onClick={onAddTextNote}

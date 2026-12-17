@@ -20,7 +20,17 @@ export const HISTORY_BYTES = 128 * 1024 * 1024;
 const sizes = new WeakMap<object, number>();
 const differences = new WeakMap<HistorySnapshot, WeakMap<HistorySnapshot, number>>();
 // Result -> exact base -> added payload bytes. Neither array pins the other.
-const prefixes = new WeakMap<Stroke[], WeakMap<Stroke[], number>>();
+const prefixes = new WeakMap<Stroke[], WeakMap<object, number>>();
+
+const tokens = new WeakMap<Stroke[], object>();
+export function strokeIdentity(marks: Stroke[]) {
+  let token = tokens.get(marks);
+  if (!token) tokens.set(marks, token = {});
+  return token;
+}
+export function followsDraft(token: object, result: Stroke[]) {
+  return prefixes.get(result)?.has(token) === true;
+}
 
 export function isDirectStrokeAppend(base: Stroke[], result: Stroke[]) {
   return prefixes.get(result)?.has(base) === true;
@@ -33,7 +43,10 @@ export function appendHistoryStrokes(base: Stroke[], added: Stroke[]): Stroke[] 
     addedBytes += estimate(stroke);
   }
   sizes.set(result, estimate(base) + added.length * 8 + addedBytes);
-  prefixes.set(result, new WeakMap([[base, addedBytes]]));
+  const keys = new WeakMap<object,number>([[base,addedBytes]]);
+  const token = tokens.get(base);
+  if (token) keys.set(token,addedBytes);
+  prefixes.set(result, keys);
   return result;
 }
 

@@ -89,7 +89,8 @@ export function usePointerPress({
       onOpenWheel({ x: e.clientX, y: e.clientY, pointerId: e.pointerId });
       return;
     }
-    if (activePointer.current !== null || (e.button !== 0 && e.button !== 1)) return;
+    const eraserTip = e.pointerType === 'pen' && e.button === 5 && (e.buttons & 32) !== 0;
+    if (activePointer.current !== null || (e.button !== 0 && e.button !== 1 && !eraserTip)) return;
     activePointer.current = e.pointerId;
     // Allow middle-click pan, ignore right-click (button 2) and extra buttons so context menus/barrel buttons never draw!
     if (e.button === 1) {
@@ -102,7 +103,7 @@ export function usePointerPress({
       setPanStart({ x: e.clientX - panX, y: e.clientY - panY });
       return;
     }
-    if (e.button !== 0) return;
+
 
     try {
       e.currentTarget.setPointerCapture(e.pointerId);

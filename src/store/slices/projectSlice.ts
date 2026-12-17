@@ -1,12 +1,12 @@
 import { pushHistory, releaseActiveHistory } from '../historyBudget';
 import { readSymmetry } from '../../utils/symmetry';
 import { projectData } from '../projectData';
+import { migratePaper } from '../migratePaper';
 import { DEFAULT_POST_PROCESS } from '../../utils/postProcessUtils';
 import { normalizeSceneNotes } from '../../utils/notesUtils';
 import type { HarmonyGet, HarmonySet, HarmonyState, SceneTab } from '../types';
 import {
   DEFAULT_SWATCHES,
-  createDefaultLayers,
   makeSnapshot,
   resetTransientEditorState,
   sanitizeBucketReference,
@@ -171,7 +171,7 @@ export const createProjectSlice = (set: HarmonySet, get: HarmonyGet) => ({
 
       const id = `scene-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`;
       result = { sceneId: id, wasAlreadyOpen: false };
-      const loadedLayers = data.layers?.length ? data.layers : createDefaultLayers();
+      const loadedLayers = migratePaper(data);
       const loadedSwatches = data.swatches?.length ? data.swatches : DEFAULT_SWATCHES;
       const total = Math.max(1, Math.min(1000, data.totalFrames || 60));
       const pStart = Math.max(1, Math.min(total, data.playStart ?? 1));
@@ -198,7 +198,7 @@ export const createProjectSlice = (set: HarmonySet, get: HarmonyGet) => ({
         isDirty: false,
         symmetrySettings:readSymmetry(data.symmetrySettings), symmetryMode:data.symmetryMode==='vertical'?'vertical':'none',infiniteCanvas:data.infiniteCanvas===true,
         dpi:Math.max(1,Math.min(2400,Math.round(data.dpi??96)||96)),
-        layerPaper:data.layerPaper===true,
+        layerPaper: true,
         width: data.width || 1920,
         height: data.height || 1080,
         fps: data.fps || 24,

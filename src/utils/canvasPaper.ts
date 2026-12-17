@@ -1,9 +1,7 @@
 import type { HarmonyState } from '../store/types';
 import { getLayerEffectiveOpacity, isLayerEffectivelyVisible } from './layerResolver';
 
-// Documents written before layer-backed paper keep their original backdrop.
 export function paperOpacity(s:HarmonyState, frame=s.currentFrame) {
-  if (!s.openScenes.find(scene => scene.id === s.activeSceneId)?.layerPaper) return 1;
   const paper=s.layers.find(layer=>layer.background && isLayerEffectivelyVisible(layer,s.layers));
   return paper ? getLayerEffectiveOpacity(paper,s.layers,frame) : 0;
 }

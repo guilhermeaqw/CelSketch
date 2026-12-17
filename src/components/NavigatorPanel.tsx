@@ -1,3 +1,5 @@
+import { usePostComparison } from './canvas/postComparison';
+import { hasActivePostProcess } from '../utils/postProcessUtils';
 import { artworkLayers } from '../store/layerPresentation';
 import { borrowPost } from './stage/postProjection';
 import { drawSharedBand } from '../utils/sharedBands';
@@ -5,10 +7,10 @@ import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import { Minus, Plus, Scan } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { useHarmonyStore as store } from '../store/useHarmonyStore';
-import { getEffectiveFrameStrokes, getInterpolatedLayerTransform } from '../utils/canvasRenderer';
+import { renderStroke, getEffectiveFrameStrokes, getInterpolatedLayerTransform } from '../utils/canvasRenderer';
 import { getActiveCameraLayer, getInterpolatedCamera } from '../utils/cameraUtils';
 import { exportImages, getCachedImage } from '../utils/layerResolver';
-import { paperColor } from '../utils/canvasPaper';
+import { paperColor, hasTransparentPaper } from '../utils/canvasPaper';
 import { viewportLayer } from './canvas/infiniteView';
 import { navigatorStrokeBounds } from './canvas/navigatorBounds';
 import { frameSlices } from '../utils/frameRenderer';
@@ -72,8 +74,6 @@ export default function NavigatorPanel(){
     const buffer=document.createElement('canvas');
     let retry=false;
     let loading:ReturnType<typeof exportImages>|undefined;
-    // Once a complete preview exists, leave the drawing frame to the stage.
-    // frameSlices targets 3 ms. Bound retries even on a busy renderer.
     function runPreview(step:()=>void, continuation=false){
       const current=store.getState();
       if(current.isPlaying || completedScene!==current.activeSceneId || !window.requestIdleCallback){
@@ -106,28 +106,27 @@ export default function NavigatorPanel(){
       const currentScene=store.getState(), area=bounds();
       const s={...currentScene, layers:artworkLayers(currentScene.layers)};
       let missing=false;
-      const scale=Math.min(640/area.w,480/area.h,w*devicePixelRatio/area.w,h*devicePixelRatio/area.h);
+      const fitScale=Math.min(640/area.w,480/area.h,w*devicePixelRatio/area.w,h*devicePixelRatio/area.h);
+      const width=Math.max(1,Math.round(area.w*fitScale)), height=Math.max(1,Math.round(area.h*fitScale));
+      // Compose before reduction, with a bounded intermediate for large pages.
+      const scale=s.infiniteCanvas ? fitScale : Math.min(1,Math.sqrt(1920*1080/(area.w*area.h)),8192/Math.max(area.w,area.h));
+      const native=!s.infiniteCanvas && scale===1;
+      const post=!usePostComparison.getState().owner && hasActivePostProcess(s.postProcess) ? s.postProcess : null;
+      const paper=paperColor(s);
+      const separatePaper=post && hasTransparentPaper(s);
       let view=new DOMMatrix().scale(scale).translate(-area.x,-area.y);
       const camera=s.cameraViewMode && getActiveCameraLayer(s.layers);
-      if(camera){
+      if(camera && !native){
         const cam=getInterpolatedCamera(camera,s.currentFrame);
         view=view.translate(s.canvasWidth/2,s.canvasHeight/2)
           .scale(Math.min(8,Math.max(.2,cam.zoom||1))).rotate(-cam.rotation)
           .translate(-s.canvasWidth/2-cam.x,-s.canvasHeight/2-cam.y);
       }
-      const processed = s.postProcess?.enabled && !s.infiniteCanvas && !s.isPlaying && !s.cameraViewMode &&
+      const processed = post && !separatePaper && !s.infiniteCanvas && !s.isPlaying && !s.cameraViewMode &&
         !s.lightTable && !s.hsvPreview && !s.levelsPreview && !s.blurPreview &&
         !(window as Window & {__disableSharedProjection?:boolean}).__disableSharedProjection && borrowPost(s);
       if (processed) {
-        const width=Math.max(1,Math.round(area.w*scale)), height=Math.max(1,Math.round(area.h*scale));
-        if(buffer.width!==width) buffer.width=width;
-        if(buffer.height!==height) buffer.height=height;
-        const target=buffer.getContext('2d')!;
-        target.clearRect(0,0,width,height);
-        target.imageSmoothingQuality='high';
-        target.drawImage(processed,0,0,width,height);
-        target.imageSmoothingQuality='low';
-        present();
+        present(processed);
         completedScene=s.activeSceneId;
         skippedRefresh=false;
         setLoadingPreview(false);
@@ -135,27 +134,29 @@ export default function NavigatorPanel(){
         return;
       }
       const job=frameSlices(buffer,s.layers,s.currentFrame,Math.max(1,Math.round(area.w*scale)),Math.max(1,Math.round(area.h*scale)),
-        paperColor(s),false,s.postProcess,undefined,{scale,
+        separatePaper?null:paper,native && !!camera,post,undefined,{scale,native,
           share:camera || s.infiniteCanvas || s.isPlaying ? undefined : (ctx,stack,i,paper)=>
             drawSharedBand(ctx,stack,i,s.layers,s.currentFrame,s.canvasWidth,s.canvasHeight,scale,paper),
           painter:layer=>{
-          const k=getInterpolatedLayerTransform(layer,s.currentFrame);
-          const raster=viewportLayer(view,s.canvasWidth,s.canvasHeight,k);
+          const paint=native ? renderStroke : viewportLayer(view,s.canvasWidth,s.canvasHeight,
+            getInterpolatedLayerTransform(layer,s.currentFrame)).paintCommitted;
           return (ctx,stroke)=>{
             if(stroke.imageDataUrl){
               const image=getCachedImage(stroke.imageDataUrl);
               if(!image.complete){missing=true;return}
             }
-            raster.paintCommitted(ctx,stroke);
+            paint(ctx,stroke);
           };
         }});
       let lastPreview = performance.now();
-      function present() {
-        if(el.width!==buffer.width)el.width=buffer.width;
-        if(el.height!==buffer.height)el.height=buffer.height;
+      function present(source=buffer) {
+        if(el.width!==width)el.width=width;
+        if(el.height!==height)el.height=height;
         const ctx=el.getContext('2d')!;
-        ctx.clearRect(0,0,el.width,el.height);
-        ctx.drawImage(buffer,0,0);
+        ctx.clearRect(0,0,width,height);
+        if(separatePaper && paper){ctx.fillStyle=paper;ctx.fillRect(0,0,width,height)}
+        ctx.imageSmoothingQuality='high';
+        ctx.drawImage(source,0,0,width,height);
         setBox(previous =>
           previous.x === area.x && previous.y === area.y &&
           previous.w === area.w && previous.h === area.h ? previous : area
@@ -165,19 +166,15 @@ export default function NavigatorPanel(){
         raf=0;
         timer=0;
         const current=store.getState();
-        // Keep initial progress and playback moving even with frequent updates.
-        // Later edits can reuse the last complete preview until the new one is ready.
         const superseded = !skippedRefresh && dirty && !current.isPlaying && completedScene === s.activeSceneId &&
           artworkLayers(current.layers) !== s.layers;
         if (current.activeSceneId !== s.activeSceneId || superseded) {
-          // Let the replacement finish even if strokes arrive faster than a dense scene renders.
+          job.return();
           skippedRefresh = current.activeSceneId === s.activeSceneId;
           schedule();
           return;
         }
         if (drawing()) {
-          // A canceled stroke may never notify the store. Resume the same slice
-          // after a short wait instead of checking on every animation frame.
           timer = window.setTimeout(()=>{
             timer=0;
             if(drawing()) advance();
@@ -186,7 +183,7 @@ export default function NavigatorPanel(){
           return;
         }
         if (!job.next().done) {
-          if (completedScene!==s.activeSceneId && performance.now()-lastPreview>100) {
+          if (!post && completedScene!==s.activeSceneId && performance.now()-lastPreview>100) {
             present();
             lastPreview=performance.now();
           }
@@ -205,7 +202,6 @@ export default function NavigatorPanel(){
       loading?.release();
       loading=undefined;
       if(missing && !retry && !s.isPlaying){
-        // Keep only this frame's assets alive until a single repaint, even above the LRU limit.
         const held=loading=exportImages();
         const frame=s.currentFrame;
         const visible=s.layers.map(l=>({...l,frames:{[frame]:getEffectiveFrameStrokes(l,frame)}}));
@@ -222,7 +218,7 @@ export default function NavigatorPanel(){
       dirty=true;
       const current=store.getState();
       const defer=!!current.postProcess?.enabled && !current.isPlaying && completedScene===current.activeSceneId;
-      // Reset only the edit debounce, never a suspended generator's resume timer.
+      // Never cancel the resume timer of a suspended frame.
       if (timer && waitingForEdit && defer) { clearTimeout(timer); timer=0; }
       if (!raf && !timer && idle===undefined) {
         waitingForEdit=true;
@@ -232,9 +228,10 @@ export default function NavigatorPanel(){
         timer=window.setTimeout(begin,delay);
       }
     }
+    const stopComparison=usePostComparison.subscribe(schedule);
     const unsub=store.subscribe((s,p)=>{
       if(s.isPlaying!==p.isPlaying||artworkLayers(s.layers)!==artworkLayers(p.layers)||s.currentFrame!==p.currentFrame||s.activeSceneId!==p.activeSceneId||
-        s.postProcess!==p.postProcess||s.cameraViewMode!==p.cameraViewMode||
+        s.infiniteCanvas!==p.infiniteCanvas||s.postProcess!==p.postProcess||s.cameraViewMode!==p.cameraViewMode||
         s.canvasWidth!==p.canvasWidth||s.canvasHeight!==p.canvasHeight){
           if (s.activeSceneId!==p.activeSceneId) setLoadingPreview(true);
           retry=false;
@@ -246,7 +243,7 @@ export default function NavigatorPanel(){
     raf=requestAnimationFrame(()=>{raf=0;begin()});
     return ()=>{
       if(idle!==undefined)window.cancelIdleCallback(idle);
-      cancelAnimationFrame(raf);clearTimeout(timer);unsub();
+      cancelAnimationFrame(raf);clearTimeout(timer);unsub();stopComparison();
       buffer.width=buffer.height=0;loading?.release();loading=undefined;
     };
   },[w,h]);
@@ -285,7 +282,7 @@ export default function NavigatorPanel(){
           onWheel={e=>{e.stopPropagation();magnify(e.deltaY<0?1.15:1/1.15)}}/>
         <svg width="100%" height="100%" aria-hidden="true">
           <polygon points={polygon} fill="none" stroke="#15172c99" strokeWidth="3"/>
-          <polygon points={polygon} fill="#739dff12" stroke="var(--signal)" strokeWidth="1.5"/>
+          <polygon points={polygon} fill="none" stroke="var(--signal)" strokeWidth="1.5"/>
         </svg>
       </div>
     </div>

@@ -59,6 +59,8 @@ function fixture() {
   };
   const exports = {};
   const modules = {
+    './canvas/postComparison': { usePostComparison: { getState: () => ({owner:null}), subscribe: () => () => {} } },
+    '../utils/postProcessUtils': { hasActivePostProcess: pp => !!pp?.enabled },
     '../store/layerPresentation': { artworkLayers: layers => layers },
     react,
     './stage/postProjection': { borrowPost:()=>undefined },
@@ -66,7 +68,7 @@ function fixture() {
     'zustand/react/shallow': { useShallow: fn => fn },
     '../store/useHarmonyStore': { useHarmonyStore: store },
     '../utils/frameRenderer': { frameSlices },
-    '../utils/canvasPaper': { paperColor: () => null }
+    '../utils/canvasPaper': { hasTransparentPaper: () => true, paperColor: () => null }
   };
   require('node:vm').runInNewContext(outputText, {
     exports, require: name => modules[name] ?? {}, window,

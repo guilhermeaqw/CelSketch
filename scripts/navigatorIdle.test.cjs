@@ -31,6 +31,8 @@ function mount() {
     clearRect() {}, drawImage(buffer) { published.push(buffer.version); }
   })};
   const modules = {
+    './canvas/postComparison': { usePostComparison: { getState: () => ({owner:null}), subscribe: () => () => {} } },
+    '../utils/postProcessUtils': { hasActivePostProcess: pp => !!pp?.enabled },
     react: {
       useEffect: fn => effects.push(fn),
       useRef: () => ({current:canvas}),
@@ -44,7 +46,7 @@ function mount() {
     '../store/useHarmonyStore': {useHarmonyStore:store},
     '../store/layerPresentation': {artworkLayers: layers => layers},
     './stage/postProjection': {borrowPost: () => undefined},
-    '../utils/canvasPaper': {paperColor: () => null},
+    '../utils/canvasPaper': {hasTransparentPaper: () => true, paperColor: () => null},
     '../utils/frameRenderer': {
       *frameSlices(buffer, layers) {
         painted.push(layers[0]);

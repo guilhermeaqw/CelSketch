@@ -86,6 +86,7 @@ export function* frameSlices(
   captureRaster?: CaptureRaster,
   preview?: {
     scale:number;
+    native?:boolean;
     share?:(ctx:CanvasRenderingContext2D, stack:DrawingLayer[], start:number, paper:string|null)=>number;
     painter:(layer:DrawingLayer)=>(ctx:CanvasRenderingContext2D,stroke:Stroke)=>void;
   },
@@ -108,7 +109,6 @@ export function* frameSlices(
   const privateLayer = sliceFrame || preview ? isolatedOutput(width, height) : undefined;
   if (privateLayer) captureRaster = undefined;
 
-  // Apply 2D Camera layer transform if present, visible, and enabled!
   const camLayer = useCamera ? getActiveCameraLayer(layers) : null;
   let cameraSaved = false;
   let privateOutput: CanvasRenderingContext2D | undefined;
@@ -120,8 +120,10 @@ export function* frameSlices(
       applyCameraTransformToCtx(ctx, cam, width, height);
     }
 
-    // Group clipping masks with their base layer BEFORE visibility filtering so hiding a base hides its clipped children cleanly!
-    const drawingStack = compositionOrder([...layers].reverse().filter((l) => l.type === 'drawing'));
+    const drawingStack = compositionOrder([...layers].reverse().filter(l => preview ? l.type !== 'camera' : l.type === 'drawing'));
+    const scale = preview?.scale ?? 1;
+    const adjustment = (layer: DrawingLayer) => layer.effects?.blur && scale !== 1
+      ? {...layer,effects:{...layer.effects,blur:layer.effects.blur*scale}} : layer;
     if (!preview && !privateLayer && (scratchCanvases.layer?.width !== width || scratchCanvases.layer.height !== height)) {
       scratchOwner = undefined;
     }
@@ -142,8 +144,6 @@ export function* frameSlices(
       const previous = captureRaster && scratchOwner === captureRaster && captureRaster.eco === globalEcoMode
         ? captureRaster.strokes : undefined;
       if (!preview && !privateLayer) scratchOwner = undefined;
-      // Only extend an immutable prefix. Undo, replacements, loaded images,
-      // font changes and other consumers of the scratch surface force a repaint.
       const append = previous && strokes.length > previous.length &&
         previous.every((stroke, index) => strokes[index] === stroke);
       if (!append && prepared !== layer) lctx.clearRect(0, 0, width, height);
@@ -163,18 +163,17 @@ export function* frameSlices(
       targetCtx.globalCompositeOperation = compositeOp;
       if (layer.effects) {
         const filters: string[] = [];
-        if (layer.effects.blur > 0) filters.push(`blur(${layer.effects.blur * (preview?.scale ?? 1)}px)`);
+        if (layer.effects.blur > 0) filters.push(`blur(${layer.effects.blur * scale}px)`);
         if (layer.effects.glow > 0) {
-          filters.push(`drop-shadow(0 0 ${layer.effects.glow}px ${layer.effects.glowColor})`);
+          filters.push(`drop-shadow(0 0 ${layer.effects.glow * scale}px ${layer.effects.glowColor})`);
         }
         if (layer.effects.dropShadow) {
-          filters.push('drop-shadow(6px 6px 8px rgba(0,0,0,0.45))');
+          filters.push(`drop-shadow(${6*scale}px ${6*scale}px ${8*scale}px rgba(0,0,0,0.45))`);
         }
         if (filters.length > 0) targetCtx.filter = filters.join(' ');
       }
-      // Preview painters already apply the layer transform in thumbnail space.
       targetCtx.translate(width / 2, height / 2);
-      if (!preview) {
+      if (!preview || preview.native) {
         targetCtx.translate(kf.x,kf.y);
         targetCtx.rotate((kf.rotation * Math.PI) / 180);
         targetCtx.scale(kf.scale, kf.scale);
@@ -200,10 +199,8 @@ export function* frameSlices(
       const consumed = preview?.share?.(output,drawingStack,i,output===ctx ? bgColor : null);
       if(consumed){i+=consumed-1;continue;}
       const layer = drawingStack[i];
-      // Orphan clippingMask at very bottom has no base -> skip
       if (layer.clippingMask) continue;
 
-      // Collect consecutive clippingMask children directly above this base layer
       let j = i + 1;
       while (j < drawingStack.length && drawingStack[j].clippingMask) j++;
 
@@ -221,13 +218,11 @@ export function* frameSlices(
       }
 
       if(layer.adjustment){
-        applyAdjustment(output,layer,layers,frame,drawRawLayer);
+        applyAdjustment(output,adjustment(layer),layers,frame,drawRawLayer);
         i=j-1;
         continue;
       }
       if (visibleChildren.length === 0) {
-        // One dense cel can monopolize input even in a one-layer document.
-        // Finish its raster privately before applying opacity, masks or effects.
         if (privateLayer) {
           const strokes = getEffectiveFrameStrokes(layer, frame);
           if (strokes.length > 1) {
@@ -246,12 +241,11 @@ export function* frameSlices(
           const drewBase = drawTransformedLayer(gctx, layer, 'source-over');
           if (drewBase) {
             for (const child of visibleChildren) {
-              if(child.adjustment){applyAdjustment(gctx,child,layers,frame,drawRawLayer);continue}
+              if(child.adjustment){applyAdjustment(gctx,adjustment(child),layers,frame,drawRawLayer);continue}
               const childBlend = child.blendMode || 'source-over';
               if (childBlend === 'source-over') {
                 drawTransformedLayer(gctx, child, 'source-atop');
               } else {
-                // Preserve Multiply/Screen/Overlay blend modes while clipping strictly to base alpha!
                 const blendScratch = ensureRfScratch('blend', width, height);
                 if (blendScratch) {
                   const { canvas: blendCanvas, ctx: bctx } = blendScratch;
@@ -285,7 +279,12 @@ export function* frameSlices(
     if (privateOutput) privateOutput.canvas.width = 0;
   }
   if (postProcess && hasActivePostProcess(postProcess)) {
-    applyPostProcessToCanvas(canvas, postProcess);
+    const scale=preview?.scale ?? 1;
+    applyPostProcessToCanvas(canvas, scale===1 ? postProcess : {
+      ...postProcess, bloomRadius:(postProcess.bloomRadius || 14)*scale,
+      motionBlur:Math.min(28,postProcess.motionBlur)*scale,
+      chromaticAberration:Math.min(24,postProcess.chromaticAberration)*scale
+    });
   }
 }
 

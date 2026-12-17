@@ -109,7 +109,7 @@ async function run(store,projectData,hasTransparentPaper,paperColor,renderFrameT
   check(hasTransparentPaper(get()),'saved transparency');
   delete clear.layerPaper;
   get().loadProjectData(clear,null);
-  check(!hasTransparentPaper(get()),'legacy paper');
+  check(hasTransparentPaper(get()),'legacy project without background');
   const stop = rec.watchRecordings();
   store.setState({projectPath:'A.celsketch',timelapseRecording:true});
   const original=rec.currentReel();

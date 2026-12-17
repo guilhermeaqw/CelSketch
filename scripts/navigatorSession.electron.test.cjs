@@ -30,6 +30,8 @@ app.whenReady().then(async () => {
       import { createRoot } from 'react-dom/client';
       import NavigatorPanel from './src/components/NavigatorPanel';
       import { useHarmonyStore as store } from './src/store/useHarmonyStore';
+      import { renderFrameToCanvas } from './src/utils/frameRenderer';
+      import { holdOriginal, releaseOriginal } from './src/components/canvas/postComparison';
       window.exercise = ${exercise.toString()};
     ` },
     bundle: true, write: false, outfile: 'navigator.js', jsx: 'automatic',
@@ -141,6 +143,38 @@ async function exercise(cycles) {
   await new Promise(resolve => setTimeout(resolve, 350));
   const stale = inspect(a, 2, second);
   if (stale) throw new Error('late preview: ' + stale);
+  if ([...document.querySelectorAll('.navigator-area polygon')].some(p => getComputedStyle(p).fill !== 'none'))
+    throw Error('viewport tints the artwork');
+  state().createNewScene('Colour', 768, 384, 12, 2);
+  const base = {...ink, id:'paper', background:true, frames:{1:[fill('#f6ae62',768,384)]}};
+  const top = {...ink, blendMode:'multiply', opacity:.8, frames:{1:[fill('#3377dd',380,270)]}};
+  const post = {...state().postProcess, enabled:true, chromaticAberration:14, motionBlur:12, motionBlurAngle:0, vignette:35};
+  async function compare(label, layers, settings) {
+    const full=document.createElement('canvas');
+    renderFrameToCanvas(full,layers,1,768,384,'#ffffff',false,settings);
+    await wait(label,()=>{
+      const c=canvas();
+      if (c.width!==2*c.height) return 'waiting for resize';
+      const ref=Object.assign(document.createElement('canvas'),{width:c.width,height:c.height}).getContext('2d');
+      ref.imageSmoothingQuality='high';
+      ref.drawImage(full,0,0,c.width,c.height);
+      const pixels=ctx=>ctx.getImageData(0,0,c.width,c.height).data;
+      const a=pixels(ref), b=pixels(c.getContext('2d'));
+      const i=a.findIndex((v,i)=>Math.abs(v-b[i])>2);
+      if(i>=0)return 'channel '+i+' expected '+a[i]+' got '+b[i];
+    });
+  }
+  const plain=[top,base];
+  store.setState({layers:plain,postProcess:{...post,enabled:false}});
+  await compare('blend without effects',plain,null);
+  const fx=[{...top,effects:{blur:3,glow:9,glowColor:'#dc2477',dropShadow:true}},base];
+  store.setState({layers:fx,postProcess:post});
+  await compare('effects before reduction',fx,post);
+  const owner=Symbol();
+  holdOriginal(owner);
+  await compare('original',fx,null);
+  releaseOriginal(owner);
+  await compare('restored effects',fx,post);
   root.unmount();
   return true;
 }

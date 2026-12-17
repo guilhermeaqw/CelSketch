@@ -1,20 +1,32 @@
-import { useCallback } from 'react';
+import { useCallback, useLayoutEffect, useRef } from 'react';
 import { droppedImageSources } from '../droppedImageSources';
 import { embeddedVideoLimit, type createReferenceVideos } from './referenceVideos';
-import type { RefItem } from './types';
+import type { RefGroup, RefItem } from './types';
+import { readPureRef } from '../../utils/importPureRef';
+import { appendBoard, readBoardFile } from './importBoard';
 
 interface ReferenceImport {
   boardVersion: React.MutableRefObject<number>;
+  items: RefItem[];
   videos: ReturnType<typeof createReferenceVideos>;
   getSpawnPos: (offset?: number) => { x: number; y: number };
   showToast: (message: string) => void;
   setItems: React.Dispatch<React.SetStateAction<RefItem[]>>;
+  setGroups: React.Dispatch<React.SetStateAction<RefGroup[]>>;
+  fitAllItems: () => void;
   setSelectedIds: (ids: string[]) => void;
 }
 
 export function useReferenceImport({
-  boardVersion, videos, getSpawnPos, showToast, setItems, setSelectedIds
+  boardVersion, videos, getSpawnPos, showToast, items: currentItems, setItems, setGroups, setSelectedIds, fitAllItems
 }: ReferenceImport) {
+  const pendingFit = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    if (!pendingFit.current) return;
+    if (currentItems.some(item => item.id === pendingFit.current)) fitAllItems();
+    pendingFit.current = null;
+  }, [currentItems, fitAllItems]);
+
   const addMediaDataUrl = useCallback(
     (dataUrl: string, kind: 'image' | 'gif', name?: string, version = boardVersion.current) => {
       const img = new Image();
@@ -50,7 +62,7 @@ export function useReferenceImport({
 
   async function importDrop(data: DataTransfer) {
     const files = Array.from(data.files).filter(file => file.size &&
-      (/^(image|video)\//.test(file.type) || /\.(gif|mp4|webm|mov|m4v)$/i.test(file.name)));
+      (/^(image|video)\//.test(file.type) || /\.(gif|mp4|webm|mov|m4v|pur|celsketch)$/i.test(file.name)));
     if (files.length) return readFiles(files);
     const version = boardVersion.current;
     const sources = droppedImageSources(data);
@@ -82,6 +94,24 @@ export function useReferenceImport({
     }, () => showToast('Formato de vídeo não suportado'));
   }, [videos, getSpawnPos, showToast]);
 
+  const importBoard = useCallback(async (file: File) => {
+    const version = boardVersion.current;
+    showToast('Importando referências…');
+    try {
+      const { items, groups } = await readBoardFile(file, readPureRef);
+      if (version !== boardVersion.current) return;
+      if (!items.length) return showToast('Nenhuma referência encontrada no arquivo');
+      pendingFit.current = items[0].id;
+      setItems(prev => appendBoard(prev, items));
+      setGroups(prev => [...prev, ...groups]);
+      setSelectedIds(items.map(item => item.id));
+      showToast(items.length === 1 ? '1 referência importada' : `${items.length} referências importadas`);
+    } catch (error) {
+      if (version === boardVersion.current) showToast(error instanceof Error && error.message.startsWith('PureRef:')
+        ? error.message : 'Não foi possível importar as referências de ' + file.name);
+    }
+  }, [boardVersion, showToast, setItems, setGroups, setSelectedIds]);
+
   const readFiles = useCallback(
     (files: FileList | File[]) => {
       for (const file of Array.from(files)) {
@@ -95,7 +125,9 @@ export function useReferenceImport({
         const isGif = file.type === 'image/gif' || lower.endsWith('.gif');
         const isImage = file.type.startsWith('image/');
 
-        if (isVideo) {
+        if (/\.(pur|celsketch)$/.test(lower)) {
+          void importBoard(file);
+        } else if (isVideo) {
           addVideo(file);
           if (file.size > embeddedVideoLimit) {
             showToast('Vídeo acima de 14 MB · disponível apenas nesta sessão');
@@ -115,7 +147,7 @@ export function useReferenceImport({
         }
       }
     },
-    [addMediaDataUrl, addVideo, showToast]
+    [addMediaDataUrl, addVideo, showToast, importBoard]
   );
 
   return { readFiles, importDrop };

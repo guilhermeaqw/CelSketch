@@ -107,7 +107,7 @@ const ReferenceBoard: React.FC<{ standalone: boolean }> = ({ standalone }) => {
   });
 
   const { readFiles, importDrop } = useReferenceImport({
-    boardVersion, videos, getSpawnPos, showToast, setItems, setSelectedIds
+    boardVersion, videos, getSpawnPos, showToast, items, setItems, setGroups, setSelectedIds, fitAllItems
   });
 
   const { addTextNote, addChecklist } = useBoardNotes({

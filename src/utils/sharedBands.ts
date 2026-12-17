@@ -19,7 +19,7 @@ export function drawSharedBand(ctx:CanvasRenderingContext2D, stack:DrawingLayer[
     let next = start;
     for (let i=band.from;i<band.end;i++) {
       const item = band.ordered[i];
-      if (item.type === 'folder') continue;
+      if (item.type === 'folder' && item !== stack[next]) continue;
       if (item !== stack[next++]) return 0;
     }
     if (stack[next]?.clippingMask || next === start) return 0;

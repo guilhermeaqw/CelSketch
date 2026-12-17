@@ -61,3 +61,11 @@ export function strokeBounds(stroke: Stroke): { x: number; y: number; width: num
       !Number.isSafeInteger(width) || !Number.isSafeInteger(height)) return null;
   return { x, y, width, height };
 }
+
+// Round erasers have the same footprint for live restoration. Do not widen
+// the set of presets accepted by the offline tile compositor.
+export function liveBounds(stroke: Stroke) {
+  if (stroke.tool === 'eraser' && stroke.preset === 'sai_pen')
+    return strokeBounds({ ...stroke, preset: undefined });
+  return strokeBounds(stroke);
+}

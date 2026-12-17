@@ -27,7 +27,7 @@ class Canvas {
 }
 
 const compiled = new Map();
-function fixture() {
+function fixture(postProcess) {
   const created = [], painted = [], pauses = [];
   const document = { createElement() {
     const canvas = new Canvas();
@@ -39,7 +39,7 @@ function fixture() {
   const modules = {
     './brushSurfaces': { lineSutImg: ready, sketchSutImg: ready, sketchPaperImg: ready },
     './renderQuality': { globalEcoMode: false },
-    './postProcessUtils': { hasActivePostProcess: () => false },
+    './postProcessUtils': postProcess ?? { hasActivePostProcess: () => false },
     './strokePainter': { renderStroke(ctx, stroke) {
       painted.push(stroke.id);
       ctx.trace.push(stroke.id);
@@ -161,4 +161,26 @@ test('dense single layer yields between strokes without exposing partial pixels'
   await job;
   assert.deepEqual(out.trace, expected.trace);
   assert.equal(api.pauses.length, strokes.length - 1);
+});
+
+test('reduced preview scales pixel effects once, keeps folder boundaries and finishes with post', () => {
+  const calls = [];
+  const api = fixture({
+    hasActivePostProcess: () => true,
+    applyPostProcessToCanvas(canvas, settings) { calls.push(settings); }
+  });
+  const scene = [
+    drawing('clip', { clippingMask:true }),
+    { id:'folder', type:'folder', visible:true },
+    drawing('adjust', { adjustment:true, effects:{blur:8} }),
+    drawing('base', { effects:{blur:4,glow:12,glowColor:'red',dropShadow:true} })
+  ];
+  const post = Object.freeze({bloomRadius:16, motionBlur:12, chromaticAberration:4, vignette:40});
+  const job=api.frameSlices(new Canvas(),scene,1,80,40,null,false,post,undefined,{
+    scale:.25, painter:layer=>()=>calls.push(layer.id)
+  });
+  while (!job.next().done) {}
+  assert.deepEqual(calls,['base',{bloomRadius:4,motionBlur:3,chromaticAberration:1,vignette:40}]);
+  const filters=api.created.map(c=>c.filter).filter(Boolean);
+  assert.deepEqual(filters,['blur(1px) drop-shadow(0 0 3px red) drop-shadow(1.5px 1.5px 2px rgba(0,0,0,0.45))','blur(2px)']);
 });

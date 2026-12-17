@@ -1,5 +1,5 @@
 import type { DrawingLayer, Stroke } from '../types/harmony';
-import { strokeBounds } from './eligibility';
+import { liveBounds } from './eligibility';
 
 // Local blends, groups and clipping masks may depend on any layer below,
 // but only on the same pixels. Spatial effects require a full repaint.
@@ -14,8 +14,8 @@ type Cursor = { x:number; y:number } | null;
 type Frame = { stroke:Stroke; bounds:Bounds; matrix:DOMMatrix; canvas:HTMLCanvasElement; view:string };
 
 function bounds(stroke: Stroke, cursor: Cursor): Bounds | undefined {
-  if (stroke.tool !== 'brush' || (stroke.minSizeRatio ?? 0) > 1 || (stroke.minSizeRatio ?? 0) < 0) return;
-  const r = strokeBounds(stroke);
+  if ((stroke.tool !== 'brush' && stroke.tool !== 'eraser') || (stroke.minSizeRatio ?? 0) > 1 || (stroke.minSizeRatio ?? 0) < 0) return;
+  const r = liveBounds(stroke);
   if (!r) return;
   const pad = stroke.size + 4;
   return {
