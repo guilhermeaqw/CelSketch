@@ -64,6 +64,7 @@ export default function NavigatorPanel(){
     if(!w||!h)return;
     const el=canvas.current!;
     let timer=0, raf=0;
+    let idle:number | undefined;
     let dirty=false, waitingForEdit=false, queuedSince=0;
     const editDelay = 120;
     let skippedRefresh = false;
@@ -71,10 +72,35 @@ export default function NavigatorPanel(){
     const buffer=document.createElement('canvas');
     let retry=false;
     let loading:ReturnType<typeof exportImages>|undefined;
-    function paint(){
-      waitingForEdit=false;
+    // Once a complete preview exists, leave the drawing frame to the stage.
+    // frameSlices targets 3 ms. Bound retries even on a busy renderer.
+    function runPreview(step:()=>void, continuation=false){
+      const current=store.getState();
+      if(current.isPlaying || completedScene!==current.activeSceneId || !window.requestIdleCallback){
+        if(continuation) raf=requestAnimationFrame(step);
+        else step();
+        return;
+      }
+      const limit=performance.now()+100;
+      function resume(deadline:IdleDeadline){
+        idle=undefined;
+        const remaining=limit-performance.now();
+        if(!deadline.didTimeout && remaining>0 && deadline.timeRemaining()<4 && !drawing()){
+          idle=window.requestIdleCallback(resume,{timeout:Math.ceil(remaining)});
+          return;
+        }
+        step();
+      }
+      idle=window.requestIdleCallback(resume,{timeout:100});
+    }
+    function begin(){
       timer=0;
-      if (drawing()) { schedule(); return; }
+      waitingForEdit=false;
+      if(drawing()){timer=window.setTimeout(begin,editDelay);return}
+      runPreview(paint);
+    }
+    function paint(){
+      if (drawing()) { timer=window.setTimeout(begin,editDelay); return; }
       dirty=false;
       queuedSince=0;
       const currentScene=store.getState(), area=bounds();
@@ -152,7 +178,11 @@ export default function NavigatorPanel(){
         if (drawing()) {
           // A canceled stroke may never notify the store. Resume the same slice
           // after a short wait instead of checking on every animation frame.
-          timer = window.setTimeout(advance, editDelay);
+          timer = window.setTimeout(()=>{
+            timer=0;
+            if(drawing()) advance();
+            else runPreview(advance);
+          }, editDelay);
           return;
         }
         if (!job.next().done) {
@@ -160,7 +190,7 @@ export default function NavigatorPanel(){
             present();
             lastPreview=performance.now();
           }
-          raf=requestAnimationFrame(advance);
+          runPreview(advance,true);
           return;
         }
         present();
@@ -194,12 +224,12 @@ export default function NavigatorPanel(){
       const defer=!!current.postProcess?.enabled && !current.isPlaying && completedScene===current.activeSceneId;
       // Reset only the edit debounce, never a suspended generator's resume timer.
       if (timer && waitingForEdit && defer) { clearTimeout(timer); timer=0; }
-      if (!raf && !timer) {
+      if (!raf && !timer && idle===undefined) {
         waitingForEdit=true;
         const now=performance.now();
         queuedSince ||= now;
         const delay=defer ? Math.min(250,Math.max(0,750-(now-queuedSince))) : current.isPlaying?250:editDelay;
-        timer=window.setTimeout(paint,delay);
+        timer=window.setTimeout(begin,delay);
       }
     }
     const unsub=store.subscribe((s,p)=>{
@@ -213,8 +243,12 @@ export default function NavigatorPanel(){
           schedule();
         }
     });
-    raf=requestAnimationFrame(()=>{raf=0;paint()});
-    return ()=>{cancelAnimationFrame(raf);buffer.width=buffer.height=0;unsub();clearTimeout(timer);loading?.release();loading=undefined};
+    raf=requestAnimationFrame(()=>{raf=0;begin()});
+    return ()=>{
+      if(idle!==undefined)window.cancelIdleCallback(idle);
+      cancelAnimationFrame(raf);clearTimeout(timer);unsub();
+      buffer.width=buffer.height=0;loading?.release();loading=undefined;
+    };
   },[w,h]);
   const ratio=Math.min(w/box.w,h/box.h);
   const inverse=viewMatrix().inverse();

@@ -1,3 +1,4 @@
+import { invalidateDraft } from '../../tiles/draftRestore';
 import { bandAssetsReady } from '../../utils/layerResolver';
 import type { TransformHandle } from '../canvas/transformHelpers';
 import type { useStudyPreview } from './useStudyPreview';
@@ -47,10 +48,13 @@ export function paintStageScene(
   if (viewport) ctx.resetTransform();
   // Persistent offscreen layer compositor (3x faster, zero GC stutter!)
   if (!surfaces.layerBufferRef.current) {
-    surfaces.layerBufferRef.current = document.createElement('canvas');
+    const scratch = document.createElement('canvas');
+    scratch.addEventListener('contextrestored', () => invalidateDraft(scratch));
+    surfaces.layerBufferRef.current = scratch;
   }
   const layerBuffer = surfaces.layerBufferRef.current;
   if (layerBuffer.width !== canvasWidth || layerBuffer.height !== canvasHeight) {
+    invalidateDraft(layerBuffer);
     layerBuffer.width = canvasWidth;
     layerBuffer.height = canvasHeight;
   }

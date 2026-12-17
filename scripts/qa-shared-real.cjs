@@ -166,26 +166,32 @@ async function exercise(win) {
     await js(`document.querySelector('${onion}').click()`);
     await wait('onion off',`document.querySelector('${onion}')?.getAttribute('aria-pressed')==='false'`);
   }
-  const view = '.menu-btn[data-action="view"]';
-  if (!await js(`!!document.querySelector('${nav}')`)) {
-    await click(view);
-    await click('[role="menu"][aria-label="Exibir"] .dropdown-item > span:first-child', 'Pain\u00e9is');
-    await click('[data-panel-toggle="navigator"][aria-checked="false"]');
-    await wait("navigator", "!!document.querySelector('.panel-navigator canvas')");
-    await click(view);
+  let initialHits, navigation;
+  if (process.env.QA_NO_NAV) {
+    assert.equal(await js(`!!document.querySelector('${nav}')`), false);
+    await pause(500);
+  } else {
+    const view = '.menu-btn[data-action="view"]';
+    if (!await js(`!!document.querySelector('${nav}')`)) {
+      await click(view);
+      await click('[role="menu"][aria-label="Exibir"] .dropdown-item > span:first-child', 'Pain\u00e9is');
+      await click('[data-panel-toggle="navigator"][aria-checked="false"]');
+      await wait("navigator", "!!document.querySelector('.panel-navigator canvas')");
+      await click(view);
+    }
+    await wait('preview', `document.querySelector('${nav}')?.getAttribute('aria-busy') === 'false'`);
+    await pause(500);
+    initialHits=await js('window.__sharedHits');
+    const point = await center(nav);
+    const polygon = "document.querySelector('.panel-navigator polygon')?.getAttribute('points')";
+    const before = await wait('viewport', polygon);
+    await js('window.qaObserve(); window.qaStart()');
+    const distance = Math.round(point.width * .18);
+    await drag(point, distance, 0, 30);
+    await wait('pan', `${polygon} !== ${JSON.stringify(before)}`);
+    await drag({ ...point, x: point.x + distance }, -distance, 0, 30);
+    navigation = await js('window.qaEnd()');
   }
-  await wait('preview', `document.querySelector('${nav}')?.getAttribute('aria-busy') === 'false'`);
-  await pause(500);
-  const initialHits=await js('window.__sharedHits');
-  const point = await center(nav);
-  const polygon = "document.querySelector('.panel-navigator polygon')?.getAttribute('points')";
-  const before = await wait('viewport', polygon);
-  await js('window.qaObserve(); window.qaStart()');
-  const distance = Math.round(point.width * .18);
-  await drag(point, distance, 0, 30);
-  await wait('pan', `${polygon} !== ${JSON.stringify(before)}`);
-  await drag({ ...point, x: point.x + distance }, -distance, 0, 30);
-  const navigation = await js('window.qaEnd()');
 
   for (const type of ['keyDown', 'keyUp']) send({ type, keyCode: 'B' });
   await wait('brush', "document.querySelector('.tool-btn.active')?.title.startsWith('Pincel')");

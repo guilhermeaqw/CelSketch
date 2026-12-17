@@ -54,6 +54,7 @@ export class LiveComposition {
 
   draw(target: CanvasRenderingContext2D, layers: DrawingLayer[], activeId: string,
        live: boolean, eco: boolean, dependencies: unknown[], paint: PaintRange, isolatedStack = false, paper?: {width:number; height:number; share?: Share}) {
+    const lastShare = this.shared;
     this.shared = undefined;
     this.ranges.length = 0;
     const sameOrder = this.previous === layers && this.activeId === activeId;
@@ -140,10 +141,20 @@ export class LiveComposition {
       // when a solo flag or a mask has just been removed.
       const split = sameView && this.activeId === activeId && previous.length === layers.length &&
         previous[index]?.id === activeId && previous.every(independent) && layers.every(independent);
+      // Switching clipped siblings leaves both outside bands untouched. Keep their
+      // original boundaries: the base and every clipped child are repainted together.
+      const first = Math.min(index, this.activeIndex), last = Math.max(index, this.activeIndex);
+      const siblings = native && !isolatedStack && sameView && previous === layers &&
+        lastShare && paper.share?.layers === lastShare.layers && paper.share.frame === lastShare.frame &&
+        !!layers[index].clippingMask && index !== this.activeIndex &&
+        below.from === this.belowStart && belowEnd === this.belowEnd &&
+        above.from === this.above.from && above.length === this.above.length &&
+        layers.every((layer, i) => !layer.maskLayerId && !layer.adjustment &&
+          (i < first || i > last || layer.clippingMask));
       const lower = this.bands[0], upper = this.bands[1];
-      if (lower?.ready && (!split || below.from !== this.belowStart || belowEnd !== this.belowEnd ||
+      if (lower?.ready && !(siblings && lower.shareable) && (!split || below.from !== this.belowStart || belowEnd !== this.belowEnd ||
           !sameRange(below.from, belowEnd))) lower.ready = false;
-      if (upper?.ready && (!split || above.from !== this.above.from || above.length !== this.above.length ||
+      if (upper?.ready && !(siblings && upper.shareable) && (!split || above.from !== this.above.from || above.length !== this.above.length ||
           !sameRange(above.from, above.from + above.length))) upper.ready = false;
     }
     function sameRange(start: number, end: number) {

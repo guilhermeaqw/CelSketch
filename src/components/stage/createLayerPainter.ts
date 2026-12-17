@@ -1,3 +1,4 @@
+import { invalidateDraft, restoreDraft } from '../../tiles/draftRestore';
 import type { useStageScene } from './useStageScene';
 import type { useStageBucket } from './useStageBucket';
 import type { useStrokeSession } from './useStrokeSession';
@@ -125,6 +126,7 @@ export function createLayerPainter(
       sourceCanvas = liquifySessionRef.current.canvas;
     } else if (transformActive && (transformCuts ? !!cut : isCurrent)) {
       lctx.clearRect(0, 0, canvasWidth, canvasHeight);
+      invalidateDraft(layerBuffer);
       // Selection transforms float a new image over the unchanged cel.
       // Reuse its committed bitmap, including the viewport and image revision.
       // Whole-cel transforms replace every stroke, so no background is needed.
@@ -165,6 +167,7 @@ export function createLayerPainter(
       const canIncremental = !viewport && canRenderLiveIncremental(effectiveDraft) && !shiftLineAxisRef.current;
 
       if (canIncremental) {
+        invalidateDraft(layerBuffer);
         const usesScratch = liveIncrementalUsesScratch(effectiveDraft);
         const geometry = liveGeometry.current;
         const isNewStroke =
@@ -251,11 +254,7 @@ export function createLayerPainter(
         // Exact 100% WYSIWYG rendering via renderStroke for G-Pen, InkPen, Eraser, Sketch.sut, Opacity Pen, Blur/Smudge, Shapes!
         liveStrokeIdRef.current = null;
         liveStrokeRenderedCountRef.current = 0;
-        lctx.clearRect(0, 0, canvasWidth, canvasHeight);
-        if (strokes.length > 0) {
-          const baseBmp = base();
-          lctx.drawImage(baseBmp, 0, 0);
-        }
+        restoreDraft(lctx, effectiveDraft, strokes, imageTick, base, !view && symmetryMode === 'none');
         if (view || symmetryMode !== 'none' || !previewRoundEraser(lctx, effectiveDraft)) {
           if (view) view.paintLive(lctx, effectiveDraft);
           else renderStroke(lctx, effectiveDraft, undefined, 1, true);
@@ -267,6 +266,7 @@ export function createLayerPainter(
         sourceCanvas = layerBuffer;
       }
     } else if (preview) {
+      invalidateDraft(layerBuffer);
       lctx.clearRect(0, 0, canvasWidth, canvasHeight);
       lctx.drawImage(base(), 0, 0);
       lctx.save();

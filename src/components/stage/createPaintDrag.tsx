@@ -8,8 +8,8 @@ import type { useStageFeedback } from './useStageFeedback';
 import { samplePointer, appendSamples } from '../canvas/pointerInput';
 import { applyLiquifyStrokeSegment } from '../../utils/liquifyUtils';
 import { steadyStrokePressure } from '../canvas/penPressure';
-import React from 'react';
-import { Point } from '../../types/harmony';
+import type React from 'react';
+import type { Point } from '../../types/harmony';
 type Inputs = {
   selection: ReturnType<typeof useStageSelection>;
   scene: Pick<
@@ -184,6 +184,7 @@ export function createPaintDrag({ selection, scene, gesture, surfaces, ruler, in
       scheduleLivePaint();
       return;
     }
+    const previousCursor = stabilizerCursorRef.current;
     if (brushSmoothing > 0) {
       stabilizerCursorRef.current = lastPt;
     }
@@ -238,7 +239,9 @@ export function createPaintDrag({ selection, scene, gesture, surfaces, ruler, in
         }
         draftStrokeRef.current = { ...prev, smoothing: 0, points: straightPts };
       } else {
-        if (shiftLineAxisRef.current) {
+        const previousCount = prev.points.length;
+        const leavingShift = !!shiftLineAxisRef.current;
+        if (leavingShift) {
           shiftLineAxisRef.current = null;
           prev.smoothing = brushSmoothing;
         }
@@ -249,6 +252,11 @@ export function createPaintDrag({ selection, scene, gesture, surfaces, ruler, in
           stabilizerTipRef.current,
           prev.preset !== 'sai_binary' && ['brush', 'pencil', 'eraser'].includes(prev.tool) ? zoom : 0
         );
+        // Always advance the filter. The guide joins the last emitted point
+        // to the raw cursor, even when the filtered tip is below threshold.
+        const guideMoved = brushSmoothing > 0 &&
+          (previousCursor?.x !== lastPt.x || previousCursor?.y !== lastPt.y);
+        if (prev.points.length === previousCount && !guideMoved && !leavingShift) return;
       }
     }
     scheduleLivePaint();

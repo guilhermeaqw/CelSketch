@@ -50,11 +50,17 @@ export function renderIncrementalDabsWithState(
   const spacing = getIncrementalDabSpacing(preset, stroke.size, ecoMult);
   const srcPts = finalize ? trimEndpointHooks(stroke.points) : stroke.points;
 
+  // Compare the mapped pressure, since a brush program may vary by position or time.
+  let lastPressure = NaN;
+  let lastRadius = 0;
   const calcDabRadius = (pressure: number) => {
     if (minRatio >= 0.99) return Math.max(0.4, stroke.size / 2);
     const p = Math.max(0.02, Math.min(1, pressure));
+    if (p === lastPressure) return lastRadius;
     const width = stroke.size * (minRatio + (1 - minRatio) * Math.pow(p, 1.25));
-    return Math.max(0.4, width / 2);
+    lastPressure = p;
+    lastRadius = Math.max(0.4, width / 2);
+    return lastRadius;
   };
 
   if(preset==='node_trama'||preset==='node_mina'){
@@ -125,6 +131,8 @@ export function renderIncrementalDabsWithState(
     );
   } else if (preset === 'sai_airbrush') {
     const tip = getProceduralTip('soft', tipColor);
+    // drawImage preserves alpha. Always set it again on the first dab of each call.
+    let lastAlpha = NaN;
     stepDabsIncremental(
       srcPts,
       spacing,
@@ -132,7 +140,11 @@ export function renderIncrementalDabsWithState(
       (pt) => {
         const p = minRatio >= 0.99 ? 1 : Math.max(0.04, Math.min(1, sizePressure(stroke,pt.pressure,pt)));
         const r = Math.max(2.2, calcDabRadius(p) * 1.48);
-        ctx.globalAlpha = Math.min(1, baseOpacity * 0.085 * inkPressure(stroke,pt.pressure,(0.35 + 0.65 * p),pt));
+        const alpha = Math.min(1, baseOpacity * 0.085 * inkPressure(stroke,pt.pressure,(0.35 + 0.65 * p),pt));
+        if (alpha !== lastAlpha) {
+          ctx.globalAlpha = alpha;
+          lastAlpha = alpha;
+        }
         ctx.drawImage(tip, pt.x - r, pt.y - r, r * 2, r * 2);
       },
       finalize
