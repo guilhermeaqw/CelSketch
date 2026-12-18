@@ -26,7 +26,7 @@ type Inputs = {
   >;
   cursorState: Pick<ReturnType<typeof useStageCursor>, 'brushRingDiameter'>;
   transformState: Pick<ReturnType<typeof useStageTransform>, 'transformActive'>;
-  selection: Pick<ReturnType<typeof useStageSelection>, 'isDraggingSelection' | 'lassoPoints'>;
+  selection: Pick<ReturnType<typeof useStageSelection>, 'isDraggingSelection' | 'lassoPoints' | 'freeLasso'>;
   input: Pick<ReturnType<typeof useStageSampling>, 'readColorAtClient' | 'getPointFromEvent'>;
   dragTool: ReturnType<typeof createToolDrag>;
 };
@@ -130,6 +130,7 @@ export function usePointerMotion({
       !transformActive && !cropMode && ((altHeld && !isAltBlockedTool) || activeTool === 'eyedropper');
     if (
       !isDrawing &&
+      !selection.freeLasso?.current &&
       !encloseActiveRef.current &&
       !eyedropperHover &&
       !isRotating &&

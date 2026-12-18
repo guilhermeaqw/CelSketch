@@ -1,8 +1,9 @@
+import { colorLine } from '../store/colorLine';
 import { addPostLayer } from '../store/postLayers';
 import { EmptyLayers } from './EmptyLayers';
 import { useCallback, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { SlidersHorizontal, Copy, FolderPlus, FolderMinus, Eye, Lock, Trash2, MoreHorizontal } from 'lucide-react';
+import { Paintbrush, SlidersHorizontal, Copy, FolderPlus, FolderMinus, Eye, Lock, Trash2, MoreHorizontal } from 'lucide-react';
 import { useHarmonyStore } from '../store/useHarmonyStore';
 import { editLayers } from '../store/editLayers';
 import type { DrawingLayer } from '../types/harmony';
@@ -69,6 +70,9 @@ function LayerOptions({active, selected, size, resize, adjust, close, run}: Para
     {active.type==='drawing' && !multi && <button disabled={active.locked} onClick={()=>run(()=>adjust(active.id))}>
       <SlidersHorizontal/>{active.adjustment ? 'Editar ajuste…' : 'Ajustes da camada…'}
     </button>}
+    {!multi && active.type === 'drawing' && !active.adjustment &&
+      <button disabled={active.locked} title="Recolorir o quadro atual com a cor atual, preservando o alfa"
+        onClick={()=>run(()=>colorLine(active.id))}><Paintbrush/>Line colorida</button>}
     {selected.every(l=>l.type==='drawing'||l.type==='folder') &&
       <button aria-keyshortcuts="Control+g" onClick={()=>run(()=>editLayers(ids,{group:'new'}))}><FolderPlus/>Agrupar · Ctrl+G</button>}
     {paint && <>

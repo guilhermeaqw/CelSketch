@@ -144,10 +144,10 @@ export function usePointerRelease({
       setIsDrawing(false);
       return;
     }
-    if ((activeTool === 'enclosefill' && encloseActiveRef.current) || (activeTool === 'lassofill' && isDrawing)) {
+    if ((activeTool === 'enclosefill' && encloseActiveRef.current) || (activeTool === 'lassofill' && freeLasso.current)) {
       return finishStageFill(scene, gesture, selection, surfaces, feedback.showFillToast, activeTool);
     }
-    if ((activeTool === 'lasso' || activeTool === 'rectselect' || activeTool === 'ellipseselect') && isDrawing) {
+    if ((activeTool === 'lasso' && freeLasso.current) || ((activeTool === 'rectselect' || activeTool === 'ellipseselect') && isDrawing)) {
       setIsDrawing(false);
       setSelectShapeStart(null);
       const opMode = selectionOpModeRef.current;

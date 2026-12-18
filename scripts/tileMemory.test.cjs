@@ -48,6 +48,21 @@ function exercise({ TileProjection, renderFrameToCanvas, fixture }) {
       if ((upper === small || upper === short) && [...engine.bases.keys()].some(k => k >= 6))
         throw Error('Retained background outside foreground');
     }
+    const points = Array.from({ length: 1024 }, (_, i) => ({
+      x: 10.25 + i * 1.45, y: 12.75 + i * 1.44, pressure: .2 + (i % 32) / 40
+    }));
+    const line = { ...back.frames[1][0], points };
+    const long = { ...back, opacity: 1, frames: { 1: [line] } };
+    for (const [step, upper] of [short, solid, short].entries()) {
+      const layers = [upper, long];
+      const actual = engine.update(layers, 1);
+      if (step === 0 && engine.stats.strokes !== 2)
+        throw Error('Repeated long path ' + engine.stats.strokes);
+      renderFrameToCanvas(oracle, layers, 1, size, size, null, false);
+      const expected = read(oracle);
+      const mismatch = read(actual).findIndex((v, i) => v !== expected[i]);
+      if (mismatch !== -1) throw Error('Long path mismatch at byte ' + mismatch);
+    }
     return [{ name: name + ' (peak cache ' + peak + ' bytes)' }];
   } catch (error) {
     return [{ name, error: error.stack }];

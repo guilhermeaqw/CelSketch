@@ -1,3 +1,4 @@
+import { mapLevels } from './levelsPixels';
 import { applyLevelsWebGL } from './webglFilters';
 
 export interface LevelsAdjustment {
@@ -119,14 +120,7 @@ export function applyLevelsToCanvas(
   }
 
   const imgData = dctx.getImageData(0, 0, w, h);
-  const data = imgData.data;
-  const len = data.length;
-  for (let i = 0; i < len; i += 4) {
-    if (data[i + 3] === 0) continue;
-    data[i] = composed[data[i]];
-    data[i + 1] = composed[data[i + 1]];
-    data[i + 2] = composed[data[i + 2]];
-  }
+  mapLevels(imgData.data, composed);
   dctx.putImageData(imgData, 0, 0);
   return dst;
 }

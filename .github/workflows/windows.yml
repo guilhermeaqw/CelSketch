@@ -6,6 +6,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: windows-${{ github.ref }}
   cancel-in-progress: true
@@ -24,6 +25,7 @@ jobs:
         with:
           node-version: 24
           cache: npm
+      - run: node --test scripts/compare-pen86.test.cjs
       - run: npm ci
       - run: npm run audit:modules
       - run: npm run dist:win -- --publish never
@@ -49,3 +51,31 @@ jobs:
             release-celsketch/*.exe
             release-celsketch/win-unpacked/resources/app.asar
             pen.log
+      - uses: actions/upload-artifact@v6
+        with:
+          name: pen86
+          path: pen.log
+          retention-days: 30
+          if-no-files-found: error
+      - name: Compare pen latency against main
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $api = "repos/$env:GITHUB_REPOSITORY/actions"
+          $run = gh api "$api/workflows/windows.yml/runs?branch=main&event=push&status=success&per_page=1" --jq '.workflow_runs[0] | select(. != null) | [.id,.head_sha] | @tsv'
+          if ($LASTEXITCODE) { exit 1 }
+          $files = @('pen.log')
+          if ($run) {
+            $id, $sha = $run -split "\s+"
+            $artifact = gh api "$api/runs/$id/artifacts?name=pen86" --jq '.artifacts[] | select(.expired == false) | .id'
+            if ($LASTEXITCODE) { exit 1 }
+            if ($artifact) {
+              gh run download $id --name pen86 --dir "$env:RUNNER_TEMP/pen-base"
+              if ($LASTEXITCODE) { exit 1 }
+              $files += "$env:RUNNER_TEMP/pen-base/pen.log"
+              "Baseline main: $sha" >> $env:GITHUB_STEP_SUMMARY
+            }
+          }
+          "Current: $env:GITHUB_SHA" >> $env:GITHUB_STEP_SUMMARY
+          node scripts/compare-pen86.cjs @files

@@ -158,12 +158,20 @@ export function cachedLayer(
   const canvas = prepare(surface);
   const ctx = canvas.getContext('2d')!;
   const checkpointKey = key + ':history';
-  const checkpoint = cache.get(checkpointKey);
+  let checkpoint = cache.get(checkpointKey);
   const append = valid(current) && (current.strokesRef === origin || matchesPrefix(current.strokesRef, strokes));
   let start = append ? current!.strokesRef.length : 0;
+  // An append preserves a known prefix. On replay, discard obsolete strokes
+  // and release the surface unless this render will reuse it below.
+  let spareCheckpoint: HTMLCanvasElement | undefined;
+  if (checkpoint && (!valid(checkpoint) || ((!append || origin) && !matchesPrefix(checkpoint.strokesRef, strokes)))) {
+    cache.delete(checkpointKey);
+    spareCheckpoint = checkpoint.canvas;
+    checkpoint = undefined;
+  }
   if (!append) {
     ctx.clearRect(0, 0, width, height);
-    if (valid(checkpoint) && matchesPrefix(checkpoint.strokesRef, strokes)) {
+    if (checkpoint) {
       ctx.drawImage(checkpoint.canvas, 0, 0);
       start = checkpoint.strokesRef.length;
     }
@@ -174,9 +182,10 @@ export function cachedLayer(
   const saveAt = start === 0 ? strokes.length - 8 : Math.max(start, strokes.length - 8);
   const refresh = allowCheckpoint && capacity > 1 && saveAt >= 8 &&
     (!start || !valid(checkpoint) || strokes.length - checkpoint.strokesRef.length > 16);
+  if (spareCheckpoint && !refresh) spareCheckpoint.width = spareCheckpoint.height = 0;
   for (let i = start; i < strokes.length; i++) {
     if (refresh && i === saveAt) {
-      const spare = checkpoint?.canvas ?? (cache.size + 1 >= capacity ? takeSpare(true) : undefined);
+      const spare = checkpoint?.canvas ?? spareCheckpoint ?? (cache.size + 1 >= capacity ? takeSpare(true) : undefined);
       if (spare || cache.size + 1 < capacity) {
         const copy = prepare(spare);
         const target = copy.getContext('2d')!;

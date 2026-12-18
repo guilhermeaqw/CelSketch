@@ -1,6 +1,6 @@
 import { evaluate } from './brushProgram';
 import type { Point, Stroke } from '../types/harmony';
-import { response } from './responseCurve';
+import { linear, response } from './responseCurve';
 
 type Mapping=NonNullable<Stroke['pressureMapping']>;
 export function sizePressure(s:Stroke,p:number,pt?:Point){
@@ -21,7 +21,11 @@ let field:HTMLCanvasElement|undefined;
 // A single bounded list of endpoints + evaluated alpha, shared by all previews.
 // No second bitmap. Overflow and final rendering use the full path.
 const segments = new Float64Array(512 * 3);
-let prior: {x:number;y:number;scale:number;pad:number;color:string;count:number;end:number}|undefined;
+// Snapshot values, since live points can be edited in place. Each sample
+// records the last selected point and the next free segment offset.
+const samples=new Float64Array(4096*6);
+let prior: {x:number;y:number;scale:number;pad:number;color:string;count:number;end:number;
+  stepSquared:number;code:Mapping['inkCode'];seed:number;low:number;high:number;linear:boolean}|undefined;
 
 export function ribbonInk(ctx:CanvasRenderingContext2D,points:Point[],size:number,color:string,mapping:Mapping,live=false){
   const first=points[0];
@@ -37,9 +41,28 @@ export function ribbonInk(ctx:CanvasRenderingContext2D,points:Point[],size:numbe
       return;
     }
   }
+  const spacing=Math.min(size/8,4);
+  const step=live && points.length>100 ? Math.max(spacing,Math.min(size*.5,18,spacing*points.length/100)) : spacing;
+  const stepSquared=step*step;
+  // Programs are immutable (as in brushProgram). Curves can be replaced
+  // or edited, and the linear singleton has its own exact fast path.
+  const previous=prior;
+  const sameMapping=previous && previous.code===code && (code
+    ? previous.seed===(mapping.seed??0)
+    : previous.low===mapping.opacity[0] && previous.high===mapping.opacity[1] &&
+      previous.linear===(mapping.opacity===linear));
+  // The last point is always forced into the path. Reconsider it on append.
+  let prefix=live && previous && sameMapping && previous.stepSquared===stepSquared &&
+    first.x===segments[0] && first.y===segments[1] && (first.pressure??1)===samples[2]
+    ? Math.min(points.length-1,previous.count-1,samples.length/6) : 0;
   let x=first.x,y=first.y,right=x,bottom=y;
   for(let i=1;i<points.length;i++){
     const p=points[i];
+    if(i<prefix){
+      const j=i*6;
+      if(p.x!==samples[j] || p.y!==samples[j+1] || (p.pressure??1)!==samples[j+2] ||
+         (code && (p.elapsedMs??0)!==samples[j+3]))prefix=i;
+    }
     x=Math.min(x,p.x);y=Math.min(y,p.y);right=Math.max(right,p.x);bottom=Math.max(bottom,p.y);
   }
   const pad=size+5;
@@ -58,7 +81,7 @@ export function ribbonInk(ctx:CanvasRenderingContext2D,points:Point[],size:numbe
   if(field.width<w)field.width=Math.ceil(w/128)*128;
   if(field.height<h)field.height=Math.ceil(h/128)*128;
   const c=field.getContext('2d')!;
-  const previous = prior;
+
   prior = undefined;
   const reuse = live && !resized && previous && previous.x===x && previous.y===y &&
     previous.scale===scale && previous.pad===pad && previous.color===color &&
@@ -72,18 +95,26 @@ export function ribbonInk(ctx:CanvasRenderingContext2D,points:Point[],size:numbe
   c.lineWidth=pad*2;
   c.strokeStyle=color;
   c.lineCap='round';
-  let a=first;
-  // Only thin the opacity field during long previews. Keep the full
-  // pressure outline, sharp pressure changes and the exact committed ink.
-  const spacing=Math.min(size/8,4);
-  const step=live && points.length>100 ? Math.max(spacing,Math.min(size*.5,18,spacing*points.length/100)) : spacing;
-  const stepSquared=step*step;
-  let offset=3;
+  if(!reuse)prefix=0;
+  const last=(prefix-1)*6;
+  let selected=prefix>1?samples[last+4]:0;
+  let a=points[selected];
+  let offset=prefix>1?samples[last+5]:3;
   let matching=!!reuse;
-  if(live){segments[0]=first.x;segments[1]=first.y;}
-  for(let i=1;i<points.length;i++){
+  if(live){
+    segments[0]=first.x;segments[1]=first.y;
+    samples[2]=first.pressure??1;
+  }
+  for(let i=Math.max(1,prefix);i<points.length;i++){
     const b=points[i];
-    if(i<points.length-1 && (b.x-a.x)**2+(b.y-a.y)**2<stepSquared && Math.abs((a.pressure??1)-(b.pressure??1))<.025)continue;
+    const skip=i<points.length-1 && (b.x-a.x)**2+(b.y-a.y)**2<stepSquared && Math.abs((a.pressure??1)-(b.pressure??1))<.025;
+    if(live && i*6<samples.length){
+      const j=i*6;
+      samples[j]=b.x;samples[j+1]=b.y;samples[j+2]=b.pressure??1;samples[j+3]=b.elapsedMs??0;
+      samples[j+4]=skip?selected:i;samples[j+5]=skip?offset:offset+3;
+    }
+    if(skip)continue;
+    selected=i;
     const pressure=((a.pressure??1)+(b.pressure??1))/2;
     const alpha=code?evaluate(code,pressure,b.x,b.y,mapping.seed??0,b.elapsedMs):response(pressure,mapping.opacity);
     if(matching && (offset>=reuse || segments[offset]!==b.x || segments[offset+1]!==b.y || segments[offset+2]!==alpha)){
@@ -98,7 +129,8 @@ export function ribbonInk(ctx:CanvasRenderingContext2D,points:Point[],size:numbe
     a=b;
   }
   if(matching && offset<reuse)restorePrefix(c,offset,reuse,x,y,scale,pad);
-  if(live && offset<=segments.length)prior={x,y,scale,pad,color,count:points.length,end:offset};
+  if(live && offset<=segments.length)prior={x,y,scale,pad,color,count:points.length,end:offset,
+    stepSquared,code,seed:mapping.seed??0,low:mapping.opacity?.[0],high:mapping.opacity?.[1],linear:mapping.opacity===linear};
   const pattern=ctx.createPattern(field,'no-repeat');
   if(pattern){
     pattern.setTransform(new DOMMatrix().translateSelf(x,y).scaleSelf(1/scale));

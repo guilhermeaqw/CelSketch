@@ -1,3 +1,4 @@
+import { useLevelsApply } from './useLevelsApply';
 import { LevelsControls } from './LevelsControls';
 import { useFilterShortcuts } from './useFilterShortcuts';
 import React, { useEffect, useState, useCallback } from 'react';
@@ -6,7 +7,7 @@ import { SlidersHorizontal, X, Check, RotateCcw, Eye, EyeOff, Lock } from 'lucid
 import { useHarmonyStore } from '../store/useHarmonyStore';
 import { useFilterTarget } from './useFilterTarget';
 import { useFilterPanelDrag } from './useFilterPanelDrag';
-import { applyLevelsToCanvas, DEFAULT_LEVELS, isNoopLevels } from '../utils/levelsUtils';
+import { DEFAULT_LEVELS, isNoopLevels } from '../utils/levelsUtils';
 
 export const LevelsModal: React.FC = () => {
   const {
@@ -33,8 +34,9 @@ export const LevelsModal: React.FC = () => {
   const { pos, panelRef, handleHeaderPointerDown, handleHeaderPointerMove, handleHeaderPointerUp } =
     useFilterPanelDrag(332, 120);
 
-  const { activeLayer, currentFrame, hasSelection, activeSelectionInverted, applySelection } =
+  const { activeLayer, currentFrame, hasSelection, activeSelectionInverted } =
     useFilterTarget(allFrames);
+  const { apply, cancel, busy, error } = useLevelsApply(levelsModalOpen);
   const isBlocked = !activeLayer || activeLayer.locked || activeLayer.type === 'folder' || activeLayer.type === 'camera';
   const adj = { blackPoint, gamma, whitePoint, brightness, contrast };
   const isNoop = isNoopLevels(adj);
@@ -63,9 +65,10 @@ export const LevelsModal: React.FC = () => {
   }, [levelsModalOpen, blackPoint, gamma, whitePoint, brightness, contrast, allFrames, previewEnabled, isBlocked, isNoop, setLevelsPreview]);
 
   const handleClose = useCallback(() => {
+    cancel();
     setLevelsPreview(null);
     setLevelsModalOpen(false);
-  }, [setLevelsPreview, setLevelsModalOpen]);
+  }, [cancel, setLevelsPreview, setLevelsModalOpen]);
 
   const handleReset = useCallback(() => {
     setBlackPoint(0);
@@ -76,13 +79,15 @@ export const LevelsModal: React.FC = () => {
   }, []);
 
   const handleApply = useCallback(() => {
+    if (busy) return;
     if (isBlocked || isNoop) {
       handleClose();
       return;
     }
 
     if (hasSelection) {
-      applySelection('lvl', (source, output) => applyLevelsToCanvas(source, output, { blackPoint, gamma, whitePoint, brightness, contrast }));
+      void apply({ blackPoint, gamma, whitePoint, brightness, contrast }, handleClose);
+      return;
     } else {
       applyLayerLevels({ blackPoint, gamma, whitePoint, brightness, contrast }, allFrames);
     }
@@ -91,7 +96,7 @@ export const LevelsModal: React.FC = () => {
     isBlocked,
     isNoop,
     hasSelection,
-    applySelection,
+    apply, busy,
     blackPoint,
     gamma,
     whitePoint,
@@ -200,6 +205,7 @@ export const LevelsModal: React.FC = () => {
           )}
         </div>
 
+        <fieldset disabled={busy} style={{display:"contents"}}>
         <LevelsControls
           blackPoint={blackPoint}
           gamma={gamma}
@@ -218,11 +224,12 @@ export const LevelsModal: React.FC = () => {
           <span>Aplicar em todos os quadros da camada</span>
         </label>
 
-        {/* Actions */}
+        </fieldset>
+        {error && <span role="alert">{error}</span>}
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginTop: 4 }}>
           <button
             onClick={handleReset}
-            disabled={isNoop}
+            disabled={busy || isNoop}
             style={{
               padding: '6px 9px',
               borderRadius: 6,
@@ -256,7 +263,7 @@ export const LevelsModal: React.FC = () => {
             </button>
             <button
               onClick={handleApply}
-              disabled={isBlocked || isNoop}
+              disabled={busy || isBlocked || isNoop}
               style={{
                 padding: '6px 13px',
                 borderRadius: 6,
@@ -271,7 +278,7 @@ export const LevelsModal: React.FC = () => {
               }}
             >
               <Check size={14} />
-              Aplicar
+              {busy ? "Aplicando…" : "Aplicar"}
             </button>
           </div>
         </div>

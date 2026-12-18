@@ -132,7 +132,7 @@ export function createPaintDrag({ selection, scene, gesture, surfaces, ruler, in
     }
 
     // Freehand lasso / Lasso Fill drawing (supports Shift=Add & Alt=Subtract even while an existing selection is closed!)
-    if ((activeTool === 'lasso' || activeTool === 'lassofill') && isDrawing) {
+    if ((activeTool === 'lasso' || activeTool === 'lassofill') && freeLasso.current) {
       // Accumulate tablet samples without cloning the polygon or rendering React per event.
       const polygon = freeLasso.current;
       if (polygon) {

@@ -227,3 +227,28 @@ test('brush samples do not age other expensive images out of the cache', () => {
     assert.ok(!cache.has('complex'));
   } finally { global.document = previous; }
 });
+
+test('history releases obsolete checkpoints and preserves usable undo prefixes', () => {
+  const prev = global.document;
+  global.document = {createElement: () => ({getContext: () => ({clearRect(){}, drawImage(){}})})};
+  try {
+    const original = Array.from({length: 20}, () => ({}));
+    for (const replacement of [[], original.slice(0, 5), Array.from({length: 15}, () => ({}))]) {
+      const cache = new Map();
+      function render(strokes) {
+        const painted = [];
+        cachedLayer(cache, 'cel', strokes, 640, 480, 0, 4, true, (_, s) => painted.push(s));
+        return painted;
+      }
+      render(original);
+      const checkpoint = cache.get('cel:history');
+      assert.deepEqual(render(original.slice(0, 14)), original.slice(12, 14));
+      assert.equal(cache.get('cel:history'), checkpoint);
+      assert.deepEqual(render(replacement), replacement);
+      assert.equal(cache.has('cel:history'), false);
+      assert.equal(checkpoint.canvas.width, 0);
+      assert.equal(checkpoint.canvas.height, 0);
+      assert.equal(cache.get('cel').strokesRef, replacement);
+    }
+  } finally { global.document = prev }
+});

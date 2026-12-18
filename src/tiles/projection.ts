@@ -1,3 +1,4 @@
+import { costlyReplay } from './replay';
 import { needsNativeBlend, overlapsTranslucentTop } from './nativeBlend';
 import type { DrawingLayer, Stroke } from '../types/harmony';
 import { getEffectiveFrameStrokes } from '../utils/frameIndex';
@@ -162,7 +163,11 @@ export class TileProjection {
     const pad = 16;
     const dense = next.some(({layer, strokes}) => layer.visible && layer.opacity > 0 && strokes.length >= 128);
     const translucent = overlapsTranslucentTop(next) || needsNativeBlend(next, this.grid.count);
-    const compact = !this.borrowed && !translucent && !dense && this.width*this.height > 3_000_000 && this.grid.size <= 256;
+    const wide = dirty.size > this.grid.count/4;
+    const tiled = !this.borrowed && this.width*this.height > 3_000_000 && this.grid.size <= 256;
+    const longReplay = wide && !dense && !translucent && costlyReplay(next, dirty, tiled,
+      key => dirtyBase.has(key) || (!this.bases.has(key) && !!this.rows[0]?.bins.has(key)));
+    const compact = tiled && !longReplay && !translucent && !dense;
     const span = compact ? this.grid.size + 2*pad : undefined;
     if (tmp && (tmp.canvas.width !== (span ?? this.width) || tmp.canvas.height !== (span ?? this.height))) {
       this.releaseScratch();
@@ -173,8 +178,8 @@ export class TileProjection {
       this.expiry = setTimeout(() => this.releaseScratch(), 1500);
     }
     // Replay broad edits and overlapping alpha in native layer order.
-    const broad = dirty.size > this.grid.count/4 &&
-      (dense || next.some(row=>row.strokes.some(stroke=>stroke.pressureMapping)));
+    const broad = wide &&
+      (longReplay || dense || next.some(row=>row.strokes.some(stroke=>stroke.pressureMapping)));
     if (!compact && (broad || (translucent && dirty.size))) {
       this.clearBases();
       tmp ??= this.scratch=this.surface();

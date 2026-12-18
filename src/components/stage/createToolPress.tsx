@@ -1,3 +1,4 @@
+import { selectionTest } from '../../utils/selectionTest';
 import type { useStageScene } from './useStageScene';
 import type { useStrokeSession } from './useStrokeSession';
 import type { useStageSelection } from './useStageSelection';
@@ -170,6 +171,7 @@ export function createToolPress({ scene, gesture, selection, blocking, surfaces,
         let freshHits = selectedStrokeIds;
         if (activeLayer && activeLayer.type === 'drawing') {
           const effStrokes = getEffectiveFrameStrokes(activeLayer, currentFrame);
+          const contains = selectionTest(selectionPolys, lassoInverted);
           freshHits = effStrokes
             .filter((st) => {
               if (st.tool === 'image') {
@@ -178,22 +180,20 @@ export function createToolPress({ scene, gesture, selection, blocking, surfaces,
                 const iw = st.imageW ?? canvasWidth;
                 const ih = st.imageH ?? canvasHeight;
                 return (
-                  isPointInSelection({ x: ix + iw / 2, y: iy + ih / 2 }, selectionPolys, lassoInverted) ||
-                  isPointInSelection({ x: ix, y: iy }, selectionPolys, lassoInverted) ||
-                  isPointInSelection({ x: ix + iw, y: iy + ih }, selectionPolys, lassoInverted)
+                  contains({ x: ix + iw / 2, y: iy + ih / 2 }) ||
+                  contains({ x: ix, y: iy }) ||
+                  contains({ x: ix + iw, y: iy + ih })
                 );
               }
               if (st.tool === 'text' && st.points[0]) {
                 const fs = st.fontSize || 48;
                 const lines = (st.text || '').split(/\r?\n/);
                 const maxChars = Math.max(1, ...lines.map((l) => l.length));
-                return isPointInSelection(
-                  { x: st.points[0].x + (maxChars * fs * 0.6) / 2, y: st.points[0].y + (lines.length * fs * 1.2) / 2 },
-                  selectionPolys,
-                  lassoInverted
+                return contains(
+                  { x: st.points[0].x + (maxChars * fs * 0.6) / 2, y: st.points[0].y + (lines.length * fs * 1.2) / 2 }
                 );
               }
-              return st.points.some((p) => isPointInSelection(p, selectionPolys, lassoInverted));
+              return st.points.some((p) => contains(p));
             })
             .map((st) => st.id);
           setSelectedStrokeIds(freshHits);
