@@ -72,6 +72,13 @@ export function paintWithPostProjection(paint:typeof paintStageScene, ...args:Pa
       ctx.restore();
       return hit.result;
     }
+    // A first clipped dab may inherit the verified, full document projection.
+    if (draft && args[7] && hit && clean.has(previous) && usable(previous)) {
+      const prior = clean.get(previous)!;
+      args[9] = prior.layers === scene.layers && prior.activeSceneId === scene.activeSceneId &&
+        prior.currentFrame === scene.currentFrame && hit.key[1] === scene.activeLayerId &&
+        hit.key[5] === scene.transparentPaper && hit.key[hit.key.length-1] === surfaces.imageTick;
+    }
     entries.delete(previous);
     clean.delete(previous);
   }

@@ -1,7 +1,7 @@
 import { viewportPreview } from './viewportPreview';
 import { hasPostLayer } from './postProjection';
 import { hasNeighborInk } from './onionFrames';
-import { stagePostUpdate } from './stagePostUpdate';
+import { stagePostUpdate, finishDraftRegion } from './stagePostUpdate';
 import { invalidateDraft } from '../../tiles/draftRestore';
 import { bandAssetsReady } from '../../utils/layerResolver';
 import type { SceneInputs } from './sceneInputs';
@@ -23,7 +23,7 @@ export function paintStageScene(
   ordered: DrawingLayer[],
   soloActive: boolean,
   draftStroke: Stroke | null,
-  snapshot?: (canvas: HTMLCanvasElement) => void, hasOnion = true, adjustmentClip?: Path2D, paperPreview?: (target:CanvasRenderingContext2D)=>void
+  snapshot?: (canvas: HTMLCanvasElement) => void, hasOnion = true, adjustmentClip?: Path2D, paperPreview?: (target:CanvasRenderingContext2D)=>void, seeded = false
 ) {
   const { scene, bucket, gesture, transformState, surfaces, selection, studyView } = inputs;
   const { width: targetW, height: targetH } = ctx.canvas;
@@ -160,7 +160,10 @@ export function paintStageScene(
       stageCtx.restore();
     }
     const destination = stageCtx;
-    const region = draftStroke && !useOffscreenStage && !viewport ? adjustmentClip : undefined;
+    const commit = finishDraftRegion(surfaces.postProcessCanvasRef.current, inputs, draftStroke,
+      adjustments && !snapshot && !hasOnion && !globalPost && !viewport && !useOffscreenStage &&
+      hasPostLayer(scene.layers) && canClipPost(scene.layers), !!adjustmentClip, seeded);
+    const region = draftStroke && !useOffscreenStage && !viewport ? adjustmentClip : commit;
     if (adjustments) {
       const owned = !useOffscreenStage && !viewport && !scene.cameraViewMode &&
         !hasActivePostProcess(scene.postProcess) && hasPostLayer(scene.layers);
@@ -207,9 +210,7 @@ export function paintStageScene(
           worldHeight
         }
       );
-      // Reuse the same document-space bands on pen-up. The post-process
-      // destination is cleared each time, but the underlying layer pixels
-      // have the same scale and ordering as during the stroke.
+      // Preserve static document-space bands across pen-up.
       const nativePost = useLivePostProcess && !viewport && !isThroughCamera && !canUsePlaybackCache;
       // Cached bands assume only the active layer changes during a gesture.
       const targets = transformState.transformOrigStrokes?.items;

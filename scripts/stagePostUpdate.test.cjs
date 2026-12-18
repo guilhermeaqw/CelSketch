@@ -59,3 +59,24 @@ test('scene, filter, image, mask and preview changes invalidate the region',()=>
     assert.equal(s.draw()?.dirty,undefined,String(change));
   }
 });
+
+test('local post commit covers the old preview and final tip; mask edits force full paint', t=>{
+  const original=global.Path2D;
+  global.Path2D=class { rect(...values){this.bounds=values} };
+  t.after(()=>{if(original) global.Path2D=original;else delete global.Path2D});
+  const {scene,input,append}=session();
+  scene.symmetryMode='none';
+  const surface={width:scene.canvasWidth=1920,height:scene.canvasHeight=1080};
+  const draft={tool:'brush',preset:'sai_pen',size:5,points:[{x:140,y:250,pressure:.7}]};
+  const render=(stroke,seed=false)=>api.exports.finishDraftRegion(surface,input,stroke,true,!!stroke,seed);
+  render(draft,true);
+  append();
+  assert.deepEqual(render(null).bounds,[128,128,512,256]);
+  render(draft,true);
+  append();
+  scene.layers=[scene.layers[0],{...scene.layers[1],visible:false}];
+  assert.equal(render(null),undefined);
+  render(draft);
+  append();
+  assert.equal(render(null),undefined);
+});

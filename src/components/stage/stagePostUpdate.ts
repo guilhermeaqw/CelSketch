@@ -1,6 +1,6 @@
 /// <reference lib="es2021.weakref" />
 import type { paintStageScene } from './paintStageScene';
-import type { DrawingLayer } from '../../types/harmony';
+import type { Stroke, DrawingLayer } from '../../types/harmony';
 import { getEffectiveFrameStrokes } from '../../utils/frameIndex';
 import { draftTiles } from '../../tiles/draftRestore';
 import { localStack } from '../../tiles/stageTiles';
@@ -48,4 +48,46 @@ export function stagePostUpdate(canvas:HTMLCanvasElement, input:Input, eligible:
     }
   }
   return update;
+}
+
+type Preview = { layers: WeakRef<DrawingLayer[]>; key: unknown[]; area: NonNullable<ReturnType<typeof draftTiles>> };
+const drafts = new WeakMap<HTMLCanvasElement, Preview>();
+
+// Only keep metadata. A shortened final stroke must also erase the old preview tip.
+export function finishDraftRegion(canvas: HTMLCanvasElement | null, input: Input,
+  draft: Stroke | null, eligible: boolean, clipped: boolean, seeded = false) {
+  if (!canvas) return;
+  const prior = drafts.get(canvas);
+  drafts.delete(canvas);
+  const {scene:s, surfaces, transformState, selection, bucket, gesture, studyView} = input;
+  if (!eligible || s.isPlaying || s.lightTable || s.cameraViewMode || s.infiniteCanvas ||
+      s.comparingPost || s.blurPreview || s.hsvPreview || s.levelsPreview || studyView.study ||
+      transformState.transformActive || gesture.liquifySessionRef.current || selection.selectionPolys?.length ||
+      bucket.bucketMask || s.symmetryMode !== 'none' || s.canvasWidth !== canvas.width ||
+      s.canvasHeight !== canvas.height || !localStack(s.layers,true)) return;
+  const key = [s.activeSceneId,s.activeLayerId,s.currentFrame,canvas.width,canvas.height,
+    s.transparentPaper,surfaces.imageTick,surfaces.canvasRecoveryKey,s.isEcoMode,s.graphics.scale];
+  const before = prior?.layers.deref();
+  const match = prior && before && key.every((v,i)=>v===prior.key[i]);
+  const mark = draft ?? (match && appended(before,s.layers,s.activeLayerId,s.currentFrame));
+  if (!mark) return;
+  const area = draftTiles(mark,canvas.width,canvas.height);
+  if (!area) return;
+  if (draft && clipped && !seeded && (!match || before !== s.layers)) return;
+  if (prior && match && (!draft || clipped)) {
+    const a = prior.area;
+    const right = Math.max(a.x+a.width,area.x+area.width);
+    const bottom = Math.max(a.y+a.height,area.y+area.height);
+    area.x = Math.min(a.x,area.x);
+    area.y = Math.min(a.y,area.y);
+    area.width = right-area.x;
+    area.height = bottom-area.y;
+  }
+  if (draft) {
+    drafts.set(canvas,{layers:new WeakRef(s.layers),key,area});
+    return;
+  }
+  const path = new Path2D();
+  path.rect(area.x,area.y,area.width,area.height);
+  return path;
 }
