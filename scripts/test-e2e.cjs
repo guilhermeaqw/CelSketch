@@ -126,9 +126,18 @@ app.whenReady().then(async () => {
         hasTabs: Boolean(document.querySelector('[data-launcher-tab="general"]') && document.querySelector('[data-launcher-tab="news"]'))
       }))()
     `);
-    const clickLauncher = selector => launcherWin.webContents.executeJavaScript(
-      `document.querySelector(${JSON.stringify(selector)}).click()`
-    );
+    const waitUntil = async (condition) => {
+      for (let i = 0; i < 100; i++) {
+        if (await condition()) return;
+        await new Promise(resolve => setTimeout(resolve, 80));
+      }
+      throw new Error('Launcher state timed out');
+    };
+    const clickLauncher = async selector => {
+      const target = 'document.querySelector(' + JSON.stringify(selector) + ')';
+      await waitUntil(() => launcherWin.webContents.executeJavaScript('!!' + target));
+      await launcherWin.webContents.executeJavaScript(target + '.click()');
+    };
     await clickLauncher('[data-welcome-new]');
     await clickLauncher('.project-form footer button[type=button]');
     if (requestedScene || await launcherWin.webContents.executeJavaScript("!!document.querySelector('.project-form')")) {
@@ -142,13 +151,6 @@ app.whenReady().then(async () => {
     offerUpdate = false;
     editorRunning = false;
     await launcherWin.loadFile(distHtml, { query: { mode: 'launcher' } });
-    const waitUntil = async (condition) => {
-      for (let i = 0; i < 100; i++) {
-        if (await condition()) return;
-        await new Promise(resolve => setTimeout(resolve, 80));
-      }
-      throw new Error('Launcher update state timed out');
-    };
     await waitUntil(()=>launcherWin.webContents.executeJavaScript("document.querySelector('.launcher-status h2')?.textContent.includes('está atualizado')"));
     offerUpdate = true;
     await launcherWin.webContents.executeJavaScript(`(()=>{
