@@ -44,7 +44,8 @@ function mount() {
     'react/jsx-runtime': {jsx(){}, jsxs(){}},
     'zustand/react/shallow': {useShallow: fn => fn},
     '../store/useHarmonyStore': {useHarmonyStore:store},
-    '../store/layerPresentation': {artworkLayers: layers => layers},
+    './canvas/navigatorDocumentBounds': { *bounds(s){ return {x:0,y:0,w:s.canvasWidth,h:s.canvasHeight}; } },
+    '../store/layerPresentation': {pixelRevision: layers => layers, artworkLayers: layers => layers},
     './stage/postProjection': {borrowPost: () => undefined},
     '../utils/canvasPaper': {hasTransparentPaper: () => true, paperColor: () => null},
     '../utils/frameRenderer': {

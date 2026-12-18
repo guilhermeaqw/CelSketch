@@ -61,7 +61,8 @@ function fixture() {
   const modules = {
     './canvas/postComparison': { usePostComparison: { getState: () => ({owner:null}), subscribe: () => () => {} } },
     '../utils/postProcessUtils': { hasActivePostProcess: pp => !!pp?.enabled },
-    '../store/layerPresentation': { artworkLayers: layers => layers },
+    './canvas/navigatorDocumentBounds': { *bounds(s){ return {x:0,y:0,w:s.canvasWidth,h:s.canvasHeight}; } },
+    '../store/layerPresentation': {pixelRevision: layers => layers,  artworkLayers: layers => layers },
     react,
     './stage/postProjection': { borrowPost:()=>undefined },
     'react/jsx-runtime': { jsx() {}, jsxs() {} },
