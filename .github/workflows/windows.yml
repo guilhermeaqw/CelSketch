@@ -83,3 +83,24 @@ jobs:
           }
           "Current: $env:GITHUB_SHA" >> $env:GITHUB_STEP_SUMMARY
           node scripts/compare-pen86.cjs @files
+
+  publish:
+    needs: windows
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'guilhermeaqw/CelSketch'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          name: CelSketch-Windows-${{ github.sha }}
+          path: verified
+      - name: Verify release files and publish launcher update
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: pwsh -NoProfile -File scripts/publish-launcher.ps1
