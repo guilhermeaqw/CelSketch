@@ -23,11 +23,27 @@ async function exercise(){
   if(!panel.querySelector('.perf-summary')?.innerText.includes('Pausas') ||
      !panel.querySelector('.perf-scene')?.innerText.includes('camadas'))throw Error('Missing diagnostic summary');
   if(!panel.querySelector('[data-tiles]')?.textContent.includes('Tiles em cache'))throw Error('Missing tile counters');
+  const canvas=await wait('[data-drawing-canvas]');
+  const box=canvas.getBoundingClientRect();
+  const send=(type,i)=>canvas.dispatchEvent(new PointerEvent(type,{
+    pointerId:91,isPrimary:true,pointerType:'pen',bubbles:true,cancelable:true,
+    clientX:box.left+box.width*(.37+.36*i/60),clientY:box.top+box.height*.55,
+    button:type==='pointermove'?-1:0,buttons:type==='pointerup'?0:1,pressure:.8
+  }));
+  send('pointerdown',0);
+  await sleep(120);
+  for(let i=1;i<=60;i++){send('pointermove',i);await sleep(15);}
+  await sleep(220);
+  const read=selector=>Number(panel.querySelector(selector)?.textContent);
+  const tiles=read('[data-live-tiles]'),unique=read('[data-unique-tiles]'),frames=read('[data-stroke-frames]');
+  send('pointerup',60);
+  window.tileSample={tiles,unique,frames};
+  if(!(tiles>1 && unique>=tiles && frames>1))throw Error('Missing live stroke coverage '+panel.innerText);
   if(panel.querySelectorAll('output').length!==5)throw Error('Missing live metrics');
   toggle();
   await sleep(150);
   if(panel.isConnected)throw Error('F9 did not close monitor');
-  return 'F9 open, repeat, metrics and close passed';
+  return window.tileSample;
 
 }
 const qa=require('./qa-graphics83.cjs');

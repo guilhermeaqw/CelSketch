@@ -26,7 +26,13 @@ export class StageTiles {
     if (!stroke || (stroke.minSizeRatio ?? 0) > 1 || (stroke.minSizeRatio ?? 0) < 0) return;
     const dabs = canRenderLiveIncremental(stroke) && !stroke.mirroredStampWidth &&
       !stroke.extraPolys?.length && !stroke.pressureMapping?.shapeCode;
-    if (!dabs && !liveBounds(stroke)) return;
+    // These nibs use the same bounded ribbon geometry as G-Pen. Keep the
+    // layer-cache eligibility separate from transient screen clipping.
+    if (!dabs) {
+      const ribbon = stroke.tool === 'brush' &&
+        (!stroke.preset || stroke.preset === 'sai_inkpen' || stroke.preset === 'node_sumi');
+      if (!liveBounds(ribbon ? {...stroke,preset:'sai_pen'} : stroke)) return;
+    }
     const canvas = ctx.canvas;
     const prior = last && last.canvas === canvas && last.stroke === stroke && last.view === view ? last : undefined;
     const runs = prior?.runs ?? new TileRuns(dabs);

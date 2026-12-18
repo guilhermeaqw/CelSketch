@@ -1,13 +1,6 @@
 import type { Stroke } from '../types/harmony';
 
-export const liveTiles = { count: 0, total: 0, partial: false, time: 0 };
-export function reportPaint(canvas: HTMLCanvasElement, count?: number) {
-  const total = Math.ceil(canvas.width / 64) * Math.ceil(canvas.height / 64);
-  liveTiles.total = total;
-  liveTiles.count = count ?? total;
-  liveTiles.partial = count !== undefined;
-  liveTiles.time = performance.now();
-}
+import { markClip } from './paintStats';
 
 // Keep previous coverage to erase retreating tips. Each row is one contiguous
 // run, so work and storage are bounded by viewport height, not stroke length.
@@ -79,6 +72,6 @@ export class TileRuns {
     for(const [y,row] of this.rows)path.rect(row.left*64,y*64,(row.right-row.left)*64,64);
     ctx.resetTransform();
     ctx.clip(path);
-    reportPaint(ctx.canvas,this.used);
+    markClip(this.rows,this.used);
   }
 }

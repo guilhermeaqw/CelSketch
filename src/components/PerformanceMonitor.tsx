@@ -1,4 +1,4 @@
-import { liveTiles } from '../tiles/tileRuns';
+import { liveTiles } from '../tiles/paintStats';
 import { readBackdropTiles } from './canvas/tileBackdrop';
 import { useHarmonyStore } from '../store/useHarmonyStore';
 import { observeStage } from '../utils/stageMeter';
@@ -153,12 +153,12 @@ function Monitor({ close }: { close:()=>void }) {
       <small title="Maior tempo de uma chamada de desenho na CPU. A espera pela GPU fica fora da medição.">
         {peak ? <>Etapa mais lenta <b>{peak.step} · {peak.peak.toFixed(1).replace('.',',')} ms</b></> : 'Desenhe para medir as etapas da cena'}
       </small>
-      <small data-tiles title="Tiles de 64 px na tela. O cache abaixo é da composição de fundo. Memória estimada dos pixels em cache, sem incluir a imagem final.">
-        Último quadro do traço · {liveTiles.time ? <b>{liveTiles.partial ? liveTiles.count+' de '+liveTiles.total+' tiles · 64 px' : 'Quadro inteiro'}</b> : 'aguardando'}<br/>
+      <small data-tiles title="Tiles de 64 px no último quadro da pincelada. O total do traço conta cada tile uma vez. O cache abaixo é da composição de fundo. Memória estimada dos pixels em cache, sem incluir a imagem final.">
+        <StrokeCounters />
         Tiles em cache <b>{tiles?.cached ?? 0}</b>
         {tiles ? <> · {(tiles.bytes/1048576).toFixed(2).replace('.',',')} MiB · {tiles.size} px<br/>
           Última atualização <b>{tiles.updated} de {tiles.total}</b> tiles · {tiles.strokes} desenhos de traço</>
-          : ' · Sem projeção por tiles'}
+          : ' · Fundo sem cache por tiles'}
       </small>
       <small>Pico do editor <b>{memoryPeak?memoryPeak+' MiB':'—'}</b>
         {sample.available!=null && <> · RAM livre <b>{(sample.available/1024).toFixed(1).replace('.',',')} GiB</b></>}
@@ -173,4 +173,26 @@ function Monitor({ close }: { close:()=>void }) {
     }}>Abrir logs</button>
     {logError && <small role="alert">Não foi possível abrir os registros.</small>}
   </aside>;
+}
+
+function StrokeCounters() {
+  const [,refresh]=useState(0);
+  useEffect(()=>{
+    let previous=liveTiles.time;
+    const timer=setInterval(()=>{
+      if(previous===liveTiles.time)return;
+      previous=liveTiles.time;
+      refresh(n=>n+1);
+    },100);
+    return ()=>clearInterval(timer);
+  },[]);
+  const stats=liveTiles;
+  const valid=stats.time>0 && stats.scene===useHarmonyStore.getState().activeSceneId;
+  return <>
+    Tiles em uso: <b data-live-tiles>{valid ? stats.count : 0}</b>
+    {valid && (stats.partial ? ' de '+stats.total : ' · quadro inteiro')}<br/>
+    Tiles únicos no traço: <b data-unique-tiles>{valid ? stats.unique : 0}</b><br/>
+    Quadros do traço: <b data-stroke-frames>{valid ? stats.frames : 0}</b>
+    {valid && <> · Inteiros: <b>{stats.full}</b></>}<br/>
+  </>;
 }

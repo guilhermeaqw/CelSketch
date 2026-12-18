@@ -1,4 +1,4 @@
-import { reportPaint } from '../../tiles/tileRuns';
+import { startPaint, finishPaint } from '../../tiles/paintStats';
 import { stageMeter } from '../../utils/stageMeter';
 import { StageTiles, localStack } from '../../tiles/stageTiles';
 import { artworkLayers } from '../../store/layerPresentation';
@@ -237,7 +237,7 @@ export function useStagePaint({
       }
       ctx.save();
       try {
-        if (!snapshot && draftStroke) reportPaint(canvas);
+        if (!snapshot && draftStroke) startPaint();
         const finish = !snapshot && local && tiles.begin(ctx,
           resized || ruler.linePreview.current ? null : draftStroke, stabilizerCursor,
           [rect.width, rect.height, dpr].join('/'));
@@ -263,6 +263,7 @@ export function useStagePaint({
             { ctx, isThroughCamera, activeCamState, draftStroke, stabilizerCursor, activeCamLayer }
           );
         } finally { finishOverlay?.(); }
+        if (draftStroke && !ctx.isContextLost?.()) finishPaint(canvas,draftStroke.id,scene.activeSceneId);
         if (finish && matrix && composed && !ctx.isContextLost?.()) finish(matrix);
         if (reusable && composed) {
           displayed.current = { revision, canvas, dpr, width: rect.width, height: rect.height };

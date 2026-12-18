@@ -21,7 +21,7 @@ function compare({StageTiles,localStack,renderStroke}) {
   };
   if(localStack([{adjustment:{} }]) || localStack([{effects:{glow:4}}]) || !localStack([{clippingMask:true}]))
     throw Error('stack locality');
-  for(const preset of ['sai_pen','sai_binary','sai_airbrush','sai_pencil','node_mina','node_trama','sai_marker','sai_water','sai_brush','sketch_graphite','csp_line']) for(const scale of [.41,1,1.73]){
+  for(const preset of ['sai_pen','node_sumi','sai_inkpen','sai_binary','sai_airbrush','sai_pencil','node_mina','node_trama','sai_marker','sai_water','sai_brush','sketch_graphite','csp_line']) for(const scale of [.41,1,1.73]){
     const before = regions;
     const stroke={tool:'brush',preset,size:21,color:'#c04028',opacity:.7,points:[]};
     for(let i=0;i<21;i++){
@@ -59,7 +59,7 @@ function compare({StageTiles,localStack,renderStroke}) {
       }
       frames++;
     }
-    clippedByScale[scale] = regions-before;
+    clippedByScale[scale] = Math.min(clippedByScale[scale] ?? Infinity, regions-before);
   }
   return {regions,frames,max,clippedByScale,firstDifference};
 }
@@ -71,7 +71,7 @@ app.whenReady().then(async()=>{
   await win.webContents.executeJavaScript(source+'\nPromise.all([paint.lineSutImg,paint.sketchSutImg,paint.sketchPaperImg].map(i=>i.decode()))');
   const result=await win.webContents.executeJavaScript('\n('+compare+')(paint)');
   console.log(result);
-  assert.equal(result.frames,693);
+  assert.equal(result.frames,819);
   assert.equal(result.max,0,JSON.stringify(result.firstDifference));
   for(const scale of [.41,1,1.73]) assert.ok(result.clippedByScale[scale]>0);
   assert.ok(result.regions>=30);
