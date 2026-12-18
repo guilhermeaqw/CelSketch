@@ -10,9 +10,10 @@ type Draft = {
   width: number;
   height: number;
   dirty: Rect;
+  patch?: HTMLCanvasElement;
 };
 
-// Metadata only. The stage already owns the scratch surface and committed cel.
+// At most one small background patch per stage scratch surface.
 // Do not keep a layer or undo record alive after its draft is released.
 const generation = new WeakMap<HTMLCanvasElement, Draft>();
 
@@ -38,7 +39,7 @@ export function draftTiles(stroke: Stroke, width: number, height: number, tile =
 
 export function restoreDraft(
   ctx: CanvasRenderingContext2D, stroke: Stroke, marks: Stroke[], tick: number,
-  base: () => HTMLCanvasElement, eligible: boolean
+  base: () => HTMLCanvasElement, eligible: boolean, retainPatch = false
 ) {
   const canvas = ctx.canvas;
   const {width, height} = canvas;
@@ -52,10 +53,13 @@ export function restoreDraft(
   const final = marks[marks.length-1];
   const extra = sameView && marks.length === last.count+1 &&
     (!last.count || followsDraft(last.token,marks)) && draftTiles(final,width,height);
+  let patch = sameBase && retainPatch ? last.patch : undefined;
+  if (patch && patch.getContext('2d')?.isContextLost?.()) patch = undefined;
   if (sameBase || extra) {
     const r = last.dirty;
     ctx.clearRect(r.x,r.y,r.width,r.height);
-    if (marks.length) ctx.drawImage(base(),r.x,r.y,r.width,r.height,r.x,r.y,r.width,r.height);
+    if (patch) ctx.drawImage(patch,r.x,r.y);
+    else if (marks.length) ctx.drawImage(base(),r.x,r.y,r.width,r.height,r.x,r.y,r.width,r.height);
     if (extra && (extra.x < r.x || extra.y < r.y || extra.x+extra.width > r.x+r.width ||
         extra.y+extra.height > r.y+r.height)) {
       const {x,y,width:w,height:h} = extra;
@@ -67,8 +71,29 @@ export function restoreDraft(
     if (marks.length) ctx.drawImage(base(),0,0);
   }
   if (dirty) {
+    // After restoration the scratch contains the committed cel. Capture before
+    // painting, including newly covered tiles, without touching the layer LRU.
+    const {x,y,width:w,height:h} = dirty;
+    if (!marks.length || w*h > 1024*1024) patch = undefined;
+    else if (retainPatch && (!patch || !last || last.dirty.x !== x || last.dirty.y !== y ||
+        patch.width !== w || patch.height !== h)) {
+      if (!patch) {
+        patch = document.createElement('canvas');
+        patch.addEventListener('contextrestored', () => {
+          if (generation.get(canvas)?.patch === patch) invalidateDraft(canvas);
+        });
+      }
+      // Avoid a transient wide-by-tall allocation when the footprint changes.
+      patch.width = 0;
+      patch.height = h;
+      patch.width = w;
+      const background = patch.getContext('2d');
+      if (background && !background.isContextLost?.()) {
+        background.drawImage(canvas,x,y,w,h,0,0,w,h);
+      } else patch = undefined;
+    }
     generation.set(canvas, {
-      token:strokeIdentity(marks), count:marks.length, tick,width,height,dirty
+      token:strokeIdentity(marks), count:marks.length, tick,width,height,dirty,patch
     });
   }
 }

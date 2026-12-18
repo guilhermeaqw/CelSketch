@@ -1,3 +1,4 @@
+import { viewportPreview } from './viewportPreview';
 import { hasPostLayer } from './postProjection';
 import { hasNeighborInk } from './onionFrames';
 import { stagePostUpdate } from './stagePostUpdate';
@@ -31,15 +32,14 @@ export function paintStageScene(
   const { camera: activeCamLayer, adjustments } = stageFeatures(scene.layers);
   const activeCamState = activeCamLayer ? getInterpolatedCamera(activeCamLayer, scene.currentFrame) : null;
   const isThroughCamera = Boolean(scene.cameraViewMode && activeCamLayer && activeCamState);
-  // Finite scenes rasterize at document resolution. Infinite scenes rasterize
-  // in screen space so distance from the origin costs no extra pixels.
-  const canvasWidth = scene.infiniteCanvas ? targetW : worldWidth;
-  const canvasHeight = scene.infiniteCanvas ? targetH : worldHeight;
   const worldTransform = ctx.getTransform();
+  const reduced = viewportPreview(inputs,!!snapshot,adjustments,worldTransform);
+  const screen = reduced || scene.infiniteCanvas;
+  const canvasWidth = screen ? targetW : worldWidth, canvasHeight = screen ? targetH : worldHeight;
   if (scene.infiniteCanvas && isThroughCamera && activeCamState) {
     applyCameraTransformToCtx(ctx, activeCamState, worldWidth, worldHeight);
   }
-  const viewport = scene.infiniteCanvas ? ctx.getTransform() : null;
+  const viewport = screen ? ctx.getTransform() : null;
   if (viewport) ctx.resetTransform();
   // Persistent offscreen layer compositor (3x faster, zero GC stutter!)
   if (!surfaces.layerBufferRef.current) {
@@ -79,13 +79,11 @@ export function paintStageScene(
         view ? view.paintCommitted(target, stroke, tint) : renderStroke(target, stroke, tint, 1),
       protectedKey
     );
-  // Defer expensive CPU getImageData post-processing while actively dragging a brush stroke so painting stays 60-144fps!
   const useLivePostProcess =
     !scene.comparingPost &&
     hasActivePostProcess(scene.postProcess) &&
     !draftStroke &&
     !transformState.activeTransformHandle;
-  // O(1) Playback RAM Preview Cache check: invalidates automatically on any edit/setting change!
   const canUsePlaybackCache =
     !viewport &&
     !scene.transparentPaper &&
@@ -111,7 +109,6 @@ export function paintStageScene(
   }
   const playbackHitCanvas = canUsePlaybackCache ? surfaces.playback.get(scene.currentFrame) : undefined;
   if (playbackHitCanvas) {
-    // 0.2ms instant RAM-cached frame blit — locked 24/30/60 FPS with ZERO stutter!
     ctx.save();
     ctx.beginPath();
     ctx.rect(0, 0, canvasWidth, canvasHeight);
@@ -141,7 +138,9 @@ export function paintStageScene(
     }
     stageCtx.save();
     stageCtx.beginPath();
-    stageCtx.rect(0, 0, canvasWidth, canvasHeight);
+    if (reduced) stageCtx.setTransform(worldTransform);
+    stageCtx.rect(0,0,reduced ? worldWidth : canvasWidth,reduced ? worldHeight : canvasHeight);
+    if (reduced) stageCtx.resetTransform();
     stageCtx.clip();
     // If "Ver pela Câmera" (Camera View Mode) is ON, apply the exact 2D Camera lens transform!
     if (!viewport && isThroughCamera && activeCamState) {
@@ -219,11 +218,11 @@ export function paintStageScene(
         paintRange(stageCtx, 0, ordered.length);
       } else {
         const nativeBands = !viewport && !isThroughCamera && stageCtx === destination && ordered.length >= 3;
-        const backdrop = nativeBands && paperPreview && !adjustments && !studyView.study && !hasOnion &&
+        const backdrop = (nativeBands || reduced) && paperPreview && !adjustments && !studyView.study && !hasOnion &&
           !scene.lightTable && !scene.comparingPost && !ordered[ordered.length-1].clippingMask && ordered[ordered.length-1].id === scene.activeLayerId &&
           !ordered.some(l=>l.maskLayerId === scene.activeLayerId || l.solo) && ordered.some(l=>l.blendMode && l.blendMode !== 'source-over');
         const paintBand: typeof paintRange = (target, start, end) => {
-          if (backdrop && target !== stageCtx && start === 0) paperPreview(target);
+          if (backdrop && target !== stageCtx && start === 0) { target.save(); paperPreview(target); target.restore(); }
           if (target === stageCtx || viewport || end - start <= capacity || hasOnion || scene.lightTable) {
             return paintRange(target, start, end);
           }
@@ -236,7 +235,7 @@ export function paintStageScene(
           stageCtx,
           ordered,
           scene.activeLayerId,
-          nativeBands || !!draftStroke || transformState.transformActive || ordered.length > capacity,
+          reduced || nativeBands || !!draftStroke || transformState.transformActive || ordered.length > capacity,
           scene.isEcoMode,
           [
             canvasWidth, canvasHeight, worldWidth, worldHeight,
@@ -276,7 +275,7 @@ export function paintStageScene(
       ctx.clip();
       ctx.drawImage(surfaces.postProcessCanvasRef.current, 0, 0);
       ctx.restore();
-      // Store crisp viewport-sized snapshot in Playback RAM Cache so Loop #2+ plays at locked FPS!
+  
       if (canUsePlaybackCache) {
         const { cw, ch, maxPlaybackFrames } = playbackCacheLayout(
           canvasWidth,

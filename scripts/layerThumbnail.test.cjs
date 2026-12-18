@@ -55,6 +55,23 @@ function fixture() {
   return {observers, listeners, frames, state, mount, flush};
 }
 
+test('10K panels share one paint per frame, skip hidden rows and read latest edits', () => {
+  const { observers, frames, state, mount, flush } = fixture();
+  state.canvasHeight = 10240;
+  const rows = state.layers.slice(0, 4).map(mount);
+  observers[0].notify(rows.map(row => ({target: row.target, isIntersecting: true})));
+  assert.equal(frames.size, 1);
+  flush();
+  assert.deepEqual(rows.map(row => row.drawn), [[0], [], [], []]);
+  observers[0].notify([{target: rows[1].target, isIntersecting: false}]);
+  state.layers = state.layers.map(l => l.id === '2' ? {...l, frames:{1:[{id:'new'}]}} : l);
+  flush();
+  assert.deepEqual(rows.map(row => row.drawn), [[0], [], ['new'], []]);
+  assert.equal(frames.size, 1);
+  rows.forEach(row => row.unmount());
+  assert.equal(frames.size, 0);
+});
+
 test('folder expansion shares one observer and remounts only paint current visible cels', () => {
   const {observers, listeners, frames, state, mount, flush} = fixture();
   const rows = state.layers.map(mount);

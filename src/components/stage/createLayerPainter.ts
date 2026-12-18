@@ -1,4 +1,5 @@
 import { clipDabAppend } from '../../tiles/dabAppend';
+import { layerCacheCapacity } from '../../utils/bitmapBudget';
 import { invalidateDraft, restoreDraft } from '../../tiles/draftRestore';
 import type { useStageScene } from './useStageScene';
 import type { useStageBucket } from './useStageBucket';
@@ -263,7 +264,10 @@ export function createLayerPainter(
         // Exact 100% WYSIWYG rendering via renderStroke for G-Pen, InkPen, Eraser, Sketch.sut, Opacity Pen, Blur/Smudge, Shapes!
         liveStrokeIdRef.current = null;
         liveStrokeRenderedCountRef.current = 0;
-        restoreDraft(lctx, effectiveDraft, strokes, imageTick, base, !view && symmetryMode === 'none');
+        // With one cache slot, another layer can evict the active cel between samples.
+        const retainPatch = !snapshot && ordered.length > 1 &&
+          layerCacheCapacity(canvasWidth, canvasHeight, scene.isEcoMode) === 1;
+        restoreDraft(lctx, effectiveDraft, strokes, imageTick, base, !view && symmetryMode === 'none', retainPatch);
         if (view || symmetryMode !== 'none' || !previewRoundEraser(lctx, effectiveDraft)) {
           if (view) view.paintLive(lctx, effectiveDraft);
           else renderStroke(lctx, effectiveDraft, undefined, 1, true);

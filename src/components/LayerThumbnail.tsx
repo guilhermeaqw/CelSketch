@@ -69,6 +69,22 @@ export const LayerThumbnail = memo(function LayerThumbnail({ layer }: { layer: D
 const visibility = new WeakMap<Element, (visible: boolean) => void>();
 let thumbnailObserver: IntersectionObserver | undefined;
 
+// A single downscale from a 10K bitmap can exceed the stroke loop's time
+// budget. Share one FIFO across panels and put continuations at the tail.
+const largeQueue = new Set<() => void>();
+let largeFrame: number | null = null;
+function scheduleLargeFrame() {
+  if (largeFrame !== null || !largeQueue.size) return;
+  largeFrame = requestAnimationFrame(() => {
+    largeFrame = null;
+    const next = largeQueue.values().next().value;
+    if (!next) return;
+    largeQueue.delete(next);
+    scheduleLargeFrame();
+    next();
+  });
+}
+
 function DrawingThumbnail({ layer }: { layer: DrawingLayer }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const id = layer.id;
@@ -154,12 +170,23 @@ function DrawingThumbnail({ layer }: { layer: DrawingLayer }) {
       if (!pending.size) previous = { strokes, width, height, infinite };
     };
     function schedule() {
-      if (request === null) request = requestAnimationFrame(paint);
+      if (request !== null || largeQueue.has(paint)) return;
+      const { canvasWidth, canvasHeight } = useHarmonyStore.getState();
+      if (Math.max(canvasWidth, canvasHeight) >= 10000) {
+        largeQueue.add(paint);
+        scheduleLargeFrame();
+      } else {
+        request = requestAnimationFrame(paint);
+      }
     }
     function stop() {
       unsubscribe?.();
       unsubscribe = undefined;
       if (request !== null) cancelAnimationFrame(request);
+      if (largeQueue.delete(paint) && !largeQueue.size && largeFrame !== null) {
+        cancelAnimationFrame(largeFrame);
+        largeFrame = null;
+      }
       request = null;
       detachImages();
     }
@@ -173,7 +200,7 @@ function DrawingThumbnail({ layer }: { layer: DrawingLayer }) {
       }
       if (unsubscribe) return;
       unsubscribe = useHarmonyStore.subscribe((next, prev) => {
-        if (request !== null) return;
+        if (request !== null || largeQueue.has(paint)) return;
         if (next.canvasWidth !== prev.canvasWidth || next.canvasHeight !== prev.canvasHeight ||
             next.infiniteCanvas !== prev.infiniteCanvas ||
             ((next.layers !== prev.layers || next.currentFrame !== prev.currentFrame) &&
