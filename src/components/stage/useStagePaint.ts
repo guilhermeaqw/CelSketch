@@ -1,3 +1,4 @@
+import { stageFeatures } from './stageFeatures';
 import { startPaint, finishPaint } from '../../tiles/paintStats';
 import { stageMeter } from '../../utils/stageMeter';
 import { StageTiles, localStack } from '../../tiles/stageTiles';
@@ -248,7 +249,8 @@ export function useStagePaint({
         try {
           projected = paintWithPostProjection(paintStageScene,
             { scene, bucket, gesture, transformState, surfaces, selection, studyView },
-            ctx, ordered, soloActive, draftStroke, snapshot, hasOnion
+            ctx, ordered, soloActive, draftStroke, snapshot, hasOnion,
+            finish && matrix && stageFeatures(scene.layers).adjustments ? tiles.dirty?.documentClip(matrix) : undefined
           );
         } finally { finishComposition?.(); }
         const { composed, isThroughCamera, activeCamState, activeCamLayer } = projected;

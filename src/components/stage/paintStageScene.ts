@@ -3,8 +3,7 @@ import { hasNeighborInk } from './onionFrames';
 import { stagePostUpdate } from './stagePostUpdate';
 import { invalidateDraft } from '../../tiles/draftRestore';
 import { bandAssetsReady } from '../../utils/layerResolver';
-import type { TransformHandle } from '../canvas/transformHelpers';
-import type { useStudyPreview } from './useStudyPreview';
+import type { SceneInputs } from './sceneInputs';
 import { createLayerPainter } from './createLayerPainter';
 import { createBandPainter } from './createBandPainter';
 import { viewportLayer } from '../canvas/infiniteView';
@@ -16,11 +15,6 @@ import { renderStroke } from '../../utils/canvasRenderer';
 import { applyPostProcessToCanvas, hasActivePostProcess } from '../../utils/postProcessUtils';
 import { applyCameraTransformToCtx, getInterpolatedCamera } from '../../utils/cameraUtils';
 import { activeBitmapKey, stageFeatures, postBelowActive } from './stageFeatures';
-type SceneInputs = Parameters<typeof createLayerPainter>[0] & {
-  studyView: Pick<ReturnType<typeof useStudyPreview>, 'editingStudy' | 'study' | 'studyImage'>;
-  gesture: { isPanning: boolean };
-  transformState: { activeTransformHandle: TransformHandle | null };
-};
 // Paint the artwork only. The caller owns paper, overlays and presentation.
 export function paintStageScene(
   inputs: SceneInputs,
@@ -28,7 +22,7 @@ export function paintStageScene(
   ordered: DrawingLayer[],
   soloActive: boolean,
   draftStroke: Stroke | null,
-  snapshot?: (canvas: HTMLCanvasElement) => void, hasOnion = true
+  snapshot?: (canvas: HTMLCanvasElement) => void, hasOnion = true, adjustmentClip?: Path2D
 ) {
   const { scene, bucket, gesture, transformState, surfaces, selection, studyView } = inputs;
   const { width: targetW, height: targetH } = ctx.canvas;
@@ -173,92 +167,99 @@ export function paintStageScene(
       stageCtx = beginAdjustmentStack(destination, scene.layers, canvasWidth, canvasHeight,
         owned ? surfaces.postProcessCanvasRef : undefined);
     }
-    const drawRawLayer = createLayerPainter(
-      { scene, bucket, gesture, transformState, surfaces, selection },
-      {
-        ordered,
-        snapshot,
-        draftStroke,
-        viewport,
-        worldWidth,
-        worldHeight,
-        getCachedLayerBitmap,
-        lctx,
-        canvasWidth,
-        canvasHeight,
-        layerBuffer
-      }
-    );
-    const deferPost = !!(draftStroke || transformState.activeTransformHandle);
-    const paintRange = createBandPainter(
-      { scene, surfaces, deferPost },
-      {
-        ordered,
-        canvasWidth,
-        canvasHeight,
-        drawRawLayer,
-        soloActive,
-        snapshot,
-        getCachedLayerBitmap,
-        viewport,
-        worldWidth,
-        worldHeight
-      }
-    );
-    // Reuse the same document-space bands on pen-up. The post-process
-    // destination is cleared each time, but the underlying layer pixels
-    // have the same scale and ordering as during the stroke.
-    const nativePost = useLivePostProcess && !viewport && !isThroughCamera && !canUsePlaybackCache;
-    // Cached bands assume only the active layer changes during a gesture.
-    const targets = transformState.transformOrigStrokes?.items;
-    const repaintAll = transformState.transformActive && (transformState.transformCuts ||
-      (targets && (targets.size > 1 || !targets.has(scene.activeLayerId))));
-    if (repaintAll || snapshot || scene.isPlaying || (!nativePost && (destination !== ctx || useOffscreenStage))) {
-      paintRange(stageCtx, 0, ordered.length);
-    } else {
-      const nativeBands = !viewport && !isThroughCamera && stageCtx === destination && ordered.length >= 3;
-      const paintBand: typeof paintRange = (target, start, end) => {
-        if (target === stageCtx || viewport || end - start <= capacity || hasOnion || scene.lightTable) {
-          return paintRange(target, start, end);
-        }
-        const cache = surfaces.layerBitmapCacheRef.current;
-        const before = bitmapAccessTick(cache);
-        paintRange(target, start, end);
-        trimComposedBases(cache, before, bitmapAccessTick(cache), capacity);
-      };
-      surfaces.liveComposition.draw(
-        stageCtx,
-        ordered,
-        scene.activeLayerId,
-        nativeBands || !!draftStroke || transformState.transformActive || ordered.length > capacity,
-        scene.isEcoMode,
-        [
-          canvasWidth,
-          canvasHeight,
+    const clippedStack = adjustmentClip && stageCtx !== destination && draftStroke && !useOffscreenStage && !viewport;
+    if (clippedStack) stageCtx.save();
+    try {
+      if (clippedStack && adjustmentClip) stageCtx.clip(adjustmentClip);
+      const drawRawLayer = createLayerPainter(
+        { scene, bucket, gesture, transformState, surfaces, selection },
+        {
+          ordered,
+          snapshot,
+          draftStroke,
+          viewport,
           worldWidth,
           worldHeight,
-          scene.currentFrame,
-          surfaces.imageTick,
-          soloActive,
-          adjustments && deferPost && postBelowActive(ordered, scene.activeLayerId),
-          adjustments && scene.transparentPaper, scene.lightTable,
-          scene.onionSkin,
-          scene.onionPrev,
-          scene.onionNext,
-          viewport?.a,
-          viewport?.b,
-          viewport?.c,
-          viewport?.d,
-          viewport?.e,
-          viewport?.f
-        ],
-        paintBand,
-        stageCtx !== destination,
-        nativeBands ? { width: canvasWidth, height: canvasHeight,
-          share: scene.lightTable || adjustments ? undefined :
-            { layers: scene.layers, frame: scene.currentFrame, ready: (layer,frame) => bandAssetsReady(layer,frame) &&
-              !(hasOnion && hasNeighborInk(layer,frame,scene.onionPrev,scene.onionNext)) } } : undefined
+          getCachedLayerBitmap,
+          lctx,
+          canvasWidth,
+          canvasHeight,
+          layerBuffer
+        }
       );
+      const deferPost = !!(draftStroke || transformState.activeTransformHandle);
+      const paintRange = createBandPainter(
+        { scene, surfaces, deferPost },
+        {
+          ordered,
+          canvasWidth,
+          canvasHeight,
+          drawRawLayer,
+          soloActive,
+          snapshot,
+          getCachedLayerBitmap,
+          viewport,
+          worldWidth,
+          worldHeight
+        }
+      );
+      // Reuse the same document-space bands on pen-up. The post-process
+      // destination is cleared each time, but the underlying layer pixels
+      // have the same scale and ordering as during the stroke.
+      const nativePost = useLivePostProcess && !viewport && !isThroughCamera && !canUsePlaybackCache;
+      // Cached bands assume only the active layer changes during a gesture.
+      const targets = transformState.transformOrigStrokes?.items;
+      const repaintAll = transformState.transformActive && (transformState.transformCuts ||
+        (targets && (targets.size > 1 || !targets.has(scene.activeLayerId))));
+      if (repaintAll || snapshot || scene.isPlaying || (!nativePost && (destination !== ctx || useOffscreenStage))) {
+        paintRange(stageCtx, 0, ordered.length);
+      } else {
+        const nativeBands = !viewport && !isThroughCamera && stageCtx === destination && ordered.length >= 3;
+        const paintBand: typeof paintRange = (target, start, end) => {
+          if (target === stageCtx || viewport || end - start <= capacity || hasOnion || scene.lightTable) {
+            return paintRange(target, start, end);
+          }
+          const cache = surfaces.layerBitmapCacheRef.current;
+          const before = bitmapAccessTick(cache);
+          paintRange(target, start, end);
+          trimComposedBases(cache, before, bitmapAccessTick(cache), capacity);
+        };
+        surfaces.liveComposition.draw(
+          stageCtx,
+          ordered,
+          scene.activeLayerId,
+          nativeBands || !!draftStroke || transformState.transformActive || ordered.length > capacity,
+          scene.isEcoMode,
+          [
+            canvasWidth,
+            canvasHeight,
+            worldWidth,
+            worldHeight,
+            scene.currentFrame,
+            surfaces.imageTick,
+            soloActive,
+            adjustments && deferPost && postBelowActive(ordered, scene.activeLayerId),
+            adjustments && scene.transparentPaper, scene.lightTable,
+            scene.onionSkin,
+            scene.onionPrev,
+            scene.onionNext,
+            viewport?.a,
+            viewport?.b,
+            viewport?.c,
+            viewport?.d,
+            viewport?.e,
+            viewport?.f
+          ],
+          paintBand,
+          stageCtx !== destination,
+          nativeBands ? { width: canvasWidth, height: canvasHeight,
+            share: scene.lightTable || adjustments ? undefined :
+              { layers: scene.layers, frame: scene.currentFrame, ready: (layer,frame) => bandAssetsReady(layer,frame) &&
+                !(hasOnion && hasNeighborInk(layer,frame,scene.onionPrev,scene.onionNext)) } } : undefined
+        );
+      }
+    } finally {
+      if (clippedStack) stageCtx.restore();
     }
     if (stageCtx !== destination) destination.drawImage(stageCtx.canvas, 0, 0);
     stageCtx = destination;

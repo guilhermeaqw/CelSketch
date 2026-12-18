@@ -67,6 +67,19 @@ export class TileRuns {
     return this.used>0;
   }
 
+  // Project screen tiles back onto the adjustment buffer. Include a sampling
+  // margin so downscaled edges never sample transparent scratch pixels.
+  documentClip({a,d,e,f,b,c}:DOMMatrix) {
+    if (b || c || !(a>=0.5 && d>=0.5)) return;
+    const path=new Path2D();
+    for (const [y,row] of this.rows) {
+      const x0=Math.floor((row.left*64-e)/a)-4;
+      const y0=Math.floor((y*64-f)/d)-4;
+      path.rect(x0,y0,Math.ceil((row.right*64-e)/a)+4-x0,Math.ceil(((y+1)*64-f)/d)+4-y0);
+    }
+    return path;
+  }
+
   clip(ctx:CanvasRenderingContext2D) {
     const path=new Path2D();
     for(const [y,row] of this.rows)path.rect(row.left*64,y*64,(row.right-row.left)*64,64);

@@ -6,7 +6,7 @@ import { liveBounds } from './eligibility';
 // Local blends, groups and clipping masks may depend on any layer below,
 // but only on the same pixels. Spatial effects require a full repaint.
 export function localStack(layers: DrawingLayer[]) {
-  return layers.every(l => !l.adjustment && !l.effects?.blur && !l.effects?.glow &&
+  return layers.every(l => (!l.adjustment || (l.adjustment === true && l.type === "drawing")) && !l.effects?.blur && !l.effects?.glow &&
     !l.effects?.dropShadow && !l.cameraEffects?.length &&
     (!l.keyframes || !Object.keys(l.keyframes).length));
 }
@@ -18,9 +18,11 @@ type Frame = { stroke:Stroke; runs:TileRuns; matrix:DOMMatrix; canvas:HTMLCanvas
 // of old and new tiles, including the old stabilizer tip and shrinking lines.
 // This object lives for one immutable view revision and one editing target.
 export class StageTiles {
+  dirty?: TileRuns;
   private previous?: Frame;
 
   begin(ctx: CanvasRenderingContext2D, stroke: Stroke | null, cursor: Cursor, view: string) {
+    this.dirty = undefined;
     const last = this.previous;
     this.previous = undefined;
     if (!stroke || (stroke.minSizeRatio ?? 0) > 1 || (stroke.minSizeRatio ?? 0) < 0) return;
@@ -39,6 +41,7 @@ export class StageTiles {
     if (prior) {
       if (!runs.include(stroke,cursor,prior.matrix,canvas)) return;
       runs.clip(ctx);
+      this.dirty = runs;
     }
     return (matrix:DOMMatrix) => {
       if(matrix.b || matrix.c || !(matrix.a>0 && matrix.d>0))return;
