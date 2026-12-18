@@ -33,14 +33,17 @@ export async function flattenFolder(
   // A mask crossing the boundary cannot be reconstructed from the group alone.
   if (s.layers.some(l => l.maskLayerId && ids.has(l.id) !== ids.has(l.maskLayerId))) return;
   // Leave the folder's visibility switch and outer hierarchy on the new drawing.
-  const stack = group.map(l => l === root ? { ...l, visible: true, parentId: null } : l);
+  // A single drawing can retain folder opacity without quantizing it twice
+  // when an outer folder also has partial opacity.
+  const single = group.filter(l => l.type === 'drawing').length === 1;
+  const stack = group.map(l => l === root ? { ...l, visible: true, parentId: null, opacity: single ? 1 : root.opacity } : l);
   try {
     const frames = await rasterMerge(stack, exposureChanges(stack, s.totalFrames), s.canvasWidth, s.canvasHeight, true);
     const output: DrawingLayer = {
       id: root.id, name: root.name, type: 'drawing', parentId: root.parentId,
       tagColor: root.tagColor, nodeX: root.nodeX, nodeY: root.nodeY,
       visible: root.visible, locked: false, solo: group.some(l => l.type === 'drawing' && l.solo),
-      opacity: 1, holdFrames: true, frames
+      opacity: single ? root.opacity : 1, holdFrames: true, frames
     };
     await ensureVisibleMerge(output, s.currentFrame);
     ids.delete(root.id);
