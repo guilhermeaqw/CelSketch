@@ -53,10 +53,11 @@ ipcMain.handle('file:pickSaveTarget', (_,name,imageOnly)=>{
   const format=imageOnly?(copies.length?'jpeg':'png'):'project';
   return {filePath:'C:/Temp/test_scene.'+(imageOnly?format:'celsketch'),format};
 });
-ipcMain.handle('file:saveImageCopy', (_,file,url)=>{
+ipcMain.handle('file:saveImageCopy', (event,file,url)=>{
   const bytes=Buffer.from(url.split(',')[1],'base64');
   copies.push(file.endsWith('.png') && bytes.readUInt32BE()===0x89504e47?'png':
     file.endsWith('.jpeg') && bytes.readUInt16BE()===0xffd8?'jpeg':'invalid');
+  void event.sender.executeJavaScript('window.qaCopiesDone = ' + copies.length);
   return {ok:true};
 });
 let lastAutoSavePath = null;
@@ -93,6 +94,7 @@ function createTestWin(w = 1366, h = 820) {
     show: false,
     webPreferences: {
       preload: preloadJs,
+      backgroundThrottling: false,
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true

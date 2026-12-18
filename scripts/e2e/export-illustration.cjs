@@ -4,7 +4,11 @@ module.exports = async function checkExportAndIllustration(sleep, fileMenu, work
   for(let i=0;i<2;i++){
     await fileMenu('Salvar e exportar');
     Array.from(document.querySelectorAll('.dropdown-item')).find(b=>b.textContent.includes('Salvar cópia PNG')).click();
-    await sleep(400);
+    const deadline = performance.now() + 15000;
+    while ((window.qaCopiesDone || 0) < i + 1) {
+      if (performance.now() > deadline) throw Error('Image copy did not complete: ' + (i + 1));
+      await sleep(50);
+    }
   }
   await fileMenu('Salvar e exportar');
   const exportBtn = Array.from(document.querySelectorAll('.dropdown-item')).find(b => b.textContent.trim()==='Exportar…');
