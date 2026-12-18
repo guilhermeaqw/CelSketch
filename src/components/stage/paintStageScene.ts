@@ -55,8 +55,8 @@ export function paintStageScene(
   }
   const lctx = layerBuffer.getContext('2d');
   const capacity = layerCacheCapacity(canvasWidth, canvasHeight, scene.isEcoMode);
-  const protectedKey = !viewport && ordered.length > capacity
-    ? activeBitmapKey(scene.layers, scene.activeLayerId, scene.currentFrame) : undefined;
+  const protectedKey = capacity > 1 && ordered.length > capacity && !gesture.isPanning
+    ? activeBitmapKey(scene.layers, scene.activeLayerId, scene.currentFrame, viewport, worldWidth, worldHeight) : undefined;
   const getCachedLayerBitmap = (
     key: string,
     strokes: Stroke[],

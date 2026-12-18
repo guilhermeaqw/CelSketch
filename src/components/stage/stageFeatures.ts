@@ -1,6 +1,7 @@
 import type { DrawingLayer } from '../../types/harmony';
 import { getActiveCameraLayer } from '../../utils/cameraUtils';
-import { getEffectiveCelSourceFrame } from '../../utils/layerResolver';
+import { viewportLayer } from '../canvas/infiniteView';
+import { getEffectiveCelSourceFrame, getInterpolatedLayerTransform } from '../../utils/layerResolver';
 
 // Scene edits replace the immutable layer array. Pen samples share it.
 type Features = {
@@ -18,12 +19,16 @@ export function stageFeatures(layers: DrawingLayer[]) {
   return result;
 }
 
-export function activeBitmapKey(layers: DrawingLayer[], activeId: string, frame: number) {
+export function activeBitmapKey(layers: DrawingLayer[], activeId: string, frame: number,
+  viewport: DOMMatrix | null, width: number, height: number) {
   const info = stageFeatures(layers);
   if (info.active?.id !== activeId) info.active = layers.find(layer => layer.id === activeId);
   const active = info.active;
   if (active?.type !== 'drawing') return;
-  return active.id + ':' + (getEffectiveCelSourceFrame(active, frame) || frame) + ':base';
+  const base = active.id + ':' + (getEffectiveCelSourceFrame(active, frame) || frame) + ':base';
+  if (!viewport) return base;
+  const transform = getInterpolatedLayerTransform(active, frame);
+  return base + viewportLayer(viewport, width, height, transform).key;
 }
 
 // Only the isolated lower band can contain a cached adjustment. An effect
