@@ -71,7 +71,8 @@ test('local post commit covers the old preview and final tip; mask edits force f
   const render=(stroke,seed=false)=>api.exports.finishDraftRegion(surface,input,stroke,true,!!stroke,seed);
   render(draft,true);
   append();
-  assert.deepEqual(render(null).bounds,[128,128,512,256]);
+  // The nib rounds left to 136. With the 9px safety margin, x=127 belongs to tile zero.
+  assert.deepEqual(render(null).bounds,[0,128,640,256]);
   render(draft,true);
   append();
   scene.layers=[scene.layers[0],{...scene.layers[1],visible:false}];
