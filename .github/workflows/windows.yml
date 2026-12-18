@@ -59,11 +59,12 @@ jobs:
         with:
           name: pen86
           path: pen.log
-          retention-days: 30
+          retention-days: 90
           if-no-files-found: error
       - name: Compare pen latency against main
         shell: pwsh
         env:
+          REQUIRE_PEN_GATE: "1"
           GH_TOKEN: ${{ github.token }}
         run: |
           $api = "repos/$env:GITHUB_REPOSITORY/actions"

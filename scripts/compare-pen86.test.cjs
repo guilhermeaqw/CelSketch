@@ -43,3 +43,13 @@ test('rejects malformed, incomplete and duplicate results', () => {
     assert.throws(() => parse(log));
   }
 });
+
+test('release requires a complete matching baseline with no latency warnings', () => {
+  const { releaseBlocker } = require('./compare-pen86.cjs');
+  const base = parse(sample(200, 10));
+  const block = (current, previous) => releaseBlocker(current, previous, compare(current, previous).warnings);
+  assert.ok(block(base));
+  assert.ok(block(parse(sample(502, 10)), base));
+  assert.ok(block(parse(sample(200, 12)), base));
+  assert.equal(block(parse(sample(200, 11)), base), null);
+});

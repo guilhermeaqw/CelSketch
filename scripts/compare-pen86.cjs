@@ -61,12 +61,25 @@ function compare(current, baseline) {
   return { report: lines.join('\n') + '\n', warnings };
 }
 
-module.exports = { parse, compare };
+function releaseBlocker(current, baseline, warnings) {
+  if (!baseline) return 'No verified latency baseline available';
+  if (current.size !== baseline.size || [...baseline.keys()].some(key => !current.has(key)))
+    return 'Latency scenarios differ from the successful baseline';
+  if (warnings) return 'Pen latency regressed in ' + warnings + ' p95 metrics';
+  return null;
+}
+
+module.exports = { parse, compare, releaseBlocker };
 if (require.main === module) {
   const [, , current, base] = process.argv;
   const read = file => parse(fs.readFileSync(file, 'utf8'));
-  const { report, warnings } = compare(read(current), base && read(base));
+  const measured = read(current), previous = base && read(base);
+  const { report, warnings } = compare(measured, previous);
   console.log(report);
   if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, report);
-  if (warnings) console.warn(`::warning::Pen latency increased for ${warnings} p95 metrics. See job summary.`);
+  const reason = releaseBlocker(measured, previous, warnings);
+  if (process.env.REQUIRE_PEN_GATE === '1' && reason) {
+    console.error('::error::Release blocked. ' + reason + '. See job summary.');
+    process.exitCode = 1;
+  } else if (warnings) console.warn(`::warning::Pen latency increased for ${warnings} p95 metrics. See job summary.`);
 }
