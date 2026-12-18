@@ -124,6 +124,7 @@ async function benchmark(moves, binary, dense) {
       await sleep(8);
       // Keep injecting while earlier samples wait for paint opportunities.
       pending.push(timed('pointermove', i));
+      if (dense && i%40===0) console.info('Dense stroke',erase?'eraser':'brush',i,Math.round(performance.now()-last),'ms since frame');
     }
     const pointerup = await timed('pointerup', moves);
     const pointermove = await Promise.all(pending);
@@ -185,6 +186,7 @@ async function exercise(app, win) {
   const errors = [];
   wc.on('console-message', (_, details) => {
     if (details.level === 'error') errors.push(details.message);
+    if (details.message.startsWith('Dense stroke')) console.log(details.message);
   });
   await win.loadFile(path.join(root, 'dist/index.html'));
   win.show();
@@ -210,6 +212,7 @@ async function exercise(app, win) {
   }))`);
   let firstPair;
   for (let i = 0; i <= rounds; i++) {
+    if (dense) console.log('Starting dense stroke pair',i);
     const pair = await js('window.qaPair()');
     if (config.monitor) {
       const tiles = await js("document.querySelector('[data-tiles]')?.innerText");

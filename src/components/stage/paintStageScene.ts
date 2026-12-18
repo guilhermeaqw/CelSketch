@@ -220,8 +220,8 @@ export function paintStageScene(
       } else {
         const nativeBands = !viewport && !isThroughCamera && stageCtx === destination && ordered.length >= 3;
         const backdrop = nativeBands && paperPreview && !adjustments && !studyView.study && !hasOnion &&
-          !scene.lightTable && !scene.comparingPost && ordered[ordered.length-1].id === scene.activeLayerId &&
-          !ordered.some(l=>l.maskLayerId || l.solo) && ordered.some(l=>l.blendMode && l.blendMode !== 'source-over');
+          !scene.lightTable && !scene.comparingPost && !ordered[ordered.length-1].clippingMask && ordered[ordered.length-1].id === scene.activeLayerId &&
+          !ordered.some(l=>l.maskLayerId === scene.activeLayerId || l.solo) && ordered.some(l=>l.blendMode && l.blendMode !== 'source-over');
         const paintBand: typeof paintRange = (target, start, end) => {
           if (backdrop && target !== stageCtx && start === 0) paperPreview(target);
           if (target === stageCtx || viewport || end - start <= capacity || hasOnion || scene.lightTable) {
