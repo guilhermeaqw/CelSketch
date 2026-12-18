@@ -85,7 +85,7 @@ function Monitor({ close }: { close:()=>void }) {
       if (!p || !d || !e.currentTarget.hasPointerCapture(e.pointerId)) return;
       p.style.left = Math.max(0,Math.min(innerWidth-p.offsetWidth,e.clientX-d.x))+'px';
       p.style.top = Math.max(0,Math.min(innerHeight-p.offsetHeight,e.clientY-d.y))+'px';
-    }}>Desempenho<button aria-label="Fechar monitor" onClick={close}><X size={14}/></button></header>
+    }}>Desempenho e benchmark<button aria-label="Fechar monitor" onClick={close}><X size={14}/></button></header>
     {(['fps','gap','cpu','gpu','ram'] as const).map((key,i)=>{
       const label = ['FPS da interface','Maior intervalo','CPU do app','GPU do app','RAM do editor'][i];
       const unit = ['',' ms','%','%',' MiB'][i];

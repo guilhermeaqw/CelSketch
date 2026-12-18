@@ -11,10 +11,15 @@ async function exercise(){
     throw Error(selector);
   }
   await wait('.layer-entry');
-  const toggle=()=>window.dispatchEvent(new Event('celsketch:monitor'));
+  const toggle=(repeat=false)=>document.body.dispatchEvent(new KeyboardEvent('keydown',{
+    key:'F9',code:'F9',bubbles:true,cancelable:true,repeat
+  }));
   toggle();
   const rows=[];
   const button=await wait('.editor-benchmark button');
+  toggle(true);
+  await sleep(80);
+  if(!button.isConnected) throw Error('F9 repeat closed monitor');
   button.click();
   await wait('.editor-benchmark progress');
   button.click();

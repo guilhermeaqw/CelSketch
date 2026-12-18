@@ -27,6 +27,7 @@ export type ShortcutActionId =
   | 'flip_x'
   | 'reset_view'
   | 'toggle_play'
+  | 'toggle_monitor'
   | 'toggle_onion'
   | 'toggle_light_table'
   | 'tool_wheel'
@@ -77,6 +78,7 @@ export const SHORTCUT_DEFINITIONS: ShortcutDefinition[] = [
 
   // Animação & Visualização
   { id: 'toggle_play', label: 'Reproduzir / Pausar (Play)', category: 'Animação & Visualização', defaultKey: 'shift+space' },
+  { id: 'toggle_monitor', label: 'Monitor de desempenho e benchmark', category: 'Animação & Visualização', defaultKey: 'f9' },
   { id: 'toggle_onion', label: 'Ligar / Desligar Onion Skin', category: 'Animação & Visualização', defaultKey: 'alt+o' },
   { id: 'toggle_light_table', label: 'Ligar / Desligar Light Table', category: 'Animação & Visualização', defaultKey: 'alt+l' },
   { id: 'toggle_ref', label: 'Abrir / Fechar Janela de Referência', category: 'Animação & Visualização', defaultKey: 'alt+r' },
@@ -112,9 +114,12 @@ export function loadCustomShortcuts(): ShortcutMap {
         if(parsed.tool_lasso==='q')parsed.tool_lasso=used.includes('a')?'q':'a';
         if(Object.values(parsed).includes('q'))defaults.tool_smudge='';
       }
+      if (!('toggle_monitor' in parsed) && Object.values(parsed).some(k=>typeof k==='string' && k.trim().toLowerCase()==='f9')) {
+        defaults.toggle_monitor='';
+      }
       if(!('mixer_sample' in parsed)&&Object.values(parsed).includes(defaults.mixer_sample))defaults.mixer_sample='';
       for (const def of SHORTCUT_DEFINITIONS) {
-        if (typeof parsed[def.id] === 'string' && (parsed[def.id].trim()||def.id==='tool_smudge'||def.id==='mixer_sample')) {
+        if (typeof parsed[def.id] === 'string' && (parsed[def.id].trim()||def.id==='tool_smudge'||def.id==='mixer_sample'||def.id==='toggle_monitor')) {
           if (!isLayerPickShortcut(parsed[def.id])) defaults[def.id] = parsed[def.id].trim();
         }
       }

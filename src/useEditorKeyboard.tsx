@@ -200,6 +200,11 @@ export function useEditorKeyboard(pointer: React.RefObject<{x:number;y:number}>,
         }
         return;
       }
+      if (matchesShortcutCombo(e, sc.toggle_monitor)) {
+        e.preventDefault();
+        if (!e.repeat) window.dispatchEvent(new Event('celsketch:monitor'));
+        return;
+      }
       if (matchesShortcutCombo(e, sc.toggle_onion)) {
         if (!e.repeat) {
           e.preventDefault();

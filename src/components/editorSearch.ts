@@ -37,6 +37,7 @@ export function editorCommands({wheel,focus}:SearchProps):Command[]{
     mixer_sample:captureMixerSample,brush_size_dec:()=>resize(-1),brush_size_inc:()=>resize(1),
     swap_colors:s.swapColors,crop_mode:()=>s.setCropMode(!s.cropMode),
     reset_view:s.resetView,flip_x:s.toggleFlipX,toggle_play:s.togglePlay,
+    toggle_monitor:()=>window.dispatchEvent(new Event('celsketch:monitor')),
     toggle_onion:s.toggleOnionSkin,toggle_light_table:s.toggleLightTable,
     toggle_ref:s.toggleReferenceWindow,toggle_notes:s.toggleNotesPanel
   };

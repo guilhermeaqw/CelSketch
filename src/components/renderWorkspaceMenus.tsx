@@ -57,9 +57,11 @@ export function renderWorkspaceMenus(
       <TitleMenu name="view" label="Exibir" openMenu={openMenu} setOpenMenu={setOpenMenu} width={254}>
         <TitleMenu label="Painéis">
 
-          <button role="menuitem" className="dropdown-item" {...bindCommand('menu:monitor', 'Monitor de desempenho', () => {
+          <button role="menuitem" className="dropdown-item" {...bindCommand('menu:monitor', 'Monitor de desempenho e benchmark', () => {
             setOpenMenu(null); window.dispatchEvent(new Event('celsketch:monitor'));
-          })}>Monitor de desempenho</button>
+          }, false, 'toggle_monitor')}>
+            <span>Desempenho e benchmark</span><span>{formatShortcutLabel(shortcuts.toggle_monitor)}</span>
+          </button>
           {panels.map(id=><button key={id} data-panel-toggle={id} role="menuitemcheckbox"
             className="dropdown-item" aria-checked={!hidden.includes(id)}
             {...bindCommand('panel:'+id, names[id], ()=>useLayoutStore.getState().reveal(workspace,id,!hidden.includes(id)))}>
