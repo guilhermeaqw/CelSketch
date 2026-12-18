@@ -181,7 +181,7 @@ export function useStagePaint({
       (targetType === 'drawing' || targetType === 'folder');
 
     const tiles = new StageTiles();
-    const local = gesture.isDrawing && (scene.activeTool === 'brush' || scene.activeTool === 'eraser') && !scene.infiniteCanvas &&
+    const local = gesture.isDrawing && (scene.activeTool === 'brush' || scene.activeTool === 'pencil' || scene.activeTool === 'eraser') && !scene.infiniteCanvas &&
       !scene.cameraViewMode && !scene.isPlaying && !gesture.isPanning && !transformState.transformActive &&
       !scene.hsvPreview && !scene.levelsPreview && !scene.blurPreview &&
       scene.symmetryMode === 'none' && !selection.lassoClosed && !selection.lassoPoints.length &&

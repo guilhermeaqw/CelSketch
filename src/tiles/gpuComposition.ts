@@ -33,10 +33,15 @@ export function createGpuComposition(gl: WebGL2RenderingContext) {
   if (!program) throw Error("No GL program");
   function attach(type: number, text: string) {
     const shader = gl.createShader(type);
-    if (!shader) throw Error("No GL shader");
+    if (!shader) { gl.deleteProgram(program); throw Error('No GL shader'); }
     gl.shaderSource(shader, '#version 300 es\n' + text);
     gl.compileShader(shader);
-    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(shader) ?? 'Shader failure');
+    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+      const message = gl.getShaderInfoLog(shader);
+      gl.deleteShader(shader);
+      gl.deleteProgram(program);
+      throw Error(message ?? 'Shader failure');
+    }
     gl.attachShader(program, shader);
     gl.deleteShader(shader);
   }
@@ -54,7 +59,11 @@ export function createGpuComposition(gl: WebGL2RenderingContext) {
       color = texelFetch(source, ivec2(int(gl_FragCoord.x), textureSize(source, 0).y - 1 - int(gl_FragCoord.y)), 0) * opacity;
     }`);
   gl.linkProgram(program);
-  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(program) ?? 'Shader failure');
+  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+    const message = gl.getProgramInfoLog(program);
+    gl.deleteProgram(program);
+    throw Error(message ?? 'Link failure');
+  }
   gl.useProgram(program);
   const opacity = gl.getUniformLocation(program, 'opacity');
   gl.enable(gl.BLEND);
@@ -78,6 +87,7 @@ export function createGpuComposition(gl: WebGL2RenderingContext) {
     }
     try {
       gl.clear(gl.COLOR_BUFFER_BIT);
+      let lastOpacity = -1;
       for (let i = 0; i < layers.length; i++) {
         const layer = layers[i];
         const upload = dirty === i || dirty === 'all';
@@ -90,7 +100,11 @@ export function createGpuComposition(gl: WebGL2RenderingContext) {
         }
         if (!layer.alpha) continue;
         // Match Canvas globalAlpha before unpremultiplication amplifies rounding.
-        gl.uniform1f(opacity, Math.round(layer.alpha * 255) / 255);
+        const value = Math.round(layer.alpha * 255) / 255;
+        if (value !== lastOpacity) {
+          gl.uniform1f(opacity, value);
+          lastOpacity = value;
+        }
         gl.drawArrays(gl.TRIANGLES, 0, 3);
       }
     } finally {
@@ -105,4 +119,81 @@ export function createGpuComposition(gl: WebGL2RenderingContext) {
     gl.useProgram(null);
     gl.deleteProgram(program);
   } };
+}
+
+// Dedicated targets of equal size. Present the returned canvas. Only the named
+// layer may have changed pixels since the last draw. Use 'all' for invalidation.
+export function createTileComposition(gl: WebGL2RenderingContext | null, fallback: CanvasRenderingContext2D) {
+  let engine: ReturnType<typeof createGpuComposition> | undefined;
+  let planes: Plane[] = [];
+  let width = -1, height = -1;
+  let disposed = false;
+
+  function release() {
+    if (gl && !gl.isContextLost()) {
+      for (const plane of planes) gl.deleteTexture(plane.texture);
+      engine?.dispose();
+    }
+    planes = [];
+    engine = undefined;
+    gl = null;
+  }
+
+  function draw(layers: readonly Source[], dirty: 'all' | number = 'all', region?: Region) {
+    if (disposed) throw Error('Tile compositor disposed');
+    const canvas = fallback.canvas;
+    const w = canvas.width, h = canvas.height;
+    if (gl) {
+      try {
+        if (!w || !h || gl.isContextLost() || gl.drawingBufferWidth !== w || gl.drawingBufferHeight !== h ||
+            layers.some(l => l.ctx.canvas.width !== w || l.ctx.canvas.height !== h ||
+              !Number.isFinite(l.alpha) || l.alpha < 0 || l.alpha > 1)) {
+          throw Error('Incompatible tile surfaces');
+        }
+        if (!engine) {
+          const attrs = gl.getContextAttributes();
+          if (!attrs?.preserveDrawingBuffer || !attrs.alpha || !attrs.premultipliedAlpha)
+            throw Error('Incompatible WebGL context');
+          engine = createGpuComposition(gl);
+        }
+
+        const resized = width !== w || height !== h;
+        const changed = resized || planes.length !== layers.length ||
+          layers.some((l, i) => planes[i].ctx !== l.ctx || planes[i].alpha !== l.alpha);
+        if (changed || dirty === 'all' || !Number.isInteger(dirty) || dirty < 0 || dirty >= layers.length)
+          dirty = 'all';
+        if (region && (![region.x, region.y, region.width, region.height].every(Number.isSafeInteger) ||
+            region.x < 0 || region.y < 0 || region.width <= 0 || region.height <= 0 ||
+            region.x + region.width > w || region.y + region.height > h)) region = undefined;
+
+        while (planes.length > (resized ? 0 : layers.length)) gl.deleteTexture(planes.pop()!.texture);
+        width = w;
+        height = h;
+        for (let i = 0; i < layers.length; i++) {
+          const { ctx, alpha } = layers[i];
+          if (planes[i]) {
+            planes[i].ctx = ctx;
+            planes[i].alpha = alpha;
+            continue;
+          }
+          const texture = gl.createTexture();
+          if (!texture) throw Error('Texture allocation failed');
+          planes.push({ ctx, alpha, texture });
+          gl.bindTexture(gl.TEXTURE_2D, texture);
+          gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, w, h);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+        }
+        engine.draw(planes, dirty, region);
+        if (gl.getError() !== gl.NO_ERROR || gl.isContextLost()) throw Error('GPU composition failed');
+        return gl.canvas;
+      } catch {
+        // The fallback may have no prior frame. Reconstruct it from the sources.
+        release();
+      }
+    }
+    drawCanvasRegion(fallback, layers);
+    return canvas;
+  }
+  return { draw, dispose() { release(); disposed = true; } };
 }

@@ -13,7 +13,7 @@ function parse(log) {
     assert.equal(rounds, config.rounds);
     assert.equal(typeof post, 'boolean');
     assert.equal(typeof navigator, 'boolean');
-    const key = `${layers} layers, ${rounds} rounds, ${moves} moves, post=${post}, navigator=${navigator}`;
+    const key = `${layers} layers, ${rounds} rounds, ${moves} moves, post=${post}, navigator=${navigator}` + (config.binary ? ", binary" : "") + (config.monitor ? ", F9" : "");
     assert(!scenarios.has(key), 'Duplicate scenario: ' + key);
     const metrics = new Map();
     for (const tool of ['brush', 'eraser']) {

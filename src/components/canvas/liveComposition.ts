@@ -163,11 +163,13 @@ export class LiveComposition {
     this.checkpointEnd = checkpoint;
     // Only replace a complete native backdrop. The active cel owns all transient previews.
     if (native && width * height > 1920 * 1080) this.distant ??= new DistantBand();
-    const tileShare = native && !isolatedStack && !checkpoint &&
-      index === layers.length - 1 && below.from === 0 && belowEnd === index && appendFrom === null
+    const topmost = index === layers.length - 1;
+    const tileShare = native && !isolatedStack && !checkpoint && index >= 2 &&
+      (topmost || width * height <= 1920 * 1080) &&
+      below.from === 0 && belowEnd === index && appendFrom === null
       ? paper.share : undefined;
     if (!tileShare || !sameView) this.tiles.clear();
-    if (tileShare && this.bands[1]) {
+    if (tileShare && topmost && this.bands[1]) {
       this.bands[1].context.canvas.width = 0;
       this.bands[1] = undefined;
     }
@@ -263,7 +265,7 @@ export class LiveComposition {
           offset = checkpoint;
         }
         const projected = slot === 0 && tileShare && offset === 0 &&
-          this.tiles.paint(ctx, layers, tileShare, budget);
+          this.tiles.paint(ctx, layers, tileShare, budget, end);
         if (!projected && offset < end) {
           if (preserved) {
             ctx.globalAlpha = 1;

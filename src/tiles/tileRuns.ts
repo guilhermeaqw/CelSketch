@@ -14,6 +14,9 @@ export function reportPaint(canvas: HTMLCanvasElement, count?: number) {
 export class TileRuns {
   private rows = new Map<number, {left:number; right:number}>();
   private used = 0;
+  private previousCursor: {x:number;y:number}|null = null;
+
+  constructor(private readonly appendOnly = false) {}
   private length = 0;
   private tail?: Stroke['points'][number];
 
@@ -26,11 +29,22 @@ export class TileRuns {
     // Freehand samples append in place. Restart on replacement or truncation.
     const start=this.tail && this.length<=points.length && points[this.length-1]===this.tail
       ? Math.max(0,this.length-2) : 0;
+    const oldCursor = this.previousCursor;
+    this.previousCursor = cursor && { x:cursor.x, y:cursor.y };
+    if (this.appendOnly && this.length) {
+      // A replaced path may have erased pixels anywhere. Rebuild it once.
+      if (points[this.length-1] !== this.tail) return false;
+      this.rows.clear();
+      this.used = 0;
+    }
     this.length=points.length;
     this.tail=points[this.length-1];
-    for(let i=start;i<points.length+(cursor?1:0);i++){
-      const p=points[i] ?? cursor!;
-      const q=points[i-1] ?? p, r=points[i-2] ?? q;
+    for(let i=oldCursor ? start-1 : start;i<points.length+(cursor?1:0);i++){
+      // Include the previous stabilizer guide even if the tip retreated.
+      const old=i<start;
+      const p=old ? oldCursor! : points[i] ?? cursor!;
+      const q=old ? points[start] : points[i-1] ?? p;
+      const r=old ? points[start+1] ?? q : points[i-2] ?? q;
       const left=Math.max(0,Math.floor((Math.min(p.x,q.x,r.x)*a+e-pad)/64));
       const right=Math.min(columns,Math.ceil((Math.max(p.x,q.x,r.x)*a+e+pad)/64));
       if(right<=left)continue;

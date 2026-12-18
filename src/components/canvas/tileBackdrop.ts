@@ -40,22 +40,26 @@ export class TileBackdrop {
 
   // At 4K the band itself is the projection output. There is no upper
   // band, so the second surface fits in the same 64 MiB as the two bands.
-  paint(ctx: CanvasRenderingContext2D, ordered: DrawingLayer[], share: Share, budget: number) {
+  paint(ctx: CanvasRenderingContext2D, ordered: DrawingLayer[], share: Share, budget: number, end = ordered.length - 1) {
     const { width, height } = ctx.canvas;
     const pixels = width * height;
     const large = pixels > 1920 * 1080;
     const fits = large
       ? budget >= 64 * 1024 ** 2 && pixels <= 3840 * 2160
       : pixels * 16 + 2 * 1024 ** 2 <= budget;
-    if (!Engine || !pixels || !fits ||
+    if (!Engine || !pixels || !fits || !Number.isInteger(end) || end < 2 || end >= ordered.length ||
+        (large && end !== ordered.length - 1) ||
         ordered.length > (large ? 512 : 128) || share.layers.length !== ordered.length) return this.clear();
 
     const { layers, frame } = share;
+    // UI order runs top to bottom. Validate stack dependencies everywhere,
+    // but only the lower band consumes frame pixels.
+    const first = layers.length - end;
     for (let i = 0; i < layers.length; i++) {
       const layer = layers[i];
       if (ordered[ordered.length - 1 - i] !== layer || !supportsLayer(layer) ||
           !layer.frames || typeof layer.visible !== 'boolean' || !Number.isFinite(layer.opacity) ||
-          layer.opacity < 0 || layer.opacity > 1 || !share.ready(layer, frame)) return this.clear();
+          layer.opacity < 0 || layer.opacity > 1 || (i >= first && !share.ready(layer, frame))) return this.clear();
     }
 
     try {
@@ -63,7 +67,7 @@ export class TileBackdrop {
       if (this.borrowed !== output) this.clear();
       this.borrowed = output;
       this.projection ??= new Engine(width, height, large ? 256 : 128, output);
-      const source = this.projection.update(layers.slice(1), frame);
+      const source = this.projection.update(layers.slice(first), frame);
       if (!source) return this.clear();
       if (active?.deref() !== this.projection) active = new WeakRef(this.projection);
       // Never lend mutable projection pixels or append a layer into its output.

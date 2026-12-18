@@ -20,10 +20,11 @@ export function inkPressure(s:Stroke,p:number,original:number,pt?:Point){
 let field:HTMLCanvasElement|undefined;
 // A single bounded list of endpoints + evaluated alpha, shared by all previews.
 // No second bitmap. Overflow and final rendering use the full path.
-const segments = new Float64Array(512 * 3);
+const capacity = 4096;
+const segments = new Float64Array(capacity * 3);
 // Snapshot values, since live points can be edited in place. Each sample
 // records the last selected point and the next free segment offset.
-const samples=new Float64Array(4096*6);
+const samples=new Float64Array(capacity*6);
 let prior: {x:number;y:number;scale:number;pad:number;color:string;count:number;end:number;
   stepSquared:number;code:Mapping['inkCode'];seed:number;low:number;high:number;linear:boolean}|undefined;
 
@@ -52,9 +53,10 @@ export function ribbonInk(ctx:CanvasRenderingContext2D,points:Point[],size:numbe
     : previous.low===mapping.opacity[0] && previous.high===mapping.opacity[1] &&
       previous.linear===(mapping.opacity===linear));
   // The last point is always forced into the path. Reconsider it on append.
-  let prefix=live && previous && sameMapping && previous.stepSquared===stepSquared &&
+  let prefix=live && previous && sameMapping &&
     first.x===segments[0] && first.y===segments[1] && (first.pressure??1)===samples[2]
     ? Math.min(points.length-1,previous.count-1,samples.length/6) : 0;
+  const checkSpacing=previous?.stepSquared!==stepSquared;
   let x=first.x,y=first.y,right=x,bottom=y;
   for(let i=1;i<points.length;i++){
     const p=points[i];
@@ -62,6 +64,12 @@ export function ribbonInk(ctx:CanvasRenderingContext2D,points:Point[],size:numbe
       const j=i*6;
       if(p.x!==samples[j] || p.y!==samples[j+1] || (p.pressure??1)!==samples[j+2] ||
          (code && (p.elapsedMs??0)!==samples[j+3]))prefix=i;
+      // A changing preview step only invalidates the prefix at the first
+      // changed selection. Earlier decisions still identify the same anchor.
+      else if(checkSpacing){
+        const anchor=points[i===1?0:samples[j-2]];
+        if(skipSample(anchor,p,stepSquared)!==(samples[j+4]!==i))prefix=i;
+      }
     }
     x=Math.min(x,p.x);y=Math.min(y,p.y);right=Math.max(right,p.x);bottom=Math.max(bottom,p.y);
   }
@@ -85,7 +93,8 @@ export function ribbonInk(ctx:CanvasRenderingContext2D,points:Point[],size:numbe
   prior = undefined;
   const reuse = live && !resized && previous && previous.x===x && previous.y===y &&
     previous.scale===scale && previous.pad===pad && previous.color===color &&
-    Math.abs(points.length-previous.count)<=64 &&
+    // For larger textures keep batched updates on the original redraw path.
+    (previous.end>512*3 ? points.length===previous.count+1 : Math.abs(points.length-previous.count)<=64) &&
     first.x===segments[0] && first.y===segments[1] ? previous.end : 0;
   if(!reuse && !resized){
     c.setTransform(1,0,0,1,0,0);
@@ -107,7 +116,7 @@ export function ribbonInk(ctx:CanvasRenderingContext2D,points:Point[],size:numbe
   }
   for(let i=Math.max(1,prefix);i<points.length;i++){
     const b=points[i];
-    const skip=i<points.length-1 && (b.x-a.x)**2+(b.y-a.y)**2<stepSquared && Math.abs((a.pressure??1)-(b.pressure??1))<.025;
+    const skip=i<points.length-1 && skipSample(a,b,stepSquared);
     if(live && i*6<samples.length){
       const j=i*6;
       samples[j]=b.x;samples[j+1]=b.y;samples[j+2]=b.pressure??1;samples[j+3]=b.elapsedMs??0;
@@ -138,6 +147,10 @@ export function ribbonInk(ctx:CanvasRenderingContext2D,points:Point[],size:numbe
   }
 }
 
+function skipSample(a:Point,b:Point,stepSquared:number){
+  return (b.x-a.x)**2+(b.y-a.y)**2<stepSquared && Math.abs((a.pressure??1)-(b.pressure??1))<.025;
+}
+
 function paintSegment(c:CanvasRenderingContext2D,x:number,y:number,u:number,v:number,alpha:number){
   c.beginPath();c.moveTo(x,y);c.lineTo(u,v);
   c.globalCompositeOperation='destination-out';
@@ -162,7 +175,9 @@ function restorePrefix(c:CanvasRenderingContext2D,start:number,end:number,x:numb
   // Restore from an unclipped scratch region with a small guard band.
   const guard=8;
   // Rebuilding beats clipping when the sampler changed most of the path.
-  if(start*2<end || end-start>24 || width+2*guard>256 || height+2*guard>256){
+  // For long paths keep the original full rasterization on tail edits.
+  // Repeated tile copies can accumulate antialiasing differences.
+  if(end>512*3 || start*2<end || end-start>24 || width+2*guard>256 || height+2*guard>256){
     c.setTransform(1,0,0,1,0,0);
     c.clearRect(0,0,c.canvas.width,c.canvas.height);
     c.setTransform(scale,0,0,scale,-x*scale,-y*scale);

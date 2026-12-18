@@ -18,12 +18,12 @@ const flag = name => process.argv.includes('--' + name);
 const config = process.versions.electron ? JSON.parse(process.env.QA_PEN_CONFIG) : {
   moves: flag('long') ? 240 : 24,
   rounds: Number(process.argv.find(a => a.startsWith('--rounds='))?.slice(9) ?? (flag('long') ? 5 : 20)),
-  monitor: flag('monitor'), post: flag('post'), navigator: flag('navigator')
+  binary: flag('binary'), monitor: flag('monitor'), post: flag('post'), navigator: flag('navigator')
 };
 const { rounds, moves } = config;
 assert.ok(Number.isInteger(rounds) && rounds >= 1 && rounds <= 50, 'Expected 1–50 rounds');
 
-async function configure({ post, navigator }) {
+async function configure({ post, navigator, binary }) {
   const find = (selector, label) => [...document.querySelectorAll(selector)]
     .find(el => (el.firstElementChild || el).textContent.trim() === label);
   async function click(button) {
@@ -41,10 +41,19 @@ async function configure({ post, navigator }) {
   const view = document.querySelector('[data-action="view"]');
   await click(view);
   await click(find('.dropdown-item', 'Painéis'));
+  const brushes=document.querySelector('[data-panel-toggle="brushes"]');
+  if(binary && brushes?.getAttribute('aria-checked')==='false') await click(brushes);
   const toggle = document.querySelector('[data-panel-toggle="navigator"]');
   if (toggle.getAttribute('aria-checked') !== String(navigator)) await click(toggle);
   if (toggle.getAttribute('aria-checked') !== String(navigator)) throw Error('Navigator toggle failed');
   await click(view);
+  if(binary) {
+    const tab=document.querySelector('[data-panel-tab="brushes"]');
+    if(tab?.getAttribute('aria-pressed')==='false')await click(tab);
+    const brush=document.querySelector('[title="Caneta Binária"]');
+    if(!brush) throw Error([...document.querySelectorAll('button')].filter(e=>/Pinc|Canet|Brush/.test(e.title+e.textContent)).map(e=>e.outerHTML.slice(0,120)).join('|').slice(0,500));
+    await click(brush);
+  }
   const deadline = performance.now() + 15000;
   while (true) {
     const nav = document.querySelector('.panel-navigator canvas');
@@ -55,7 +64,7 @@ async function configure({ post, navigator }) {
 }
 
 // Executed entirely in the renderer. No IPC or pixel readback during timing.
-async function benchmark(moves) {
+async function benchmark(moves, binary) {
   const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
   const frame = () => new Promise(requestAnimationFrame);
   const canvas = document.querySelector('[data-drawing-canvas]');
@@ -81,7 +90,7 @@ async function benchmark(moves) {
       const event = new PointerEvent(type, {
         pointerId: 91, pointerType: 'pen', isPrimary: true, bubbles: true, cancelable: true,
         buttons: up ? 0 : erase ? 32 : 1, button: type === 'pointermove' ? -1 : erase ? 5 : 0,
-        pressure: up ? 0 : .8, clientX: x - 36 + 3 * (24 - Math.abs(24 - i % 48)), clientY: y
+        pressure: up ? 0 : .8, clientX: binary ? x-200+400*i/moves : x - 36 + 3 * (24 - Math.abs(24 - i % 48)), clientY: y
       });
       canvas.dispatchEvent(event);
     }
@@ -111,7 +120,7 @@ async function benchmark(moves) {
     const pointermove = await Promise.all(pending);
     const upAt = performance.now();
     await sleep(100);
-    return { afterUpDelay: Math.max(0,performance.now()-upAt-100), pointerdown, pointermove, pointerup, pixels: changed() };
+    return { coverage:document.querySelector('[data-tiles]')?.textContent, afterUpDelay: Math.max(0,performance.now()-upAt-100), pointerdown, pointermove, pointerup, pixels: changed() };
   }
   const status = () => ({focus:document.hasFocus(),visibility:document.visibilityState,
     width:canvas.width, height:canvas.height, connected:canvas.isConnected});
@@ -180,7 +189,7 @@ async function exercise(app, win) {
   }
   await js('(' + configure + ')(' + JSON.stringify(config) + ')');
   await new Promise(r => setTimeout(r, 1500));
-  const stage = await js('(' + benchmark + ')(' + moves + ')');
+  const stage = await js('(' + benchmark + ')(' + moves + ',' + !!config.binary + ')');
   console.log(JSON.stringify({ root, layers, config, stage, electron: process.versions.electron,
     acceleration: app.getGPUFeatureStatus() }));
   const pairs = [];

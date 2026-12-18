@@ -1,3 +1,4 @@
+import { canRenderLiveIncremental } from '../utils/dabEligibility';
 import { TileRuns } from './tileRuns';
 import type { DrawingLayer, Stroke } from '../types/harmony';
 import { liveBounds } from './eligibility';
@@ -22,10 +23,13 @@ export class StageTiles {
   begin(ctx: CanvasRenderingContext2D, stroke: Stroke | null, cursor: Cursor, view: string) {
     const last = this.previous;
     this.previous = undefined;
-    if (!stroke || (stroke.minSizeRatio ?? 0) > 1 || (stroke.minSizeRatio ?? 0) < 0 || !liveBounds(stroke)) return;
+    if (!stroke || (stroke.minSizeRatio ?? 0) > 1 || (stroke.minSizeRatio ?? 0) < 0) return;
+    const dabs = canRenderLiveIncremental(stroke) && !stroke.mirroredStampWidth &&
+      !stroke.extraPolys?.length && !stroke.pressureMapping?.shapeCode;
+    if (!dabs && !liveBounds(stroke)) return;
     const canvas = ctx.canvas;
     const prior = last && last.canvas === canvas && last.stroke === stroke && last.view === view ? last : undefined;
-    const runs = prior?.runs ?? new TileRuns();
+    const runs = prior?.runs ?? new TileRuns(dabs);
     if (prior) {
       if (!runs.include(stroke,cursor,prior.matrix,canvas)) return;
       runs.clip(ctx);

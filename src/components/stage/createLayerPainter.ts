@@ -1,3 +1,4 @@
+import { clipDabAppend } from '../../tiles/dabAppend';
 import { invalidateDraft, restoreDraft } from '../../tiles/draftRestore';
 import type { useStageScene } from './useStageScene';
 import type { useStageBucket } from './useStageBucket';
@@ -208,6 +209,7 @@ export function createLayerPainter(
             liveStrokeIdRef.current = null;
             liveStrokeRenderedCountRef.current = 0;
           }
+          const previous = liveStrokeRenderedCountRef.current;
           const lsCtx = lsCanvas.getContext('2d');
           if (lsCtx) {
             if (isNewStroke || liveStrokeIdRef.current !== effectiveDraft.id) {
@@ -223,20 +225,17 @@ export function createLayerPainter(
             }
           }
 
-          lctx.clearRect(0, 0, canvasWidth, canvasHeight);
-          if (strokes.length > 0) {
-            const baseBmp = base();
-            lctx.drawImage(baseBmp, 0, 0);
+          const clipped = !isNewStroke && lsCtx && symmetryMode === 'none' &&
+            clipDabAppend(lctx, effectiveDraft, previous);
+          try {
+            lctx.clearRect(0, 0, canvasWidth, canvasHeight);
+            if (strokes.length) lctx.drawImage(base(), 0, 0);
+            compositeScratchSymmetry(lctx, lsCanvas, effectiveDraft,
+              symmetryMode === 'none' ? null : symmetrySettings,
+              worldWidth, worldHeight, layer.alphaLock);
+          } finally {
+            if (clipped) lctx.restore();
           }
-          compositeScratchSymmetry(
-            lctx,
-            lsCanvas,
-            effectiveDraft,
-            symmetryMode === 'none' ? null : symmetrySettings,
-            worldWidth,
-            worldHeight,
-            layer.alphaLock
-          );
         } else {
           // Direct O(1) incremental stamping onto layerBuffer (ZERO per-frame clear/base-copy, 100% pixel-identical!)
           if (isNewStroke) {

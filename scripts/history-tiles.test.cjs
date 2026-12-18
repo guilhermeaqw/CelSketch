@@ -1,0 +1,52 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { cachedLayer } = require('../src/utils/layerHistoryCache.ts');
+
+const pen = x => ({ tool: 'brush', preset: 'sai_pen', size: 6, points: [{ x, y: 40 }] });
+
+function fixture(t, key = 'a:1:base') {
+  const previous = global.document;
+  t.after(() => { global.document = previous; });
+  const calls = [];
+  global.document = { createElement: () => ({ getContext: () => ({
+    clearRect: (...args) => calls.push(args),
+    drawImage: (_, ...args) => calls.push(args)
+  }) }) };
+  const cache = new Map();
+  return (marks, tick = 0) => {
+    calls.length = 0;
+    cachedLayer(cache, key, marks, 600, 512, tick, 3, true, (_, s) => calls.push(s));
+    return calls;
+  };
+}
+
+test('undo copies only edge tiles from checkpoint and redo paints only the tail', t => {
+  const draw = fixture(t);
+  const base = Array.from({length: 15}, () => pen(30));
+  const last = { ...pen(512), tool: 'eraser', preset: undefined };
+  const full = [...base, last];
+  draw(full);
+  const rect = [384, 0, 216, 128];
+  assert.deepEqual(draw(base), [rect, [...rect, ...rect]]);
+  assert.deepEqual(draw(full), [last]);
+  assert.deepEqual(draw(base), [rect, [...rect, ...rect]]);
+});
+
+test('undo without checkpoint clears only the removed tile', t => {
+  const draw = fixture(t);
+  const base = [pen(300)];
+  draw([...base, pen(20)]);
+  assert.deepEqual(draw(base), [[0, 0, 128, 128]]);
+});
+
+test('overlap, unknown bounds, branch, image change and viewport force replay', t => {
+  const base = [pen(30)];
+  for (const [last, next, tick, key] of [
+    [pen(70), base], [{tool:'image'}, base], [pen(300), [pen(30)]],
+    [pen(300), base, 1], [pen(300), base, 0, 'a:1:base:view']
+  ]) {
+    const draw = fixture(t, key);
+    draw([...base, last]);
+    assert.deepEqual(draw(next, tick), [[0, 0, 600, 512], ...next]);
+  }
+});

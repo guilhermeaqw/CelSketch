@@ -17,13 +17,17 @@ function exercise({ LiveComposition, reference, canvas, fixture, mark, renderStr
     return tmp.getImageData(0, 0, width, height).data;
   };
   let checks = 0;
-  function compare(layers, projected, ready = true) {
+  function compare(layers, projected, ready = true, selected = 0) {
     const ordered = [...layers].reverse();
     target.clearRect(0, 0, width, height);
     let active = 0;
-    live.draw(target, ordered, layers[0].id, true, false, [1], (ctx, start, end) => {
+    live.draw(target, ordered, layers[selected].id, true, false, [1], (ctx, start, end) => {
+      if (projected && start < layers.length - selected - 1) throw Error('native backdrop replay');
       for (const layer of ordered.slice(start, end)) {
-        if (layer === layers[0]) active++;
+        if (layer === layers[selected]) {
+          if (ctx !== target) throw Error('cached active preview');
+          active++;
+        }
         if (!layer.visible) continue;
         tmp.clearRect(0, 0, width, height);
         for (const stroke of layer.frames[1]) renderStroke(tmp, stroke);
@@ -32,7 +36,7 @@ function exercise({ LiveComposition, reference, canvas, fixture, mark, renderStr
         ctx.drawImage(tmp.canvas, 0, 0);
         ctx.restore();
       }
-    }, false, {width, height, share: {layers, frame: 1, ready: () => ready}});
+    }, false, {width, height, share: {layers, frame: 1, ready: layer => ready && layer !== layers[selected]}});
     if (active !== 1 || !!live.tiles.projection !== projected) throw Error('wrong path ' + checks);
     const actual = read(target.canvas), expected = read(oracle.update(layers));
     const mismatch = actual.findIndex((v, i) => v !== expected[i]);
@@ -53,8 +57,20 @@ function exercise({ LiveComposition, reference, canvas, fixture, mark, renderStr
   compare(initial, true);
   const last = live.tiles.projection.output.canvas;
   live.clear();
-  oracle.dispose();
   if (last.width) throw Error('retained after clear');
+  const middle = fixture(width, height, 7);
+  compare(middle, true, true, 2);
+  const upper = live.bands[1].revision;
+  const changed = middle.slice();
+  changed[3] = {...middle[3], frames:{1:[...middle[3].frames[1], mark(width,height,2)]}};
+  compare(changed, true, true, 2);
+  if (live.bands[1].revision !== upper) throw Error('upper band rebuilt');
+  compare(middle, false, false, 2);
+  compare(changed, true, true, 1);
+  compare(middle, true, true, 4);
+  compare(middle, false, true, 5);
+  live.clear();
+  oracle.dispose();
   const large = fixture(1920,1080,3);
   live.draw(target, [...large].reverse(), large[0].id, true, true, [1], () => {}, false,
     {width:1920,height:1080,share:{layers:large,frame:1,ready:()=>true}});
@@ -167,7 +183,7 @@ app.whenReady().then(async () => {
   `},bundle:true,write:false}).outputFiles[0].text;
   await win.webContents.executeJavaScript(code);
   const checks = await win.webContents.executeJavaScript('try { run() } catch(e) { String(e.stack) }');
-  assert.equal(checks,7);
+  assert.equal(checks,13);
   const checks4K = await win.webContents.executeJavaScript('try { run4K() } catch(e) { String(e.stack) }');
   assert.equal(checks4K,8);
   assert.equal(await win.webContents.executeJavaScript('expire()'),true);

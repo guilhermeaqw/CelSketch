@@ -1,6 +1,7 @@
 import { heldOrigin } from '../store/heldCel.ts';
 import { isDirectStrokeAppend } from '../store/historyBudget.ts';
 import type { Stroke } from '../types/harmony';
+import { strokeBounds } from '../tiles/eligibility.ts';
 
 interface Bitmap {
   strokesRef: Stroke[];
@@ -73,6 +74,30 @@ function matchesPrefix(prefix: Stroke[], strokes: Stroke[]) {
     if (prefix[i] !== strokes[i]) return false;
   }
   return true;
+}
+
+// Only restore tiles whose retained pixels already match the checkpoint.
+function undoRegion(current: Bitmap, strokes: Stroke[], start: number) {
+  const { strokesRef, width, height } = current;
+  if (strokesRef.length !== strokes.length + 1 || strokes.length - start > 16 ||
+      !matchesPrefix(strokes, strokesRef)) return;
+  const bounds = (s: Stroke) => {
+    const ratio = s.minSizeRatio ?? 0;
+    return ratio >= 0 && ratio <= 1 ? strokeBounds(s) : null;
+  };
+  const box = bounds(strokesRef[strokes.length]);
+  if (!box) return;
+  const tile = 128;
+  const x = Math.max(0, Math.floor(box.x / tile) * tile);
+  const y = Math.max(0, Math.floor(box.y / tile) * tile);
+  const right = Math.min(width, Math.ceil((box.x + box.width) / tile) * tile);
+  const bottom = Math.min(height, Math.ceil((box.y + box.height) / tile) * tile);
+  if (right <= x || bottom <= y || (right-x)*(bottom-y) > width*height/2) return;
+  for (let i = start; i < strokes.length; i++) {
+    const b = bounds(strokes[i]);
+    if (!b || (b.x < right && b.y < bottom && b.x+b.width > x && b.y+b.height > y)) return;
+  }
+  return { x, y, w: right-x, h: bottom-y };
 }
 
 // Keep a short replay tail for the active cel. Checkpoints share the ordinary
@@ -170,10 +195,20 @@ export function cachedLayer(
     checkpoint = undefined;
   }
   if (!append) {
-    ctx.clearRect(0, 0, width, height);
-    if (checkpoint) {
-      ctx.drawImage(checkpoint.canvas, 0, 0);
-      start = checkpoint.strokesRef.length;
+    const region = allowCheckpoint && key.endsWith(':base') && valid(current) &&
+      !ctx.isContextLost?.() && !checkpoint?.canvas.getContext('2d')?.isContextLost?.() &&
+      undoRegion(current, strokes, checkpoint?.strokesRef.length ?? 0);
+    if (region) {
+      const { x, y, w, h } = region;
+      ctx.clearRect(x, y, w, h);
+      if (checkpoint) ctx.drawImage(checkpoint.canvas, x, y, w, h, x, y, w, h);
+      start = strokes.length;
+    } else {
+      ctx.clearRect(0, 0, width, height);
+      if (checkpoint) {
+        ctx.drawImage(checkpoint.canvas, 0, 0);
+        start = checkpoint.strokesRef.length;
+      }
     }
   }
 
