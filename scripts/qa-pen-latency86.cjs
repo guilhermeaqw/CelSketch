@@ -120,18 +120,17 @@ async function benchmark(moves, binary, dense) {
     if(dense) raf=requestAnimationFrame(tick);
     const pointerdown = await timed('pointerdown', 0);
     const pending = [];
-    for (let i = 1; i <= moves; i++) {
-      await sleep(8);
-      // Keep injecting while earlier samples wait for paint opportunities.
-      pending.push(timed('pointermove', i));
-      if (dense && i%40===0) console.info('Dense stroke',erase?'eraser':'brush',i,Math.round(performance.now()-last),'ms since frame');
-    }
+    const queue = [];
+    await window.qaMoves(moves, (index,delay) => {
+      queue.push(delay);
+      pending.push(timed('pointermove', index));
+    });
     const pointerup = await timed('pointerup', moves);
     const pointermove = await Promise.all(pending);
     if(dense) cancelAnimationFrame(raf);
     const upAt = performance.now();
     await sleep(100);
-    return { visual, coverage:document.querySelector('[data-tiles]')?.textContent, afterUpDelay: Math.max(0,performance.now()-upAt-100), pointerdown, pointermove, pointerup, pixels: changed() };
+    return { visual, queue, coverage:document.querySelector('[data-tiles]')?.textContent, afterUpDelay: Math.max(0,performance.now()-upAt-100), pointerdown, pointermove, pointerup, pixels: changed() };
   }
   const status = () => ({focus:document.hasFocus(),visibility:document.visibilityState,
     width:canvas.width, height:canvas.height, connected:canvas.isConnected});
@@ -220,8 +219,9 @@ async function exercise(app, win) {
   const stage = await js('(' + benchmark + ')(' + moves + ',' + !!config.binary + ',' + dense + ')');
   console.log(JSON.stringify({ root, layers, config, stage, electron: process.versions.electron,
     acceleration: app.getGPUFeatureStatus() }));
+  await js('(' + require('./pen-clock.cjs') + ')()');
   const pairs = [];
-  const frameGaps = [], visualGaps=[], dispatch=[];
+  const frameGaps = [], visualGaps=[], dispatch=[], delays=[];
   const idle = dense && await js(`(async () => {
     const samples = [];
     let previous;
@@ -254,6 +254,7 @@ async function exercise(app, win) {
     assert.ok(pair.brush.pixels > pair.before && pair.eraser.pixels < pair.brush.pixels,
       'Expected brush to add ink and stylus eraser to remove it');
     if (dense) for (const tool of ['brush','eraser']) {
+      delays.push(...pair[tool].queue);
       dispatch.push(...pair[tool].pointermove.map(m=>m.dispatch));
       visualGaps.push(...pair[tool].visual);
       frameGaps.push(...pair[tool].pointermove.slice(1).map(m=>m.gap));
@@ -261,7 +262,7 @@ async function exercise(app, win) {
     if (i) pairs.push(pair);
   }
   if (dense) {
-    const metrics = require('./dense-budget.cjs')(idle,visualGaps,frameGaps,dispatch);
+    const metrics = require('./dense-budget.cjs')(idle,visualGaps,frameGaps,dispatch,delays);
     console.log(JSON.stringify({dense,...metrics}));
     assert.ok(metrics.pass, 'Dense painting exceeded latency limits');
   }
