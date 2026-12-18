@@ -12,10 +12,15 @@
 .perf-monitor output {text-align:right}
 .perf-monitor small {display:block;color:var(--text-muted);margin-top:6px}
 .perf-monitor {max-height:calc(100vh - 90px);overflow:auto}
-.editor-benchmark {border-top:1px solid color-mix(in srgb,currentColor 12%,transparent);margin-top:10px;padding-top:10px}
-.editor-benchmark button {width:100%;border-radius:6px;background:color-mix(in srgb,var(--accent-blue) 14%,transparent);font-weight:500}
-.editor-benchmark button:hover {background:color-mix(in srgb,var(--accent-blue) 25%,transparent)}
-.editor-benchmark table,.editor-benchmark progress {width:100%;margin-top:8px;accent-color:var(--accent-blue)}
-.editor-benchmark table {font-size:11px;text-align:right;border-spacing:0 4px}
-.editor-benchmark th {font-weight:500;color:var(--text-muted)}
-.editor-benchmark :is(th,td):first-child {text-align:left}
+.perf-monitor [data-level="bom"] {color:#62dba1}
+.perf-monitor [data-level="médio"] {color:#ffcf64}
+.perf-monitor [data-level="ruim"] {color:#ff777c}
+.perf-monitor line[data-level] {stroke:currentColor}
+.perf-monitor .open-logs {width:100%;margin-top:10px;border-radius:6px;background:color-mix(in srgb,currentColor 7%,transparent)}
+.perf-monitor .open-logs:hover {background:color-mix(in srgb,currentColor 14%,transparent)}
+:root[data-theme="light"] .perf-monitor [data-level="bom"] {color:#087045}
+:root[data-theme="light"] .perf-monitor [data-level="médio"] {color:#855900}
+:root[data-theme="light"] .perf-monitor [data-level="ruim"] {color:#ba222b}
+.perf-monitor .perf-scene {margin:0 0 4px}
+.perf-summary {border-top:1px solid color-mix(in srgb,currentColor 12%,transparent);padding-top:2px}
+.perf-summary b {font-weight:500;color:var(--text-main);font-variant-numeric:tabular-nums}

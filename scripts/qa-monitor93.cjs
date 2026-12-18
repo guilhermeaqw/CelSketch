@@ -15,34 +15,25 @@ async function exercise(){
     key:'F9',code:'F9',bubbles:true,cancelable:true,repeat
   }));
   toggle();
-  const rows=[];
-  const button=await wait('.editor-benchmark button');
+  const panel=await wait('.perf-monitor');
   toggle(true);
-  await sleep(80);
-  if(!button.isConnected) throw Error('F9 repeat closed monitor');
-  button.click();
-  await wait('.editor-benchmark progress');
-  button.click();
   await sleep(100);
-  if(document.querySelector('.editor-benchmark progress'))throw Error('Cancel failed');
-  for(let i=0;i<2;i++){
-    button.click();
-    await wait('.editor-benchmark progress');
-    const table=await wait('.editor-benchmark table,.editor-benchmark [role=alert]');
-    if(table.querySelectorAll('tbody tr').length!==3)throw Error(table.textContent);
-    rows.push(table.innerText);
-  }
-  button.click();
+  if(!panel.isConnected || panel.querySelector('progress,.editor-benchmark'))throw Error('Unexpected F9 behavior');
+  await wait('.perf-monitor [role=status]');
+  if(!panel.querySelector('.perf-summary')?.innerText.includes('Pausas') ||
+     !panel.querySelector('.perf-scene')?.innerText.includes('camadas'))throw Error('Missing diagnostic summary');
+  if(panel.querySelectorAll('output').length!==5)throw Error('Missing live metrics');
   toggle();
-  await sleep(200);
-  if(document.querySelector('.editor-benchmark'))throw Error('Close failed');
-  return rows;
+  await sleep(150);
+  if(panel.isConnected)throw Error('F9 did not close monitor');
+  return 'F9 open, repeat, metrics and close passed';
+
 }
 const qa=require('./qa-graphics83.cjs');
 if(process.versions.electron)qa.electronMain(async(_,win)=>{
   require('electron').ipcMain.handle('monitor:sample',()=>({}));
   await win.loadFile(path.join(root,'dist/index.html'));
   win.show();
-  console.log('Benchmark',await win.webContents.executeJavaScript('('+exercise.toString()+')()'));
+  console.log('Monitor',await win.webContents.executeJavaScript('('+exercise.toString()+')()'));
 });
 else qa.launch(__filename).catch(error=>{console.error(error);process.exitCode=1});

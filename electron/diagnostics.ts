@@ -4,13 +4,15 @@ import type { App } from 'electron';
 
 // Local diagnostics only. Never write URLs, file names, artwork, input events or exception text.
 export function installDiagnostics(app: App) {
-  const file = join(app.getPath('userData'), 'incidents.jsonl');
+  const file = join(app.getPath('userData'), 'incidentes.txt');
   function record(event:string, processType:string, reason:string, exitCode?:number) {
     try {
-      const line = JSON.stringify({time:new Date().toISOString(), version:app.getVersion(),
-        os:process.platform, event, processType, reason, exitCode}) + '\n';
+      const label = ({stall:'Sem resposta', recovery:'Recuperado', exit:'Encerramento inesperado',
+        fatal:'Erro fatal'} as Record<string,string>)[event] ?? event;
+      const line = '['+new Date().toLocaleString('pt-BR')+'] CelSketch '+app.getVersion()+
+        ' | '+processType+' | '+label+' | '+reason+(exitCode==null?'':' | Código '+exitCode)+'\r\n';
       if (existsSync(file) && statSync(file).size + Buffer.byteLength(line) > 256 * 1024)
-        renameSync(file,file+'.prev');
+        renameSync(file,join(app.getPath('userData'),'incidentes-anterior.txt'));
       appendFileSync(file,line,{mode:0o600});
     } catch {
       console.warn('Could not write local incident report');

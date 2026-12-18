@@ -1,10 +1,21 @@
-import { EditorBenchmark } from './EditorBenchmark';
+import { useHarmonyStore } from '../store/useHarmonyStore';
 import { observeStage } from '../utils/stageMeter';
 import { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import './PerformanceMonitor.css';
 
-type Sample = { hot?:ReturnType<ReturnType<typeof observeStage>["take"]>[number]; block:number; fps:number; gap:number; cpu:number|null; gpu:number|null; ram:number|null; accelerated?:boolean };
+type Sample = { scene:string; pauses:number; available?:number; totalRam?:number; hot?:ReturnType<ReturnType<typeof observeStage>["take"]>[number]; block:number; fps:number; gap:number; cpu:number|null; gpu:number|null; ram:number|null; accelerated?:boolean };
+
+function level(key:'fps'|'gap'|'cpu'|'gpu'|'ram', sample?:Sample) {
+  const v=sample?.[key];
+  if(v==null)return undefined;
+  if(key==='fps')return v>=55?'bom':v>=30?'médio':'ruim';
+  if(key==='gap')return v<=20?'bom':v<=50?'médio':'ruim';
+  if(key==='ram' && !sample?.totalRam)return undefined;
+  const percent=key==='ram'?v*100/sample!.totalRam!:v;
+  const [warn,high]=key==='ram'?[20,40]:[70,90];
+  return percent<warn?'bom':percent<high?'médio':'ruim';
+}
 
 export function PerformanceMonitor() {
   const [open,setOpen] = useState(false);
@@ -18,6 +29,7 @@ export function PerformanceMonitor() {
 
 function Monitor({ close }: { close:()=>void }) {
   const [samples,setSamples] = useState<Sample[]>([]);
+  const [logError,setLogError] = useState(false);
   const panel = useRef<HTMLElement>(null);
   useEffect(()=>{
     const node = panel.current!;
@@ -36,7 +48,7 @@ function Monitor({ close }: { close:()=>void }) {
     const meter = observeStage();
     let request = 0, stopped = false, pending = false;
     let start = performance.now(), last = start, frames = 0, gap = 0;
-    let block = 0;
+    let block = 0, pauses = 0;
     const observer = new PerformanceObserver(list => {
       for (const task of list.getEntries()) if (!document.hidden) block = Math.max(block, task.duration);
     });
@@ -45,24 +57,39 @@ function Monitor({ close }: { close:()=>void }) {
       request = requestAnimationFrame(tick);
       if (document.hidden) return;
       frames++;
+      if (now-last >= 50) pauses++;
       gap = Math.max(gap, now-last);
       last = now;
       if (now-start < 1000 || pending) return;
       const fps = Math.round(frames*1000/(now-start)), worst = Math.round(gap);
-      const longest = Math.round(block);
+      const longest = Math.round(block), count = pauses;
+      pauses = 0;
       block = frames = gap = 0;
       start = now;
-      const hot = meter.take()[0];
+      const hot = meter.take().sort((a,b)=>b.peak-a.peak)[0];
+      const state = useHarmonyStore.getState();
+      let layers=0, masks=0;
+      for (const layer of state.layers) {
+        if (layer.type!=='drawing') continue;
+        layers++;
+        if (layer.maskLayerId || layer.clippingMask) masks++;
+      }
+      const size=state.infiniteCanvas?'Tela infinita':state.canvasWidth+' × '+state.canvasHeight;
+      const scene=size+' · '+layers+(layers===1?' camada':' camadas')+(masks?' · '+masks+' com máscara':'');
+      const log=window.harmonyAPI?.logEvent;
+      if (hot) log?.('stage:'+hot.step.normalize('NFD').replace(/[^a-zA-Z]/g,''),hot.peak);
+      log?.('frame:gap',worst);
+      if (count) log?.('frame:pauses',count);
       pending = true;
       Promise.resolve(window.harmonyAPI?.monitorSample?.()).catch(()=>undefined).then(data => {
         pending = false;
         if (!stopped) setSamples(prev => [...prev.slice(-59), {
-          hot, fps, block:longest, gap:worst, cpu:data?.cpu ?? null, gpu:data?.gpu ?? null,
+          scene, pauses:count, available:data?.availableRam, totalRam:data?.totalRam, hot, fps, block:longest, gap:worst, cpu:data?.cpu ?? null, gpu:data?.gpu ?? null,
           ram:data?.ram ?? null, accelerated:data?.accelerated
         }]);
       });
     }
-    function reset() { meter.take(); block = 0; last = start = performance.now(); frames = gap = 0; }
+    function reset() { meter.take(); pauses = block = 0; last = start = performance.now(); frames = gap = 0; }
     document.addEventListener('visibilitychange', reset);
     request = requestAnimationFrame(tick);
     return () => {
@@ -74,6 +101,10 @@ function Monitor({ close }: { close:()=>void }) {
     };
   }, []);
   const sample = samples[samples.length-1];
+  const stalls=samples.reduce((sum,s)=>sum+s.pauses,0);
+  const slowest=Math.max(0,...samples.map(s=>s.gap));
+  const peak=samples.reduce<Sample['hot']>((best,s)=>s.hot && s.hot.peak>=(best?.peak??0)?s.hot:best,undefined);
+  const memoryPeak=Math.max(0,...samples.map(s=>s.ram??0));
   return <aside className="perf-monitor" aria-label="Monitor de desempenho" ref={panel}>
     <header onPointerDown={e=>{
       if (e.button || (e.target as Element).closest('button')) return;
@@ -85,7 +116,8 @@ function Monitor({ close }: { close:()=>void }) {
       if (!p || !d || !e.currentTarget.hasPointerCapture(e.pointerId)) return;
       p.style.left = Math.max(0,Math.min(innerWidth-p.offsetWidth,e.clientX-d.x))+'px';
       p.style.top = Math.max(0,Math.min(innerHeight-p.offsetHeight,e.clientY-d.y))+'px';
-    }}>Desempenho e benchmark<button aria-label="Fechar monitor" onClick={close}><X size={14}/></button></header>
+    }}>Monitor de desempenho<button aria-label="Fechar monitor" onClick={close}><X size={14}/></button></header>
+    <small className="perf-scene">{sample?.scene ?? 'Coletando dados…'}</small>
     {(['fps','gap','cpu','gpu','ram'] as const).map((key,i)=>{
       const label = ['FPS da interface','Maior intervalo','CPU do app','GPU do app','RAM do editor'][i];
       const unit = ['',' ms','%','%',' MiB'][i];
@@ -98,20 +130,31 @@ function Monitor({ close }: { close:()=>void }) {
             const prev = samples[j-1]?.[key], v = s[key];
             if (prev==null || v==null) return null;
             const x = 118-2*(samples.length-1-j);
-            return <line key={j} x1={x-2} x2={x} y1={26-24*prev/max} y2={26-24*v/max}/>;
+            return <line data-level={level(key,s)} key={j} x1={x-2} x2={x} y1={26-24*prev/max} y2={26-24*v/max}/>;
           })}
         </svg>
-        <output>{value==null?'—':Math.round(value)+unit}</output>
+        <output data-level={level(key,sample)} title={level(key,sample)}>{value==null?'—':Math.round(value)+unit}</output>
       </div>;
     })}
-    <small>{sample?.accelerated==null?'Coletando dados…':sample.accelerated?'Canvas acelerado':'Canvas por software'} · 60 amostras</small>
-    {sample && <small role="status">{sample.block >= 50 ? 'Interface ocupada · '+sample.block+' ms' :
-      (sample.gpu ?? 0) >= 95 ? 'GPU com carga alta' : (sample.cpu ?? 0) >= 90 ? 'CPU com carga alta' :
-      sample.gap >= 50 ? 'Intervalo longo entre quadros' : 'Sem pico nesta amostra'}</small>}
-    {sample?.gpu==null && <small>GPU sem leitura disponível</small>}
-    <small title="Tempo de execução no editor, sem a espera da GPU. Etapas internas são medidas separadamente.">
-      {sample?.hot ? 'Maior custo · '+sample.hot.step+' · '+sample.hot.total.toFixed(1)+' ms em '+sample.hot.count+' chamadas · pico '+sample.hot.peak.toFixed(1)+' ms' : 'Desenhe para medir as etapas da cena'}
-    </small>
-    <EditorBenchmark/>
+    {sample && <section className="perf-summary" aria-label="Diagnóstico recente">
+      <small role="status">{sample.accelerated==null?'Aceleração sem leitura':sample.accelerated?'Canvas acelerado':'Canvas por software'} · {samples.length} de 60 amostras</small>
+      <small title="Intervalos de pelo menos 50 ms entre quadros da interface. A janela oculta não entra na medição.">
+        Pausas ≥ 50 ms <b data-level={stalls?'médio':'bom'}>{stalls}</b> · Maior intervalo <b data-level={slowest>=50?'ruim':slowest>20?'médio':'bom'}>{slowest} ms</b>
+      </small>
+      <small title="Maior tempo de uma chamada de desenho na CPU. A espera pela GPU fica fora da medição.">
+        {peak ? <>Etapa mais lenta <b>{peak.step} · {peak.peak.toFixed(1).replace('.',',')} ms</b></> : 'Desenhe para medir as etapas da cena'}
+      </small>
+      <small>Pico do editor <b>{memoryPeak?memoryPeak+' MiB':'—'}</b>
+        {sample.available!=null && <> · RAM livre <b>{(sample.available/1024).toFixed(1).replace('.',',')} GiB</b></>}
+      </small>
+      {(sample.block>=50 || sample.gpu==null || (sample.gpu??0)>=95 || (sample.cpu??0)>=90) &&
+        <small data-level="médio">{sample.block>=50?'Interface ocupada por '+sample.block+' ms':
+          (sample.cpu??0)>=90?'CPU com carga alta':sample.gpu==null?'GPU sem leitura disponível':'GPU com carga alta'}</small>}
+    </section>}
+    <button className="open-logs" onClick={async()=>{
+      try { setLogError(!await window.harmonyAPI?.openLogs?.()); }
+      catch { setLogError(true); }
+    }}>Abrir logs</button>
+    {logError && <small role="alert">Não foi possível abrir os registros.</small>}
   </aside>;
 }

@@ -40,3 +40,12 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
     </Suspense>
   </React.StrictMode>
 );
+
+window.addEventListener('error',()=>window.harmonyAPI?.logEvent?.('renderer:error',0));
+window.addEventListener('unhandledrejection',()=>window.harmonyAPI?.logEvent?.('renderer:rejection',0));
+if(PerformanceObserver.supportedEntryTypes.includes('longtask')){
+  new PerformanceObserver(list=>{
+    const worst=Math.max(...list.getEntries().map(t=>t.duration));
+    if(worst>=100)window.harmonyAPI?.logEvent?.('renderer:longTask',worst);
+  }).observe({entryTypes:['longtask']});
+}

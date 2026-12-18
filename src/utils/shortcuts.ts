@@ -78,7 +78,7 @@ export const SHORTCUT_DEFINITIONS: ShortcutDefinition[] = [
 
   // Animação & Visualização
   { id: 'toggle_play', label: 'Reproduzir / Pausar (Play)', category: 'Animação & Visualização', defaultKey: 'shift+space' },
-  { id: 'toggle_monitor', label: 'Monitor de desempenho e benchmark', category: 'Animação & Visualização', defaultKey: 'f9' },
+  { id: 'toggle_monitor', label: 'Monitor de desempenho', category: 'Animação & Visualização', defaultKey: 'f9' },
   { id: 'toggle_onion', label: 'Ligar / Desligar Onion Skin', category: 'Animação & Visualização', defaultKey: 'alt+o' },
   { id: 'toggle_light_table', label: 'Ligar / Desligar Light Table', category: 'Animação & Visualização', defaultKey: 'alt+l' },
   { id: 'toggle_ref', label: 'Abrir / Fechar Janela de Referência', category: 'Animação & Visualização', defaultKey: 'alt+r' },

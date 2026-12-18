@@ -1,3 +1,5 @@
+import { freemem } from 'node:os';
+import { installActivityLog } from './activityLog';
 import { app, ipcMain } from 'electron';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { join } from 'node:path';
@@ -46,17 +48,20 @@ function gpuLoad(pid: number) {
 }
 
 export function registerMonitor() {
+  const sample = installActivityLog();
   app.once('will-quit', stop);
   ipcMain.handle('monitor:sample', event => {
     const all = app.getAppMetrics();
     const editor = all.find(p => p.pid === event.sender.getOSProcessId());
     const gpu = all.find(p => p.type === 'GPU');
     const features = app.getGPUFeatureStatus() as { canvas?:string; '2d_canvas'?:string };
-    return {
+    const metrics = {
+      availableRam:Math.round(freemem()/1048576),
       cpu: all.reduce((sum, p) => sum + p.cpu.percentCPUUsage, 0),
       ram: editor ? Math.round(editor.memory.workingSetSize / 1024) : null,
       gpu: gpuLoad(gpu?.pid ?? 0),
       accelerated: (features.canvas ?? features['2d_canvas']) === 'enabled'
     };
+    return {...metrics,totalRam:sample(event.sender,metrics)};
   });
 }

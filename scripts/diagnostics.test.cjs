@@ -6,7 +6,7 @@ const {installDiagnostics}=require('../electron/diagnostics.ts');
 test('diagnostics omit private data, ignore clean exits and rotate incident files',t=>{
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'incidents-'));
   t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
-  const file=path.join(dir,'incidents.jsonl');
+  const file=path.join(dir,'incidentes.txt');
   const app=Object.assign(new EventEmitter(),{getPath:()=>dir,getVersion:()=>'sample'});
   installDiagnostics(app);
   app.emit('child-process-gone',null,{reason:'clean-exit'});
@@ -19,6 +19,6 @@ test('diagnostics omit private data, ignore clean exits and rotate incident file
   app.emit('child-process-gone',null,{type:'GPU',reason:'crashed',name:'private'});
   const text=fs.readFileSync(file,'utf8');
   assert.ok(!text.includes('private'));
-  assert.deepEqual(text.trim().split('\n').map(row=>JSON.parse(row).reason),['unresponsive','responsive','oom','crashed']);
-  assert.equal(fs.statSync(file+'.prev').size,256*1024);
+  assert.deepEqual(text.trim().split('\n').map(row=>row.trim().split(' | ')[3]),['unresponsive','responsive','oom','crashed']);
+  assert.equal(fs.statSync(path.join(dir,'incidentes-anterior.txt')).size,256*1024);
 });

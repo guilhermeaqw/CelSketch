@@ -117,11 +117,19 @@ async function run() {
     await send('mouseReleased',155,dy);
     assert.ok(await js("stageQA.events.some(e=>e[0]==='lostpointercapture' && e[3])"),'capture not released');
   }
+  const traces=[];
+  ipcMain.on('log:stroke',(_,phase,values,tool,input)=>traces.push({phase,values,tool,input}));
   await stroke(0,'commit');
+  assert.equal(traces[0]?.input,'pen');
+  assert.equal(traces[0]?.phase,'start');
+  assert.equal(traces[1]?.phase,'end');
+  assert.equal(traces[0].values[0],traces[1].values[0]);
+  assert.ok(traces[1].values[2]>0);
   const ink=await sample('stroke','blank');
   assert.ok(ink.thin>0 && ink.thick>ink.thin*1.5,'pressure '+JSON.stringify(ink));
   for(const kind of ['cancel','lost','blur']) {
     await stroke(75,kind);
+    assert.equal(traces.at(-1)?.phase,'cancel',kind);
     await same('stroke',kind+' left pixels');
     await history(false);
     await same('blank',kind+' added history or original gesture had multiple commits');

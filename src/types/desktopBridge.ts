@@ -39,7 +39,10 @@ export interface RecoveryEntry {
 declare global {
   interface Window {
     harmonyAPI?: {
-      monitorSample?: () => Promise<{cpu:number; ram:number|null; gpu:number|null; accelerated:boolean}>;
+      logStroke?: (phase:string,values:number[],tool?:string,input?:string)=>void;
+      logEvent?: (name:string,ms:number)=>void;
+      openLogs?: () => Promise<boolean>;
+      monitorSample?: () => Promise<{availableRam?:number; totalRam?:number; cpu:number; ram:number|null; gpu:number|null; accelerated:boolean}>;
       minimize: () => Promise<void>;
       maximize: () => Promise<boolean>;
       close: () => Promise<void>;

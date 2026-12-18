@@ -63,6 +63,15 @@ export const App: React.FC = () => {
   const [startingFromLibrary, setStartingFromLibrary] = useState(true);
   const startupStarted=React.useRef(false);
   useActivityClock();
+  useEffect(()=>useHarmonyStore.subscribe((next,last)=>{
+    const log=window.harmonyAPI?.logEvent;
+    if (!log) return;
+    if(next.activeTool!==last.activeTool) log('tool:'+next.activeTool,0);
+    if(next.activeSceneId!==last.activeSceneId) log('scene:change',0);
+    if(next.activeLayerId!==last.activeLayerId) log('layer:select',0);
+    if(next.layers.length!==last.layers.length) log('layers:countChanged',0);
+    if(next.isPlaying!==last.isPlaying) log(next.isPlaying?'timeline:play':'timeline:stop',0);
+  }),[]);
   useEffect(watchSceneMemory,[]);
   useEffect(watchCopies,[]);
   useEffect(watchImages,[]);

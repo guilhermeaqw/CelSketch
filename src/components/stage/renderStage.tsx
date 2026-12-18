@@ -1,3 +1,4 @@
+import { startTrace, moveTrace, finishTrace } from './strokeTrace';
 import { ownsPointer } from './pointerOwner';
 import { separateSelection, SelectionOutline } from './SelectionOutline';
 import type { useStageSurfaces } from './useStageSurfaces';
@@ -123,11 +124,22 @@ export function renderStage({
           e.stopPropagation();
           importImages(e.dataTransfer, false, ruler.screenToCanvas(e.clientX, e.clientY));
         }}
-        onPointerDown={press.handlePointerDown}
-        onPointerMove={motion.handlePointerMove}
-        onPointerUp={release.handlePointerUp}
-        onPointerCancel={release.handlePointerCancel}
-        onLostPointerCapture={release.handlePointerCancel}
+        onPointerDown={e=>startTrace(e,press.handlePointerDown,gesture.draftStrokeRef)}
+        onPointerMove={e=>moveTrace(e,motion.handlePointerMove,ownsPointer(gesture.activePointer.current,e))}
+        onPointerUp={e=>{
+          const owned=ownsPointer(gesture.activePointer.current,e);
+          const at=performance.now();
+          release.handlePointerUp(e);
+          if(owned)finishTrace(e.currentTarget,'end',performance.now()-at);
+        }}
+        onPointerCancel={e=>{
+          release.handlePointerCancel(e);
+          if(!gesture.activePointer.current)finishTrace(e.currentTarget,'cancel');
+        }}
+        onLostPointerCapture={e=>{
+          release.handlePointerCancel(e);
+          if(!gesture.activePointer.current)finishTrace(e.currentTarget,'cancel');
+        }}
         onPointerLeave={(e) => {
           if (gesture.activePointer.current && !ownsPointer(gesture.activePointer.current, e)) return;
           bucket.clearBucketHover();
