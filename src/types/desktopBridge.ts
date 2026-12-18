@@ -85,6 +85,7 @@ declare global {
         bytes?: Uint8Array;
         error?: string;
       }>;
+      projectDates: (filePath: string) => Promise<{ created: number | null; modified: number } | null>;
       openProjectByPath: (
         filePath: string
       ) => Promise<{

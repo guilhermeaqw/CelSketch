@@ -159,3 +159,58 @@ test('4K eco reuses a dense upper stack when drawing below masks', t => {
   assert.equal(draw(changed),502);
   assert.equal(f.peak,3840*2160*4);
 });
+
+test('502 layers: global post keeps the native masked band across viewport and 4K eco pen-up', t => {
+  const f = fixture(t);
+  const paper = {width:3840,height:2160,globalPost:true};
+  const layers = Array.from({length:502},(_,i)=>({type:'drawing',id:String(i)}));
+  layers[498].maskLayerId='497';
+  layers[495].clippingMask=true;
+  layers[493].blendMode='multiply';
+  function draw(stack) {
+    let calls=0;
+    f.target.clearRect();
+    f.comp.draw(f.target,stack,'501',true,true,[],(ctx,start,end)=>{
+      calls+=end-start;
+      ctx.canvas.keys.push(...stack.slice(start,end));
+    },false,paper);
+    assert.deepEqual(f.target.canvas.keys,stack);
+    return calls;
+  }
+  assert.equal(draw(layers),502);
+  f.target.canvas.width=paper.width;
+  f.target.canvas.height=paper.height;
+  const committed=layers.slice();
+  committed[501]={...layers[501],frames:{1:[]}};
+  assert.equal(draw(committed),9);
+  f.target.canvas.width=1920;
+  f.target.canvas.height=1080;
+  assert.equal(draw(committed),9);
+  assert.equal(f.peak,3840*2160*4);
+});
+
+for (const masked of [false,true]) {
+test(`502 layers: deferred post stays live with clipped active mask = ${masked}`, t => {
+  const f=fixture(t);
+  const layers=Array.from({length:502},(_,i)=>({type:'drawing',id:String(i)}));
+  layers[300].blendMode='multiply';
+  layers[499].clippingMask=true;
+  if (masked) layers[499].maskLayerId='501';
+  layers[500].adjustment=true;
+  layers[500].postProcess={enabled:true};
+  function draw(draft) {
+    const ranges=[];
+    f.target.clearRect();
+    f.comp.draw(f.target,layers,'501',true,false,[],(ctx,start,end)=>{
+      ranges.push([start,end]);
+      ctx.canvas.keys.push(...layers.slice(start,end).filter(l=>!draft || !l.adjustment));
+    },true);
+    assert.deepEqual(f.target.canvas.keys,layers.filter(l=>!draft || !l.adjustment));
+    return ranges;
+  }
+  const end=masked ? 498 : 500;
+  assert.deepEqual(draw(true),[[0,end],[end,502]]);
+  assert.deepEqual(draw(false),[[end,502]]);
+  assert.deepEqual(draw(true),[[end,502]]);
+});
+}

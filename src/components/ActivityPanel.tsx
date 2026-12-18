@@ -32,6 +32,30 @@ function WeeklyActivity({ days }: { days: Record<string, number> }) {
   );
 }
 
+function ProjectDates({ path }: { path: string }) {
+  const [dates, setDates] = useState<Awaited<ReturnType<NonNullable<Window['harmonyAPI']>['projectDates']>>>();
+  useEffect(() => {
+    let active = true;
+    async function load() {
+      const result = await window.harmonyAPI?.projectDates?.(path);
+      if (active) setDates(result ?? null);
+    }
+    load().catch(() => { if (active) setDates(null); });
+    return () => { active = false; };
+  }, [path]);
+
+  function format(ms?: number | null) {
+    if (dates === undefined) return '…';
+    return ms == null ? 'Indisponível' : new Date(ms).toLocaleString('pt-BR');
+  }
+  return (
+    <dl className="activity-dates">
+      <dt>Criação</dt><dd>{format(dates?.created)}</dd>
+      <dt>Última modificação</dt><dd>{format(dates?.modified)}</dd>
+    </dl>
+  );
+}
+
 export function ProjectActivity({ current, total }: {
   current: [string, { name: string; ms: number }];
   total: number;
@@ -47,7 +71,9 @@ export function ProjectActivity({ current, total }: {
       </div>
       <div className="activity-meter" aria-hidden="true"><i style={{ width: share * 100 + '%' }} /></div>
       {!current[1].ms && <p>Sem atividade registrada para este projeto.</p>}
-      <p>{current[0].startsWith('file:') ? current[0].slice(5) : 'Rascunho'}</p>
+      {current[0].startsWith('file:')
+        ? <ProjectDates key={current[0]} path={current[0].slice(5)} />
+        : <p>Rascunho</p>}
     </section>
   );
 }
@@ -114,7 +140,7 @@ export function ActivityPanel() {
             'A contagem começa quando você salva o projeto pela primeira vez.'}</p>}
           {visible.map(([id, project]) => (
             <button key={id} className="activity-row" onClick={() => setSelected(id)}
-              title={id.startsWith('file:') ? id.slice(5) : project.name}>
+              title={project.name}>
               <span>{project.name}</span>
               <strong>{duration(project.ms)}</strong>
               <ChevronRight size={15} />

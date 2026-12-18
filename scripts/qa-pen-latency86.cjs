@@ -221,7 +221,18 @@ async function exercise(app, win) {
   console.log(JSON.stringify({ root, layers, config, stage, electron: process.versions.electron,
     acceleration: app.getGPUFeatureStatus() }));
   const pairs = [];
-  const frameGaps = [], visualGaps=[];
+  const frameGaps = [], visualGaps=[], dispatch=[];
+  const idle = dense && await js(`(async () => {
+    const samples = [];
+    let previous;
+    for (let i=0; i<=60; i++) {
+      await new Promise(requestAnimationFrame);
+      const now = performance.now();
+      if (i) samples.push(now-previous);
+      previous=now;
+    }
+    return samples;
+  })()`);
   if (config.monitor) await js(`document.body.dispatchEvent(new KeyboardEvent('keydown',{
     key:'F9',code:'F9',bubbles:true,cancelable:true
   }))`);
@@ -243,20 +254,16 @@ async function exercise(app, win) {
     assert.ok(pair.brush.pixels > pair.before && pair.eraser.pixels < pair.brush.pixels,
       'Expected brush to add ink and stylus eraser to remove it');
     if (dense) for (const tool of ['brush','eraser']) {
+      dispatch.push(...pair[tool].pointermove.map(m=>m.dispatch));
       visualGaps.push(...pair[tool].visual);
       frameGaps.push(...pair[tool].pointermove.slice(1).map(m=>m.gap));
     }
     if (i) pairs.push(pair);
   }
   if (dense) {
-    visualGaps.sort((a,b)=>a-b);
-    const frame95=visualGaps[Math.ceil(.95*visualGaps.length)-1], peak=visualGaps.at(-1);
-    console.log(JSON.stringify({dense,frame95,peak}));
-    frameGaps.sort((a,b)=>a-b);
-    const p95=frameGaps[Math.ceil(.95*frameGaps.length)-1], worst=frameGaps.at(-1);
-    console.log(JSON.stringify({dense, inputGapP95:p95, worstInputGap:worst}));
-    assert.ok(frame95<=16.7 && peak<50,'Dense painting missed the frame budget');
-    assert.ok(p95<=16.7 && worst<50, 'Dense painting missed the input responsiveness budget');
+    const metrics = require('./dense-budget.cjs')(idle,visualGaps,frameGaps,dispatch);
+    console.log(JSON.stringify({dense,...metrics}));
+    assert.ok(metrics.pass, 'Dense painting exceeded latency limits');
   }
   console.log(JSON.stringify({ result: 'PASS', layers, rounds, config, warmupPairs: 1,
     firstPair, ms: summarize(pairs, 1) }));

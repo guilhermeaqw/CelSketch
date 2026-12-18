@@ -35,3 +35,21 @@ export function independent(layer: DrawingLayer) {
 export function canReuseNativeBands(layers: DrawingLayer[]) {
   return layers.every(layer => !layer.maskLayerId && !layer.adjustment);
 }
+
+// An isolated stack starts transparent, so even blends can be cached from
+// zero. Stop before the whole group that reads live ink or changes on pen-up.
+export function lowerBand(layers: DrawingLayer[], native: boolean, index: number,
+  activeId: string, isolated: boolean) {
+  if (!isolated) return longestBand(layers, native, 0, index, activeId);
+  let prefix = 0;
+  for (let i = 0; i < index; i++) {
+    const layer = layers[i];
+    if (layer.maskLayerId === activeId || (layer.adjustment && layer.postProcess)) break;
+    if (!layers[i + 1].clippingMask) prefix = i + 1;
+  }
+  if (prefix < index - prefix) {
+    const run = longestBand(layers, native, 0, index, activeId);
+    if (run.length > prefix) return run;
+  }
+  return { from: 0, length: prefix };
+}

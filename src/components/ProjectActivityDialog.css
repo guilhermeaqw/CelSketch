@@ -1,15 +1,3 @@
-.studio-caption .recent-direct {
-  position: relative;
-  z-index: 2;
-  margin-left: auto;
-  padding: 6px 9px;
-  border: 1px solid var(--studio-line);
-  border-radius: 7px;
-  background: var(--face, var(--bg-panel));
-  color: var(--text-main);
-  cursor: pointer;
-}
-.studio-caption .recent-direct:hover { border-color: var(--signal); }
 dialog.recent-activity {
   margin: auto;
   padding: 0;
@@ -23,6 +11,5 @@ dialog.recent-activity {
 .recent-activity .activity-view { padding: 24px; box-sizing: border-box; }
 .recent-activity h2 { margin-bottom: 6px; color: var(--text-muted); }
 .recent-activity .activity-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.recent-activity footer { display: flex; justify-content: flex-end; gap: 10px; margin-top: 22px; }
-.recent-activity footer button { padding: 10px 16px; }
-.recent-activity footer button:last-child { background: var(--signal); color: var(--on-accent, white); }
+.recent-activity header button { padding: 6px; }
+.recent-activity .activity-meter { display: none; }

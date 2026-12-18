@@ -1,4 +1,4 @@
-import { canReuseNativeBands, independent, longestBand } from './nativeBandRange.ts';
+import { canReuseNativeBands, independent, longestBand, lowerBand } from './nativeBandRange.ts';
 import { TileBackdrop } from './tileBackdrop.ts';
 import { DistantBand } from './distantBand.ts';
 import type { DrawingLayer } from '../../types/harmony';
@@ -55,7 +55,7 @@ export class LiveComposition {
   }
 
   draw(target: CanvasRenderingContext2D, layers: DrawingLayer[], activeId: string,
-       live: boolean, eco: boolean, dependencies: unknown[], paint: PaintRange, isolatedStack = false, paper?: {width:number; height:number; share?: Share}) {
+       live: boolean, eco: boolean, dependencies: unknown[], paint: PaintRange, isolatedStack = false, paper?: {width:number; height:number; globalPost?: boolean; share?: Share}) {
     const lastShare = this.shared;
     this.shared = undefined;
     this.ranges.length = 0;
@@ -63,7 +63,10 @@ export class LiveComposition {
     const index = sameOrder ? this.activeIndex : layers.findIndex(l => l.id === activeId);
     // An isolated adjustment stack must blend at document resolution.
     // Allow one UHD band on either side of the active layer, never two in eco.
-    const denseStack = isolatedStack && Math.max(index, layers.length - index - 1) >= 32 && target.canvas.width * target.canvas.height > 4194304;
+    // Global post switches from the viewport to document pixels on pen-up.
+    const area = paper?.globalPost ? paper.width * paper.height : target.canvas.width * target.canvas.height;
+    const denseStack = (isolatedStack || paper?.globalPost) && area > 4194304 &&
+      Math.max(index, layers.length - index - 1) >= 32;
     const budget = (eco ? (denseStack ? 32 : 16) : 64) * 1024 * 1024;
     const native = !!paper && paper.width * paper.height * 4 <= budget;
     const { width, height } = native ? paper : target.canvas;
@@ -86,14 +89,8 @@ export class LiveComposition {
     // CanvasStage keeps the immutable render order stable between pen samples.
     const repeat = sameView && sameOrder;
     if (!repeat || !paper?.share) this.distant?.clear();
-    // The adjustment canvas starts transparent. Its whole lower prefix can be
-    // replayed verbatim, including blends and global effects. A mask can read
-    // from the live layer, and a clipped active layer still needs its base.
-    let cachePrefix = !repeat && isolatedStack && !layers[index].clippingMask;
-    for (let i = 0; cachePrefix && i < index; i++) {
-      if (layers[i].maskLayerId === activeId) cachePrefix = false;
-    }
-    const below = repeat ? {from:this.belowStart,length:this.belowEnd-this.belowStart} : cachePrefix ? { from: 0, length: index } : longestBand(layers, native, 0, index, activeId);
+    const below = repeat ? {from:this.belowStart,length:this.belowEnd-this.belowStart}
+      : lowerBand(layers, native, index, activeId, isolatedStack);
     const above = repeat ? this.above : longestBand(layers, native, index + 1, layers.length, activeId);
     const belowEnd=below.from+below.length;
     // When a layer is added on top, append only the old active cel to the

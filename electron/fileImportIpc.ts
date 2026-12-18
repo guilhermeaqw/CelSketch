@@ -14,6 +14,18 @@ function projectContent(filePath: string, buf: Buffer) {
 }
 
 export function registerFileImportIpc(editor: () => BrowserWindow | null) {
+  ipcMain.handle('file:projectDates', async (_, filePath: string) => {
+    if (typeof filePath !== 'string' || !path.isAbsolute(filePath) ||
+        !['.celsketch', '.nexo', '.hrm'].includes(path.extname(filePath).toLowerCase())) return null;
+    try {
+      const stat = await fsp.stat(filePath);
+      if (!stat.isFile()) return null;
+      return { created: stat.birthtimeMs > 0 ? stat.birthtimeMs : null, modified: stat.mtimeMs };
+    } catch {
+      return null;
+    }
+  });
+
   // Open Project (.celsketch)
   ipcMain.handle('file:openProject', async () => {
     try {

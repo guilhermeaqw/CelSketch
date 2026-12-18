@@ -41,15 +41,24 @@ jobs:
           if ($LASTEXITCODE) { exit 1 }
           node scripts/qa-blur91.cjs
           if ($LASTEXITCODE) { exit 1 }
-          node scripts/qa-pen-latency86.cjs --layers=200 --rounds=3 | Tee-Object -FilePath pen.log
-          if ($LASTEXITCODE) { exit 1 }
-          $env:QA_CPU_ONLY = "1"
-          node scripts/qa-pen-latency86.cjs --layers=502 --post --post-layer --masks --navigator --rounds=3 | Tee-Object -FilePath pen.log -Append
-          if ($LASTEXITCODE) { exit 1 }
+      - name: Download last successful main build
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $api = "repos/$env:GITHUB_REPOSITORY/actions/workflows/windows.yml/runs"
+          $run = gh api "$($api)?branch=main&event=push&status=success&per_page=1" --jq '.workflow_runs[0]' | ConvertFrom-Json
+          if (!$run.id -or $run.head_sha -notmatch '^[a-f0-9]{40}$') { throw 'No verified main build' }
+          gh run download $run.id --name "CelSketch-Windows-$($run.head_sha)" --dir "$env:RUNNER_TEMP/pen-base"
+          "Same runner: main $($run.head_sha) (run $($run.id)), candidate $env:GITHUB_SHA" >> $env:GITHUB_STEP_SUMMARY
+      - name: Measure both packaged editors on this runner
+        run: node scripts/measure-pen86.cjs
       - uses: actions/upload-artifact@v6
         with:
           name: CelSketch-Windows-${{ github.sha }}
-          retention-days: 7
+          retention-days: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 90 || 7 }}
           if-no-files-found: error
           path: |
             release-celsketch/*.exe
@@ -58,32 +67,16 @@ jobs:
       - uses: actions/upload-artifact@v6
         with:
           name: pen86
-          path: pen.log
+          path: |
+            pen.log
+            pen-base.log
           retention-days: 90
           if-no-files-found: error
       - name: Compare pen latency against main
         shell: pwsh
         env:
           REQUIRE_PEN_GATE: "1"
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          $api = "repos/$env:GITHUB_REPOSITORY/actions"
-          $run = gh api "$api/workflows/windows.yml/runs?branch=main&event=push&status=success&per_page=1" --jq '.workflow_runs[0] | select(. != null) | [.id,.head_sha] | @tsv'
-          if ($LASTEXITCODE) { exit 1 }
-          $files = @('pen.log')
-          if ($run) {
-            $id, $sha = $run -split "\s+"
-            $artifact = gh api "$api/runs/$id/artifacts?name=pen86" --jq '.artifacts[] | select(.expired == false) | .id'
-            if ($LASTEXITCODE) { exit 1 }
-            if ($artifact) {
-              gh run download $id --name pen86 --dir "$env:RUNNER_TEMP/pen-base"
-              if ($LASTEXITCODE) { exit 1 }
-              $files += "$env:RUNNER_TEMP/pen-base/pen.log"
-              "Baseline main: $sha" >> $env:GITHUB_STEP_SUMMARY
-            }
-          }
-          "Current: $env:GITHUB_SHA" >> $env:GITHUB_STEP_SUMMARY
-          node scripts/compare-pen86.cjs @files
+        run: node scripts/compare-pen86.cjs pen.log pen-base.log
 
   dense:
     runs-on: windows-latest

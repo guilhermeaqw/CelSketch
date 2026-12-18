@@ -48,6 +48,7 @@ contextBridge.exposeInMainWorld('harmonyAPI', {
   checkRecovery: (id?: string) => invoke('file:checkRecovery', id),
   clearRecovery: (id?: string) => invoke('file:clearRecovery', id),
   openProject: () => invoke('file:openProject'),
+  projectDates: (filePath: string) => invoke('file:projectDates', filePath),
   openProjectByPath: (filePath: string) => invoke('file:openProjectByPath', { filePath }),
   importExternal: () => invoke('file:importExternal'),
   importAudio: () => invoke('file:importAudio'),

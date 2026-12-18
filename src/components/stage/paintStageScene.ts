@@ -15,7 +15,7 @@ import type { Stroke, DrawingLayer } from '../../types/harmony';
 import { renderStroke } from '../../utils/canvasRenderer';
 import { applyPostProcessToCanvas, hasActivePostProcess } from '../../utils/postProcessUtils';
 import { applyCameraTransformToCtx, getInterpolatedCamera } from '../../utils/cameraUtils';
-import { activeBitmapKey, stageFeatures, postBelowActive } from './stageFeatures';
+import { activeBitmapKey, stageFeatures } from './stageFeatures';
 // Paint the artwork only. The caller owns paper, overlays and presentation.
 export function paintStageScene(
   inputs: SceneInputs,
@@ -79,9 +79,9 @@ export function paintStageScene(
         view ? view.paintCommitted(target, stroke, tint) : renderStroke(target, stroke, tint, 1),
       protectedKey
     );
+  const globalPost = !scene.comparingPost && hasActivePostProcess(scene.postProcess);
   const useLivePostProcess =
-    !scene.comparingPost &&
-    hasActivePostProcess(scene.postProcess) &&
+    globalPost &&
     !draftStroke &&
     !transformState.activeTransformHandle;
   const canUsePlaybackCache =
@@ -219,7 +219,7 @@ export function paintStageScene(
       } else {
         const nativeBands = !viewport && !isThroughCamera && stageCtx === destination && ordered.length >= 3;
         const backdrop = (nativeBands || reduced) && paperPreview && !adjustments && !studyView.study && !hasOnion &&
-          !scene.lightTable && !scene.comparingPost && !ordered[ordered.length-1].clippingMask && ordered[ordered.length-1].id === scene.activeLayerId &&
+          !scene.lightTable && !globalPost && !scene.comparingPost && !ordered[ordered.length-1].clippingMask && ordered[ordered.length-1].id === scene.activeLayerId &&
           !ordered.some(l=>l.maskLayerId === scene.activeLayerId || l.solo) && ordered.some(l=>l.blendMode && l.blendMode !== 'source-over');
         const paintBand: typeof paintRange = (target, start, end) => {
           if (backdrop && target !== stageCtx && start === 0) { target.save(); paperPreview(target); target.restore(); }
@@ -242,7 +242,6 @@ export function paintStageScene(
             scene.currentFrame,
             surfaces.imageTick,
             soloActive,
-            adjustments && deferPost && postBelowActive(ordered, scene.activeLayerId),
             adjustments && scene.transparentPaper, scene.lightTable,
             scene.onionSkin,
             scene.onionPrev,
@@ -252,7 +251,7 @@ export function paintStageScene(
           ],
           paintBand,
           stageCtx !== destination || !!backdrop,
-          nativeBands && !backdrop ? { width: canvasWidth, height: canvasHeight,
+          nativeBands && !backdrop ? { width: canvasWidth, height: canvasHeight, globalPost,
             share: scene.lightTable || adjustments ? undefined :
               { layers: scene.layers, frame: scene.currentFrame, ready: (layer,frame) => bandAssetsReady(layer,frame) &&
                 !(hasOnion && hasNeighborInk(layer,frame,scene.onionPrev,scene.onionNext)) } } : undefined

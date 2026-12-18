@@ -106,3 +106,13 @@
 }
 
 .activity-view .project-average { display:block; font-size:11px; font-weight:400; color:var(--text-muted); margin-top:4px; }
+
+.activity-dates {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px 12px;
+  margin: 16px 0 0;
+  font-size: 12px;
+}
+.activity-dates dt { color: var(--text-muted); }
+.activity-dates dd { margin: 0; text-align: right; }
