@@ -15,7 +15,7 @@ import type { Stroke, DrawingLayer } from '../../types/harmony';
 import { renderStroke } from '../../utils/canvasRenderer';
 import { applyPostProcessToCanvas, hasActivePostProcess } from '../../utils/postProcessUtils';
 import { applyCameraTransformToCtx, getInterpolatedCamera } from '../../utils/cameraUtils';
-import { activeBitmapKey, stageFeatures } from './stageFeatures';
+import { activeBitmapKey, canClipPost, stageFeatures } from './stageFeatures';
 // Paint the artwork only. The caller owns paper, overlays and presentation.
 export function paintStageScene(
   inputs: SceneInputs,
@@ -190,7 +190,8 @@ export function paintStageScene(
           layerBuffer
         }
       );
-      const deferPost = !!(draftStroke || transformState.activeTransformHandle);
+      const deferPost = !!(draftStroke || transformState.activeTransformHandle) &&
+        !(draftStroke && adjustments && canClipPost(scene.layers));
       const paintRange = createBandPainter(
         { scene, surfaces, deferPost },
         {

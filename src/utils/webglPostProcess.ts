@@ -8,7 +8,7 @@ class WebGLPostProcessor {
   private canvas: HTMLCanvasElement;
   private gl: WebGL2RenderingContext | null = null;
   private contextLost = false;
-  private software = false;
+  public software = false;
   private vao: WebGLVertexArrayObject | null = null;
   private srcTex: WebGLTexture | null = null;
   private progPass1: WebGLProgram | null = null;
@@ -296,3 +296,4 @@ export function applyPostProcessWebGL(canvas: HTMLCanvasElement, pp: PostProcess
 export function isWebGLPostProcessAvailable() {
   return processor()?.isAvailable() ?? false;
 }
+export function softwarePostActive() { return shared?.software === true && shared.isAvailable(); }

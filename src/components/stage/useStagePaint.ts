@@ -1,4 +1,4 @@
-import { stageFeatures } from './stageFeatures';
+import { canClipPost, stageFeatures } from './stageFeatures';
 import { startPaint, finishPaint } from '../../tiles/paintStats';
 import { stageMeter } from '../../utils/stageMeter';
 import { StageTiles, localStack } from '../../tiles/stageTiles';
@@ -239,7 +239,7 @@ export function useStagePaint({
       try {
         if (!snapshot && draftStroke) startPaint();
         const seed = unchanged && !hasOnion && !scene.postProcess?.enabled &&
-          !stageFeatures(scene.layers).adjustments ? previous.matrix : undefined;
+          canClipPost(scene.layers) ? previous.matrix : undefined;
         const finish = !snapshot && local && tiles.begin(ctx,
           resized || ruler.linePreview.current ? null : draftStroke, stabilizerCursor,
           [rect.width, rect.height, dpr].join('/'), seed);
