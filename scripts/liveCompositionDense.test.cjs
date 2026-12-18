@@ -105,3 +105,31 @@ test('two bands shrink to one before allocation, then fall back above budget',t=
   assert.equal(f.draw(400),533);
   assert.ok(f.surfaces.every(c=>c.width===0 && c.height===0));
 });
+test('4K eco caches a single dense adjustment prefix and invalidates it on edits',t=>{
+  const f=fixture(t,3840,2160);
+  const layers=Array.from({length:502},(_,i)=>({type:'drawing',id:String(i),adjustment:i===501}));
+  layers[30].maskLayerId='31';
+  function draw(stack) {
+    let calls=0;
+    f.target.clearRect();
+    f.comp.draw(f.target,stack,'500',true,true,[1],(ctx,start,end)=>{
+      calls+=end-start;
+      ctx.canvas.keys.push(...stack.slice(start,end));
+    },true);
+    assert.deepEqual(f.target.canvas.keys,stack);
+    return calls;
+  }
+  assert.equal(draw(layers),502);
+  assert.equal(draw(layers),2);
+  const edit=layers.slice();
+  edit[500]={...edit[500],opacity:.5};
+  assert.equal(draw(edit),2);
+  const changed=edit.slice();
+  changed[31]={...changed[31],opacity:.5};
+  assert.equal(draw(changed),502);
+  assert.equal(f.peak,3840*2160*4);
+  f.target.canvas.width=8192;
+  assert.equal(draw(changed),502);
+  assert.equal(draw(changed),502);
+  assert.ok(f.surfaces.every(c=>!c.width));
+});

@@ -61,7 +61,10 @@ export class LiveComposition {
     this.ranges.length = 0;
     const sameOrder = this.previous === layers && this.activeId === activeId;
     const index = sameOrder ? this.activeIndex : layers.findIndex(l => l.id === activeId);
-    const budget = (eco ? 16 : 64) * 1024 * 1024;
+    // An isolated adjustment stack must blend at document resolution.
+    // Allow one UHD prefix for dense stacks, never a second eco band.
+    const denseStack = isolatedStack && index >= 32 && target.canvas.width * target.canvas.height > 4194304;
+    const budget = (eco ? (denseStack ? 32 : 16) : 64) * 1024 * 1024;
     const native = !!paper && paper.width * paper.height * 4 <= budget;
     const { width, height } = native ? paper : target.canvas;
     // Only ordinary source-over layers can be grouped independently of
