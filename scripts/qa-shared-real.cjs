@@ -181,12 +181,26 @@ async function exercise(win, memory) {
     return { drawing, picked: picked.size };
   }
 
+  if (process.env.QA_LAYER_TIMES) await pause(2000);
   const results = [];
   let last;
   for (let round = 1; round <= rounds; round++) {
     if (rounds > 1) memory.begin();
     last = await drawRound();
     if (rounds > 1) results.push({ round, ...last, ram: memory.end() });
+  }
+  if (process.env.QA_LAYER_TIMES) {
+    const layerTimes=[];
+    for(let i=0;i<5;i++){
+      const n=await js("document.querySelectorAll('[data-move-layer]').length");
+      const t=performance.now();
+      for(const type of ['keyDown','keyUp'])send({type,keyCode:'R',modifiers:['control']});
+      await js('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(1))))');
+      layerTimes.push([n,await js("document.querySelectorAll('[data-move-layer]').length"),performance.now()-t]);
+      await pause(220)
+    }
+    console.log('layers',JSON.stringify(layerTimes));
+    assert.ok(layerTimes.every(([before,after])=>after===before+1),'Expected one new visible layer per shortcut');
   }
   if (process.env.QA_MIRROR) {
     const comparison = await js('window.stageComparison');

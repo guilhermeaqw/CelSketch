@@ -250,7 +250,8 @@ export function useStagePaint({
           projected = paintWithPostProjection(paintStageScene,
             { scene, bucket, gesture, transformState, surfaces, selection, studyView },
             ctx, ordered, soloActive, draftStroke, snapshot, hasOnion,
-            finish && matrix && stageFeatures(scene.layers).adjustments ? tiles.dirty?.documentClip(matrix) : undefined
+            finish && matrix && stageFeatures(scene.layers).adjustments ? tiles.dirty?.documentClip(matrix) : undefined,
+            !snapshot && scene.canvasWidth*scene.canvasHeight > 4194304 ? target => drawStagePaper(target,scene,rect,dpr,false) : undefined
           );
         } finally { finishComposition?.(); }
         const { composed, isThroughCamera, activeCamState, activeCamLayer } = projected;

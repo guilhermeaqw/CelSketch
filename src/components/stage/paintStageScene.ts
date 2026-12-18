@@ -22,7 +22,7 @@ export function paintStageScene(
   ordered: DrawingLayer[],
   soloActive: boolean,
   draftStroke: Stroke | null,
-  snapshot?: (canvas: HTMLCanvasElement) => void, hasOnion = true, adjustmentClip?: Path2D
+  snapshot?: (canvas: HTMLCanvasElement) => void, hasOnion = true, adjustmentClip?: Path2D, paperPreview?: (target:CanvasRenderingContext2D)=>void
 ) {
   const { scene, bucket, gesture, transformState, surfaces, selection, studyView } = inputs;
   const { width: targetW, height: targetH } = ctx.canvas;
@@ -215,7 +215,11 @@ export function paintStageScene(
         paintRange(stageCtx, 0, ordered.length);
       } else {
         const nativeBands = !viewport && !isThroughCamera && stageCtx === destination && ordered.length >= 3;
+        const backdrop = nativeBands && paperPreview && !adjustments && !studyView.study && !hasOnion &&
+          !scene.lightTable && !scene.comparingPost && ordered[ordered.length-1].id === scene.activeLayerId &&
+          !ordered.some(l=>l.maskLayerId || l.solo) && ordered.some(l=>l.blendMode && l.blendMode !== 'source-over');
         const paintBand: typeof paintRange = (target, start, end) => {
+          if (backdrop && target !== stageCtx && start === 0) paperPreview(target);
           if (target === stageCtx || viewport || end - start <= capacity || hasOnion || scene.lightTable) {
             return paintRange(target, start, end);
           }
@@ -243,16 +247,12 @@ export function paintStageScene(
             scene.onionSkin,
             scene.onionPrev,
             scene.onionNext,
-            viewport?.a,
-            viewport?.b,
-            viewport?.c,
-            viewport?.d,
-            viewport?.e,
-            viewport?.f
+            viewport?.a, viewport?.b, viewport?.c, viewport?.d, viewport?.e, viewport?.f,
+            !!backdrop, scene.showGrid, scene.paperAlpha
           ],
           paintBand,
-          stageCtx !== destination,
-          nativeBands ? { width: canvasWidth, height: canvasHeight,
+          stageCtx !== destination || !!backdrop,
+          nativeBands && !backdrop ? { width: canvasWidth, height: canvasHeight,
             share: scene.lightTable || adjustments ? undefined :
               { layers: scene.layers, frame: scene.currentFrame, ready: (layer,frame) => bandAssetsReady(layer,frame) &&
                 !(hasOnion && hasNeighborInk(layer,frame,scene.onionPrev,scene.onionNext)) } } : undefined
