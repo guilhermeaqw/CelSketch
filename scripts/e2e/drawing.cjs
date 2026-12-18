@@ -83,7 +83,8 @@ module.exports = async function checkDrawing(sleep) {
   let liquifyWorked = false;
   if (stageCanvas) {
     const rect = stageCanvas.getBoundingClientRect();
-    const cx = rect.left + rect.width * 0.5;
+    // Keep committed ink out of the smart fill fixture at center.
+    const cx = rect.left + rect.width * 0.5 - 190;
     const cy = rect.top + rect.height * 0.5;
     // Switch to brush (B) and draw a horizontal line
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'b', bubbles: true }));
