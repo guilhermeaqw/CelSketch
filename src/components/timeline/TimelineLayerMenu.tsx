@@ -23,7 +23,8 @@ export function TimelineLayerMenu({ menus, layers, selectedLayerIds }: LayerMenu
   const selectedDrawingLayers = layers.filter(
     (l) => selectedLayerIds.includes(l.id) && l.type === 'drawing' && !l.locked
   );
-  const canMergeSelected = selectedDrawingLayers.length >= 2;
+  const folder = targetLayer.type === 'folder';
+  const canMergeSelected = !folder && selectedDrawingLayers.length >= 2;
   const targetIdx = layers.findIndex((l) => l.id === targetLayer.id);
   const belowLayer = targetIdx >= 0 && targetIdx < layers.length - 1 ? layers[targetIdx + 1] : null;
   const canMergeDown =
@@ -62,7 +63,7 @@ export function TimelineLayerMenu({ menus, layers, selectedLayerIds }: LayerMenu
           <span style={{ color: 'var(--text-muted)' }}>Ctrl+E</span>
         </button>
       )}
-      {!canMergeSelected && canMergeDown && (
+      {!canMergeSelected && (canMergeDown || (folder && !targetLayer.locked)) && (
         <button
           className="dropdown-item"
           onClick={() => {
@@ -70,7 +71,7 @@ export function TimelineLayerMenu({ menus, layers, selectedLayerIds }: LayerMenu
             setLayerMenu(null);
           }}
         >
-          <span>Mesclar com Camada Abaixo</span>
+          <span>{folder ? 'Mesclar grupo' : 'Mesclar com Camada Abaixo'}</span>
           <span style={{ color: 'var(--text-muted)' }}>Ctrl+E</span>
         </button>
       )}

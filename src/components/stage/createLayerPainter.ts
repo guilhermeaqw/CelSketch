@@ -111,11 +111,12 @@ export function createLayerPainter(
     compositeOp: GlobalCompositeOperation,
     asMask: boolean
   ) => {
+    const originals = transformOrigStrokes?.items.get(layer.id);
     const cut = transformCuts?.items.get(layer.id);
     const isCurrent = layer.id === activeLayerId;
     const strokes = getEffectiveFrameStrokes(layer, currentFrame);
     const preview = !snapshot && isCurrent && activeTool === 'paint' && !isPlaying ? bucketMask : null;
-    if (strokes.length === 0 && !(isCurrent && draftStroke) && !preview) return;
+    if (strokes.length === 0 && layer.id !== scene.orderedPaperId && !(isCurrent && draftStroke) && !preview) return;
     const celSourceFrame = getEffectiveCelSourceFrame(layer, currentFrame) || currentFrame;
     const baseCacheKey = `${layer.id}:${celSourceFrame}:base`;
 
@@ -126,7 +127,7 @@ export function createLayerPainter(
     let sourceCanvas: HTMLCanvasElement;
     if (isCurrent && liquifySessionRef.current) {
       sourceCanvas = liquifySessionRef.current.canvas;
-    } else if (transformActive && (transformCuts ? !!cut : isCurrent)) {
+    } else if (transformActive && (cut || originals)) {
       lctx.clearRect(0, 0, canvasWidth, canvasHeight);
       invalidateDraft(layerBuffer);
       // Selection transforms float a new image over the unchanged cel.
@@ -165,8 +166,8 @@ export function createLayerPainter(
             if (image) paint(lctx, mapStrokesToQuad([image], transformOrigBounds, transformQuad)[0]);
           }
         }
-      } else if (transformOrigBounds && transformQuad) {
-        for (const st of mapStrokesToQuad(transformOrigStrokes, transformOrigBounds, transformQuad)) paint(lctx, st);
+      } else if (originals && transformOrigBounds && transformQuad) {
+        for (const st of mapStrokesToQuad(originals, transformOrigBounds, transformQuad)) paint(lctx, st);
       }
       sourceCanvas = layerBuffer;
     } else if (isCurrent && draftStroke) {

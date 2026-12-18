@@ -1,15 +1,42 @@
+import {timelapsePlan} from './timelapsePlan';
 import { BufferTarget, CanvasSource, Mp4OutputFormat, Output } from 'mediabunny';
 
 import type {ReelSource} from '../store/recordings';
 export interface VideoSettings { seconds:number; mark:string; x:number; y:number }
 type Capture = Blob | string;
-export function drawCapture(ctx:CanvasRenderingContext2D,img:HTMLImageElement,settings:VideoSettings){
+const overlays=new WeakMap<HTMLImageElement,HTMLCanvasElement>();
+export function drawCapture(ctx:CanvasRenderingContext2D,img:HTMLImageElement,settings:VideoSettings,
+  final?:HTMLImageElement,opacity=0){
+  drawImageFit(ctx,img);
+  if(final && opacity>0){
+    // Flatten transparency against white before blending the entire capture.
+    let overlay=overlays.get(final);
+    if(!overlay || overlay.width!==ctx.canvas.width || overlay.height!==ctx.canvas.height){
+      overlay=document.createElement('canvas');
+      overlay.width=ctx.canvas.width;
+      overlay.height=ctx.canvas.height;
+      drawImageFit(overlay.getContext('2d')!,final);
+      overlays.set(final,overlay);
+    }
+    ctx.save();
+    ctx.globalAlpha=opacity;
+    ctx.drawImage(overlay,0,0);
+    ctx.restore();
+  }
+  drawMark(ctx,settings);
+}
+
+function drawImageFit(ctx:CanvasRenderingContext2D,img:HTMLImageElement){
   const {width,height}=ctx.canvas;
   const fit=Math.min(width/img.naturalWidth,height/img.naturalHeight);
   const w=Math.round(img.naturalWidth*fit),h=Math.round(img.naturalHeight*fit);
   ctx.fillStyle='#fff';
   ctx.fillRect(0,0,width,height);
   ctx.drawImage(img,Math.floor((width-w)/2),Math.floor((height-h)/2),w,h);
+}
+
+function drawMark(ctx:CanvasRenderingContext2D,settings:VideoSettings){
+  const {width,height}=ctx.canvas;
   if(!settings.mark.trim())return;
   ctx.save();
   const size=Math.min(width,height)*.055;
@@ -56,17 +83,18 @@ export async function encodeTimelapse(frames: ReelSource, settings: VideoSetting
     codec: 'avc', bitrate: 6_000_000, latencyMode: 'quality',
     onEncodedPacket: () => { encoded++; }
   });
-  const duration=Math.max(0.1,settings.seconds);
-  const count=Math.min(frames.length,Math.max(2,Math.round(duration*60)));
+  const {count,sample}=timelapsePlan(frames.length,settings.seconds);
+  const end=frames.length-1;
+  const final=end ? await decode(await frames.get(end),end) : first;
   output.addVideoTrack(video);
   try {
     await output.start();
     let last = -1;
     for(let i=0;i<count;i++){
-      const index=count===1?0:Math.round(i*(frames.length-1)/(count-1));
-      const img=index===0?first:await decode(await frames.get(index),index);
-      drawCapture(ctx,img,settings);
-      await video.add(i*duration/count,duration/count);
+      const {index,opacity,time,span}=sample(i);
+      const img=index===0?first:index===end?final:await decode(await frames.get(index),index);
+      drawCapture(ctx,img,settings,final,opacity);
+      await video.add(time,span);
       const pct=Math.floor((i+1)*99/count);
       if (pct !== last) progress(last = pct);
     }

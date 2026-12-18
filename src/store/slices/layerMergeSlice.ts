@@ -1,3 +1,4 @@
+import { flattenFolder } from './flattenFolder';
 import { artworkLayers } from '../layerPresentation';
 import { pushHistory } from '../historyBudget';
 import { ensureVisibleMerge, rasterMerge } from './rasterMerge';
@@ -80,16 +81,19 @@ async function mergeLayers(set: HarmonySet, s: HarmonyState, chosen: DrawingLaye
     }
   }
 
+  commitMerge(set, s, { ...bottom, frames: mergedFrames, celDurations: normalizeCelDurations(mergedFrames, mergedDur) }, upperIds);
+}
+
+function commitMerge(set: HarmonySet, s: HarmonyState, bottom: DrawingLayer, upperIds: Set<string>) {
   set(current => {
     // Decoding can overlap an edit, undo, selection change or scene switch.
     if (artworkLayers(current.layers) !== artworkLayers(s.layers) || current.activeSceneId !== s.activeSceneId ||
-        current.currentFrame !== s.currentFrame ||
+        current.totalFrames !== s.totalFrames || current.currentFrame !== s.currentFrame ||
         current.canvasWidth !== s.canvasWidth || current.canvasHeight !== s.canvasHeight ||
         current.activeLayerId !== s.activeLayerId || current.selectedLayerIds !== s.selectedLayerIds ||
         current.undoStack !== s.undoStack || current.redoStack !== s.redoStack) return current;
-    const cleanMergedDur = normalizeCelDurations(mergedFrames, mergedDur);
     const next = current.layers
-      .map((l) => (l.id === bottom.id ? { ...l, frames: mergedFrames, celDurations: cleanMergedDur } : l))
+      .map((l) => (l.id === bottom.id ? bottom : l))
       .filter((l) => !upperIds.has(l.id));
     const nextBucketRef = upperIds.has(current.bucketReference) ? bottom.id : current.bucketReference;
 
@@ -109,6 +113,7 @@ export const createLayerMergeSlice = (set: HarmonySet, get: HarmonyGet) => ({
   mergeLayerDown: (id) => {
     const s = get();
     const idx = s.layers.findIndex(layer => layer.id === id);
+    if (s.layers[idx]?.type === 'folder') return flattenFolder(s, s.layers[idx], commitMerge.bind(null, set, s));
     if (idx < 0 || idx + 1 >= s.layers.length) return;
     const pair = s.layers.slice(idx, idx + 2);
     if (pair.some(l => l.type === 'folder' || l.type === 'camera' || l.adjustment || l.locked)) return;
@@ -117,6 +122,8 @@ export const createLayerMergeSlice = (set: HarmonySet, get: HarmonyGet) => ({
 
   mergeSelectedLayers: () => {
     const s = get();
+    const active = s.layers.find(l => l.id === s.activeLayerId);
+    if (active?.type === 'folder') return flattenFolder(s, active, commitMerge.bind(null, set, s));
     const ids = new Set(s.selectedLayerIds.length ? s.selectedLayerIds : [s.activeLayerId]);
     const chosen = s.layers.filter(l => ids.has(l.id) && l.type === 'drawing' && !l.locked);
     if (chosen.length < 2 || chosen.some(l => l.adjustment)) return;

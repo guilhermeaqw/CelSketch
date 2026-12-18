@@ -146,7 +146,7 @@ export function createPaintDrag({ selection, scene, gesture, surfaces, ruler, in
     }
 
     const prev = draftStrokeRef.current;
-    if (!isDrawing || !prev) return;
+    if (!prev) return;
 
     // Use coalesced events for high-polling-rate drawing tablets (200Hz+) — ZERO React setState per pointermove!
     const nativeEv = e.nativeEvent as PointerEvent;

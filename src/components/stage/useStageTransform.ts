@@ -14,7 +14,7 @@ import {
 } from '../canvas/transformHelpers';
 import { useEffect, useState, useCallback } from 'react';
 import { Point, Stroke } from '../../types/harmony';
-import { getEffectiveFrameStrokes } from '../../utils/canvasRenderer';
+import { collectTransformLayers, applyTransformLayers, type TransformLayers } from './transformLayers';
 type Inputs = { surfaces: ReturnType<typeof useStageSurfaces>; selection: ReturnType<typeof useStageSelection>; scene: ReturnType<typeof useStageScene> };
 
 export function useStageTransform({ selection, scene, surfaces }: Inputs) {
@@ -39,7 +39,6 @@ export function useStageTransform({ selection, scene, surfaces }: Inputs) {
     currentFrame,
     cropMode,
     setCropMode,
-    replaceStrokes,
     captureTimelapseStep,
     zoom
   } = scene;
@@ -50,7 +49,7 @@ export function useStageTransform({ selection, scene, surfaces }: Inputs) {
     transformActive
   );
   const [transformSubMode, setTransformSubMode] = useState<'scale' | 'perspective'>('scale');
-  const [transformOrigStrokes, setTransformOrigStrokes] = useState<Stroke[]>([]);
+  const [transformOrigStrokes, setTransformOrigStrokes] = useState<TransformLayers | null>(null);
   const [transformCuts, setTransformCuts] = useState<TransformCuts | null>(null);
   const [transformOrigBounds, setTransformOrigBounds] = useState<{
     minX: number;
@@ -92,17 +91,15 @@ export function useStageTransform({ selection, scene, surfaces }: Inputs) {
       setLassoCursor(null);
       setSelectedStrokeIds([]);
       setTransformCuts(cuts);
-      setTransformOrigStrokes([]);
+      setTransformOrigStrokes(null);
       bounds = { minX: bx, minY: by, maxX: bx + bw, maxY: by + bh };
     } else {
-      const activeLayer = layers.find(l => l.id === activeLayerId);
-      if (!activeLayer || activeLayer.adjustment || activeLayer.locked || activeLayer.type === 'folder') return;
-      const frameStrokes = getEffectiveFrameStrokes(activeLayer, currentFrame);
-      bounds = frameTransformBounds(frameStrokes, canvasWidth, canvasHeight);
+      const target = collectTransformLayers();
+      bounds = frameTransformBounds(Array.from(target.items.values()).flat(), canvasWidth, canvasHeight);
       if (!bounds) return;
       transformSavedLassoRef.current = null;
       setTransformCuts(null);
-      setTransformOrigStrokes(frameStrokes);
+      setTransformOrigStrokes(target);
     }
     const { minX, minY, maxX, maxY } = bounds;
     setTransformOrigBounds({ minX, minY, maxX, maxY });
@@ -144,7 +141,7 @@ export function useStageTransform({ selection, scene, surfaces }: Inputs) {
     setTransformQuadHistory([]);
     setTransformQuadRedo([]);
     setTransformOrigBounds(null);
-    setTransformOrigStrokes([]);
+    setTransformOrigStrokes(null);
     setTransformCuts(null);
     setTransformMenuPos(null);
     setActiveTransformHandle(null);
@@ -166,12 +163,12 @@ export function useStageTransform({ selection, scene, surfaces }: Inputs) {
       cancelTransform();
       return;
     }
-    const mapped = mapStrokesToQuad(transformOrigStrokes, transformOrigBounds, transformQuad);
     if (transformCuts) {
       const changed = applyCuts(transformCuts, surfaces, stroke => mapStrokesToQuad([stroke], transformOrigBounds, transformQuad));
       if (!changed) return cancelTransform();
     } else {
-      replaceStrokes(mapped);
+      if (!transformOrigStrokes || !applyTransformLayers(transformOrigStrokes,
+        strokes => mapStrokesToQuad(strokes, transformOrigBounds, transformQuad))) return cancelTransform();
     }
     transformSavedLassoRef.current = null;
     transformSavedLassoInvertedRef.current = false;
@@ -180,7 +177,7 @@ export function useStageTransform({ selection, scene, surfaces }: Inputs) {
     setTransformQuadHistory([]);
     setTransformQuadRedo([]);
     setTransformOrigBounds(null);
-    setTransformOrigStrokes([]);
+    setTransformOrigStrokes(null);
     setTransformCuts(null);
     setTransformMenuPos(null);
     setActiveTransformHandle(null);
@@ -195,7 +192,6 @@ export function useStageTransform({ selection, scene, surfaces }: Inputs) {
     transformOrigStrokes,
     transformCuts,
     mapStrokesToQuad,
-    replaceStrokes,
     captureTimelapseStep
   ]);
 

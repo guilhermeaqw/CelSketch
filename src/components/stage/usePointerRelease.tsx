@@ -158,7 +158,8 @@ export function usePointerRelease({
       return;
     }
     const activeDraft = draftStrokeRef.current;
-    if (isDrawing && activeDraft) {
+    // A short pen gesture may end before React commits the drawing flag.
+    if (activeDraft) {
       commitDraftStroke(activeDraft, gesture, ruler, scene);
       ellipseRuler.append.current = null;
       draftStrokeRef.current = null;

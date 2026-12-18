@@ -92,11 +92,12 @@ export const createSceneTabSlice = (set: HarmonySet, get: HarmonyGet) => ({
   createWarmupScene: () =>
     set((s) => {
       const id = `scene-warmup-${Date.now()}`;
-      const warmupLayers = buildWarmupLayers();
+      const warmupLayers = [...buildWarmupLayers(), ...createDefaultLayers()];
       const synced = syncActiveTabInList(s);
       const newTab: SceneTab = {
         id,
         name: 'Aquecimento',
+        layerPaper: true,
         path: null,
         isDirty: false,
         width: 1920,

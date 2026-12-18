@@ -1,3 +1,4 @@
+import {timelapsePlan} from '../utils/timelapsePlan';
 import {useEffect,useRef,useState} from 'react';
 import {Pause,Play,X} from 'lucide-react';
 import {decode,drawCapture,encodeTimelapse} from '../utils/encodeTimelapse';
@@ -20,16 +21,23 @@ export default function TimelapseStudio({name,close,progress,setProgress}:{
   const valid=duration>=.1&&duration<=3600;
   const busy=progress!==null;
   const length=frames?.length||0;
-  const index=Math.min(length-1,Math.floor(time*length));
-  const current=useRef<HTMLImageElement>();
+  const {index,opacity}=timelapsePlan(length||1,valid?duration:1).preview(time);
+  const endpoints=useRef<HTMLImageElement[]>([]);
   const [loaded,setLoaded]=useState<HTMLImageElement>();
   useEffect(()=>{
     const el=dialog.current!;
     el.showModal();
     let live=true;
-    flushRecording().then(openReel).then(data=>{
+    flushRecording().then(openReel).then(async data=>{
       if(!live)return;
       if(!data.length)throw Error('Não há quadros disponíveis.');
+      const last=data.length-1;
+      const first=await decode(await data.get(0),0);
+      const final=last ? await decode(await data.get(last),last) : first;
+      if(!live)return;
+      endpoints.current[0]=first;
+      endpoints.current[last]=final;
+      setLoaded(final);
       setSeconds(String(Math.min(3600,Math.max(1,Math.round(data.length/15*10)/10))));
       setFrames(data);
     }).catch(err=>{if(live)report(err.message)});
@@ -59,9 +67,8 @@ export default function TimelapseStudio({name,close,progress,setProgress}:{
         let n;
         do {
           n=requested.current;
-          const img=await decode(await frames.get(n),n);
+          const img=endpoints.current[n] ?? await decode(await frames.get(n),n);
           if(!canvas.current)return;
-          current.current=img;
           setLoaded(img);
         }while(requested.current!==n);
       }catch(err){play(false);report(String(err))}
@@ -69,12 +76,13 @@ export default function TimelapseStudio({name,close,progress,setProgress}:{
     })();
   },[index,frames]);
   useEffect(()=>{
-    const el=canvas.current,img=current.current;
-    if(!el || !img)return;
-    if(el.width!==img.naturalWidth)el.width=img.naturalWidth;
-    if(el.height!==img.naturalHeight)el.height=img.naturalHeight;
-    drawCapture(el.getContext('2d')!,img,{mark,seconds:duration,...position});
-  },[loaded,position,mark,duration]);
+    const el=canvas.current,img=endpoints.current[index] ?? loaded;
+    const first=endpoints.current[0];
+    if(!el || !img || !first)return;
+    if(el.width!==first.naturalWidth)el.width=first.naturalWidth;
+    if(el.height!==first.naturalHeight)el.height=first.naturalHeight;
+    drawCapture(el.getContext('2d')!,img,{mark,seconds:duration,...position},endpoints.current[length-1],opacity);
+  },[loaded,position,mark,duration,length,opacity,index]);
   function place(e:React.PointerEvent<HTMLCanvasElement>){
     const r=e.currentTarget.getBoundingClientRect();
     const clamp=(v:number)=>Math.max(0,Math.min(1,v));

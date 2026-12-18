@@ -45,6 +45,15 @@ async function prepare() {
   const snapshots = new Map();
   window.stageQA = {
     events, c,
+    instantStroke() {
+      for(let i=0;i<=12;i++){
+        c.dispatchEvent(new PointerEvent(i===0?'pointerdown':i===12?'pointerup':'pointermove',{
+          bubbles:true, pointerId:93, pointerType:'pen', isPrimary:true,
+          button:i===0||i===12?0:-1, buttons:i===12?0:1, pressure:i===12?0:.8,
+          clientX:x-120+i*20,clientY:y+70
+        }));
+      }
+    },
     cancel(id) {
       c.dispatchEvent(new PointerEvent('pointercancel',{bubbles:true,pointerId:id ?? events.findLast(e=>e[0]==='pointerdown')[1],pointerType:'pen'}));
     },
@@ -144,6 +153,10 @@ async function run() {
   await same('stroke','mouse undo');
   await history(true);
   await same('mouse','mouse redo');
+  await js('stageQA.instantStroke()');
+  assert.ok((await sample('instant','mouse')).diff>50,'same-task pen gesture lost');
+  await history(false);
+  await same('mouse','same-task undo');
   wc.debugger.detach();
   return {ok:true,ink,checks:['pressure','foreign pointer','capture','pointercancel','lostpointercapture','blur','mouse','undo','redo']};
 }

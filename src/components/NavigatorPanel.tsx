@@ -11,6 +11,7 @@ import { useHarmonyStore as store } from '../store/useHarmonyStore';
 import { renderStroke, getEffectiveFrameStrokes, getInterpolatedLayerTransform } from '../utils/canvasRenderer';
 import { getActiveCameraLayer, getInterpolatedCamera } from '../utils/cameraUtils';
 import { exportImages, getCachedImage } from '../utils/layerResolver';
+import { orderedPaper } from '../utils/orderedPaper';
 import { paperColor, hasTransparentPaper } from '../utils/canvasPaper';
 import { viewportLayer } from './canvas/infiniteView';
 import { navigatorCelBounds } from './canvas/navigatorBounds';
@@ -120,7 +121,8 @@ export default function NavigatorPanel(){
         const native=!s.infiniteCanvas && scale===1;
         const post=!comparing && hasActivePostProcess(s.postProcess) ? s.postProcess : null;
         const paper=paperColor(s);
-        const separatePaper=post && hasTransparentPaper(s);
+        const inStack=!!paper && !!orderedPaper(s.layers);
+        const separatePaper=post && !inStack && hasTransparentPaper(s);
         let view=new DOMMatrix().scale(scale).translate(-area.x,-area.y);
         const camera=s.cameraViewMode && getActiveCameraLayer(s.layers);
         if(camera && !native){
@@ -157,7 +159,7 @@ export default function NavigatorPanel(){
           if(el.height!==height)el.height=height;
           const ctx=el.getContext('2d')!;
           ctx.clearRect(0,0,width,height);
-          if((separatePaper || (source!==buffer && !post)) && paper){ctx.fillStyle=paper;ctx.fillRect(0,0,width,height)}
+          if((separatePaper || (source!==buffer && !post)) && paper && !inStack){ctx.fillStyle=paper;ctx.fillRect(0,0,width,height)}
           ctx.imageSmoothingQuality='high';
           ctx.drawImage(source,0,0,width,height);
           setBox(previous =>

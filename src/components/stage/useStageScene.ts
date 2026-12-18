@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { originalLayers } from '../ComparePost';
 import { useStudio } from '../../store/illustration';
+import { orderedPaper } from '../../utils/orderedPaper';
 import { paperOpacity } from '../../utils/canvasPaper';
 import { usePostComparison } from '../canvas/postComparison';
 import { resolveGraphics } from '../../utils/graphicsProfiles';
@@ -113,7 +114,8 @@ export function useStageScene() {
   const layers = useMemo(() => comparingPost ? originalLayers(values.layers) : values.layers,
     [comparingPost, values.layers]);
 
-  const paperAlpha = useHarmonyStore(paperOpacity);
+  const orderedPaperId = useMemo(() => orderedPaper(layers)?.id, [layers]);
+  const paperAlpha = useHarmonyStore(s => orderedPaperId ? 0 : paperOpacity(s));
   const transparentPaper = paperAlpha < 1;
   const animationWorkspace = useStudio((s) => s.workspace === 'animation');
   const infiniteCanvas = useHarmonyStore((s) => s.infiniteCanvas);
@@ -143,6 +145,7 @@ export function useStageScene() {
     setClipboardStrokes,
     transparentPaper,
     paperAlpha,
+    orderedPaperId,
     comparingPost,
     setActiveColor,
     setActiveLayer,

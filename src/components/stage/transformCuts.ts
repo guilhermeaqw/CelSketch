@@ -2,7 +2,7 @@ import { artworkLayers } from '../../store/layerPresentation';
 import { useHarmonyStore } from '../../store/useHarmonyStore';
 import { appendHistoryStrokes, pushHistory } from '../../store/historyBudget';
 import { cloneStrokesWithNewIds, makeSnapshot, splitCelDurationsAt } from '../../store/storeHelpers';
-import { canEditStrokes } from '../../store/slices/strokeSlice';
+import { collectTransformLayers } from './transformLayers';
 import type { useStageSurfaces } from './useStageSurfaces';
 import { getEffectiveCelSourceFrame } from '../../utils/frameIndex';
 import type { Point, Stroke } from '../../types/harmony';
@@ -13,17 +13,12 @@ export type TransformCuts = ReturnType<typeof collectCuts>;
 
 export function collectCuts(polygons: Point[][], inverted: boolean) {
   const state = useHarmonyStore.getState();
-  const { layers, activeLayerId, selectedLayerIds, currentFrame, canvasWidth, canvasHeight } = state;
-  const selected = new Set(selectedLayerIds.includes(activeLayerId) ? selectedLayerIds : [activeLayerId]);
+  const { layers, currentFrame, canvasWidth, canvasHeight } = state;
   const items = new Map<string, Cut>();
-  for (const layer of layers) {
-    if (!selected.has(layer.id) || !canEditStrokes(layer)) continue;
-    const source = getEffectiveCelSourceFrame(layer, currentFrame);
-    const strokes = layer.frames[source];
-    if (!strokes?.length) continue;
+  for (const [id, strokes] of collectTransformLayers(state).items) {
     const cut = cutTransformSelection(strokes, polygons, inverted, canvasWidth, canvasHeight,
       state.activeArtLayer, state.swatches.find(s => s.id === state.activeSwatchId) ?? state.swatches[0]);
-    if (cut) items.set(layer.id, cut);
+    if (cut) items.set(id, cut);
   }
   return { items, polygons, inverted, layers, currentFrame, scene: state.activeSceneId };
 }

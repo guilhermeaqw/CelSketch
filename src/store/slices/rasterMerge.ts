@@ -27,7 +27,7 @@ async function loadImages(urls: Set<string>) {
 }
 
 // Keep the source layers on screen until the renderer can draw the replacement.
-export async function rasterMerge(layers: DrawingLayer[], frames: number[], width: number, height: number) {
+export async function rasterMerge(layers: DrawingLayer[], frames: number[], width: number, height: number, preserveStack = false) {
   const canvas = document.createElement('canvas');
   const sources = exportImages();
   const result: Record<number, Stroke[]> = {};
@@ -49,7 +49,7 @@ export async function rasterMerge(layers: DrawingLayer[], frames: number[], widt
     const ctx = canvas.getContext('2d');
     if (!ctx) throw Error('Missing merge context');
     // The destination retains its own opacity, effects and transforms.
-    const renderList = layers.map((layer, i) => ({
+    const renderList = preserveStack ? layers : layers.map((layer, i) => ({
       ...layer, visible: true, solo: false, parentId: null,
       ...(i === layers.length - 1 ? { opacity: 1, effects: undefined, keyframes: undefined } : {})
     }));

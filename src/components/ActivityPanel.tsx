@@ -32,6 +32,26 @@ function WeeklyActivity({ days }: { days: Record<string, number> }) {
   );
 }
 
+export function ProjectActivity({ current, total }: {
+  current: [string, { name: string; ms: number }];
+  total: number;
+}) {
+  const share = total ? current[1].ms / total : 0;
+  const percentage = share.toLocaleString('pt-BR', { style: 'percent', maximumSignificantDigits: 3 });
+
+  return (
+    <section className="activity-card">
+      <div className="activity-stats">
+        <div>Tempo no projeto<strong>{duration(current[1].ms)}</strong></div>
+        <div>Participação no tempo dos projetos<strong>{total ? percentage : '—'}</strong></div>
+      </div>
+      <div className="activity-meter" aria-hidden="true"><i style={{ width: share * 100 + '%' }} /></div>
+      {!current[1].ms && <p>Sem atividade registrada para este projeto.</p>}
+      <p>{current[0].startsWith('file:') ? current[0].slice(5) : 'Rascunho'}</p>
+    </section>
+  );
+}
+
 export function ActivityPanel() {
   const [data, setData] = useState(readActivity);
   const [showAll, setShowAll] = useState(false);
@@ -55,9 +75,6 @@ export function ActivityPanel() {
     ? projects.filter(([, project]) => normalize(project.name).includes(term))
     : projects.slice(0, 3);
   const current = projects.find(([id]) => id === selected);
-  const share = current && total ? current[1].ms / total : 0;
-  const percentage = share.toLocaleString('pt-BR', { style: 'percent', maximumSignificantDigits: 3 });
-
   return (
     <section className="activity-view">
       {(current || showAll) && (
@@ -67,14 +84,7 @@ export function ActivityPanel() {
       )}
       <h1>{current ? current[1].name : showAll ? 'Todos os projetos' : 'Atividade'}</h1>
       {current ? (
-        <section className="activity-card">
-          <div className="activity-stats">
-            <div>Tempo no projeto<strong>{duration(current[1].ms)}</strong></div>
-            <div>Participação no tempo dos projetos<strong>{total ? percentage : '—'}</strong></div>
-          </div>
-          <div className="activity-meter" aria-hidden="true"><i style={{ width: share * 100 + '%' }} /></div>
-          <p>{current[0].startsWith('file:') ? current[0].slice(5) : 'Rascunho'}</p>
-        </section>
+        <ProjectActivity current={current} total={total} />
       ) : (
         <section className="activity-card">
           {showAll ? (

@@ -1,3 +1,4 @@
+import { getCachedImage } from './layerResolver';
 import type { Point, Stroke } from '../types/harmony';
 import { renderStroke } from './canvasRenderer';
 import { traceSelectionPath } from './selectionUtils';
@@ -95,6 +96,9 @@ export function commitLiquifySessionToStroke(session: LiquifySession, artLayer: 
   if (!octx) return null;
   octx.drawImage(canvas, minX, minY, cw, ch, 0, 0, cw, ch);
 
+  const imageDataUrl = out.toDataURL('image/png');
+  // Keep pixels drawable during PNG decode, including on the next press.
+  getCachedImage(imageDataUrl, out, true);
   return {
     id: `st-liq-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     tool: 'image',
@@ -105,7 +109,7 @@ export function commitLiquifySessionToStroke(session: LiquifySession, artLayer: 
     opacity: 1,
     smoothing: 0,
     points: [{ x: minX, y: minY }],
-    imageDataUrl: out.toDataURL('image/png'),
+    imageDataUrl,
     imageX: minX,
     imageY: minY,
     imageW: cw,

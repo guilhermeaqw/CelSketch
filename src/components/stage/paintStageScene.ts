@@ -209,7 +209,11 @@ export function paintStageScene(
     // destination is cleared each time, but the underlying layer pixels
     // have the same scale and ordering as during the stroke.
     const nativePost = useLivePostProcess && !viewport && !isThroughCamera && !canUsePlaybackCache;
-    if ((transformState.transformActive && transformState.transformCuts) || snapshot || scene.isPlaying || (!nativePost && (destination !== ctx || useOffscreenStage))) {
+    // Cached bands assume only the active layer changes during a gesture.
+    const targets = transformState.transformOrigStrokes?.items;
+    const repaintAll = transformState.transformActive && (transformState.transformCuts ||
+      (targets && (targets.size > 1 || !targets.has(scene.activeLayerId))));
+    if (repaintAll || snapshot || scene.isPlaying || (!nativePost && (destination !== ctx || useOffscreenStage))) {
       paintRange(stageCtx, 0, ordered.length);
     } else {
       const nativeBands = !viewport && !isThroughCamera && stageCtx === destination && ordered.length >= 3;

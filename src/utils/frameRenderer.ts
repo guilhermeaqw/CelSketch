@@ -4,6 +4,7 @@ import { applyTonalCurve } from './tonalCurve';
 import { DrawingLayer, PostProcessSettings, Stroke } from '../types/harmony';
 import { getEffectiveFrameStrokes, getInterpolatedLayerTransform, getLayerEffectiveOpacity, isLayerEffectivelyVisible } from './layerResolver';
 import { applyCameraTransformToCtx, getActiveCameraLayer, getInterpolatedCamera } from './cameraUtils';
+import { orderedPaper, onWhite } from './orderedPaper';
 import { renderStroke } from './strokePainter';
 import { lineSutImg, sketchSutImg, sketchPaperImg } from './brushSurfaces';
 import { globalEcoMode } from './renderQuality';
@@ -99,6 +100,8 @@ export function* frameSlices(
   if (!ctx) return;
 
   ctx.clearRect(0, 0, width, height);
+  const paper = bgColor && bgColor !== 'transparent' ? orderedPaper(layers) : undefined;
+  if (paper && bgColor?.startsWith('rgba(255,255,255,')) bgColor = null;
   if (bgColor) {
     ctx.fillStyle = bgColor;
     ctx.fillRect(0, 0, width, height);
@@ -137,7 +140,7 @@ export function* frameSlices(
       compositeOp: GlobalCompositeOperation
     ) => {
       const strokes = getEffectiveFrameStrokes(layer, frame);
-      if (strokes.length === 0) return false;
+      if (strokes.length === 0 && layer !== paper) return false;
       const previous = captureRaster && scratchOwner === captureRaster && captureRaster.eco === globalEcoMode
         ? captureRaster.strokes : undefined;
       if (!preview && !privateLayer) scratchOwner = undefined;
@@ -175,7 +178,7 @@ export function* frameSlices(
         targetCtx.rotate((kf.rotation * Math.PI) / 180);
         targetCtx.scale(kf.scale, kf.scale);
       }
-      targetCtx.drawImage(applyTonalCurve(layerCanvas,layer.effects?.curveMid,layer.effects?.curvePoints), -width / 2, -height / 2);
+      targetCtx.drawImage(applyTonalCurve(layer === paper ? onWhite(layerCanvas) : layerCanvas,layer.effects?.curveMid,layer.effects?.curvePoints), -width / 2, -height / 2);
       targetCtx.restore();
       return true;
     };

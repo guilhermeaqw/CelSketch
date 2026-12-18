@@ -130,6 +130,7 @@ export function usePointerMotion({
       !transformActive && !cropMode && ((altHeld && !isAltBlockedTool) || activeTool === 'eyedropper');
     if (
       !isDrawing &&
+      !gesture.draftStrokeRef.current &&
       !selection.freeLasso?.current &&
       !encloseActiveRef.current &&
       !eyedropperHover &&

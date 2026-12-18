@@ -1,3 +1,5 @@
+import { useState } from 'react';
+import { ProjectActivityDialog } from './ProjectActivityDialog';
 import { FileImage, Film, Play, X } from 'lucide-react';
 import type { useClientFolders } from './ClientFolders';
 import type { useWelcomeRecents } from './useWelcomeRecents';
@@ -6,7 +8,7 @@ import type { useRecentDrag } from './useRecentDrag';
 interface ProjectGridProps {
   library: Pick<ReturnType<typeof useClientFolders>, 'paths' | 'sortable' | 'recentOnly' | 'forget' | 'picker'>;
   recents: Omit<ReturnType<typeof useWelcomeRecents>, 'handleClearRecents' | 'rememberRecent' | 'moveRecent'>;
-  drag: Omit<ReturnType<typeof useRecentDrag>, 'didDragRef'>;
+  drag: ReturnType<typeof useRecentDrag>;
   busy?: boolean;
   handleOpenRecent: (filePath: string) => void;
 }
@@ -27,12 +29,19 @@ export function ProjectGrid({ library, recents, drag, busy, handleOpenRecent }: 
     recentProjects, recentThumbs, recentAnimData, hoveredPath, setHoveredPath,
     loadingHoverPath, hoverFrameIdx, handleRemoveRecent
   } = recents;
+  const [selected, select] = useState<string | null>(null);
   const { draggingIdx, dragOverIdx, cardRefs, startRecentDrag } = drag;
 
   return (
     <div className="studio-scroll">
       <div className="studio-grid">
         {library.paths.map((fp, idx) => {
+          const recent = recentProjects.includes(fp);
+          const activate = () => {
+            if (busy || drag.didDragRef.current) return;
+            if (recent) select(fp);
+            else handleOpenRecent(fp);
+          };
           const draggable = library.sortable && recentProjects[idx] === fp;
           const title = formatProjectTitle(fp);
           const folder = formatParentFolder(fp);
@@ -54,18 +63,16 @@ export function ProjectGrid({ library, recents, drag, busy, handleOpenRecent }: 
                 else cardRefs.current.delete(idx);
               }}
               onPointerDown={draggable ? (e) => startRecentDrag(idx, e) : undefined}
-              onClick={() => handleOpenRecent(fp)}
+              onClick={activate}
               onMouseEnter={() => setHoveredPath(fp)}
               onMouseLeave={() => setHoveredPath(null)}
-              title={fp + (draggable ? '\nClique para abrir • Arraste para reorganizar' : '\nClique para abrir')}
+              title={fp + (recent ? '\nVer atividade' : '\nClique para abrir') + (draggable ? ' • Arraste para reorganizar' : '')}
               className="studio-card"
               data-dragged={isBeingDragged}
               data-target={isDropTarget}
             >
-              <button className="studio-card-open" disabled={busy} aria-label={`Abrir ${title}`} onClick={e => {
-                e.stopPropagation();
-                handleOpenRecent(fp);
-              }} />
+              <button className="studio-card-open" disabled={busy} aria-label={recent ? `Ver atividade de ${title}` : `Abrir ${title}`}
+                aria-haspopup={recent ? 'dialog' : undefined} />
               <div className="studio-preview">
                 {activeSrc ? (
                   <img
@@ -130,11 +137,19 @@ export function ProjectGrid({ library, recents, drag, busy, handleOpenRecent }: 
               <div className="studio-caption">
                 <Film size={16} aria-hidden="true" />
                 <div><strong>{title}</strong>{folder && <small>{folder}</small>}</div>
+                {recent && <button className="recent-direct" disabled={busy} aria-label={`Abrir ${title}`}
+                  title="Abrir projeto" onPointerDown={event => event.stopPropagation()}
+                  onClick={event => {
+                    event.stopPropagation();
+                    handleOpenRecent(fp);
+                  }}>Abrir</button>}
               </div>
             </div>
           );
         })}
       </div>
+      {selected && <ProjectActivityDialog path={selected} title={formatProjectTitle(selected)}
+        busy={busy} close={() => select(null)} open={() => handleOpenRecent(selected)} />}
     </div>
   );
 }

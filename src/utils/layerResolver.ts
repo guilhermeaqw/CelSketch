@@ -89,7 +89,7 @@ export function pendingCrop(image: HTMLImageElement) {
   return pendingCrops.get(image);
 }
 
-export function getCachedImage(dataUrl: string, crop?: HTMLCanvasElement): HTMLImageElement {
+export function getCachedImage(dataUrl: string, crop?: HTMLCanvasElement, allowSingleLargeCrop = false): HTMLImageElement {
   for(const held of exportsInProgress){
     const cached=held.get(dataUrl);
     if(cached)return cached;
@@ -103,7 +103,9 @@ export function getCachedImage(dataUrl: string, crop?: HTMLCanvasElement): HTMLI
   }
   img = new Image();
   const bytes = crop ? crop.width * crop.height * 4 : 0;
-  if (crop && pendingBytes + bytes <= 16 * 1024 * 1024) {
+  // A full-resolution Liquify result can exceed the shared crop budget on its own.
+  const singleCrop = allowSingleLargeCrop && pendingBytes === 0;
+  if (crop && (singleCrop || pendingBytes + bytes <= 16 * 1024 * 1024)) {
     const image = img;
     pendingCrops.set(image, crop);
     pendingBytes += bytes;
