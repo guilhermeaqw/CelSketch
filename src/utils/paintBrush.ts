@@ -3,12 +3,12 @@ import { isSmudge } from './brushCatalog';
 import { sizePressure, inkPressure, ribbonInk } from './pressureInk';
 import { smudgeRegion } from './smudgeRegion';
 import { Stroke } from '../types/harmony';
-import { getBinaryCircleStamp, getProceduralTip, hash2d, renderVariableWidthRibbon, resampleByDistance, smoothPoints, subdivideCurve } from './brushGeometry';
+import { getBinaryCircleStamp, getProceduralTip, hash2d, renderVariableWidthRibbon, resampleByDistance } from './brushGeometry';
 import { sketchPaperImg, getSketchScratch, getTintedSutTip } from './brushSurfaces';
 import { globalEcoMode } from './renderQuality';
 import { paintCommittedDabs } from './paintCommittedDabs';
 import { strokeCurve } from './strokeCurve';
-import { kuroPreview } from './kuroPreview';
+import { liveBrushPreview } from './kuroPreview';
 import { paintOpacityPen } from './opacityPen';
 
 export function paintBrush(ctx:CanvasRenderingContext2D,stroke:Stroke,activeColor:string,opacityMultiplier:number,exactPath:boolean,liveInk:boolean) {
@@ -57,11 +57,8 @@ if(!pts.length)return;
     }
 
     const smoothing = stroke.smoothing ?? 35;
-    const preview = liveInk && !exactPath && preset === 'node_kuro' && stroke.pressureMapping
-      ? kuroPreview(stroke, smoothing) : undefined;
-    const curvePts = preview?.points ?? (exactPath ? pts : liveInk
-      ? subdivideCurve(smoothPoints(pts, smoothing))
-      : strokeCurve(pts, smoothing));
+    const preview = liveInk && !exactPath ? liveBrushPreview(stroke, smoothing) : undefined;
+    const curvePts = exactPath ? pts : preview?.points ?? strokeCurve(pts, smoothing);
 
     const calcRadius = (pressure: number, _idx: number, _total: number, point=curvePts[_idx]) => {
       // Uniform single size when pen pressure is disabled (minRatio >= 0.99)
@@ -77,8 +74,8 @@ if(!pts.length)return;
 
     if (stroke.pressureMapping && ['sai_pen','sai_inkpen','node_sumi','node_kuro'].includes(preset)) {
       ribbonInk(ctx,curvePts,stroke.size,tipColor,stroke.pressureMapping,liveInk);
-      const radius = preview ? preview.cacheRadius(calcRadius) : calcRadius;
-      renderVariableWidthRibbon(ctx,curvePts,radius, undefined, stroke.smoothEdges);
+      const radius = preview?.cacheRadius?.(calcRadius) ?? calcRadius;
+      renderVariableWidthRibbon(ctx,curvePts,radius, undefined, stroke.smoothEdges, liveInk);
       return;
     }
     if (preset === 'csp_sketch') {
@@ -149,7 +146,7 @@ if(!pts.length)return;
           ctx.drawImage(scratch.canvas, 0, 0, bw, bh, bx, by, bw, bh);
         }
       } else {
-        renderVariableWidthRibbon(ctx, curvePts, calcRadius, undefined, stroke.smoothEdges);
+        renderVariableWidthRibbon(ctx, curvePts, calcRadius, undefined, stroke.smoothEdges, liveInk);
       }
     } else if (preset === 'sai_airbrush') {
       // Distance-resampled Gaussian Feathered Airbrush / Soft Eraser
@@ -285,13 +282,13 @@ if(!pts.length)return;
           sctx.translate(-bx, -by);
           sctx.fillStyle = tipColor;
           sctx.globalAlpha = 1;
-          renderVariableWidthRibbon(sctx, curvePts, calcRadius, undefined, stroke.smoothEdges);
+          renderVariableWidthRibbon(sctx, curvePts, calcRadius, undefined, stroke.smoothEdges, liveInk);
           sctx.restore();
           ctx.globalAlpha = baseOp;
           ctx.drawImage(scratch.canvas, 0, 0, bw, bh, bx, by, bw, bh);
           return;
         }
       }
-      renderVariableWidthRibbon(ctx, curvePts, calcRadius, undefined, stroke.smoothEdges);
+      renderVariableWidthRibbon(ctx, curvePts, calcRadius, undefined, stroke.smoothEdges, liveInk);
     }
 }

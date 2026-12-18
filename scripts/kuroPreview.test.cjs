@@ -8,7 +8,7 @@ require.extensions['.ts'] = (mod, file) => {
   const source = readFileSync(file, 'utf8');
   mod._compile(transformSync(source, { loader: 'ts', format: 'cjs' }).code, file);
 };
-const { kuroPreview } = require('../src/utils/kuroPreview.ts');
+const { kuroPreview, liveBrushPreview } = require('../src/utils/kuroPreview.ts');
 const { smoothPoints, subdivideCurve } = require('../src/utils/brushGeometry.ts');
 const { sizePressure } = require('../src/utils/pressureInk.ts');
 const { dryGraph } = require('../src/utils/dryBrushes.ts');
@@ -135,4 +135,25 @@ test('long Kuro only smooths the affected tail after spacing', t => {
       assert.deepEqual(kuroPreview(stroke, strength).points, subdivideCurve(smoothPoints(points, strength)));
     }
   }
+});
+
+test('live brushes share stable geometry but only mapped Kuro gets cached widths', () => {
+  const points = Array.from({ length: 512 }, (_, i) => point(i));
+  const stroke = { points, size: 12, preset: 'node_kuro', pressureMapping: { sizeCode: [] } };
+  let last = liveBrushPreview(stroke, 75);
+  assert.equal(typeof last.cacheRadius, 'function');
+  for (const preset of ['sai_pen', 'sai_inkpen', 'node_sumi', 'node_kuro']) {
+    stroke.preset = preset;
+    if (preset === 'node_kuro') delete stroke.pressureMapping;
+    points.push(point(points.length));
+    const next = liveBrushPreview(stroke, 75);
+    assert.equal(next.cacheRadius, undefined);
+    assert.equal(next.points[100], last.points[100]);
+    assert.deepEqual(next.points, subdivideCurve(smoothPoints(points, 75)));
+    last = next;
+  }
+  points[1].elapsedMs++;
+  points[3].pressure = .81;
+  points.splice(-8);
+  assert.deepEqual(liveBrushPreview(stroke, 75).points, subdivideCurve(smoothPoints(points, 75)));
 });

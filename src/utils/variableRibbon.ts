@@ -5,7 +5,7 @@ import type { Point } from '../types/harmony';
  * Guaranteed 100% C1-tangent-continuous, ZERO concave notches, ZERO pinched bulbs, ZERO hairpin bowties!
  */
 export function fillTwoCircleCapsule(
-  ctx: CanvasRenderingContext2D,
+  ctx: CanvasRenderingContext2D | Path2D,
   x0: number,
   y0: number,
   r0: number,
@@ -19,17 +19,17 @@ export function fillTwoCircleCapsule(
   const d = Math.hypot(dx, dy);
 
   if (d <= 0.001 || d + r1 <= r0) {
-    if (!batch) ctx.beginPath();
+    if (!batch && 'beginPath' in ctx) ctx.beginPath();
     ctx.moveTo(x0+r0,y0);
     ctx.arc(x0, y0, r0, 0, Math.PI * 2);
-    if (!batch) ctx.fill();
+    if (!batch && 'fill' in ctx) ctx.fill();
     return;
   }
   if (d + r0 <= r1) {
-    if (!batch) ctx.beginPath();
+    if (!batch && 'beginPath' in ctx) ctx.beginPath();
     ctx.moveTo(x1+r1,y1);
     ctx.arc(x1, y1, r1, 0, Math.PI * 2);
-    if (!batch) ctx.fill();
+    if (!batch && 'fill' in ctx) ctx.fill();
     return;
   }
 
@@ -39,12 +39,12 @@ export function fillTwoCircleCapsule(
 
   // In Y-down Canvas 2D: clockwise (false) from (alpha+phi) to (alpha-phi) sweeps outward around c0,
   // and clockwise (false) from (alpha-phi) to (alpha+phi) sweeps outward around c1!
-  if (!batch) ctx.beginPath();
+  if (!batch && 'beginPath' in ctx) ctx.beginPath();
   ctx.moveTo(x0+r0*Math.cos(alpha+phi),y0+r0*Math.sin(alpha+phi));
   ctx.arc(x0, y0, r0, alpha + phi, alpha - phi, false);
   ctx.arc(x1, y1, r1, alpha - phi, alpha + phi, false);
   ctx.closePath();
-  if (!batch) ctx.fill();
+  if (!batch && 'fill' in ctx) ctx.fill();
 }
 
 /**
@@ -58,7 +58,7 @@ export function renderVariableWidthRibbon(
   ctx: CanvasRenderingContext2D,
   rawPts: Point[],
   calcRadius: (p: number, idx: number, total: number) => number,
-  chiselAngleRad?: number, batch = false
+  chiselAngleRad?: number, batch = false, live = false
 ) {
   if (rawPts.length === 0) return;
 
@@ -105,13 +105,57 @@ export function renderVariableWidthRibbon(
 
   // Compute radii along the stroke and render exact C1-smooth convex 2-circle capsules
   const n = pts.length;
+  if (batch && live && n >= 64 && n <= 32768 && typeof Path2D !== 'undefined') {
+    paintLivePath(ctx, pts, calcRadius);
+    return;
+  }
   // Keep Float32 precision without allocating a radius buffer for each preview.
   let radius = Math.fround(calcRadius(pts[0].pressure ?? 1, 0, n));
-  if (batch) ctx.beginPath();
+  // Build large uncached paths outside the transformed context as well.
+  const direct = batch && n >= 1024 && typeof Path2D !== 'undefined' ? new Path2D() : undefined;
+  if (batch && !direct) ctx.beginPath();
   for (let i = 1; i < n; i++) {
     const next = Math.fround(calcRadius(pts[i].pressure ?? 1, i, n));
-    fillTwoCircleCapsule(ctx, pts[i - 1].x, pts[i - 1].y, radius, pts[i].x, pts[i].y, next, batch);
+    fillTwoCircleCapsule(direct ?? ctx, pts[i - 1].x, pts[i - 1].y, radius, pts[i].x, pts[i].y, next, batch);
     radius = next;
   }
-  if (batch) ctx.fill();
+  if (direct) ctx.fill(direct);
+  else if (batch) ctx.fill();
+}
+
+// One bounded checkpoint across previews. Validate real coordinates and nib
+// radii, since smoothing, pressure programs and deduplication can change them.
+// Keep the tail outside the checkpoint so a moving tip never freezes in place.
+let checkpoint: { path:Path2D; length:number; values:Float64Array } | undefined;
+
+function paintLivePath(ctx:CanvasRenderingContext2D, pts:Point[],
+  radiusAt:(pressure:number,index:number,total:number)=>number) {
+  const n=pts.length;
+  const old=checkpoint;
+  checkpoint=undefined;
+  const values=old && old.values.length>=n*3 ? old.values :
+    new Float64Array(3 * 2 ** Math.ceil(Math.log2(n)));
+  let reusable=!!old && old.length<=n;
+  for(let i=0;i<n;i++){
+    const pt=pts[i], offset=i*3;
+    const r=Math.fround(radiusAt(pt.pressure??1,i,n));
+    if(reusable && i<old!.length &&
+      (old!.values[offset]!==pt.x || old!.values[offset+1]!==pt.y || old!.values[offset+2]!==r)) reusable=false;
+    values[offset]=pt.x;
+    values[offset+1]=pt.y;
+    values[offset+2]=r;
+  }
+  const path=reusable ? old!.path : new Path2D();
+  let end=reusable ? old!.length : 1;
+  function extend(to:number) {
+    for(;end<to;end++){
+      const j=end*3;
+      fillTwoCircleCapsule(path,values[j-3],values[j-2],values[j-1],
+        values[j],values[j+1],values[j+2],true);
+    }
+  }
+  extend(Math.floor((n-16)/64)*64 || 1);
+  checkpoint={path:new Path2D(path),length:end,values};
+  extend(n);
+  ctx.fill(path);
 }

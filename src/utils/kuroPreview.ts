@@ -26,6 +26,14 @@ function same(a: Point, b: Point) {
   return a.x === b.x && a.y === b.y && a.pressure === b.pressure && a.elapsedMs === b.elapsedMs;
 }
 
+// All live brushes share geometry. Only Kuro can reuse its radius function:
+// other presets can use different pressure exponents with the same size code.
+export function liveBrushPreview(stroke: Stroke, smoothing: number) {
+  const preview = kuroPreview(stroke, smoothing);
+  return stroke.preset === 'node_kuro' && stroke.pressureMapping
+    ? preview : { points: preview.points, cacheRadius: undefined };
+}
+
 export function kuroPreview(stroke: Stroke, smoothing: number) {
   const spaced = spaceControls(stroke.points, smoothing);
   const old = previous;

@@ -74,7 +74,7 @@ function compare(sources){
         ctx.clearRect(0,0,1000,600);
         ctx.save();
         modules[name].ribbonInk(ctx,subset,size,'#285596',mapping,true);
-        renderVariableWidthRibbon(ctx,subset,p=>size*(.1+.4*p),undefined,true);
+        renderVariableWidthRibbon(ctx,subset,p=>size*(.1+.4*p),undefined,true,name==='current');
         ctx.restore();
         return ctx.getImageData(0,0,1000,600).data;
       }

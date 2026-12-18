@@ -52,10 +52,10 @@ export function ribbonInk(ctx:CanvasRenderingContext2D,points:Point[],size:numbe
     ? previous.seed===(mapping.seed??0)
     : previous.low===mapping.opacity[0] && previous.high===mapping.opacity[1] &&
       previous.linear===(mapping.opacity===linear));
-  // The last point is always forced into the path. Reconsider it on append.
+  // A forced endpoint needs rechecking only when it becomes interior.
   let prefix=live && previous && sameMapping &&
     first.x===segments[0] && first.y===segments[1] && (first.pressure??1)===samples[2]
-    ? Math.min(points.length-1,previous.count-1,samples.length/6) : 0;
+    ? Math.min(points.length,previous.count,samples.length/6) : 0;
   const checkSpacing=previous?.stepSquared!==stepSquared;
   let x=first.x,y=first.y,right=x,bottom=y;
   for(let i=1;i<points.length;i++){
@@ -66,9 +66,9 @@ export function ribbonInk(ctx:CanvasRenderingContext2D,points:Point[],size:numbe
          (code && (p.elapsedMs??0)!==samples[j+3]))prefix=i;
       // A changing preview step only invalidates the prefix at the first
       // changed selection. Earlier decisions still identify the same anchor.
-      else if(checkSpacing){
+      else if(i<points.length-1 ? checkSpacing || i===previous!.count-1 : samples[j+4]!==i){
         const anchor=points[i===1?0:samples[j-2]];
-        if(skipSample(anchor,p,stepSquared)!==(samples[j+4]!==i))prefix=i;
+        if((i<points.length-1 && skipSample(anchor,p,stepSquared))!==(samples[j+4]!==i))prefix=i;
       }
     }
     x=Math.min(x,p.x);y=Math.min(y,p.y);right=Math.max(right,p.x);bottom=Math.max(bottom,p.y);
@@ -104,11 +104,13 @@ export function ribbonInk(ctx:CanvasRenderingContext2D,points:Point[],size:numbe
   c.lineWidth=pad*2;
   c.strokeStyle=color;
   c.lineCap='round';
-  if(!reuse)prefix=0;
+
   const last=(prefix-1)*6;
   let selected=prefix>1?samples[last+4]:0;
   let a=points[selected];
   let offset=prefix>1?samples[last+5]:3;
+  // A new texture transform invalidates pixels but preserves sampled alpha.
+  if(!reuse)replayPrefix(c,offset);
   let matching=!!reuse;
   if(live){
     segments[0]=first.x;segments[1]=first.y;
@@ -159,6 +161,12 @@ function paintSegment(c:CanvasRenderingContext2D,x:number,y:number,u:number,v:nu
   c.globalAlpha=alpha;c.stroke();
 }
 
+function replayPrefix(c:CanvasRenderingContext2D,end:number){
+  for(let i=3;i<end;i+=3){
+    paintSegment(c,segments[i-3],segments[i-2],segments[i],segments[i+1],segments[i+2]);
+  }
+}
+
 // Erase the obsolete tail on whole texture pixels, then repair any earlier
 // segments it crossed before painting the new suffix in the original order.
 let patch:CanvasRenderingContext2D|undefined;
@@ -181,9 +189,7 @@ function restorePrefix(c:CanvasRenderingContext2D,start:number,end:number,x:numb
     c.setTransform(1,0,0,1,0,0);
     c.clearRect(0,0,c.canvas.width,c.canvas.height);
     c.setTransform(scale,0,0,scale,-x*scale,-y*scale);
-    for(let i=3;i<start;i+=3){
-      paintSegment(c,segments[i-3],segments[i-2],segments[i],segments[i+1],segments[i+2]);
-    }
+    replayPrefix(c,start);
     return;
   }
   if(!patch){

@@ -25,10 +25,10 @@ function render(n, live = true) {
   return [evaluations, strokes];
 }
 // Alternating pressure selects every point, even when the preview step changes.
-// Only the previously forced endpoint and the new point need evaluation.
+// Only the new point needs evaluation when the old endpoint remains selected.
 for (const n of [150, 1200, 4095]) {
   render(n);
-  assert.deepEqual(render(n + 1), [2, 2]);
+  assert.deepEqual(render(n + 1), [1, 2]);
 }
 assert.deepEqual(render(4097, false), [4096, 8192]);
 assert.deepEqual(render(1200), [1199, 2398]);
