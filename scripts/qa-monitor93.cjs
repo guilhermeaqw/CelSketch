@@ -22,6 +22,7 @@ async function exercise(){
   await wait('.perf-monitor [role=status]');
   if(!panel.querySelector('.perf-summary')?.innerText.includes('Pausas') ||
      !panel.querySelector('.perf-scene')?.innerText.includes('camadas'))throw Error('Missing diagnostic summary');
+  if(!panel.querySelector('[data-tiles]')?.textContent.includes('Tiles em cache'))throw Error('Missing tile counters');
   if(panel.querySelectorAll('output').length!==5)throw Error('Missing live metrics');
   toggle();
   await sleep(150);

@@ -52,6 +52,14 @@ export class TileProjection {
     return context;
   }
   private invalid = false;
+
+  diagnostics() {
+    if (!this.output || this.invalid) return;
+    let bytes = 0;
+    for (const tile of this.bases.values()) bytes += tile.width * tile.height * 4;
+    return { cached: this.bases.size, bytes, total: this.grid.count,
+      size: this.grid.size, updated: this.stats.tiles, strokes: this.stats.strokes };
+  }
   stats = { tiles: 0, strokes: 0, references: 0 };
   private invalidate = () => { this.invalid = true; };
   // Exclusive, exact-size RGBA target. First use and recovery reset pixels and state.

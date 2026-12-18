@@ -16,6 +16,12 @@ if (typeof window !== 'undefined') {
     .catch(error => console.warn('Tile projection unavailable', error));
 }
 
+let active: WeakRef<TileProjection> | undefined;
+
+export function readBackdropTiles() {
+  return active?.deref()?.diagnostics();
+}
+
 export class TileBackdrop {
   private projection?: TileProjection;
 
@@ -59,6 +65,7 @@ export class TileBackdrop {
       this.projection ??= new Engine(width, height, large ? 256 : 128, output);
       const source = this.projection.update(layers.slice(1), frame);
       if (!source) return this.clear();
+      if (active?.deref() !== this.projection) active = new WeakRef(this.projection);
       // Never lend mutable projection pixels or append a layer into its output.
       if (source !== ctx.canvas) ctx.drawImage(source, 0, 0);
       if (!source.getContext('2d')?.isContextLost()) return true;

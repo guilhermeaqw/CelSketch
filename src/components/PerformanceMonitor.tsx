@@ -1,3 +1,4 @@
+import { readBackdropTiles } from './canvas/tileBackdrop';
 import { useHarmonyStore } from '../store/useHarmonyStore';
 import { observeStage } from '../utils/stageMeter';
 import { useEffect, useRef, useState } from 'react';
@@ -79,6 +80,11 @@ function Monitor({ close }: { close:()=>void }) {
       const log=window.harmonyAPI?.logEvent;
       if (hot) log?.('stage:'+hot.step.normalize('NFD').replace(/[^a-zA-Z]/g,''),hot.peak);
       log?.('frame:gap',worst);
+      if (worst >= 50) {
+        const tiles = readBackdropTiles();
+        log?.('tiles:cached', tiles?.cached ?? -1);
+        if (tiles) log?.('tiles:updated', tiles.updated);
+      }
       if (count) log?.('frame:pauses',count);
       pending = true;
       Promise.resolve(window.harmonyAPI?.monitorSample?.()).catch(()=>undefined).then(data => {
@@ -100,6 +106,7 @@ function Monitor({ close }: { close:()=>void }) {
       cancelAnimationFrame(request);
     };
   }, []);
+  const tiles = readBackdropTiles();
   const sample = samples[samples.length-1];
   const stalls=samples.reduce((sum,s)=>sum+s.pauses,0);
   const slowest=Math.max(0,...samples.map(s=>s.gap));
@@ -143,6 +150,12 @@ function Monitor({ close }: { close:()=>void }) {
       </small>
       <small title="Maior tempo de uma chamada de desenho na CPU. A espera pela GPU fica fora da medição.">
         {peak ? <>Etapa mais lenta <b>{peak.step} · {peak.peak.toFixed(1).replace('.',',')} ms</b></> : 'Desenhe para medir as etapas da cena'}
+      </small>
+      <small data-tiles title="Composição de fundo. Memória estimada dos pixels em cache, sem incluir a imagem final.">
+        Tiles em cache <b>{tiles?.cached ?? 0}</b>
+        {tiles ? <> · {(tiles.bytes/1048576).toFixed(2).replace('.',',')} MiB · {tiles.size} px<br/>
+          Última atualização <b>{tiles.updated} de {tiles.total}</b> tiles · {tiles.strokes} desenhos de traço</>
+          : ' · Sem projeção por tiles'}
       </small>
       <small>Pico do editor <b>{memoryPeak?memoryPeak+' MiB':'—'}</b>
         {sample.available!=null && <> · RAM livre <b>{(sample.available/1024).toFixed(1).replace('.',',')} GiB</b></>}

@@ -41,6 +41,8 @@ function exercise({ TileProjection, renderFrameToCanvas, fixture }) {
       if (mismatch !== -1) throw Error('RGBA mismatch at byte ' + mismatch);
       const tiles = [...engine.bases.values()];
       const bytes = tiles.reduce((n, c) => n + 4 * c.width * c.height, 0);
+      const info = engine.diagnostics();
+      if (info.cached !== tiles.length || info.bytes !== bytes || info.updated > info.total) throw Error('Tile counters mismatch');
       peak = Math.max(peak, bytes);
       if (bytes > 2 * 1024 ** 2) throw Error('Cache bytes: ' + bytes);
       if (upper === solid && !tiles.length && !peak) throw Error('Cache never populated');
@@ -68,6 +70,7 @@ function exercise({ TileProjection, renderFrameToCanvas, fixture }) {
     return [{ name, error: error.stack }];
   } finally {
     engine.dispose();
+    if (engine.diagnostics()) throw Error('Stale counters');
     oracle.width = 0;
   }
 }
