@@ -26,7 +26,7 @@ export function layerPresentation(
     compositeOp: GlobalCompositeOperation, asMask: boolean, isCurrent: boolean, viewKey?: string
   ) {
     const effOpacity = getLayerEffectiveOpacity(layer, layers, currentFrame, kf.opacity);
-    if (layer.id === scene.orderedPaperId) sourceCanvas = onWhite(sourceCanvas);
+    if (scene.orderedPaperId && layer.id === scene.orderedPaperId) sourceCanvas = onWhite(sourceCanvas);
     sourceCanvas = applyTonalCurve(sourceCanvas, layer.effects?.curveMid, layer.effects?.curvePoints);
     const lightTableDim = !snapshot && !asMask && lightTable && !isCurrent ? 0.3 : 1;
 
