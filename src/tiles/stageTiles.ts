@@ -5,8 +5,8 @@ import { liveBounds } from './eligibility';
 
 // Local blends, groups and clipping masks may depend on any layer below,
 // but only on the same pixels. Spatial effects require a full repaint.
-export function localStack(layers: DrawingLayer[]) {
-  return layers.every(l => (!l.adjustment || (l.adjustment === true && l.type === "drawing")) && !l.effects?.blur && !l.effects?.glow &&
+export function localStack(layers: DrawingLayer[], live = false) {
+  return layers.every(l => (!l.adjustment || (l.adjustment === true && l.type === 'drawing' && (live || !l.postProcess?.enabled))) && !l.effects?.blur && !l.effects?.glow &&
     !l.effects?.dropShadow && !l.cameraEffects?.length &&
     (!l.keyframes || !Object.keys(l.keyframes).length));
 }

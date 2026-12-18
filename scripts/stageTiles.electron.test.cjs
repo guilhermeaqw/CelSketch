@@ -22,8 +22,9 @@ function compare({StageTiles,localStack,renderStroke}) {
   if(localStack([{adjustment:{} }]) || localStack([{effects:{glow:4}}]) || !localStack([{clippingMask:true}]))
     throw Error('stack locality');
   const adjustment={type:'drawing',adjustment:true};
-  if (!localStack([{...adjustment,effects:{curveMid:160}}, {...adjustment,postProcess:{enabled:true}}]) ||
-      localStack([{...adjustment,effects:{blur:5}}])) throw Error('adjustment locality');
+  if (!localStack([{...adjustment,effects:{curveMid:160}}, {...adjustment,postProcess:{enabled:true}}], true) ||
+      localStack([{...adjustment,postProcess:{enabled:true,motionBlur:8}}]) ||
+      localStack([{...adjustment,effects:{blur:5}}], true)) throw Error('adjustment locality');
   for(const preset of ['sai_pen','node_sumi','sai_inkpen','sai_binary','sai_airbrush','sai_pencil','node_mina','node_trama','sai_marker','sai_water','sai_brush','sketch_graphite','csp_line']) for(const scale of [.41,1,1.73]){
     const before = regions;
     const stroke={tool:'brush',preset,size:21,color:'#c04028',opacity:.7,points:[]};

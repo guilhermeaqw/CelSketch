@@ -8,17 +8,17 @@ import {applyTonalCurve} from './tonalCurve';
 let stack:HTMLCanvasElement|undefined;
 let maskCanvas:HTMLCanvasElement|undefined;
 let filtered:HTMLCanvasElement|undefined;
-function prepare(canvas:HTMLCanvasElement,w:number,h:number){
+function prepare(canvas:HTMLCanvasElement,w:number,h:number, deferClear=false){
   if(canvas.width!==w)canvas.width=w;
   if(canvas.height!==h)canvas.height=h;
   const ctx=canvas.getContext('2d')!;
-  ctx.clearRect(0,0,w,h);
+  if (!deferClear) ctx.clearRect(0,0,w,h);
   return ctx;
 }
-export function beginAdjustmentStack(target:CanvasRenderingContext2D,layers:DrawingLayer[],w:number,h:number, owner?:{current:HTMLCanvasElement|null}){
+export function beginAdjustmentStack(target:CanvasRenderingContext2D,layers:DrawingLayer[],w:number,h:number, owner?:{current:HTMLCanvasElement|null}, deferClear=false){
   if(!layers.some(l=>l.adjustment&&l.visible&&!l.clippingMask))return target;
-  if (owner) return prepare(owner.current ??= document.createElement('canvas'), w, h);
-  return prepare(stack??=document.createElement('canvas'),w,h);
+  if (owner) return prepare(owner.current ??= document.createElement('canvas'), w, h, deferClear);
+  return prepare(stack??=document.createElement('canvas'),w,h,deferClear);
 }
 
 export function applyScaledPost(canvas: HTMLCanvasElement, pp?: PostProcessSettings | null, scale = 1) {

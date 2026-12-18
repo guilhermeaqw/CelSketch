@@ -186,7 +186,7 @@ export function useStagePaint({
       !scene.cameraViewMode && !scene.isPlaying && !gesture.isPanning && !transformState.transformActive &&
       !scene.hsvPreview && !scene.levelsPreview && !scene.blurPreview &&
       scene.symmetryMode === 'none' && !selection.lassoClosed && !selection.lassoPoints.length &&
-      !ruler.ellipseRuler.guide && !studyView.study && !scene.lightTable && localStack(ordered);
+      !ruler.ellipseRuler.guide && !studyView.study && !scene.lightTable && localStack(ordered, true);
     const drawScene = (snapshot?: (canvas: HTMLCanvasElement) => void, layerSwitch = false) => {
       // An incomplete paint must never certify the canvas for another switch.
       const previous = displayed.current;

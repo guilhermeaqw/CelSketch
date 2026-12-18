@@ -161,16 +161,20 @@ export function paintStageScene(
       stageCtx.restore();
     }
     const destination = stageCtx;
+    const region = draftStroke && !useOffscreenStage && !viewport ? adjustmentClip : undefined;
     if (adjustments) {
       const owned = !useOffscreenStage && !viewport && !scene.cameraViewMode &&
         !hasActivePostProcess(scene.postProcess) && hasPostLayer(scene.layers);
       stageCtx = beginAdjustmentStack(destination, scene.layers, canvasWidth, canvasHeight,
-        owned ? surfaces.postProcessCanvasRef : undefined);
+        owned ? surfaces.postProcessCanvasRef : undefined, !!region);
     }
-    const clippedStack = adjustmentClip && stageCtx !== destination && draftStroke && !useOffscreenStage && !viewport;
+    const clippedStack = stageCtx !== destination && region;
     if (clippedStack) stageCtx.save();
     try {
-      if (clippedStack && adjustmentClip) stageCtx.clip(adjustmentClip);
+      if (clippedStack) {
+        stageCtx.clip(clippedStack);
+        stageCtx.clearRect(0,0,canvasWidth,canvasHeight);
+      }
       const drawRawLayer = createLayerPainter(
         { scene, bucket, gesture, transformState, surfaces, selection },
         {
@@ -235,10 +239,7 @@ export function paintStageScene(
           nativeBands || !!draftStroke || transformState.transformActive || ordered.length > capacity,
           scene.isEcoMode,
           [
-            canvasWidth,
-            canvasHeight,
-            worldWidth,
-            worldHeight,
+            canvasWidth, canvasHeight, worldWidth, worldHeight,
             scene.currentFrame,
             surfaces.imageTick,
             soloActive,

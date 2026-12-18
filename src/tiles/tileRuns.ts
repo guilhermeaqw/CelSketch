@@ -67,24 +67,34 @@ export class TileRuns {
     return this.used>0;
   }
 
-  // Project screen tiles back onto the adjustment buffer. Include a sampling
-  // margin so downscaled edges never sample transparent scratch pixels.
-  documentClip({a,d,e,f,b,c}:DOMMatrix) {
-    if (b || c || !(a>=0.5 && d>=0.5)) return;
+  // Adjacent equal runs form a single rectangle. A rectangular clip avoids
+  // rasterizing a complex mask for every layer in the stack.
+  private path(a=1,d=1,e=0,f=0,pad=0) {
     const path=new Path2D();
-    for (const [y,row] of this.rows) {
-      const x0=Math.floor((row.left*64-e)/a)-4;
-      const y0=Math.floor((y*64-f)/d)-4;
-      path.rect(x0,y0,Math.ceil((row.right*64-e)/a)+4-x0,Math.ceil(((y+1)*64-f)/d)+4-y0);
+    for(const [y,row] of this.rows) {
+      const matches=(i:number)=>{
+        const other=this.rows.get(i);
+        return other?.left===row.left && other.right===row.right;
+      };
+      if(matches(y-1)) continue;
+      let end=y+1;
+      while(matches(end)) end++;
+      const x0=Math.floor((row.left*64-e)/a)-pad;
+      const y0=Math.floor((y*64-f)/d)-pad;
+      path.rect(x0,y0,Math.ceil((row.right*64-e)/a)+pad-x0,Math.ceil((end*64-f)/d)+pad-y0);
     }
     return path;
   }
 
+  // Include a sampling margin when projecting screen tiles onto the document.
+  documentClip({a,d,e,f,b,c}:DOMMatrix) {
+    if (b || c || !(a>=0.5 && d>=0.5)) return;
+    return this.path(a,d,e,f,4);
+  }
+
   clip(ctx:CanvasRenderingContext2D) {
-    const path=new Path2D();
-    for(const [y,row] of this.rows)path.rect(row.left*64,y*64,(row.right-row.left)*64,64);
     ctx.resetTransform();
-    ctx.clip(path);
+    ctx.clip(this.path());
     markClip(this.rows,this.used);
   }
 }
