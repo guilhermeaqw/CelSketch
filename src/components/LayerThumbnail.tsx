@@ -109,7 +109,7 @@ function DrawingThumbnail({ layer }: { layer: DrawingLayer }) {
     }
     const paint = () => {
       request = null;
-      if ((window as Window & { __celsketchDrawing?: boolean }).__celsketchDrawing) {
+      if ((globalThis as { __celsketchDrawing?: boolean }).__celsketchDrawing) {
         deferred = window.setTimeout(() => { deferred = undefined; schedule(); }, 100);
         return;
       }
