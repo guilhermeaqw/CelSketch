@@ -1,0 +1,46 @@
+name: Windows build and performance checks
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      QA_FOREGROUND: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run audit:modules
+      - run: npm run dist:win
+      - name: Exercise the packaged editor
+        shell: pwsh
+        run: |
+          $env:QA_APP_ROOT = (Resolve-Path release-celsketch/win-unpacked/resources/app.asar).Path
+          node scripts/qa-blur91.cjs
+          if ($LASTEXITCODE) { exit 1 }
+          node scripts/qa-pen-latency86.cjs --layers=502 --post --post-layer --masks --navigator --rounds=3 | Tee-Object -FilePath pen.log
+          if ($LASTEXITCODE) { exit 1 }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CelSketch-Windows-${{ github.sha }}
+          retention-days: 7
+          if-no-files-found: error
+          path: |
+            release-celsketch/*.exe
+            release-celsketch/win-unpacked/resources/app.asar
+            pen.log
