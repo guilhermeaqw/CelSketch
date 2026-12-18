@@ -99,12 +99,15 @@ module.exports = async function checkDrawing(sleep) {
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'j', bubbles: true }));
     await sleep(60);
     stageCanvas.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: cx, clientY: cy, buttons: 1, pointerId: 2, pointerType: 'mouse' }));
-    stageCanvas.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: cx, clientY: cy - 30, buttons: 1, pointerId: 2, pointerType: 'mouse' }));
-    stageCanvas.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: cx, clientY: cy - 60, buttons: 1, pointerId: 2, pointerType: 'mouse' }));
+    // Keep each displacement within the brush footprint at low viewport scales.
+    for (let dy = 2; dy <= 60; dy += 2) {
+      stageCanvas.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: cx, clientY: cy - dy, buttons: 1, pointerId: 2, pointerType: 'mouse' }));
+    }
     stageCanvas.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, clientX: cx, clientY: cy - 60, buttons: 0, pointerId: 2, pointerType: 'mouse' }));
-    await sleep(160);
-    const afterUrl = stageCanvas.toDataURL();
-    liquifyWorked = beforeUrl !== afterUrl;
+    for (let attempt = 0; attempt < 10 && !liquifyWorked; attempt++) {
+      await sleep(160);
+      liquifyWorked = beforeUrl !== stageCanvas.toDataURL();
+    }
   }
 
   // v1.7.2: Comprehensive real-world Smart Fill tests:
