@@ -2,7 +2,7 @@ import { stageFeatures } from './stageFeatures';
 import { startPaint, finishPaint } from '../../tiles/paintStats';
 import { stageMeter } from '../../utils/stageMeter';
 import { StageTiles, localStack } from '../../tiles/stageTiles';
-import { artworkLayers } from '../../store/layerPresentation';
+import { artworkLayers, pixelRevision } from '../../store/layerPresentation';
 import { separateSelection } from './SelectionOutline';
 import { paintWithPostProjection } from './postProjection';
 import { hasNeighborInk } from './onionFrames';
@@ -111,7 +111,7 @@ export function useStagePaint({
     surfaces.canvasRecoveryKey,
     scene.canvasWidth,
     scene.canvasHeight,
-    scene.layers,
+    pixelRevision(scene.layers),
     scene.activeSceneId,
     scene.currentFrame,
     scene.isPlaying,
@@ -292,5 +292,5 @@ export function useStagePaint({
       window.addEventListener('celsketch:export-view', exportView);
       return () => window.removeEventListener('celsketch:export-view', exportView);
     }
-  }, [revision, scene.activeTool, scene.activeLayerId, hasOnion]);
+  }, [revision, scene.layers, scene.activeTool, scene.activeLayerId, hasOnion]);
 }

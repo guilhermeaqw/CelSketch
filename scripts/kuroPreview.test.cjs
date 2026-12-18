@@ -137,7 +137,7 @@ test('long Kuro only smooths the affected tail after spacing', t => {
   }
 });
 
-test('live brushes share stable geometry but only mapped Kuro gets cached widths', () => {
+test('live brushes share stable geometry without sharing cached widths between presets', () => {
   const points = Array.from({ length: 512 }, (_, i) => point(i));
   const stroke = { points, size: 12, preset: 'node_kuro', pressureMapping: { sizeCode: [] } };
   let last = liveBrushPreview(stroke, 75);
@@ -147,7 +147,14 @@ test('live brushes share stable geometry but only mapped Kuro gets cached widths
     if (preset === 'node_kuro') delete stroke.pressureMapping;
     points.push(point(points.length));
     const next = liveBrushPreview(stroke, 75);
-    assert.equal(next.cacheRadius, undefined);
+    if (!stroke.pressureMapping) assert.equal(next.cacheRadius, undefined);
+    else {
+      let calls = 0;
+      const width = next.cacheRadius(() => { calls++; return preset.length; });
+      assert.equal(width(.5,100,next.points.length),preset.length);
+      assert.equal(width(.5,100,next.points.length),preset.length);
+      assert.equal(calls,1);
+    }
     assert.equal(next.points[100], last.points[100]);
     assert.deepEqual(next.points, subdivideCurve(smoothPoints(points, 75)));
     last = next;

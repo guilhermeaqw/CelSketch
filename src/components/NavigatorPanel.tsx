@@ -1,7 +1,7 @@
 import { usePostComparison } from './canvas/postComparison';
 import { originalLayers } from './ComparePost';
 import { hasActivePostProcess } from '../utils/postProcessUtils';
-import { artworkLayers } from '../store/layerPresentation';
+import { artworkLayers, pixelRevision } from '../store/layerPresentation';
 import { borrowPost } from './stage/postProjection';
 import { drawSharedBand } from '../utils/sharedBands';
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
@@ -14,32 +14,11 @@ import { exportImages, getCachedImage } from '../utils/layerResolver';
 import { orderedPaper } from '../utils/orderedPaper';
 import { paperColor, hasTransparentPaper } from '../utils/canvasPaper';
 import { viewportLayer } from './canvas/infiniteView';
-import { navigatorCelBounds } from './canvas/navigatorBounds';
+import { bounds } from './canvas/navigatorDocumentBounds';
 import { frameSlices } from '../utils/frameRenderer';
 import './NavigatorPanel.css';
 
 type Box = { x:number; y:number; w:number; h:number };
-function* bounds(s: ReturnType<typeof store.getState>) {
-  const w=s.canvasWidth, h=s.canvasHeight;
-  if (!s.infiniteCanvas) return {x:0,y:0,w,h};
-  let x=0,y=0,right=w,bottom=h;
-  let deadline=performance.now()+4;
-  const expired=()=>performance.now()>=deadline;
-  const reset=()=>{deadline=performance.now()+4};
-  for(const layer of s.layers){
-    if(expired()){yield;reset()}
-    if(layer.type!=='drawing')continue;
-    const strokes=getEffectiveFrameStrokes(layer,s.currentFrame);
-    if(!strokes.length)continue;
-    const k=getInterpolatedLayerTransform(layer,s.currentFrame);
-    const m=new DOMMatrix().translate(w/2+k.x,h/2+k.y).rotate(k.rotation).scale(k.scale).translate(-w/2,-h/2);
-    const b=yield* navigatorCelBounds(strokes,m,k.scale,expired,reset);
-    x=Math.min(x,b.left);y=Math.min(y,b.top);
-    right=Math.max(right,b.right);bottom=Math.max(bottom,b.bottom);
-  }
-  return {x,y,w:right-x,h:bottom-y};
-}
-
 function viewMatrix(){
   const {canvasWidth:w,canvasHeight:h,rotation,zoom,panX,panY,flipX}=store.getState();
   return new DOMMatrix().translate(panX,panY).rotate(rotation).scale(flipX?-zoom:zoom,zoom).translate(-w/2,-h/2);
@@ -241,7 +220,7 @@ export default function NavigatorPanel(){
     }
     const stopComparison=usePostComparison.subscribe(() => schedule(true));
     const unsub=store.subscribe((s,p)=>{
-      if(s.isPlaying!==p.isPlaying||artworkLayers(s.layers)!==artworkLayers(p.layers)||s.currentFrame!==p.currentFrame||s.activeSceneId!==p.activeSceneId||
+      if(s.isPlaying!==p.isPlaying||pixelRevision(s.layers)!==pixelRevision(p.layers)||s.currentFrame!==p.currentFrame||s.activeSceneId!==p.activeSceneId||
         s.infiniteCanvas!==p.infiniteCanvas||s.postProcess!==p.postProcess||s.cameraViewMode!==p.cameraViewMode||
         s.canvasWidth!==p.canvasWidth||s.canvasHeight!==p.canvasHeight){
           if (s.activeSceneId!==p.activeSceneId) setLoadingPreview(true);

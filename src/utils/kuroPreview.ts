@@ -9,6 +9,7 @@ type Preview = {
   controls: Point[];
   points: Point[];
   ends: number[];
+  preset: Stroke['preset'];
   code: SizeCode;
   seed?: number;
   size: number;
@@ -26,11 +27,10 @@ function same(a: Point, b: Point) {
   return a.x === b.x && a.y === b.y && a.pressure === b.pressure && a.elapsedMs === b.elapsedMs;
 }
 
-// All live brushes share geometry. Only Kuro can reuse its radius function:
-// other presets can use different pressure exponents with the same size code.
+// Radius reuse is keyed by preset as pressure exponents vary.
 export function liveBrushPreview(stroke: Stroke, smoothing: number) {
   const preview = kuroPreview(stroke, smoothing);
-  return stroke.preset === 'node_kuro' && stroke.pressureMapping
+  return stroke.pressureMapping?.sizeCode
     ? preview : { points: preview.points, cacheRadius: undefined };
 }
 
@@ -80,7 +80,7 @@ export function kuroPreview(stroke: Stroke, smoothing: number) {
   const seed = stroke.pressureMapping?.seed;
   const size = stroke.size;
   const minimum = stroke.minSizeRatio;
-  const reusable = prefix && code && old && old.code === code && old.seed === seed &&
+  const reusable = prefix && code && old && old.preset === stroke.preset && old.code === code && old.seed === seed &&
     old.size === size && old.minimum === minimum;
   const radii = reusable ? old.radii : [];
   const pressures = reusable ? old.pressures : [];
@@ -90,7 +90,7 @@ export function kuroPreview(stroke: Stroke, smoothing: number) {
   }
   previous = {
     samples, smoothing, controls,
-    points, ends, code, seed, size, minimum, pressures, radii
+    points, ends, preset: stroke.preset, code, seed, size, minimum, pressures, radii
   };
 
   function cacheRadius(calculate: Radius): Radius {

@@ -124,3 +124,15 @@ test('D pick reveals offscreen rows without moving the canvas or jumping visible
   assert.equal(revealRow(list,'501',timeline),row);
   assert.equal(syncs,1);
 });
+
+test('blank insertion reuses only pixels and respects clipping boundaries',()=>{
+  const {blankInsertion,pixelRevision}=require('../src/store/layerPresentation.ts');
+  const blank={id:'new'}, base={id:'base'}, old=[base];
+  const next=blankInsertion(old,[blank,base],blank);
+  assert.equal(pixelRevision(old),pixelRevision(next));
+  assert.equal(artworkLayers(next),next);
+  assert.notEqual(pixelRevision([...next]),pixelRevision(next));
+  const clipped=[{id:'clip',clippingMask:true},base];
+  const changed=blankInsertion(clipped,[clipped[0],blank,base],blank);
+  assert.notEqual(pixelRevision(changed),pixelRevision(clipped));
+});

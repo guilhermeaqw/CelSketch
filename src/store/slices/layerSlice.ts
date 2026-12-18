@@ -1,4 +1,4 @@
-import { toggleDisclosure } from '../layerPresentation';
+import { blankInsertion, toggleDisclosure } from '../layerPresentation';
 import { pushHistory } from '../historyBudget';
 import { layerTree } from '../layerMove';
 import type { DrawingLayer, Stroke } from '../../types/harmony';
@@ -102,7 +102,7 @@ export const createLayerSlice = (set: HarmonySet, get: HarmonyGet) => ({
       return {
         undoStack: pushHistory(s.undoStack, makeSnapshot(s)),
         redoStack: [],
-        layers: insertAboveActiveLayer(s.layers, s.activeLayerId, newLayer),
+        layers: blankInsertion(s.layers, insertAboveActiveLayer(s.layers, s.activeLayerId, newLayer), newLayer),
         activeLayerId: newLayer.id,
         selectedLayerIds: [newLayer.id],
         isDirty: true
