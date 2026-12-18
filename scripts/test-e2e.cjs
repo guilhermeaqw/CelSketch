@@ -140,6 +140,11 @@ app.whenReady().then(async () => {
       await waitUntil(() => launcherWin.webContents.executeJavaScript('!!' + target));
       await launcherWin.webContents.executeJavaScript(target + '.click()');
     };
+    await clickLauncher('.activity-summary');
+    await waitUntil(() => launcherWin.webContents.executeJavaScript(
+      "!!document.querySelector('.library-activity .activity-week') && !document.querySelector('[data-launcher-tab=activity]')"));
+    await clickLauncher('.activity-summary');
+    await waitUntil(() => launcherWin.webContents.executeJavaScript("!document.querySelector('.library-activity .activity-view')"));
     await clickLauncher('[data-welcome-new]');
     await clickLauncher('.project-form footer button[type=button]');
     if (requestedScene || await launcherWin.webContents.executeJavaScript("!!document.querySelector('.project-form')")) {
@@ -153,7 +158,7 @@ app.whenReady().then(async () => {
     offerUpdate = false;
     editorRunning = false;
     await launcherWin.loadFile(distHtml, { query: { mode: 'launcher' } });
-    await waitUntil(()=>launcherWin.webContents.executeJavaScript("document.querySelector('.launcher-status h2')?.textContent.includes('está atualizado')"));
+    await waitUntil(()=>launcherWin.webContents.executeJavaScript("document.querySelector('.library-status[data-compact=true] .version-ok')?.textContent.includes('Atualizado')"));
     offerUpdate = true;
     await launcherWin.webContents.executeJavaScript(`(()=>{
       const now=Date.now;
@@ -183,7 +188,7 @@ app.whenReady().then(async () => {
     report.launcher.automaticUpdate = true;
     offerUpdate=false;
     await launcherWin.loadFile(distHtml,{query:{mode:'launcher'}});
-    await waitUntil(()=>launcherWin.webContents.executeJavaScript("document.querySelector('.launcher-status h2')?.textContent.includes('está atualizado')"));
+    await waitUntil(()=>launcherWin.webContents.executeJavaScript("document.querySelector('.library-status[data-compact=true] .version-ok')?.textContent.includes('Atualizado')"));
     await clickLauncher('[data-auto-update]');
     await waitUntil(()=>launcherPrefs.autoUpdate);
     offerUpdate=true;

@@ -6,7 +6,7 @@ import { LazyNewProjectModal } from '../LazyNewProjectModal';
 import { useHarmonyStore } from '../store/useHarmonyStore';
 import { WelcomeScreen } from './WelcomeScreen';
 import { StudioNav } from './StudioNav';
-import { House, Newspaper, ChartColumn, Heart } from 'lucide-react';
+import { House, Newspaper, Check, Heart } from 'lucide-react';
 import React, { lazy, Suspense, useState } from 'react';
 import { Download, ExternalLink, RefreshCw } from 'lucide-react';
 import { ReleaseNotesBody } from './ReleaseNotesBody';
@@ -31,7 +31,7 @@ function formatReleaseDate(iso?: string): string {
 }
 
 export const LauncherApp: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<'general' | 'news' | 'activity' | 'support'>('general');
+  const [activeTab, setActiveTab] = useState<'general' | 'news' | 'support'>('general');
   const [launching, setLaunching] = useState(false);
   const {
     appVersion, installMode, editorOpen, phase, updateInfo, progress, errorMsg,
@@ -61,7 +61,7 @@ export const LauncherApp: React.FC = () => {
   const version = updateInfo?.latestVersion || appVersion;
   const status = {
     checking: 'Verificando atualizações…',
-    'up-to-date': 'CelSketch está atualizado',
+    'up-to-date': 'Atualizado',
     available: `Versão ${version} disponível`,
     downloading: progress?.stage === 'verifying' ? 'Verificando arquivo…' : 'Baixando atualização…',
     installing: 'Aplicando atualização…',
@@ -77,9 +77,9 @@ export const LauncherApp: React.FC = () => {
     pickFile: handlePickProject,
     create: action => action === 'new' ? useHarmonyStore.getState().setNewProjectModalOpen(true) : handleLaunchEditor(null,action),
     busy: launching || isBusyUpdating,
-    activity: activeTab === 'activity' ? (
+    activity: (
       <Suspense fallback={null}><ActivityPanel /></Suspense>
-    ) : null,
+    ),
     showNews: activeTab === 'news' || activeTab === 'support',
     news: activeTab === 'support' ? (
       <section className="launcher-news" aria-labelledby="launcher-support-title" style={{ maxWidth: '58ch', lineHeight: 1.6 }}>
@@ -97,14 +97,17 @@ export const LauncherApp: React.FC = () => {
           </section>),
     controls: <>
       <StudioNav launcher label="Seções do launcher" value={activeTab} onChange={tab=>setActiveTab(tab)} choices={[
-        {id:'activity',label:'Atividade',icon:ChartColumn},{id:'general',label:'Biblioteca',icon:House},{id:'news',label:'Novidades',icon:Newspaper},
+        {id:'general',label:'Biblioteca',icon:House},{id:'news',label:'Novidades',icon:Newspaper},
         {id:'support',label:'Apoie',icon:Heart}
       ]}/>
       {editorOpen && <button className="library-return" disabled={launching || isBusyUpdating} onClick={()=>handleLaunchEditor(null)}>Voltar ao editor</button>}
     </>,
-    status: <footer className="library-status">            <section className="launcher-update" data-launcher-hero="true">
+    status: <footer className="library-status" data-compact={phase === 'up-to-date' && !errorMsg}>
+            <section className="launcher-update" data-launcher-hero="true">
               <div className="launcher-status">
-                <div><h2 role="status">{status}</h2><small>Versão instalada · {appVersion}</small></div>
+                <div>{phase === 'up-to-date' ?
+                  <span className="version-ok" role="status"><Check size={14} aria-hidden />Atualizado · v{appVersion}</span>
+                  : <><h2 role="status">{status}</h2><small>Versão instalada · {appVersion}</small></>}</div>
                 <button className="icon-btn" title="Verificar atualizações" disabled={isBusyUpdating || phase === 'checking' || phase === 'ready'}
                   onClick={runUpdateCheck}><RefreshCw size={15} /></button>
               </div>

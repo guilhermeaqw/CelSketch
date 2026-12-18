@@ -155,7 +155,7 @@ export const WelcomeScreen: React.FC<{host?:LibraryHost}> = ({host}) => {
           </div>
         </aside>
         <main className="studio-gallery">
-          {host?.activity ? host.activity : host?.showNews ? host.news : <>
+          {host?.showNews ? host.news : <>
           <header><h1>Biblioteca</h1>
             <label className="library-search">
               <Search size={15} aria-hidden="true" />
@@ -163,6 +163,7 @@ export const WelcomeScreen: React.FC<{host?:LibraryHost}> = ({host}) => {
             </label>
             {library.recentOnly && recentProjects.length > 0 && <button onClick={handleClearRecents}>Limpar recentes</button>}
           </header>
+          {host?.activity}
           {library.toolbar}
           {library.paths.length === 0 && (
             <div className="studio-empty library-empty">

@@ -1,17 +1,20 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, ChevronRight, Search } from 'lucide-react';
+import { ArrowLeft, ChevronRight, ChevronDown, Search } from 'lucide-react';
 import { activityKey, dayKey, duration, readActivity } from '../utils/activity';
 import './ActivityPanel.css';
 
 const normalize = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
-function WeeklyActivity({ days }: { days: Record<string, number> }) {
+function recentWeek(days: Record<string, number>) {
   const today = new Date();
-  const week = Array.from({ length: 7 }, (_, index) => {
+  return Array.from({ length: 7 }, (_, index) => {
     const date = new Date(today);
     date.setDate(today.getDate() + index - 6);
     return { date, ms: days[dayKey(date)] || 0 };
   });
+}
+
+function WeeklyActivity({ week }: { week: ReturnType<typeof recentWeek> }) {
   const peak = Math.max(1, ...week.map(day => day.ms));
   return (
     <section className="activity-week">
@@ -100,15 +103,25 @@ export function ActivityPanel() {
   const visible = showAll
     ? projects.filter(([, project]) => normalize(project.name).includes(term))
     : projects.slice(0, 3);
+  const week = recentWeek(data.days);
+  const [expanded, setExpanded] = useState(false);
   const current = projects.find(([id]) => id === selected);
   return (
-    <section className="activity-view">
+    <section className="library-activity" aria-label="Atividade">
+      <button type="button" className="activity-summary" aria-expanded={expanded}
+        onClick={() => setExpanded(!expanded)}>
+        <span>Hoje <strong>{duration(week[6].ms)}</strong></span>
+        <span>Últimos 7 dias <strong>{duration(week.reduce((sum,d) => sum+d.ms,0))}</strong></span>
+        <span>Total nos projetos <strong>{duration(total)}</strong></span>
+        <span>{expanded ? 'Recolher' : 'Detalhes'} <ChevronDown size={14} aria-hidden /></span>
+      </button>
+      {expanded && <div className="activity-view">
       {(current || showAll) && (
         <button className="activity-link" onClick={() => current ? setSelected(null) : setShowAll(false)}>
           <ArrowLeft size={15} /> {current && showAll ? 'Todos os projetos' : 'Resumo'}
         </button>
       )}
-      <h1>{current ? current[1].name : showAll ? 'Todos os projetos' : 'Atividade'}</h1>
+      {(current || showAll) && <h2>{current ? current[1].name : 'Todos os projetos'}</h2>}
       {current ? (
         <ProjectActivity current={current} total={total} />
       ) : (
@@ -121,11 +134,7 @@ export function ActivityPanel() {
             </label>
           ) : (
             <>
-              <div className="activity-stats">
-                <div>Hoje · geral<strong>{duration(data.days[dayKey(new Date())] || 0)}</strong></div>
-                <div>Aquecimento<strong>{duration(data.projects.warmup?.ms ?? 0)}</strong></div>
-                <div>Total nos projetos<strong>{duration(total)}</strong></div>
-              </div>
+              <p>Aquecimento · {duration(data.projects.warmup?.ms ?? 0)}</p>
               <header>
                 <h2>Tempo por projeto{projects.length>0 && <small className="project-average">Média de {duration(total/projects.length)}</small>}</h2>
                 {projects.length > 0 && (
@@ -150,10 +159,11 @@ export function ActivityPanel() {
       )}
       {(current || !showAll) && (
         <>
-          <WeeklyActivity days={data.days} />
+          <WeeklyActivity week={week} />
           <p>            Pausa automática após 1 min 30 s sem interação ou ao sair do editor.</p>
         </>
       )}
+      </div>}
     </section>
   );
 }
