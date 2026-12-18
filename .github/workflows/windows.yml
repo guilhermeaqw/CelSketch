@@ -85,8 +85,32 @@ jobs:
           "Current: $env:GITHUB_SHA" >> $env:GITHUB_STEP_SUMMARY
           node scripts/compare-pen86.cjs @files
 
+  dense:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        width: [3840, 7680, 10240]
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Dense painting and erasing
+        env:
+          QA_DENSE_WIDTH: ${{ matrix.width }}
+          QA_FOREGROUND: '1'
+          QA_APP_ROOT: ${{ github.workspace }}
+        run: node scripts/qa-pen-latency86.cjs --layers=13 --long --rounds=3
+
   publish:
-    needs: windows
+    needs: [windows, dense]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'guilhermeaqw/CelSketch'
     runs-on: ubuntu-latest
     permissions:

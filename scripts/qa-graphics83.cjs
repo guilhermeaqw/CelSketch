@@ -12,7 +12,9 @@ const { createMeasurement } = require('./interaction/measurement.cjs');
 const instrument = require('./interaction/instrument.cjs');
 const root = path.resolve(process.env.QA_APP_ROOT || path.join(__dirname, '..'));
 const count = Number(process.argv.find(v => v.startsWith('--layers='))?.slice(9) ?? 320);
-assert.ok(Number.isInteger(count) && count >= 200 && count <= 1000, 'Expected 200–1000 layers');
+const dense = Number(process.env.QA_DENSE_WIDTH || 0);
+if(dense) assert.ok([3840,7680,10240].includes(dense) && count===13);
+else assert.ok(Number.isInteger(count) && count >= 200 && count <= 1000, 'Expected 200–1000 layers');
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 async function fixture() {
@@ -64,21 +66,22 @@ async function fixture() {
       p.layers[i+2].clippingMask = true;
     }
   }
+  if (dense) require('./interaction/densePainting.cjs')(p,dense);
   zip.file('scene.json', JSON.stringify(p));
   const bytes = await zip.generateAsync({ type: 'nodebuffer' });
   const checked = await JSZip.loadAsync(bytes, { checkCRC32: true });
   const scene = JSON.parse(await checked.file('scene.json').async('string'));
-  assert.deepEqual([scene.width, scene.height, scene.layers.length], [3840, 2160, count]);
+  assert.deepEqual([scene.width, scene.height, scene.layers.length], [dense||3840, dense ? dense*9/16 : 2160, count]);
   assert.equal(new Set(scene.layers.map(l => l.id)).size, count);
   assert.ok(scene.layers.slice(adjustment ? 1 : 0).every(l => l.visible && l.frames[1].length >= 3 &&
     l.frames[1].every(s => s.points.length && s.points.every(pt =>
-      pt.x >= 0 && pt.x < 3840 && pt.y >= 0 && pt.y < 2160))));
+      pt.x >= 0 && pt.x < scene.width && pt.y >= 0 && pt.y < scene.height))));
   const masks = scene.layers.filter(l => l.maskLayerId).length;
   if (process.argv.includes("--masks")) {
     assert.ok(masks > 0 && scene.layers.filter(l => l.clippingMask).length === masks);
     for (const l of scene.layers) if (l.maskLayerId) assert.ok(scene.layers.some(x => x.id === l.maskLayerId));
   }
-  console.log(JSON.stringify({ masks, width: 3840, height: 2160, layers: count, adjustment, marks: (count - Number(adjustment)) * 3 + 2, bytes: bytes.length }));
+  console.log(JSON.stringify({ masks, width: scene.width, height: scene.height, layers: count, adjustment, marks: scene.layers.reduce((n,l)=>n+(l.frames[1]?.length||0),0), bytes: bytes.length }));
   return bytes;
 }
 

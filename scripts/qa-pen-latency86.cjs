@@ -64,7 +64,7 @@ async function configure({ post, navigator, binary }) {
 }
 
 // Executed entirely in the renderer. No IPC or pixel readback during timing.
-async function benchmark(moves, binary) {
+async function benchmark(moves, binary, dense) {
   const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
   const frame = () => new Promise(requestAnimationFrame);
   const canvas = document.querySelector('[data-drawing-canvas]');
@@ -109,6 +109,15 @@ async function benchmark(moves, binary) {
       return sample;
     }
     await sleep(60);
+    const visual=[];
+    let last=performance.now(), raf;
+    function tick(){
+      const now=performance.now();
+      visual.push(now-last);
+      last=now;
+      raf=requestAnimationFrame(tick);
+    }
+    if(dense) raf=requestAnimationFrame(tick);
     const pointerdown = await timed('pointerdown', 0);
     const pending = [];
     for (let i = 1; i <= moves; i++) {
@@ -118,9 +127,10 @@ async function benchmark(moves, binary) {
     }
     const pointerup = await timed('pointerup', moves);
     const pointermove = await Promise.all(pending);
+    if(dense) cancelAnimationFrame(raf);
     const upAt = performance.now();
     await sleep(100);
-    return { coverage:document.querySelector('[data-tiles]')?.textContent, afterUpDelay: Math.max(0,performance.now()-upAt-100), pointerdown, pointermove, pointerup, pixels: changed() };
+    return { visual, coverage:document.querySelector('[data-tiles]')?.textContent, afterUpDelay: Math.max(0,performance.now()-upAt-100), pointerdown, pointermove, pointerup, pixels: changed() };
   }
   const status = () => ({focus:document.hasFocus(),visibility:document.visibilityState,
     width:canvas.width, height:canvas.height, connected:canvas.isConnected});
@@ -180,19 +190,21 @@ async function exercise(app, win) {
   win.show();
   win.focus();
   wc.focus();
+  const dense = Number(process.env.QA_DENSE_WIDTH || 0);
   const ready = "document.querySelectorAll('.panel-layers .layer-entry').length === " +
-    layers + ' && (' + targets + ')()';
+    layers + (dense ? " && document.body.innerText.includes('" + dense + "×" + (dense*9/16) + "')" : ' && (' + targets + ')()');
   const deadline = Date.now() + 45000;
   while (!await js(ready)) {
-    assert.ok(Date.now() < deadline, 'Missing 4K targets or layers');
+    assert.ok(Date.now() < deadline, 'Missing expected canvas dimensions or targets or layers');
     await new Promise(r => setTimeout(r, 120));
   }
   await js('(' + configure + ')(' + JSON.stringify(config) + ')');
   await new Promise(r => setTimeout(r, 1500));
-  const stage = await js('(' + benchmark + ')(' + moves + ',' + !!config.binary + ')');
+  const stage = await js('(' + benchmark + ')(' + moves + ',' + !!config.binary + ',' + dense + ')');
   console.log(JSON.stringify({ root, layers, config, stage, electron: process.versions.electron,
     acceleration: app.getGPUFeatureStatus() }));
   const pairs = [];
+  const frameGaps = [], visualGaps=[];
   if (config.monitor) await js(`document.body.dispatchEvent(new KeyboardEvent('keydown',{
     key:'F9',code:'F9',bubbles:true,cancelable:true
   }))`);
@@ -211,7 +223,21 @@ async function exercise(app, win) {
     assert.deepEqual(errors, []);
     assert.ok(pair.brush.pixels > pair.before && pair.eraser.pixels < pair.brush.pixels,
       'Expected brush to add ink and stylus eraser to remove it');
+    if (dense) for (const tool of ['brush','eraser']) {
+      visualGaps.push(...pair[tool].visual);
+      frameGaps.push(...pair[tool].pointermove.slice(1).map(m=>m.gap));
+    }
     if (i) pairs.push(pair);
+  }
+  if (dense) {
+    visualGaps.sort((a,b)=>a-b);
+    const frame95=visualGaps[Math.ceil(.95*visualGaps.length)-1], peak=visualGaps.at(-1);
+    console.log(JSON.stringify({dense,frame95,peak}));
+    frameGaps.sort((a,b)=>a-b);
+    const p95=frameGaps[Math.ceil(.95*frameGaps.length)-1], worst=frameGaps.at(-1);
+    console.log(JSON.stringify({dense, inputGapP95:p95, worstInputGap:worst}));
+    assert.ok(frame95<=16.7 && peak<50,'Dense painting missed the frame budget');
+    assert.ok(p95<=16.7 && worst<50, 'Dense painting missed the input responsiveness budget');
   }
   console.log(JSON.stringify({ result: 'PASS', layers, rounds, config, warmupPairs: 1,
     firstPair, ms: summarize(pairs, 1) }));

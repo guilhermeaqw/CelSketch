@@ -15,8 +15,8 @@ export const createSceneTabSlice = (set: HarmonySet, get: HarmonyGet) => ({
     set((s) => {
       const id = `scene-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`;
       const newLayers = createDefaultLayers();
-      const w = Math.max(64, Math.min(8192, Math.round(width)));
-      const h = Math.max(64, Math.min(8192, Math.round(height)));
+      const w = Math.max(64, Math.min(10240, Math.round(width)));
+      const h = Math.max(64, Math.min(10240, Math.round(height)));
       const f = Math.max(1, Math.min(120, Math.round(fps)));
       const total = Math.max(1, Math.min(1000, Math.round(totalFrames || 60)));
       const sceneName = name.trim() || `Cena_${s.openScenes.length + 1}`;

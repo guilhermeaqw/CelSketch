@@ -86,8 +86,8 @@ export const useHarmonyStore = create<HarmonyState>((set, get) => ({
     set((s) => ({ cropMode, cameraViewMode: cropMode ? false : s.cameraViewMode })),
   resizeCanvas: (offsetX, offsetY, newWidth, newHeight) =>
     set((s) => {
-      const w = Math.max(64, Math.min(8192, Math.round(newWidth)));
-      const h = Math.max(64, Math.min(8192, Math.round(newHeight)));
+      const w = Math.max(64, Math.min(10240, Math.round(newWidth)));
+      const h = Math.max(64, Math.min(10240, Math.round(newHeight)));
       const snapshot = makeSnapshot(s);
       const layers=shiftArtwork(s.layers,offsetX,offsetY,(s.canvasWidth-w)/2-offsetX,(s.canvasHeight-h)/2-offsetY);
       return {

@@ -64,18 +64,18 @@ export function StageCropDialog({
             <input
               type="number"
               min={64}
-              max={8192}
+              max={10240}
               value={cropWStr}
               onChange={(e) => {
                 const raw = e.target.value;
                 setCropWStr(raw);
                 const n = Math.round(Number(raw));
-                if (Number.isFinite(n) && n >= 64 && n <= 8192) {
+                if (Number.isFinite(n) && n >= 64 && n <= 10240) {
                   onChangeCropRect((r) => ({ ...r, right: r.left + n }));
                 }
               }}
               onBlur={() => {
-                const n = Math.max(64, Math.min(8192, Math.round(Number(cropWStr) || 64)));
+                const n = Math.max(64, Math.min(10240, Math.round(Number(cropWStr) || 64)));
                 setCropWStr(String(n));
                 onChangeCropRect((r) => ({ ...r, right: r.left + n }));
               }}
@@ -88,18 +88,18 @@ export function StageCropDialog({
             <input
               type="number"
               min={64}
-              max={8192}
+              max={10240}
               value={cropHStr}
               onChange={(e) => {
                 const raw = e.target.value;
                 setCropHStr(raw);
                 const n = Math.round(Number(raw));
-                if (Number.isFinite(n) && n >= 64 && n <= 8192) {
+                if (Number.isFinite(n) && n >= 64 && n <= 10240) {
                   onChangeCropRect((r) => ({ ...r, bottom: r.top + n }));
                 }
               }}
               onBlur={() => {
-                const n = Math.max(64, Math.min(8192, Math.round(Number(cropHStr) || 64)));
+                const n = Math.max(64, Math.min(10240, Math.round(Number(cropHStr) || 64)));
                 setCropHStr(String(n));
                 onChangeCropRect((r) => ({ ...r, bottom: r.top + n }));
               }}

@@ -45,7 +45,7 @@ async function insert(input:File[]|DataTransfer,open:boolean,point?:{x:number;y:
     const s=store.getState();
     if(s.activeSceneId!==start.activeSceneId||s.currentFrame!==start.currentFrame||active!==s.activeLayerId)return;
     if(open){
-      if(w>8192||h>8192)throw Error('O limite da tela é 8192 px por lado. Insira como camada.');
+      if(w>10240||h>10240)throw Error('O limite da tela é 10240 px por lado. Insira como camada.');
       s.createNewScene(name,w,h,s.fps,1);
     }
     const target=store.getState();

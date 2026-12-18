@@ -107,12 +107,12 @@ function ProjectForm({ onCreate }: Props) {
 
   const parsedWidth = useMemo(() => {
     const n = Math.round(Number(widthStr));
-    return Number.isFinite(n) && n > 0 ? Math.max(64, Math.min(8192, n)) : 1920;
+    return Number.isFinite(n) && n > 0 ? Math.max(64, Math.min(10240, n)) : 1920;
   }, [widthStr]);
 
   const parsedHeight = useMemo(() => {
     const n = Math.round(Number(heightStr));
-    return Number.isFinite(n) && n > 0 ? Math.max(64, Math.min(8192, n)) : 1080;
+    return Number.isFinite(n) && n > 0 ? Math.max(64, Math.min(10240, n)) : 1080;
   }, [heightStr]);
 
   const parsedFps = useMemo(() => {
@@ -231,9 +231,9 @@ function ProjectForm({ onCreate }: Props) {
                 </span>
               </label>
               <div className="project-fields">
-                <label>Largura (px)<input required type="number" min="64" max="8192" data-new-project-width="true" value={widthStr} onChange={e => setWidthStr(e.target.value)} /></label>
+                <label>Largura (px)<input required type="number" min="64" max="10240" data-new-project-width="true" value={widthStr} onChange={e => setWidthStr(e.target.value)} /></label>
                 <button type="button" onClick={handleSwapOrientation} title="Trocar largura e altura" aria-label="Trocar largura e altura"><ArrowLeftRight size={15} /></button>
-                <label>Altura (px)<input required type="number" min="64" max="8192" data-new-project-height="true" value={heightStr} onChange={e => setHeightStr(e.target.value)} /></label>
+                <label>Altura (px)<input required type="number" min="64" max="10240" data-new-project-height="true" value={heightStr} onChange={e => setHeightStr(e.target.value)} /></label>
               </div>
               <label>Resolução (DPI)<input required type="number" min="1" max="2400" data-new-project-dpi="true" value={dpi} onChange={e=>setDpi(e.target.value)} /></label>
             </>
