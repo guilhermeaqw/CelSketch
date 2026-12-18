@@ -91,7 +91,7 @@ export function useStagePaint({
       isLayerEffectivelyVisible(layer, scene.layers, soloActive);
   }), [ordered, scene.layers, scene.onionSkin, scene.currentFrame, scene.onionPrev, scene.onionNext, soloActive]);
   const displayed = useRef<{
-    revision: object;
+    revision: object; matrix: DOMMatrix;
     canvas: HTMLCanvasElement;
     dpr: number;
     width: number;
@@ -135,7 +135,6 @@ export function useStagePaint({
     scene.secondaryColor,
     scene.gradientToTransparent,
     scene.brushSmoothing,
-    gesture.isDrawing,
     gesture.isPanning,
     selection.lassoPoints.length ? selection.lassoPoints : null,
     !detached && selection.lassoClosed,
@@ -218,13 +217,13 @@ export function useStagePaint({
         return;
       }
 
-      // Refs can change between effects. Check them both when recording the
-      // last completed frame and when deciding whether it can remain visible.
+      // Only seed tiles from a complete frame of the same immutable view.
       const reusable = !snapshot && stableDrawing && !draftStroke && !gesture.liquifySessionRef.current &&
         !ruler.linePreview.current && !selection.freeLasso.current && !gesture.enclosePointsRef.current.length;
-      if (layerSwitch && reusable && !resized && previous?.revision === revision &&
+      const unchanged = !resized && previous?.revision === revision &&
           previous.canvas === canvas && previous.dpr === dpr &&
-          previous.width === rect.width && previous.height === rect.height) {
+          previous.width === rect.width && previous.height === rect.height;
+      if (layerSwitch && reusable && unchanged) {
         displayed.current = previous;
         return;
       }
@@ -239,11 +238,13 @@ export function useStagePaint({
       ctx.save();
       try {
         if (!snapshot && draftStroke) startPaint();
+        const seed = unchanged && !hasOnion && !scene.postProcess?.enabled &&
+          !stageFeatures(scene.layers).adjustments ? previous.matrix : undefined;
         const finish = !snapshot && local && tiles.begin(ctx,
           resized || ruler.linePreview.current ? null : draftStroke, stabilizerCursor,
-          [rect.width, rect.height, dpr].join('/'));
+          [rect.width, rect.height, dpr].join('/'), seed);
         drawStagePaper(ctx, scene, rect, dpr, !!snapshot);
-        const matrix = finish && ctx.getTransform();
+        const matrix = (finish || reusable) && ctx.getTransform();
         const finishComposition = stageMeter?.begin('Composição');
         let projected:ReturnType<typeof paintWithPostProjection>;
         try {
@@ -268,8 +269,8 @@ export function useStagePaint({
         } finally { finishOverlay?.(); }
         if (draftStroke && !ctx.isContextLost?.()) finishPaint(canvas,draftStroke.id,scene.activeSceneId);
         if (finish && matrix && composed && !ctx.isContextLost?.()) finish(matrix);
-        if (reusable && composed) {
-          displayed.current = { revision, canvas, dpr, width: rect.width, height: rect.height };
+        if (reusable && composed && matrix) {
+          displayed.current = { revision, matrix, canvas, dpr, width: rect.width, height: rect.height };
         }
       } finally {
         ctx.restore();
@@ -293,5 +294,5 @@ export function useStagePaint({
       window.addEventListener('celsketch:export-view', exportView);
       return () => window.removeEventListener('celsketch:export-view', exportView);
     }
-  }, [revision, scene.layers, scene.activeTool, scene.activeLayerId, hasOnion]);
+  }, [revision, gesture.isDrawing, scene.layers, scene.activeTool, scene.activeLayerId, hasOnion]);
 }

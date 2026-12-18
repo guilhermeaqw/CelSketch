@@ -21,7 +21,7 @@ export class StageTiles {
   dirty?: TileRuns;
   private previous?: Frame;
 
-  begin(ctx: CanvasRenderingContext2D, stroke: Stroke | null, cursor: Cursor, view: string) {
+  begin(ctx: CanvasRenderingContext2D, stroke: Stroke | null, cursor: Cursor, view: string, seed?: DOMMatrix) {
     this.dirty = undefined;
     const last = this.previous;
     this.previous = undefined;
@@ -38,14 +38,16 @@ export class StageTiles {
     const canvas = ctx.canvas;
     const prior = last && last.canvas === canvas && last.stroke === stroke && last.view === view ? last : undefined;
     const runs = prior?.runs ?? new TileRuns(dabs);
-    if (prior) {
-      if (!runs.include(stroke,cursor,prior.matrix,canvas)) return;
+    const matrix = prior?.matrix ?? seed;
+    if (matrix) {
+      if (matrix.b || matrix.c || !(matrix.a>0 && matrix.d>0)) return;
+      if (!runs.include(stroke,cursor,matrix,canvas)) return;
       runs.clip(ctx);
       this.dirty = runs;
     }
     return (matrix:DOMMatrix) => {
       if(matrix.b || matrix.c || !(matrix.a>0 && matrix.d>0))return;
-      if (!prior && !runs.include(stroke,cursor,matrix,canvas)) return;
+      if (!this.dirty && !runs.include(stroke,cursor,matrix,canvas)) return;
       this.previous = { canvas, stroke, runs, matrix, view };
     };
   }

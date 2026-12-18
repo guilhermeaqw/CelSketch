@@ -88,8 +88,11 @@ export class TileRuns {
 
   // Include a sampling margin when projecting screen tiles onto the document.
   documentClip({a,d,e,f,b,c}:DOMMatrix) {
-    if (b || c || !(a>=0.5 && d>=0.5)) return;
-    return this.path(a,d,e,f,4);
+    if (b || c || !(a>0 && d>0)) return;
+    // Preserve two screen pixels of filter support even below half scale.
+    const margin = Math.max(4, Math.ceil(2 / Math.min(a,d)));
+    if (!Number.isFinite(margin)) return;
+    return this.path(a,d,e,f,margin);
   }
 
   clip(ctx:CanvasRenderingContext2D) {

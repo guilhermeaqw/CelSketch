@@ -21,6 +21,17 @@ function compare({StageTiles,localStack,renderStroke}) {
   };
   if(localStack([{adjustment:{} }]) || localStack([{effects:{glow:4}}]) || !localStack([{clippingMask:true}]))
     throw Error('stack locality');
+  const seed = new DOMMatrix([.25,0,0,.25,0,0]);
+  const first = new StageTiles();
+  const initial = {tool:'brush',preset:'sai_pen',size:10,points:[{x:240,y:180,pressure:.6}]};
+  actual.save();
+  const commit = first.begin(actual,initial,null,'same',seed);
+  if (!commit || !first.dirty?.documentClip(seed)) throw Error('First dab should use tiles at 25%');
+  commit(seed);
+  actual.restore();
+  const rotated = new StageTiles();
+  if (rotated.begin(actual,initial,null,'rotated',seed.rotate(10)) || rotated.dirty)
+    throw Error('Rotated seed must fall back to a full frame');
   const adjustment={type:'drawing',adjustment:true};
   if (!localStack([{...adjustment,effects:{curveMid:160}}, {...adjustment,postProcess:{enabled:true}}], true) ||
       localStack([{...adjustment,postProcess:{enabled:true,motionBlur:8}}]) ||
