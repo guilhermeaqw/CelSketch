@@ -44,7 +44,7 @@ function fixture(t) {
           const base = stack[i++];
           if (base.type === 'folder') continue;
           assert.ok(!base.clippingMask, 'split clip group');
-          let group = base.pixel;
+          let group = i-1 === active ? [212,0,0,230] : base.pixel;
           while (i<end && stack[i].clippingMask) {
             group = over(group, i === active ? [212,0,0,230] : stack[i].pixel, true);
             i++;
@@ -90,4 +90,41 @@ test('incomplete assets require replay on the affected side', t=>{
   share.ready = layer => layer.id !== '8';
   draw(4);
   assert.deepEqual(draw(6).ranges,[[3,7],[7,9]]);
+});
+
+test('switching between base and child keeps both external bands', t=>{
+  const {draw} = fixture(t);
+  const base = draw(3);
+  const child = draw(5);
+  assert.notDeepEqual(child.actual,base.actual);
+  assert.deepEqual(child.ranges,[[3,7]]);
+  assert.deepEqual(draw(3).ranges,[[3,7]]);
+});
+
+test('a forward switch appends the entire previous group without its preview', t=>{
+  const {draw,layers} = fixture(t);
+  layers.push({...layers[3],id:'9'}, {...layers[4],id:'10'});
+  draw(5);
+  assert.deepEqual(draw(8).ranges,[[3,7],[7,9],[9,11]]);
+  assert.deepEqual(draw(5).ranges,[[0,3],[3,7],[7,11]]);
+});
+
+test('a blend boundary leaves only the unchanged side reusable', t=>{
+  const {draw,layers} = fixture(t);
+  layers[3].blendMode = 'multiply';
+  draw(4);
+  assert.deepEqual(draw(8).ranges,[[3,9]]);
+  assert.deepEqual(draw(5).ranges,[[3,7],[7,9]]);
+});
+
+test('mask references and incomplete lower pixels prevent extension', t=>{
+  const {draw,layers,share} = fixture(t);
+  layers[7].maskLayerId = '4';
+  draw(4);
+  assert.deepEqual(draw(8).ranges,[[0,7],[7,9]]);
+  const stack = layers.slice();
+  stack[7] = {...layers[7],maskLayerId:undefined};
+  share.ready = layer => layer.id !== '1';
+  draw(4,2,stack);
+  assert.deepEqual(draw(8,2,stack).ranges,[[0,7],[7,9]]);
 });

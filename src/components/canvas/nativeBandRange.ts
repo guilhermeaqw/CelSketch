@@ -2,7 +2,7 @@ import type { DrawingLayer } from '../../types/harmony';
 
 // A complete source-over clip group is independent of the backdrop.
 // Never cache half a group, including when editing one of its children.
-export function longestBand(layers: DrawingLayer[], native: boolean, start: number, end: number) {
+export function longestBand(layers: DrawingLayer[], native: boolean, start: number, end: number, activeId?: string) {
   let from = start, length = 0, run = 0;
   for (let i = start; i < end;) {
     const base = layers[i];
@@ -12,7 +12,7 @@ export function longestBand(layers: DrawingLayer[], native: boolean, start: numb
       (!base.blendMode || base.blendMode==='source-over');
     for(let k=i;safe && k<next;k++){
       const layer=layers[k];
-      if(layer.adjustment || layer.maskLayerId)safe=false;
+      if(layer.adjustment || (layer.maskLayerId && (!activeId || layer.maskLayerId === activeId)))safe=false;
       // Screen-space filters and animated transforms must keep their own sampling.
       if(native && (layer.effects?.blur || layer.effects?.dropShadow || layer.effects?.glow ||
         (layer.keyframes && Object.keys(layer.keyframes).length)))safe=false;
@@ -28,4 +28,10 @@ export function longestBand(layers: DrawingLayer[], native: boolean, start: numb
 export function independent(layer: DrawingLayer) {
   return layer.type === 'drawing' && !layer.parentId && !layer.solo && !layer.adjustment &&
     !layer.maskLayerId && !layer.clippingMask;
+}
+
+// With immutable order and frame, only the active group changes its preview.
+// Masks and adjustments can read pixels outside their own group.
+export function canReuseNativeBands(layers: DrawingLayer[]) {
+  return layers.every(layer => !layer.maskLayerId && !layer.adjustment);
 }

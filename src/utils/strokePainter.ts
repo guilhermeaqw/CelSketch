@@ -1,3 +1,4 @@
+import { paintText } from './textTransform';
 import { shapePaths } from './shapePaths';
 import { pointRotation } from './symmetry';
 import { isSmudge } from './brushCatalog';
@@ -91,17 +92,7 @@ function paintStroke(
       paintImageStroke(ctx, stroke, tintColor);
 
   } else if (stroke.tool === 'text' && stroke.text && pts.length >= 1) {
-    const fSize = stroke.fontSize || 48;
-    const fWeight = stroke.fontBold ? 'bold' : 'normal';
-    const fStyle = stroke.fontItalic ? 'italic' : 'normal';
-    const fFamily = stroke.fontFamily || 'Segoe UI';
-    ctx.font = `${fStyle} ${fWeight} ${fSize}px "${fFamily}", sans-serif`;
-    ctx.textBaseline = 'top';
-    const lines = stroke.text.split(/\r?\n/);
-    const lineHeight = fSize * 1.2;
-    for (let i = 0; i < lines.length; i++) {
-      ctx.fillText(lines[i], pts[0].x, pts[0].y + i * lineHeight);
-    }
+    paintText(ctx, stroke);
   } else if (stroke.tool === 'gradient' && pts.length >= 2) {
     const p0 = pts[0];
     const p1 = pts[pts.length - 1];

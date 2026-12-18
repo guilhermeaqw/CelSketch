@@ -13,24 +13,28 @@ import { getActiveCameraLayer, getInterpolatedCamera } from '../utils/cameraUtil
 import { exportImages, getCachedImage } from '../utils/layerResolver';
 import { paperColor, hasTransparentPaper } from '../utils/canvasPaper';
 import { viewportLayer } from './canvas/infiniteView';
-import { navigatorStrokeBounds } from './canvas/navigatorBounds';
+import { navigatorCelBounds } from './canvas/navigatorBounds';
 import { frameSlices } from '../utils/frameRenderer';
 import './NavigatorPanel.css';
 
 type Box = { x:number; y:number; w:number; h:number };
-function bounds(s: ReturnType<typeof store.getState>) {
+function* bounds(s: ReturnType<typeof store.getState>) {
   const w=s.canvasWidth, h=s.canvasHeight;
   if (!s.infiniteCanvas) return {x:0,y:0,w,h};
   let x=0,y=0,right=w,bottom=h;
+  let deadline=performance.now()+4;
+  const expired=()=>performance.now()>=deadline;
+  const reset=()=>{deadline=performance.now()+4};
   for(const layer of s.layers){
+    if(expired()){yield;reset()}
     if(layer.type!=='drawing')continue;
+    const strokes=getEffectiveFrameStrokes(layer,s.currentFrame);
+    if(!strokes.length)continue;
     const k=getInterpolatedLayerTransform(layer,s.currentFrame);
     const m=new DOMMatrix().translate(w/2+k.x,h/2+k.y).rotate(k.rotation).scale(k.scale).translate(-w/2,-h/2);
-    for(const st of getEffectiveFrameStrokes(layer,s.currentFrame)){
-      const bounds=navigatorStrokeBounds(st,m,k.scale);
-      x=Math.min(x,bounds.left);y=Math.min(y,bounds.top);
-      right=Math.max(right,bounds.right);bottom=Math.max(bottom,bounds.bottom);
-    }
+    const b=yield* navigatorCelBounds(strokes,m,k.scale,expired,reset);
+    x=Math.min(x,b.left);y=Math.min(y,b.top);
+    right=Math.max(right,b.right);bottom=Math.max(bottom,b.bottom);
   }
   return {x,y,w:right-x,h:bottom-y};
 }
@@ -65,8 +69,7 @@ export default function NavigatorPanel(){
   useEffect(()=>{
     if(!w||!h)return;
     const el=canvas.current!;
-    let timer=0, raf=0;
-    let idle:number | undefined;
+    let timer=0, raf=0, idle:number | undefined;
     let dirty=false, waitingForEdit=false, queuedSince=0;
     const editDelay = 120;
     let skippedRefresh = false;
@@ -101,72 +104,75 @@ export default function NavigatorPanel(){
     }
     function paint(){
       if (drawing()) { timer=window.setTimeout(begin,editDelay); return; }
-      dirty=false;
-      queuedSince=0;
+      dirty=false; queuedSince=0;
       const currentScene=store.getState(), source=artworkLayers(currentScene.layers);
       const comparing=usePostComparison.getState().owner !== null;
       const s={...currentScene, layers:comparing ? originalLayers(source) : source};
-      const area=bounds(s);
       let missing=false;
-      const fitScale=Math.min(640/area.w,480/area.h,w*devicePixelRatio/area.w,h*devicePixelRatio/area.h);
-      const width=Math.max(1,Math.round(area.w*fitScale)), height=Math.max(1,Math.round(area.h*fitScale));
-      // Compose before reduction, with a bounded intermediate for large pages.
-      const scale=s.infiniteCanvas ? fitScale : Math.min(1,Math.sqrt(1920*1080/(area.w*area.h)),8192/Math.max(area.w,area.h));
-      const native=!s.infiniteCanvas && scale===1;
-      const post=!comparing && hasActivePostProcess(s.postProcess) ? s.postProcess : null;
-      const paper=paperColor(s);
-      const separatePaper=post && hasTransparentPaper(s);
-      let view=new DOMMatrix().scale(scale).translate(-area.x,-area.y);
-      const camera=s.cameraViewMode && getActiveCameraLayer(s.layers);
-      if(camera && !native){
-        const cam=getInterpolatedCamera(camera,s.currentFrame);
-        view=view.translate(s.canvasWidth/2,s.canvasHeight/2)
-          .scale(Math.min(8,Math.max(.2,cam.zoom||1))).rotate(-cam.rotation)
-          .translate(-s.canvasWidth/2-cam.x,-s.canvasHeight/2-cam.y);
-      }
-      const processed = !comparing && !s.infiniteCanvas && !s.isPlaying && !s.cameraViewMode &&
-        !s.lightTable && !s.hsvPreview && !s.levelsPreview && !s.blurPreview &&
-        !(window as Window & {__disableSharedProjection?:boolean}).__disableSharedProjection && borrowPost(s);
-      if (processed) {
-        present(processed);
-        completedScene=s.activeSceneId;
-        skippedRefresh=false;
-        setLoadingPreview(false);
-        finish();
-        return;
-      }
-      const job=frameSlices(buffer,s.layers,s.currentFrame,Math.max(1,Math.round(area.w*scale)),Math.max(1,Math.round(area.h*scale)),
-        separatePaper?null:paper,native && !!camera,post,undefined,{scale,native,
-          share:camera || s.infiniteCanvas || s.isPlaying ? undefined : (ctx,stack,i,paper)=>
-            drawSharedBand(ctx,stack,i,s.layers,s.currentFrame,s.canvasWidth,s.canvasHeight,scale,paper),
-          painter:layer=>{
-          const paint=native ? renderStroke : viewportLayer(view,s.canvasWidth,s.canvasHeight,
-            getInterpolatedLayerTransform(layer,s.currentFrame)).paintCommitted;
-          return (ctx,stroke)=>{
-            if(stroke.imageDataUrl){
-              const image=getCachedImage(stroke.imageDataUrl);
-              if(!image.complete){missing=true;return}
-            }
-            paint(ctx,stroke);
-          };
-        }});
-      let lastPreview = performance.now();
-      function present(source=buffer) {
-        if(el.width!==width)el.width=width;
-        if(el.height!==height)el.height=height;
-        const ctx=el.getContext('2d')!;
-        ctx.clearRect(0,0,width,height);
-        if((separatePaper || (source!==buffer && !post)) && paper){ctx.fillStyle=paper;ctx.fillRect(0,0,width,height)}
-        ctx.imageSmoothingQuality='high';
-        ctx.drawImage(source,0,0,width,height);
-        setBox(previous =>
-          previous.x === area.x && previous.y === area.y &&
-          previous.w === area.w && previous.h === area.h ? previous : area
-        );
+      let partial:(()=>void)|undefined;
+      const job=compose();
+      function* compose(){
+        const area=yield* bounds(s);
+        const fitScale=Math.min(640/area.w,480/area.h,w*devicePixelRatio/area.w,h*devicePixelRatio/area.h);
+        const width=Math.max(1,Math.round(area.w*fitScale)), height=Math.max(1,Math.round(area.h*fitScale));
+        // Compose before reduction, with a bounded intermediate for large pages.
+        const scale=s.infiniteCanvas ? fitScale : Math.min(1,Math.sqrt(1920*1080/(area.w*area.h)),8192/Math.max(area.w,area.h));
+        const native=!s.infiniteCanvas && scale===1;
+        const post=!comparing && hasActivePostProcess(s.postProcess) ? s.postProcess : null;
+        const paper=paperColor(s);
+        const separatePaper=post && hasTransparentPaper(s);
+        let view=new DOMMatrix().scale(scale).translate(-area.x,-area.y);
+        const camera=s.cameraViewMode && getActiveCameraLayer(s.layers);
+        if(camera && !native){
+          const cam=getInterpolatedCamera(camera,s.currentFrame);
+          view=view.translate(s.canvasWidth/2,s.canvasHeight/2)
+            .scale(Math.min(8,Math.max(.2,cam.zoom||1))).rotate(-cam.rotation)
+            .translate(-s.canvasWidth/2-cam.x,-s.canvasHeight/2-cam.y);
+        }
+        const processed = !comparing && !s.infiniteCanvas && !s.isPlaying && !s.cameraViewMode &&
+          !s.lightTable && !s.hsvPreview && !s.levelsPreview && !s.blurPreview &&
+          !(window as Window & {__disableSharedProjection?:boolean}).__disableSharedProjection && borrowPost(s);
+        if (processed) {
+          present(processed);
+          return;
+        }
+        const slices=frameSlices(buffer,s.layers,s.currentFrame,Math.max(1,Math.round(area.w*scale)),Math.max(1,Math.round(area.h*scale)),
+          separatePaper?null:paper,native && !!camera,post,undefined,{scale,native,
+            share:camera || s.infiniteCanvas || s.isPlaying ? undefined : (ctx,stack,i,paper)=>
+              drawSharedBand(ctx,stack,i,s.layers,s.currentFrame,s.canvasWidth,s.canvasHeight,scale,paper),
+            painter:layer=>{
+            const paint=native ? renderStroke : viewportLayer(view,s.canvasWidth,s.canvasHeight,
+              getInterpolatedLayerTransform(layer,s.currentFrame)).paintCommitted;
+            return (ctx,stroke)=>{
+              if(stroke.imageDataUrl){
+                const image=getCachedImage(stroke.imageDataUrl);
+                if(!image.complete){missing=true;return}
+              }
+              paint(ctx,stroke);
+            };
+          }});
+        let lastPreview = performance.now();
+        function present(source=buffer) {
+          if(el.width!==width)el.width=width;
+          if(el.height!==height)el.height=height;
+          const ctx=el.getContext('2d')!;
+          ctx.clearRect(0,0,width,height);
+          if((separatePaper || (source!==buffer && !post)) && paper){ctx.fillStyle=paper;ctx.fillRect(0,0,width,height)}
+          ctx.imageSmoothingQuality='high';
+          ctx.drawImage(source,0,0,width,height);
+          setBox(previous =>
+            previous.x === area.x && previous.y === area.y &&
+            previous.w === area.w && previous.h === area.h ? previous : area
+          );
+        }
+        if(!post && completedScene!==s.activeSceneId) partial=()=>{
+          if(performance.now()-lastPreview>100){present();lastPreview=performance.now()}
+        };
+        yield* slices;
+        present();
       }
       function advance() {
-        raf=0;
-        timer=0;
+        raf=timer=0;
         const current=store.getState();
         const superseded = !skippedRefresh && dirty && !current.isPlaying && completedScene === s.activeSceneId &&
           artworkLayers(current.layers) !== source;
@@ -186,35 +192,28 @@ export default function NavigatorPanel(){
           return;
         }
         if (!job.next().done) {
-          if (!post && completedScene!==s.activeSceneId && performance.now()-lastPreview>100) {
-            present();
-            lastPreview=performance.now();
-          }
+          partial?.();
           runPreview(advance,true);
           return;
         }
-        present();
         skippedRefresh = false;
         completedScene=s.activeSceneId;
         setLoadingPreview(false);
         if(dirty) { schedule(); return; }
-        finish();
+        loading?.release();
+        loading=undefined;
+        if(missing && !retry && !s.isPlaying){
+          const held=loading=exportImages();
+          const frame=s.currentFrame;
+          const visible=s.layers.map(l=>({...l,frames:{[frame]:getEffectiveFrameStrokes(l,frame)}}));
+          void held.preload(visible,frame,frame).then(()=>{
+            if(held!==loading)return;
+            retry=true;
+            schedule();
+          });
+        }
       }
       advance();
-      function finish() {
-      loading?.release();
-      loading=undefined;
-      if(missing && !retry && !s.isPlaying){
-        const held=loading=exportImages();
-        const frame=s.currentFrame;
-        const visible=s.layers.map(l=>({...l,frames:{[frame]:getEffectiveFrameStrokes(l,frame)}}));
-        void held.preload(visible,frame,frame).then(()=>{
-          if(held!==loading)return;
-          retry=true;
-          schedule();
-        });
-      }
-    }
     }
     function drawing(){return (window as Window & {__celsketchDrawing?:boolean}).__celsketchDrawing}
     function schedule(compare = false){

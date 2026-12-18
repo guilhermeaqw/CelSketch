@@ -101,6 +101,7 @@ export interface Stroke {
   text?: string;
   fontFamily?: string;
   fontSize?: number;
+  textMatrix?: [number, number, number, number]; // Canvas a,b,c,d relative to points[0]
   fontBold?: boolean;
   fontItalic?: boolean;
   imageDataUrl?: string;

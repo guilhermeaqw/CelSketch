@@ -1,3 +1,4 @@
+import { transformText } from '../../utils/textTransform';
 import { createQuadProjection } from './perspectiveTransform';
 import type { Point, Stroke } from '../../types/harmony';
 
@@ -120,17 +121,7 @@ export function mapStrokesToQuadPure(
         imageQuad: newQuad
       };
     }
-    if (st.tool === 'text') {
-      return {
-        ...st,
-        ...mappedPolys,
-        fontSize: Math.max(8, Math.min(400, Math.round((st.fontSize || 48) * avgScale))),
-        points: st.points.map((pt) => {
-          const m = mapPt(pt.x, pt.y);
-          return { ...pt, x: m.x, y: m.y };
-        })
-      };
-    }
+    if (st.tool === 'text') return { ...transformText(st, mapPt), ...mappedPolys };
     return {
       ...st,
       ...mappedPolys,

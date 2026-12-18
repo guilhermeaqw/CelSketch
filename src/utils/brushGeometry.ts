@@ -99,43 +99,43 @@ export function smoothSpaced(spaced: Point[], strength: number, maxPassesOverrid
   // Gentle micro-smoothing (1-2 passes max) preserving endpoints and sharp intentional corners
   const rawPasses = smoothingPasses(strength);
   const passes = maxPassesOverride !== undefined ? Math.min(rawPasses, maxPassesOverride) : rawPasses;
-  // Never mutate the input. The first pass reads the original samples directly.
-  const copyPoint = (p: Point) => {
+  // Copy once. Each pass saves the original left neighbour before overwriting
+  // the center, so even the second pass reads only values from its input.
+  const cur = spaced.map(p => {
     const copy: Point & { pressure: number } = { x: p.x, y: p.y, pressure: p.pressure ?? 1 };
     if (p.elapsedMs !== undefined) copy.elapsedMs = p.elapsedMs;
     return copy;
-  };
-  if (passes <= 0) return spaced.map(copyPoint);
-  let cur: Point[] = spaced;
+  });
 
   for (let pass = 0; pass < passes; pass++) {
-    const next = cur.map(copyPoint);
-    const last = cur.length - 1;
-    let previousLength = Math.hypot(cur[1].x-cur[0].x, cur[1].y-cur[0].y);
-
-    for (let i = 1; i < last; i++) {
-      // Preserve sharp intentional V-corners (like anime hair / fold creases) instead of rounding them away
-      const v1x = cur[i].x - cur[i - 1].x;
-      const v1y = cur[i].y - cur[i - 1].y;
-      const v2x = cur[i + 1].x - cur[i].x;
-      const v2y = cur[i + 1].y - cur[i].y;
+    let { x, y, pressure, elapsedMs } = cur[0];
+    let previousLength = Math.hypot(cur[1].x - x, cur[1].y - y);
+    for (let i = 1; i < cur.length - 1; i++) {
+      const center = cur[i];
+      const right = cur[i + 1];
+      const v1x = center.x - x;
+      const v1y = center.y - y;
+      const v2x = right.x - center.x;
+      const v2y = right.y - center.y;
       const l1 = previousLength;
       const l2 = Math.hypot(v2x, v2y);
       previousLength = l2;
+      // Keep sharp V-corners.
       const cosAng = l1 > 0.01 && l2 > 0.01 ? (v1x * v2x + v1y * v2y) / (l1 * l2) : 1;
       const w = cosAng < 0.15 ? 0.06 : 0.25;
       const centerW = 1 - w * 2;
-      next[i].x = cur[i - 1].x * w + cur[i].x * centerW + cur[i + 1].x * w;
-      next[i].y = cur[i - 1].y * w + cur[i].y * centerW + cur[i + 1].y * w;
-      const before = cur[i - 1].elapsedMs;
-      const current = cur[i].elapsedMs;
-      const after = cur[i + 1].elapsedMs;
-      if (before !== undefined && current !== undefined && after !== undefined) {
-        next[i].elapsedMs = before * w + current * centerW + after * w;
+      const nextX = x * w + center.x * centerW + right.x * w;
+      const nextY = y * w + center.y * centerW + right.y * w;
+      const nextPressure = pressure * 0.22 + center.pressure * 0.56 + right.pressure * 0.22;
+      const before = elapsedMs;
+      ({ x, y, pressure, elapsedMs } = center);
+      center.x = nextX;
+      center.y = nextY;
+      center.pressure = nextPressure;
+      if (before !== undefined && elapsedMs !== undefined && right.elapsedMs !== undefined) {
+        center.elapsedMs = before * w + elapsedMs * centerW + right.elapsedMs * w;
       }
-      next[i].pressure = (cur[i - 1].pressure ?? 1) * 0.22 + (cur[i].pressure ?? 1) * 0.56 + (cur[i + 1].pressure ?? 1) * 0.22;
     }
-    cur = next;
   }
   return cur;
 }

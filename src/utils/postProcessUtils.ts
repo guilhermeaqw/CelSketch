@@ -200,17 +200,16 @@ export function applyPostProcessToCanvas(
   if (pp.chromaticAberration >= 0.5) {
     const shift = Math.max(1, Math.min(24, Math.round(pp.chromaticAberration)));
     const img = ctx.getImageData(0, 0, w, h);
-    const src = new Uint8ClampedArray(img.data);
-    const dst = img.data;
-    for (let y = 0; y < h; y++) {
-      const rowOff = y * w;
-      for (let x = 0; x < w; x++) {
-        const idx = (rowOff + x) * 4;
-        if (src[idx + 3] === 0) continue;
-        const rx = x - shift >= 0 ? x - shift : 0;
-        const bx = x + shift < w ? x + shift : w - 1;
-        dst[idx] = src[(rowOff + rx) * 4];         // shifted Red
-        dst[idx + 2] = src[(rowOff + bx) * 4 + 2]; // shifted Blue
+    // Read each channel before overwriting its source, including clamped edges.
+    const d = img.data;
+    const delta = shift * 4;
+    for (let start = 0; start < d.length; start += w * 4) {
+      const last = start + (w - 1) * 4;
+      for (let i = last; i > start; i -= 4) {
+        if (d[i + 3]) d[i] = d[Math.max(start, i - delta)];
+      }
+      for (let i = start; i < last; i += 4) {
+        if (d[i + 3]) d[i + 2] = d[Math.min(last, i + delta) + 2];
       }
     }
     ctx.putImageData(img, 0, 0);

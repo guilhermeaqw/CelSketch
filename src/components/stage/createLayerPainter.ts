@@ -103,6 +103,7 @@ export function createLayerPainter(
   } = surfaces;
   const present = layerPresentation(scene, surfaces, selection, canvasWidth, canvasHeight, layerBuffer, viewport, !!snapshot);
 
+  let sharedCutPath: Path2D | undefined;
   const drawRawLayer = (
     targetCtx: CanvasRenderingContext2D,
     layer: (typeof ordered)[number],
@@ -146,8 +147,16 @@ export function createLayerPainter(
             // A move needs only a clipped copy, never a PNG round trip.
             lctx.save();
             lctx.translate(tl.x - cut.bx, tl.y - cut.by);
-            traceSelectionPath(lctx, transformCuts.polygons, transformCuts.inverted, canvasWidth, canvasHeight, 0, 0);
-            lctx.clip('evenodd');
+            if (transformCuts.items.size > 1) {
+              if (!sharedCutPath) {
+                sharedCutPath = new Path2D();
+                traceSelectionPath(sharedCutPath, transformCuts.polygons, transformCuts.inverted, canvasWidth, canvasHeight);
+              }
+              lctx.clip(sharedCutPath, 'evenodd');
+            } else {
+              traceSelectionPath(lctx, transformCuts.polygons, transformCuts.inverted, canvasWidth, canvasHeight);
+              lctx.clip('evenodd');
+            }
             lctx.drawImage(original, 0, 0);
             lctx.restore();
           } else {

@@ -1,3 +1,4 @@
+import { textCorners } from '../../utils/textTransform';
 import { getCachedImage, pendingCrop } from '../../utils/layerResolver';
 import { visitStamp } from '../../utils/stampGeometry';
 import { Point, Stroke } from '../../types/harmony';
@@ -172,17 +173,12 @@ export function frameTransformBounds(frameStrokes: Stroke[], canvasWidth: number
         if (iy + ih > maxY) maxY = iy + ih;
       }
     } else if (st.tool === 'text' && st.points.length >= 1) {
-      const tx = st.points[0].x;
-      const ty = st.points[0].y;
-      const fs = st.fontSize || 48;
-      const lines = (st.text || '').split(/\r?\n/);
-      const maxChars = Math.max(1, ...lines.map((l) => l.length));
-      const tw = Math.max(fs, maxChars * fs * 0.62);
-      const th = Math.max(fs, lines.length * fs * 1.2);
-      if (tx < minX) minX = tx;
-      if (ty < minY) minY = ty;
-      if (tx + tw > maxX) maxX = tx + tw;
-      if (ty + th > maxY) maxY = ty + th;
+      for (const { x, y } of textCorners(st)) {
+        minX = Math.min(minX, x);
+        minY = Math.min(minY, y);
+        maxX = Math.max(maxX, x);
+        maxY = Math.max(maxY, y);
+      }
     } else if (st.pressureMapping?.stamp?.frames.length) {
       visitStamp(st, st.pressureMapping.stamp, (_img, _pt, x, y, w, h, angle) => {
         const c = Math.abs(Math.cos(angle)),

@@ -55,10 +55,44 @@ export function verifyRetention(size: number) {
       if (ctx.getImageData(0,0,1,1).data[3]!==alpha || ctx.globalAlpha!==.25 || ctx.getTransform().e!==4)
         throw Error('Navigator paper or state mismatch');
     }
-    return {releasedBytes:before, fourK: size <= 256 ? verify4K(size) : undefined};
+    return {releasedBytes:before, manyLayers:verifyManyLayers(), fourK: size <= 256 ? verify4K(size) : undefined};
   } finally {
     engine.dispose();
     oracle.width = nav.width = 0;
+  }
+}
+
+function verifyManyLayers() {
+  const w = 512, h = 256;
+  const engine = new TileProjection(w,h,128);
+  const oracle = canvas(w,h);
+  const layers = fixture(w,h,500);
+  const original = layers[0].frames[1];
+  Object.freeze(original);
+  const extra = {...original[0], id:'overprint', color:'#ff8800'};
+  const edited = [{...layers[0], frames:{1:[...original,extra]}}, ...layers.slice(1)];
+  const read = (c: HTMLCanvasElement) => c.getContext('2d')!.getImageData(0,0,w,h).data;
+  try {
+    let extraArrays = 0;
+    for (const stack of [layers,edited,layers]) {
+      const output = engine.update(stack,1);
+      if (!output) throw Error('500-layer projection refused');
+      renderFrameToCanvas(oracle,stack,1,w,h,null,false);
+      const expected = read(oracle);
+      if (read(output).some((v,i)=>v!==expected[i])) throw Error('500-layer RGBA mismatch');
+      if (stack === edited) continue;
+      const owned = new Set<typeof original>();
+      for (const row of engine['rows']) {
+        for (const bin of row.bins.values()) if (bin !== row.strokes) owned.add(bin);
+      }
+      extraArrays = owned.size;
+      if (engine.stats.references < layers.length || extraArrays)
+        throw Error(`500 layers: ${extraArrays} extra arrays for ${engine.stats.references} references`);
+    }
+    return {references:engine.stats.references, extraArrays};
+  } finally {
+    engine.dispose();
+    oracle.width = 0;
   }
 }
 

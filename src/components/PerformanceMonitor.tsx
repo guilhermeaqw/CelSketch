@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import './PerformanceMonitor.css';
 
-type Sample = { fps:number; gap:number; cpu:number|null; gpu:number|null; ram:number|null; accelerated?:boolean };
+type Sample = { block:number; fps:number; gap:number; cpu:number|null; gpu:number|null; ram:number|null; accelerated?:boolean };
 
 export function PerformanceMonitor() {
   const [open,setOpen] = useState(false);
@@ -21,6 +21,11 @@ function Monitor({ close }: { close:()=>void }) {
   useEffect(() => {
     let request = 0, stopped = false, pending = false;
     let start = performance.now(), last = start, frames = 0, gap = 0;
+    let block = 0;
+    const observer = new PerformanceObserver(list => {
+      for (const task of list.getEntries()) if (!document.hidden) block = Math.max(block, task.duration);
+    });
+    if (PerformanceObserver.supportedEntryTypes.includes('longtask')) observer.observe({entryTypes:['longtask']});
     function tick(now:number) {
       request = requestAnimationFrame(tick);
       if (document.hidden) return;
@@ -29,13 +34,14 @@ function Monitor({ close }: { close:()=>void }) {
       last = now;
       if (now-start < 1000 || pending) return;
       const fps = Math.round(frames*1000/(now-start)), worst = Math.round(gap);
-      frames = gap = 0;
+      const longest = Math.round(block);
+      block = frames = gap = 0;
       start = now;
       pending = true;
       Promise.resolve(window.harmonyAPI?.monitorSample?.()).catch(()=>undefined).then(data => {
         pending = false;
         if (!stopped) setSamples(prev => [...prev.slice(-59), {
-          fps, gap:worst, cpu:data?.cpu ?? null, gpu:data?.gpu ?? null,
+          fps, block:longest, gap:worst, cpu:data?.cpu ?? null, gpu:data?.gpu ?? null,
           ram:data?.ram ?? null, accelerated:data?.accelerated
         }]);
       });
@@ -44,6 +50,7 @@ function Monitor({ close }: { close:()=>void }) {
     document.addEventListener('visibilitychange', reset);
     request = requestAnimationFrame(tick);
     return () => {
+      observer.disconnect();
       stopped = true;
       document.removeEventListener('visibilitychange', reset);
       cancelAnimationFrame(request);
@@ -81,6 +88,9 @@ function Monitor({ close }: { close:()=>void }) {
       </div>;
     })}
     <small>{sample?.accelerated==null?'Coletando dados…':sample.accelerated?'Canvas acelerado':'Canvas por software'} · 60 amostras</small>
+    {sample && <small role="status">{sample.block >= 50 ? 'Interface ocupada · '+sample.block+' ms' :
+      (sample.gpu ?? 0) >= 95 ? 'GPU com carga alta' : (sample.cpu ?? 0) >= 90 ? 'CPU com carga alta' :
+      sample.gap >= 50 ? 'Intervalo longo entre quadros' : 'Sem pico nesta amostra'}</small>}
     {sample?.gpu==null && <small>GPU sem leitura disponível</small>}
   </aside>;
 }

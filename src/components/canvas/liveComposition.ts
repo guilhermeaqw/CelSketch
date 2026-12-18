@@ -1,4 +1,4 @@
-import { independent, longestBand } from './nativeBandRange.ts';
+import { canReuseNativeBands, independent, longestBand } from './nativeBandRange.ts';
 import { TileBackdrop } from './tileBackdrop.ts';
 import { DistantBand } from './distantBand.ts';
 import type { DrawingLayer } from '../../types/harmony';
@@ -74,9 +74,12 @@ export class LiveComposition {
     }
     const matrix = native ? undefined : target.getTransform();
     const signature = [isolatedStack, native, width, height, matrix?.a, matrix?.b, matrix?.c, matrix?.d, matrix?.e, matrix?.f,
-      target.imageSmoothingEnabled,native ? "low" : target.imageSmoothingQuality,eco,!!layers[index].solo,
-      !!layers[index].clippingMask,...dependencies];
-    const sameView=signature.length===this.signature.length && signature.every((v,i)=>v===this.signature[i]);
+      target.imageSmoothingEnabled,native ? "low" : target.imageSmoothingQuality,eco,!!layers[index].solo, ...dependencies];
+    const previous = this.previous;
+    // A selection change may cross a clip boundary. A clipping edit still invalidates the stack.
+    const switching = previous === layers && index !== this.activeIndex;
+    const sameView = (switching || !!previous[this.activeIndex]?.clippingMask === !!layers[index].clippingMask) &&
+      signature.length===this.signature.length && signature.every((v,i)=>v===this.signature[i]);
     // CanvasStage keeps the immutable render order stable between pen samples.
     const repeat = sameView && sameOrder;
     if (!repeat || !paper?.share) this.distant?.clear();
@@ -85,14 +88,13 @@ export class LiveComposition {
     // from the live layer, and a clipped active layer still needs its base.
     let cachePrefix = !repeat && isolatedStack && !layers[index].clippingMask;
     for (let i = 0; cachePrefix && i < index; i++) {
-      if (layers[i].maskLayerId) cachePrefix = false;
+      if (layers[i].maskLayerId === activeId) cachePrefix = false;
     }
-    const below = repeat ? {from:this.belowStart,length:this.belowEnd-this.belowStart} : cachePrefix ? { from: 0, length: index } : longestBand(layers, native, 0, index);
-    const above = repeat ? this.above : longestBand(layers, native, index + 1, layers.length);
+    const below = repeat ? {from:this.belowStart,length:this.belowEnd-this.belowStart} : cachePrefix ? { from: 0, length: index } : longestBand(layers, native, 0, index, activeId);
+    const above = repeat ? this.above : longestBand(layers, native, index + 1, layers.length, activeId);
     const belowEnd=below.from+below.length;
     // When a layer is added on top, append only the old active cel to the
     // existing band. Reuse requires identical lower layers and all ancestors.
-    const previous=this.previous;
     const canAppend=sameView && below.from===this.belowStart &&
       belowEnd===index && index===layers.length-1 && previous.length===index &&
       this.belowEnd===index-1 && !layers[index].solo && !layers[index].clippingMask &&
@@ -114,28 +116,23 @@ export class LiveComposition {
         ? independent(layers[this.activeIndex]) && independent(layers[index])
         // For longer jumps require a complete native prefix and no cross-layer dependencies.
         : native && below.from === 0 && layers.every(independent));
-    const appendFrom = (canAppend || extendLower) && this.bands[0]?.ready ? this.belowEnd : null;
+    const lower = this.bands[0], upper = this.bands[1];
+    const reuse = switching && native && !isolatedStack && sameView && lastShare &&
+      paper.share?.layers === lastShare.layers && paper.share.frame === lastShare.frame &&
+      canReuseNativeBands(layers);
+    // Both runs start at the same base and longestBand ends only at complete group boundaries.
+    const extendGroups = reuse && lower?.shareable && below.from === this.belowStart && belowEnd > this.belowEnd;
+    const appendFrom = (canAppend || extendLower || extendGroups) && lower?.ready ? this.belowEnd : null;
     if (!unchanged) {
       // A change on one side of the active cel need not replay the other side.
       // Require both the old and the new stack to be independent, including
       // when a solo flag or a mask has just been removed.
       const split = sameView && this.activeId === activeId && previous.length === layers.length &&
         previous[index]?.id === activeId && previous.every(independent) && layers.every(independent);
-      // Switching clipped siblings leaves both outside bands untouched. Keep their
-      // original boundaries: the base and every clipped child are repainted together.
-      const first = Math.min(index, this.activeIndex), last = Math.max(index, this.activeIndex);
-      const siblings = native && !isolatedStack && sameView && previous === layers &&
-        lastShare && paper.share?.layers === lastShare.layers && paper.share.frame === lastShare.frame &&
-        !!layers[index].clippingMask && index !== this.activeIndex &&
-        below.from === this.belowStart && belowEnd === this.belowEnd &&
-        above.from === this.above.from && above.length === this.above.length &&
-        layers.every((layer, i) => !layer.maskLayerId && !layer.adjustment &&
-          (i < first || i > last || layer.clippingMask));
-      const lower = this.bands[0], upper = this.bands[1];
-      if (lower?.ready && !(siblings && lower.shareable) && (!split || below.from !== this.belowStart || belowEnd !== this.belowEnd ||
-          !sameRange(below.from, belowEnd))) lower.ready = false;
-      if (upper?.ready && !(siblings && upper.shareable) && (!split || above.from !== this.above.from || above.length !== this.above.length ||
-          !sameRange(above.from, above.from + above.length))) upper.ready = false;
+      if (lower?.ready && (below.from !== this.belowStart || belowEnd !== this.belowEnd ||
+          !(reuse && lower.shareable || split && sameRange(below.from, belowEnd)))) lower.ready = false;
+      if (upper?.ready && (above.from !== this.above.from || above.length !== this.above.length ||
+          !(reuse && upper.shareable || split && sameRange(above.from, above.from + above.length)))) upper.ready = false;
     }
     function sameRange(start: number, end: number) {
       for (let i = start; i < end; i++) if (layers[i] !== previous[i]) return false;

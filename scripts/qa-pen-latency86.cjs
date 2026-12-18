@@ -112,12 +112,15 @@ async function benchmark(moves) {
     await sleep(100);
     return { pointerdown, pointermove, pointerup, pixels: changed() };
   }
+  const status = () => ({focus:document.hasFocus(),visibility:document.visibilityState,
+    width:canvas.width, height:canvas.height, connected:canvas.isConnected});
   window.qaPair = async () => {
+    const initial = status();
     const active = document.querySelector('.layer-entry[data-active=true]')?.dataset.moveLayer;
     const before = changed();
     const brush = await stroke(false);
     const eraser = await stroke(true);
-    return { before, brush, eraser, active };
+    return { before, brush, eraser, active, initial, final:status() };
   };
   return { width: canvas.width, height: canvas.height, x, y };
 }
@@ -185,7 +188,7 @@ async function exercise(app, win) {
     const ms = summarize([pair], i);
     if (!i) firstPair = ms;
     const compact = tool => ({ ...pair[tool], pointermove: ms[tool].pointermove });
-    console.log(JSON.stringify({ config, round: i, active: pair.active, before: pair.before,
+    console.log(JSON.stringify({ config, round: i, initial:pair.initial, final:pair.final, active: pair.active, before: pair.before,
       brush: compact('brush'), eraser: compact('eraser') }));
     assert.deepEqual(errors, []);
     assert.ok(pair.brush.pixels > pair.before && pair.eraser.pixels < pair.brush.pixels,

@@ -175,7 +175,7 @@ export function createPaintDrag({ selection, scene, gesture, surfaces, ruler, in
       penHudSpanRef.current.textContent = isPenType ? `Pen: ${Math.round((lastPt.pressure ?? 1) * 100)}%` : 'Mouse';
       penHudSpanRef.current.style.color = isPenType ? '#4ade80' : '#888';
     }
-    // Shift can replace the draft with a straight line. Resume the ruler on the next stroke.
+    // Shift starts a straight segment. Resume the ruler on the next stroke.
     if (e.shiftKey) ellipseRuler.append.current = null;
     if (ellipseRuler.append.current) {
       ellipseRuler.append.current(newPoints);
@@ -214,35 +214,44 @@ export function createPaintDrag({ selection, scene, gesture, surfaces, ruler, in
       }
       draftStrokeRef.current = { ...prev, points: [p0, endPt] };
     } else if (prev.tool !== 'fill') {
-      // Hold Shift while drawing -> lock perfectly faithful straight Horizontal or Vertical line!
       if (e.shiftKey && prev.points.length > 0) {
-        const origin = shiftLineOriginRef.current || prev.points[0];
+        // Only the last 24 samples belong to the editable preview. Keep the
+        // anchor in the freehand prefix, including its pressure and timing.
+        const segs = 24;
+        const points = prev.points;
+        const previewing = !!shiftLineAxisRef.current;
+        if (previewing) points.length -= segs;
+        const origin = points[points.length - 1];
         const adx = Math.abs(lastPt.x - origin.x);
         const ady = Math.abs(lastPt.y - origin.y);
-        if (!shiftLineAxisRef.current && Math.max(adx, ady) >= 3) {
+        // Mark even a provisional axis for full redraw and pen-up. The
+        // direction can still change until the pointer moves three units.
+        if (!previewing || !shiftLineOriginRef.current) {
           shiftLineAxisRef.current = adx >= ady ? 'h' : 'v';
+          shiftLineOriginRef.current = Math.max(adx, ady) >= 3 ? origin : null;
         }
-        const axis = shiftLineAxisRef.current || (adx >= ady ? 'h' : 'v');
-        const endX = axis === 'h' ? lastPt.x : origin.x;
-        const endY = axis === 'v' ? lastPt.y : origin.y;
-        const steadyPressure = steadyStrokePressure(lastPt.pressure, usePressure);
-        const segs = 24;
-        const straightPts: Point[] = [];
-        for (let i = 0; i <= segs; i++) {
+        const horizontal = shiftLineAxisRef.current === 'h';
+        const pressure = steadyStrokePressure(lastPt.pressure, usePressure);
+        const startMs = origin.elapsedMs ?? 0;
+        const endMs = lastPt.elapsedMs;
+        for (let i = 1; i <= segs; i++) {
           const t = i / segs;
-          straightPts.push({
-            x: origin.x + (endX - origin.x) * t,
-            y: origin.y + (endY - origin.y) * t,
-            elapsedMs: lastPt.elapsedMs === undefined ? undefined : lastPt.elapsedMs * t,
-            pressure: steadyPressure
+          points.push({
+            x: horizontal ? origin.x + (lastPt.x - origin.x) * t : origin.x,
+            y: horizontal ? origin.y : origin.y + (lastPt.y - origin.y) * t,
+            elapsedMs: endMs === undefined ? undefined : startMs + Math.max(0, endMs - startMs) * t,
+            pressure
           });
         }
-        draftStrokeRef.current = { ...prev, smoothing: 0, points: straightPts };
+        stabilizerCursorRef.current = null;
+        stabilizerTipRef.current = points[points.length - 1];
+        draftStrokeRef.current = { ...prev, smoothing: 0, points };
       } else {
         const previousCount = prev.points.length;
         const leavingShift = !!shiftLineAxisRef.current;
         if (leavingShift) {
           shiftLineAxisRef.current = null;
+          shiftLineOriginRef.current = null;
           prev.smoothing = brushSmoothing;
         }
         stabilizerTipRef.current = appendSamples(

@@ -58,6 +58,12 @@ async function fixture() {
       locked:false, opacity:1, postProcess:p.postProcess, frames:{}});
     delete p.postProcess;
   }
+  if (process.argv.includes('--masks')) {
+    for (let i=12; i<count-2; i+=32) {
+      p.layers[i].maskLayerId = p.layers[i+1].id;
+      p.layers[i+2].clippingMask = true;
+    }
+  }
   zip.file('scene.json', JSON.stringify(p));
   const bytes = await zip.generateAsync({ type: 'nodebuffer' });
   const checked = await JSZip.loadAsync(bytes, { checkCRC32: true });
@@ -67,7 +73,12 @@ async function fixture() {
   assert.ok(scene.layers.slice(adjustment ? 1 : 0).every(l => l.visible && l.frames[1].length >= 3 &&
     l.frames[1].every(s => s.points.length && s.points.every(pt =>
       pt.x >= 0 && pt.x < 3840 && pt.y >= 0 && pt.y < 2160))));
-  console.log(JSON.stringify({ width: 3840, height: 2160, layers: count, adjustment, marks: (count - Number(adjustment)) * 3 + 2, bytes: bytes.length }));
+  const masks = scene.layers.filter(l => l.maskLayerId).length;
+  if (process.argv.includes("--masks")) {
+    assert.ok(masks > 0 && scene.layers.filter(l => l.clippingMask).length === masks);
+    for (const l of scene.layers) if (l.maskLayerId) assert.ok(scene.layers.some(x => x.id === l.maskLayerId));
+  }
+  console.log(JSON.stringify({ masks, width: 3840, height: 2160, layers: count, adjustment, marks: (count - Number(adjustment)) * 3 + 2, bytes: bytes.length }));
   return bytes;
 }
 
@@ -258,6 +269,11 @@ function electronMain(run=exercise) {
   });
   app.commandLine.appendSwitch('force-device-scale-factor', '1');
   app.commandLine.appendSwitch('enable-precise-memory-info');
+  if (process.env.QA_FOREGROUND === '1') {
+    app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
+    app.commandLine.appendSwitch('disable-renderer-backgrounding');
+    app.commandLine.appendSwitch('disable-background-timer-throttling');
+  }
   app.whenReady().then(async () => {
     const win = new BrowserWindow({ width: 1600, height: 960, useContentSize: true, show: false,
       webPreferences: { preload: path.join(root, 'dist-electron/preload.js'), contextIsolation: true,

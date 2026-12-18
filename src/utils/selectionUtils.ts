@@ -38,10 +38,10 @@ export function isPointInSelection(pt: Point, polys: Point[][], inverted = false
 }
 
 /**
- * Traces all contours of a selection into a single Canvas 2D path (use with 'evenodd' fill/clip).
+ * Starts a context path or appends selection contours to a supplied Path2D (use with 'evenodd' fill/clip).
  */
 export function traceSelectionPath(
-  ctx: CanvasRenderingContext2D,
+  ctx: CanvasRenderingContext2D | Path2D,
   polys: Point[][],
   inverted: boolean,
   canvasWidth: number,
@@ -49,7 +49,7 @@ export function traceSelectionPath(
   offsetX = 0,
   offsetY = 0
 ): void {
-  ctx.beginPath();
+  if ('beginPath' in ctx) ctx.beginPath();
   if (inverted) {
     ctx.rect(-offsetX, -offsetY, canvasWidth, canvasHeight);
   }

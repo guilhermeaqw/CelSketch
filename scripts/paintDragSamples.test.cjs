@@ -33,7 +33,7 @@ function session(tool='brush', smoothing=0, zoom=1, preset='default') {
   const gesture = {
     isDrawing:true, draftStrokeRef:ref({tool,preset,smoothing,points:[first]}),
     timedStart:ref(100), stabilizerCursorRef:ref(), stabilizerTipRef:ref(first),
-    shiftLineOriginRef:ref(), shiftLineAxisRef:ref()
+    shiftLineOriginRef:ref(first), shiftLineAxisRef:ref()
   };
   const ruler = {connecting:ref(false),ellipseRuler:{append:ref()}};
   const hud = {style:{}};
@@ -101,7 +101,7 @@ test('releasing Shift restores smoothing and repaints even without a new point',
   const s=session('brush',50);
   s.move(point(5),true);
   assert.equal(s.draft.points.length,25);
-  s.gesture.stabilizerTipRef.current=s.draft.points.at(-1);
+  assert.deepEqual(s.gesture.stabilizerTipRef.current,s.draft.points.at(-1));
   s.move(point(5));
   assert.equal(s.draft.points.length,25);
   assert.equal(s.draft.smoothing,50);
@@ -126,4 +126,44 @@ test('shape, connecting and ellipse ruler previews bypass freehand suppression',
   s.move(point(.2));
   assert.equal(received[0].x,.2);
   assert.equal(s.paints,2);
+});
+
+test('Shift edits only the current segment and reanchors after freehand movement',()=>{
+  for(const tool of ['brush','pencil','eraser']){
+    const s=session(tool);
+    s.move(point(5,7,.3));
+    s.move(point(10,4,.8));
+    const prefix=structuredClone(s.draft.points);
+    s.move(point(16,5),true);
+    s.move(point(20,30),true);
+    assert.deepEqual(s.draft.points.slice(0,prefix.length),prefix);
+    assert.equal(s.draft.points.length,prefix.length+24);
+    assert.ok(s.draft.points.slice(prefix.length).every(p=>p.y===4 && p.elapsedMs>=10));
+    assert.equal(s.draft.points.at(-1).x,20);
+    s.move(point(24,8));
+    const before=structuredClone(s.draft.points);
+    s.move(point(25,22),true);
+    assert.deepEqual(s.draft.points.slice(0,before.length),before);
+    assert.equal(s.draft.points.at(-1).x,before.at(-1).x);
+    assert.equal(s.draft.points.at(-1).y,22);
+  }
+});
+
+test('short Shift preview restores smoothing before the axis threshold',()=>{
+  const s=session('brush',70);
+  s.move(point(2,1),true);
+  assert.equal(s.gesture.stabilizerCursorRef.current,null);
+  s.move(point(2));
+  assert.equal(s.draft.smoothing,70);
+  assert.equal(s.draft.points.at(-1).x,2);
+});
+
+test('the provisional Shift direction can change before locking',()=>{
+  const s=session('pencil');
+  s.move(point(2,1),true);
+  s.move(point(2,6),true);
+  s.move(point(14,8),true);
+  assert.equal(s.draft.points.length,25);
+  assert.ok(s.draft.points.every(p=>p.x===0));
+  assert.equal(s.draft.points.at(-1).y,8);
 });

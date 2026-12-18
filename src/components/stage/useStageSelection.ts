@@ -1,9 +1,10 @@
+import { selectionTest } from '../../utils/selectionTest';
 import { commitLassoFill } from './fillSymmetry';
 import type { useStageScene } from './useStageScene';
 import { useRef, useEffect, useState, useCallback } from 'react';
 import { Point, Stroke } from '../../types/harmony';
 import { getEffectiveFrameStrokes } from '../../utils/canvasRenderer';
-import { combineSelections, selectionIntersectsImage, isPointInSelection } from '../../utils/selectionUtils';
+import { combineSelections, selectionIntersectsImage } from '../../utils/selectionUtils';
 type Inputs = { scene: ReturnType<typeof useStageScene> };
 
 export function useStageSelection({ scene }: Inputs) {
@@ -98,6 +99,7 @@ export function useStageSelection({ scene }: Inputs) {
 
       const activeLayer = layers.find((l) => l.id === activeLayerId);
       const strokes = activeLayer ? getEffectiveFrameStrokes(activeLayer, currentFrame) : [];
+      const contains = selectionTest(combined.polys, combined.inverted);
       const hits = strokes
         .filter((st) => {
           if (st.tool === 'image') {
@@ -123,7 +125,7 @@ export function useStageSelection({ scene }: Inputs) {
             const maxChars = Math.max(1, ...lines.map((l) => l.length));
             const tw = maxChars * fs * 0.6;
             const th = lines.length * fs * 1.2;
-            return isPointInSelection({ x: tx + tw / 2, y: ty + th / 2 }, combined.polys, combined.inverted);
+            return contains({ x: tx + tw / 2, y: ty + th / 2 });
           }
           if (
             (st.tool === 'rectangle' ||
@@ -138,12 +140,12 @@ export function useStageSelection({ scene }: Inputs) {
             const b = st.points[st.points.length - 1];
             const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
             return (
-              isPointInSelection(a, combined.polys, combined.inverted) ||
-              isPointInSelection(b, combined.polys, combined.inverted) ||
-              isPointInSelection(mid, combined.polys, combined.inverted)
+              contains(a) ||
+              contains(b) ||
+              contains(mid)
             );
           }
-          return st.points.some((p) => isPointInSelection(p, combined.polys, combined.inverted));
+          return st.points.some((p) => contains(p));
         })
         .map((st) => st.id);
 

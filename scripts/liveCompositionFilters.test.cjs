@@ -55,6 +55,10 @@ test('live composition reuses the active index until selection, order or cache c
   const masked = stack(['b', 'c', 'd', 'a']);
   masked[1].maskLayerId = 'a';
   assert.deepEqual(draw(masked, 'a'), ['b', 'c', 'd', 'a']);
+  const staticMask = stack(['b','c','d','a']);
+  staticMask[1].maskLayerId = 'b';
+  assert.deepEqual(draw(staticMask, 'a'), ['a']);
+  assert.deepEqual(draw(staticMask, 'a'), ['a']);
   assert.deepEqual(draw(masked, 'missing'), ['b', 'c', 'd', 'a']);
 });
 

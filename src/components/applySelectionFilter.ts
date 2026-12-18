@@ -48,6 +48,12 @@ export function applySelectionFilter(
   cctx.drawImage(filtered, -bx, -by);
   cctx.restore();
   const dataUrl = cut.toDataURL('image/png');
+  commitFilteredSelection(addStrokesBatch, prefix, selPolys, activeSelectionInverted, dataUrl, bx, by, bw, bh);
+}
+
+export function commitFilteredSelection(addStrokesBatch: HarmonyState['addStrokesBatch'], prefix: string,
+  selPolys: import('../types/harmony').Point[][], activeSelectionInverted:boolean,
+  dataUrl:string, bx:number, by:number, bw:number, bh:number) {
   const eraseMask = {
     id: `${prefix}-erase-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     tool: 'erase_poly' as const,

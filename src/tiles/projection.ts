@@ -95,6 +95,11 @@ export class TileProjection {
       const keys = this.grid.keys(bounds);
       references += keys.length;
       if (references > remaining) return null;
+      // A single stroke fills every affected bin. Later appends copy prefix bins before writing.
+      if (strokes.length === 1) {
+        for (const key of keys) bins.set(key, strokes);
+        continue;
+      }
       for (const key of keys) {
         let bin = bins.get(key);
         if (!bin) bins.set(key, bin = []);

@@ -3,7 +3,10 @@ dialog.cs-settings {
   height: min(424px, 94vh);
   max-width: none;
   max-height: none;
-  margin: auto;
+  margin: 0;
+  inset: 0 auto auto 0;
+  translate: clamp(0px, var(--settings-x, 50vw - 50%), 100vw - 100%)
+             clamp(0px, var(--settings-y, 50vh - 50%), 100vh - 100%);
   padding: 0;
   overflow: hidden;
   color: var(--text-main);
@@ -19,7 +22,10 @@ dialog.cs-settings {
 .cs-settings :is(h2,h3,h4,p,fieldset,legend) { margin: 0; padding: 0; border: 0; }
 .cs-settings header, .cs-pref, .cs-key-row, .cs-search-bar, .cs-search-bar label,
 .cs-settings button, .cs-conflict { display: flex; align-items: center; gap: 8px; }
-.cs-settings header {
+.cs-settings > header {
+  cursor: move;
+  user-select: none;
+  touch-action: none;
   justify-content: space-between;
   padding: 10px 14px 10px 18px;
   border-bottom: 1px solid var(--studio-line);

@@ -1,3 +1,4 @@
+import { BlurPreview } from './blurPreview';
 import { artworkLayers } from '../../store/layerPresentation';
 import { exposePost, hasPostLayer } from './postProjection';
 import { hasActivePostProcess } from '../../utils/postProcessUtils';
@@ -12,7 +13,7 @@ import { Stroke } from '../../types/harmony';
 import { createLiveDabState, type LiveDabState } from '../../utils/canvasRenderer';
 type Inputs = {
   scene: Pick<ReturnType<typeof useStageScene>,
-    'symmetrySettings' | 'symmetryMode' | 'layers' | 'postProcess' |
+    'blurPreview' | 'activeLayerId' | 'currentFrame' | 'symmetrySettings' | 'symmetryMode' | 'layers' | 'postProcess' |
     'isPlaying' | 'infiniteCanvas' | 'transparentPaper'>;
 };
 
@@ -72,6 +73,11 @@ export function useStageSurfaces({ scene }: Inputs) {
 
   const [{ drawStageRef, cancelLivePaint, scheduleLivePaint }] = useState(() => createLivePaint(window));
 
+  const [blurJob] = useState(() => new BlurPreview());
+  useEffect(() => {
+    if (!scene.blurPreview) blurJob.clear();
+    return () => blurJob.clear();
+  }, [blurJob, !!scene.blurPreview, scene.activeLayerId, scene.currentFrame]);
   const hsvPreviewCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const hsvPreviewKeyRef = useRef<string>('');
   const hsvPreviewStrokesRef = useRef<Stroke[] | null>(null);
@@ -150,6 +156,7 @@ export function useStageSurfaces({ scene }: Inputs) {
     liveGeometry,
     liveDabStateRef,
     symmetryDabs,
+    blurJob,
     hsvPreviewKeyRef,
     hsvPreviewStrokesRef,
     clipBlendScratchRef,

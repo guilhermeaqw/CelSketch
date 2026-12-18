@@ -55,7 +55,11 @@ export function layerPresentation(
     const hasSelectionHsv = Boolean(activeColorAdj && !adjAllFrames && lassoClosed && selectionPolys.length > 0);
 
     let hsvFilteredCanvas: HTMLCanvasElement | null = null;
-    if (activeColorAdj) {
+    if (activeBlur && !snapshot && !viewport && canvasWidth * canvasHeight > 4_000_000) {
+      const key = [layer.id,currentFrame,imageTick,canvasWidth,canvasHeight,JSON.stringify(activeBlur)].join(':');
+      hsvFilteredCanvas = surfaces.blurJob.get(sourceCanvas,strokes,key,activeBlur,
+        () => surfaces.drawStageRef.current?.()) ?? null;
+    } else if (activeColorAdj) {
       const adjSig = activeHsv
         ? `hsv:${activeHsv.h},${activeHsv.s},${activeHsv.v},${activeHsv.colorize ? 1 : 0}`
         : activeLevels
@@ -98,7 +102,7 @@ export function layerPresentation(
     if (filter) {
       targetCtx.filter = filter;
     }
-    if (hasSelectionHsv) {
+    if (hasSelectionHsv && hsvFilteredCanvas) {
       clipUnselectedRegion(targetCtx);
     }
     if (viewport) targetCtx.translate(canvasWidth / 2, canvasHeight / 2);
@@ -110,7 +114,7 @@ export function layerPresentation(
     targetCtx.drawImage(
       activeColorAdj && !hasSelectionHsv && hsvFilteredCanvas ? hsvFilteredCanvas : sourceCanvas,
       -canvasWidth / 2,
-      -canvasHeight / 2
+      -canvasHeight / 2, canvasWidth, canvasHeight
     );
     targetCtx.restore();
 
@@ -128,7 +132,7 @@ export function layerPresentation(
         targetCtx.rotate((kf.rotation * Math.PI) / 180);
         targetCtx.scale(kf.scale, kf.scale);
       }
-      targetCtx.drawImage(hsvFilteredCanvas, -canvasWidth / 2, -canvasHeight / 2);
+      targetCtx.drawImage(hsvFilteredCanvas, -canvasWidth / 2, -canvasHeight / 2, canvasWidth, canvasHeight);
       targetCtx.restore();
     }
   };

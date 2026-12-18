@@ -1,0 +1,24 @@
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs'), os=require('node:os'), path=require('node:path');
+const {EventEmitter}=require('node:events');
+const {installDiagnostics}=require('../electron/diagnostics.ts');
+test('diagnostics omit private data, ignore clean exits and rotate incident files',t=>{
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'incidents-'));
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  const file=path.join(dir,'incidents.jsonl');
+  const app=Object.assign(new EventEmitter(),{getPath:()=>dir,getVersion:()=>'sample'});
+  installDiagnostics(app);
+  app.emit('child-process-gone',null,{reason:'clean-exit'});
+  assert.ok(!fs.existsSync(file));
+  fs.writeFileSync(file,Buffer.alloc(256*1024));
+  const win=new EventEmitter();
+  app.emit('browser-window-created',null,win);
+  for(const event of ['responsive','unresponsive','unresponsive','responsive']) win.emit(event);
+  app.emit('render-process-gone',null,{title:'private'},{reason:'oom',exitCode:42});
+  app.emit('child-process-gone',null,{type:'GPU',reason:'crashed',name:'private'});
+  const text=fs.readFileSync(file,'utf8');
+  assert.ok(!text.includes('private'));
+  assert.deepEqual(text.trim().split('\n').map(row=>JSON.parse(row).reason),['unresponsive','responsive','oom','crashed']);
+  assert.equal(fs.statSync(file+'.prev').size,256*1024);
+});

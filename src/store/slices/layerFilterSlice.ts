@@ -129,7 +129,7 @@ export const createLayerFilterSlice = (set: HarmonySet) => ({
     }),
   setBlurModalOpen: (blurModalOpen) => set({ blurModalOpen, blurPreview: null }),
   setBlurPreview: (blurPreview) => set({ blurPreview }),
-  applyLayerBlur: (cfg, allFrames) =>
+  applyLayerBlur: (cfg, allFrames, prepared) =>
     set((s) => {
       if (isNoopBlur(cfg) || typeof document === 'undefined') return { blurPreview: null };
       const targetLayer = s.layers.find((l) => l.id === s.activeLayerId);
@@ -138,19 +138,20 @@ export const createLayerFilterSlice = (set: HarmonySet) => ({
       }
       const snapshot = makeSnapshot(s);
       const srcCanvas = document.createElement('canvas');
-      srcCanvas.width = s.canvasWidth;
-      srcCanvas.height = s.canvasHeight;
-      const sctx = srcCanvas.getContext('2d');
       const dstCanvas = document.createElement('canvas');
-      if (!sctx) return { blurPreview: null };
 
       const blurFrameStrokes = (strokes: Stroke[], fNum: number): Stroke[] => {
         if (!strokes || strokes.length === 0) return strokes;
-        sctx.clearRect(0, 0, s.canvasWidth, s.canvasHeight);
-        for (const st of strokes) {
-          renderStroke(sctx, st);
+        let url = prepared?.get(fNum);
+        if (!url) {
+          srcCanvas.width = s.canvasWidth;
+          srcCanvas.height = s.canvasHeight;
+          const sctx = srcCanvas.getContext('2d');
+          if (!sctx) return strokes;
+          for (const st of strokes) renderStroke(sctx, st);
+          applyBlurToCanvas(srcCanvas, dstCanvas, cfg);
+          url = dstCanvas.toDataURL('image/png');
         }
-        applyBlurToCanvas(srcCanvas, dstCanvas, cfg);
         return [
           {
             id: `st-blur-${Date.now()}-${fNum}-${Math.random().toString(36).slice(2, 5)}`,
@@ -162,7 +163,7 @@ export const createLayerFilterSlice = (set: HarmonySet) => ({
             opacity: 1,
             smoothing: 0,
             points: [{ x: 0, y: 0 }],
-            imageDataUrl: dstCanvas.toDataURL('image/png'),
+            imageDataUrl: url,
             imageX: 0,
             imageY: 0,
             imageW: s.canvasWidth,

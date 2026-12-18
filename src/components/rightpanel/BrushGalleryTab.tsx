@@ -1,6 +1,7 @@
 import { useOutputCurve } from '../../store/pressureCurves';
 import { response } from '../../utils/responseCurve';
 import React, { useEffect, useRef, useState } from 'react';
+import { lineSutImg, sketchSutImg, sketchPaperImg } from '../../utils/brushSurfaces';
 import { renderStroke } from '../../utils/canvasRenderer';
 import type { BrushPresetId, Stroke, ToolId } from '../../types/harmony';
 
@@ -30,6 +31,7 @@ function paintBlurSample(ctx: CanvasRenderingContext2D, smudge: boolean) {
 }
 
 export const BrushStrokeThumbnail: React.FC<{
+  listPreview?: boolean;
   preset: BrushPresetId;
   color?: string;
   pressureEnabled?: boolean;
@@ -37,7 +39,7 @@ export const BrushStrokeThumbnail: React.FC<{
   size: number;
   minRatio: number;
   opacity: number;
-}> = ({ preset, size, minRatio, opacity, color = '#f0f0f0', pressureEnabled = true, tool = 'brush' }) => {
+}> = ({ listPreview, preset, size, minRatio, opacity, color = '#f0f0f0', pressureEnabled = true, tool = 'brush' }) => {
   const {curve}=useOutputCurve(preset,tool==='eraser');
   const alpha=useOutputCurve(preset,tool==='eraser',true);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -45,9 +47,18 @@ export const BrushStrokeThumbnail: React.FC<{
 
   useEffect(() => {
     const onImgLoaded = () => setImgTick((t) => t + 1);
+    if (listPreview && !alpha.programs?.stamp) {
+      const images = preset === 'csp_line' ? [lineSutImg]
+        : preset === 'csp_sketch' ? [sketchSutImg, sketchPaperImg] : [];
+      for (const image of images) image.addEventListener('load', onImgLoaded);
+      return () => {
+        for (const image of images) image.removeEventListener('load', onImgLoaded);
+      };
+    }
+    // Imported stamps resolve their frames through the shared image cache.
     window.addEventListener('celsketch:image-loaded', onImgLoaded);
     return () => window.removeEventListener('celsketch:image-loaded', onImgLoaded);
-  }, []);
+  }, [listPreview, preset, alpha.programs?.stamp]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -93,6 +104,8 @@ export const BrushStrokeThumbnail: React.FC<{
 
   return <canvas ref={canvasRef} width={220} height={38} style={{ display: 'block', width: '100%', height: 38 }} />;
 };
+
+const ListThumbnail = React.memo(BrushStrokeThumbnail);
 
 export interface BrushGalleryTabProps {
   activeTool: ToolId;
@@ -185,7 +198,7 @@ export const BrushGalleryTab: React.FC<BrushGalleryTabProps> = ({
               <div style={{ fontSize: 10, fontWeight: 600, color: active ? '#e0f2fe' : '#a8a8a8', marginBottom: 1 }}>
                 {brush.label}
               </div>
-              <BrushStrokeThumbnail
+              <ListThumbnail listPreview
                 preset={brush.id}
                 tool={activeTool === 'eraser' || activeTool === 'pencil' ? activeTool : 'brush'}
                 size={brush.previewSize}

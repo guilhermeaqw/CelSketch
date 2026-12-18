@@ -16,6 +16,13 @@ class WebGLPostProcessor {
   private fboHalfA: FboTarget | null = null;
   private fboHalfB: FboTarget | null = null;
   private region = new PostRegion();
+  private locations = new WeakMap<WebGLProgram, Map<string, WebGLUniformLocation | null>>();
+  private uniform(program: WebGLProgram, name: string) {
+    let cache = this.locations.get(program);
+    if (!cache) this.locations.set(program, cache = new Map());
+    if (!cache.has(name)) cache.set(name, this.gl!.getUniformLocation(program, name));
+    return cache.get(name) ?? null;
+  }
   private ready = false;
   constructor() {
     this.canvas = document.createElement('canvas');
@@ -132,7 +139,7 @@ class WebGLPostProcessor {
       // init runs again after context restoration, before any draw.
       if (this.progComposite) {
         gl.useProgram(this.progComposite);
-        gl.uniform1i(gl.getUniformLocation(this.progComposite, 'uBloom'), 1);
+        gl.uniform1i(this.uniform(this.progComposite, 'uBloom'), 1);
       }
       this.ready = Boolean(
         this.vao &&
@@ -188,14 +195,12 @@ class WebGLPostProcessor {
         gl.bindFramebuffer(gl.FRAMEBUFFER, baseFbo.fbo);
         gl.viewport(0, 0, w, h);
         gl.useProgram(this.progPass1!);
-        gl.uniform1f(gl.getUniformLocation(this.progPass1!, 'uMotionDist'), motion);
-        gl.uniform1f(gl.getUniformLocation(this.progPass1!, 'uChromaticPx'), chromatic);
-        if (motion > 0.5 || chromatic > 0) {
-          gl.uniform2f(gl.getUniformLocation(this.progPass1!, 'uTexel'), 1 / w, 1 / h);
-        }
+        gl.uniform1f(this.uniform(this.progPass1!, 'uMotionDist'), motion);
+        gl.uniform1f(this.uniform(this.progPass1!, 'uChromaticPx'), chromatic);
+        gl.uniform2f(this.uniform(this.progPass1!, 'uTexel'), 1 / w, 1 / h);
         if (motion > 0.5) {
           const rad = ((pp.motionBlurAngle || 0) * Math.PI) / 180;
-          gl.uniform2f(gl.getUniformLocation(this.progPass1!, 'uMotionDir'), Math.cos(rad), -Math.sin(rad));
+          gl.uniform2f(this.uniform(this.progPass1!, 'uMotionDir'), Math.cos(rad), -Math.sin(rad));
         }
         gl.drawArrays(gl.TRIANGLES, 0, 3);
       }
@@ -215,7 +220,7 @@ class WebGLPostProcessor {
           gl.useProgram(this.progExtract!);
           gl.bindTexture(gl.TEXTURE_2D, baseTex);
           gl.uniform1f(
-            gl.getUniformLocation(this.progExtract!, 'uThreshold'),
+            this.uniform(this.progExtract!, 'uThreshold'),
             Math.max(60, Math.min(250, pp.bloomThreshold ?? 175)) / 255
           );
           gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -223,7 +228,7 @@ class WebGLPostProcessor {
           const radius = Math.max(2, Math.min(36, (pp.bloomRadius || 14) * 0.5));
           const stepScale = radius / 4.0;
           gl.useProgram(this.progBlur!);
-          const uStep = gl.getUniformLocation(this.progBlur!, 'uStep');
+          const uStep = this.uniform(this.progBlur!, 'uStep');
           for (let pass = 0; pass < 2; pass++) {
             const mul = pass === 0 ? stepScale : stepScale * 0.65;
             // Horizontal: halfA -> halfB
@@ -247,16 +252,16 @@ class WebGLPostProcessor {
       gl.bindTexture(gl.TEXTURE_2D, baseTex);
       gl.activeTexture(gl.TEXTURE1);
       gl.bindTexture(gl.TEXTURE_2D, bloomTex);
-      gl.uniform1f(gl.getUniformLocation(this.progComposite!, 'uBloomAlpha'), bloomAlpha);
+      gl.uniform1f(this.uniform(this.progComposite!, 'uBloomAlpha'), bloomAlpha);
       gl.uniform1f(
-        gl.getUniformLocation(this.progComposite!, 'uVignette'),
+        this.uniform(this.progComposite!, 'uVignette'),
         Math.max(0, Math.min(0.92, ((pp.vignette || 0) / 100) * 0.85))
       );
       gl.uniform1f(
-        gl.getUniformLocation(this.progComposite!, 'uGrain'),
+        this.uniform(this.progComposite!, 'uGrain'),
         Math.max(0, Math.min(0.45, ((pp.filmGrain || 0) / 100) * 0.55))
       );
-      gl.uniform2f(gl.getUniformLocation(this.progComposite!, 'uResolution'), w, h);
+      gl.uniform2f(this.uniform(this.progComposite!, 'uResolution'), w, h);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       if (gl.getError() !== gl.NO_ERROR || gl.isContextLost()) return false;
       // Copy GPU result back onto the 2D targetCanvas in one hardware-accelerated blit

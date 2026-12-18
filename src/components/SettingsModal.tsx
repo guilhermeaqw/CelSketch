@@ -50,11 +50,37 @@ export const SettingsModal: React.FC = () => {
   ] as const;
   const [tab, setTab] = useState<(typeof sections)[number][0]>('Pincel');
   const dialog = useRef<HTMLDialogElement>(null);
+  const drag = useRef<{ id: number; x: number; y: number } | null>(null);
+
+  function startDrag(event: React.PointerEvent<HTMLElement>) {
+    const node = dialog.current;
+    if (!node || !event.isPrimary || event.button !== 0 || drag.current) return;
+    if ((event.target as Element).closest('button')) return;
+    const rect = node.getBoundingClientRect();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    drag.current = { id: event.pointerId, x: event.clientX - rect.left, y: event.clientY - rect.top };
+  }
+
+  function moveDialog(event: React.PointerEvent<HTMLElement>) {
+    const node = dialog.current;
+    const offset = drag.current;
+    if (!node || offset?.id !== event.pointerId) return;
+    node.style.setProperty('--settings-x', `${event.clientX - offset.x}px`);
+    node.style.setProperty('--settings-y', `${event.clientY - offset.y}px`);
+  }
+
+  function stopDrag(event: React.PointerEvent<HTMLElement>) {
+    if (drag.current?.id === event.pointerId) drag.current = null;
+  }
+
   useLayoutEffect(() => {
     const node = dialog.current;
     if (!open || !node) return;
     node.showModal();
-    return () => node.close();
+    return () => {
+      drag.current = null;
+      node.close();
+    };
   }, [open]);
   const [query, setQuery] = useState('');
   const [occupied,setOccupied]=useState(false);
@@ -131,11 +157,9 @@ export const SettingsModal: React.FC = () => {
         event.preventDefault();
         if (recordingId) setRecordingId(null);
         else setOpen(false);
-      }}
-      onClick={event => {
-        if (event.target === event.currentTarget && !recordingId) setOpen(false);
       }}>
-      <header>
+      <header onPointerDown={startDrag} onPointerMove={moveDialog}
+        onPointerUp={stopDrag} onPointerCancel={stopDrag} onLostPointerCapture={stopDrag}>
         <h2 id="settings-title">Configurações do CelSketch</h2>
         <button aria-label="Fechar configurações" title="Fechar (Esc)" onClick={() => setOpen(false)}>
           <X size={16} aria-hidden />

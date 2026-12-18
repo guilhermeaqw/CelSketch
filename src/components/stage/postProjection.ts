@@ -22,7 +22,7 @@ export function borrowPost(s:Signature) {
     if (e && e.activeSceneId===s.activeSceneId && e.layers===s.layers &&
         e.currentFrame===s.currentFrame && e.postProcess===s.postProcess &&
         c.width===s.canvasWidth && c.height===s.canvasHeight &&
-        !c.getContext('2d')?.isContextLost?.()) return c;
+        usable(c)) return c;
   }
 }
 // A layer pass already renders to an isolated canvas. Keep that exact
@@ -35,6 +35,10 @@ export function hasPostLayer(layers: Signature['layers']) {
     !!l.postProcess && hasActivePostProcess(l.postProcess));
   layered.set(layers, active);
   return active;
+}
+function usable(canvas: HTMLCanvasElement) {
+  const ctx = canvas.getContext('2d');
+  return !!ctx && !ctx.isContextLost?.();
 }
 const observed = new WeakSet<HTMLCanvasElement>();
 
@@ -52,12 +56,13 @@ export function paintWithPostProjection(paint:typeof paintStageScene, ...args:Pa
   const key = eligible ? [
     scene.layers,scene.activeLayerId,scene.currentFrame,scene.canvasWidth,scene.canvasHeight,
     scene.transparentPaper,scene.cameraViewMode,scene.postProcess,scene.lightTable,
-    scene.onionSkin,scene.onionPrev,scene.onionNext,scene.isEcoMode,scene.graphics?.filters,scene.graphics?.scale,surfaces.imageTick
+    scene.onionSkin,scene.onionSkin && scene.onionPrev,scene.onionSkin && scene.onionNext,
+    scene.isEcoMode,scene.graphics?.filters,scene.graphics?.scale,surfaces.imageTick
   ] : undefined;
   if (previous) {
     const hit=entries.get(previous);
     if (key && hit && hit.key.every((value,i)=>value===key[i]) &&
-        previous.getContext('2d') && !previous.getContext('2d')?.isContextLost?.() && previous.width===scene.canvasWidth &&
+        usable(previous) && previous.width===scene.canvasWidth &&
         previous.height===scene.canvasHeight) {
       ctx.save();
       ctx.beginPath();
@@ -72,7 +77,7 @@ export function paintWithPostProjection(paint:typeof paintStageScene, ...args:Pa
   }
   const result=paint(...args);
   const canvas=ref.current;
-  if (key && result.composed && canvas && canvas.getContext('2d') && !canvas.getContext('2d')?.isContextLost?.()) {
+  if (key && result.composed && canvas && usable(canvas)) {
     if (!observed.has(canvas)) {
       canvas.addEventListener('contextrestored',()=>entries.delete(canvas));
       observed.add(canvas);

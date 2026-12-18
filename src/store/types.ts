@@ -154,7 +154,7 @@ export interface HarmonyState extends EditorToolState {
   setShowBrushSizeHud: (show: boolean) => void;
   setCustomShortcut: (actionId: ShortcutActionId, combo: string) => void;
   resetCustomShortcuts: () => void;
-  applyLayerBlur: (cfg: BlurSettings, allFrames: boolean) => void;
+  applyLayerBlur: (cfg: BlurSettings, allFrames: boolean, prepared?: Map<number,string>) => void;
   setPostProcess: (patch: Partial<PostProcessSettings>) => void;
   resetPostProcess: () => void;
   setExportModalOpen: (open: boolean) => void;

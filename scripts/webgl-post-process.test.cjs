@@ -8,6 +8,7 @@ const bloom = { enabled: true, bloomIntensity: 55 };
 
 // Each case has its own renderer singleton and synthetic WebGL context.
 function fixture() {
+  const queries = [];
   const textures = new Set();
   const framebuffers = new Set();
   const copies = [];
@@ -61,7 +62,7 @@ function fixture() {
     },
     framebufferTexture2D: noop,
     checkFramebufferStatus: () => fault.incomplete ? 0 : gl.FRAMEBUFFER_COMPLETE,
-    viewport: noop, getUniformLocation: noop, uniform1i: noop, uniform1f: noop, uniform2f: noop,
+    viewport: noop, getUniformLocation(program, name) { queries.push({program, name}); return {program, name}; }, uniform1i: noop, uniform1f: noop, uniform2f: noop,
     drawArrays() {
       if (fault.draw) error = 0x0505;
     }
@@ -102,7 +103,7 @@ function fixture() {
   const { applyPostProcessWebGL } = load('./webglPostProcess');
   const { applyPostProcessToCanvas } = load('./postProcessUtils');
   return {
-    copies, bindings, fault, textures, framebuffers, stale,
+    queries, applyPostProcessToCanvas, copies, bindings, fault, textures, framebuffers, stale,
     apply(size = 8, settings = { motionBlur: 1 }) {
       target.width = target.height = size;
       return applyPostProcessWebGL(target, settings);
@@ -188,4 +189,42 @@ test('switching to a local effect releases unused motion and bloom targets', () 
   assert.equal(f.textures.size,1);
   assert.ok(f.apply(8,bloom));
   assert.equal(f.framebuffers.size,2);
+});
+
+test('all post passes reuse uniform locations across resizes and parameter changes', () => {
+  const f = fixture();
+  assert.ok(f.apply(8, {...bloom, motionBlur: 12}));
+  assert.equal(f.queries.length, 11);
+  for (let i = 1; i <= 20; i++) {
+    assert.ok(f.apply(8 + i, {...bloom, motionBlur: i, chromaticAberration: i, vignette: i}));
+  }
+  assert.equal(f.queries.length, 11);
+});
+
+test('CPU chromatic split matches immutable input with transparency and clamped edges', () => {
+  const f = fixture();
+  f.fault.lost = true;
+  for (const width of [1, 2, 7, 33, 127]) {
+    for (const amount of [0.5, 2.6, 24, 40]) {
+      const height = 5;
+      const shift = Math.min(24, Math.round(amount));
+      const src = Uint8ClampedArray.from({length: width * height * 4},
+        (_, i) => i % 12 === 3 ? 0 : (i * 73) % 256);
+      const expected = src.slice();
+      for (let i = 0; i < src.length; i += 4) {
+        if (!src[i + 3]) continue;
+        const x = (i / 4) % width;
+        expected[i] = src[i - 4 * Math.min(x, shift)];
+        expected[i + 2] = src[i + 2 + 4 * Math.min(width - x - 1, shift)];
+      }
+      let output;
+      const ctx = {
+        getImageData: () => ({data: src.slice()}),
+        putImageData: img => { output = img.data; }
+      };
+      f.applyPostProcessToCanvas({width, height, getContext: () => ctx},
+        {enabled: true, chromaticAberration: amount});
+      assert.deepEqual(output, expected);
+    }
+  }
 });

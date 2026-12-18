@@ -1,3 +1,4 @@
+import { installDiagnostics } from './diagnostics';
 import { registerFileIpc } from './fileIpc';
 import { createLauncher } from './launcherWindow';
 import { registerShellIpc } from './shellIpc';
@@ -54,6 +55,7 @@ const gotTheLock = app.requestSingleInstanceLock();
 if (!gotTheLock) {
   app.quit();
 } else {
+  installDiagnostics(app);
   app.on('second-instance', (_event, commandLine) => {
     const filePath = extractProjectPathFromArgv(commandLine);
     if (filePath) {

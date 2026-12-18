@@ -16,6 +16,7 @@ import type { useStageCrop } from './useStageCrop';
 import { createOverlayPainter } from './createOverlayPainter';
 import { drawStagePaper } from './drawStagePaper';
 import { paintStageScene } from './paintStageScene';
+import { createIdleStabilizer } from './idleStabilizer';
 import { compositionOrder } from '../../utils/adjustmentStack';
 import { useMemo, useEffect, useRef } from 'react';
 type Inputs = {
@@ -24,6 +25,8 @@ type Inputs = {
     ReturnType<typeof useStrokeSession>,
     | 'draftStrokeRef'
     | 'stabilizerCursorRef'
+    | 'stabilizerTipRef'
+    | 'timedStart'
     | 'isPanning'
     | 'liquifySessionRef'
     | 'isDrawing'
@@ -70,6 +73,7 @@ export function useStagePaint({
   selection,
   crop
 }: Inputs) {
+  const advanceTip = useMemo(createIdleStabilizer, []);
   // Only rendering consumes this view. Input and document edits use the live list.
   const layers = artworkLayers(current.layers);
   const scene = layers === current.layers ? current : { ...current, layers };
@@ -223,7 +227,12 @@ export function useStagePaint({
       }
 
       // Only a valid on-screen paint consumes the queued draft. Exports are separate.
-      if (!snapshot) surfaces.cancelLivePaint();
+      if (!snapshot) {
+        surfaces.cancelLivePaint();
+        if (advanceTip(gesture, scene.brushSmoothing, scene.zoom, performance.now())) {
+          surfaces.scheduleLivePaint();
+        }
+      }
       ctx.save();
       try {
         const finish = !snapshot && local && tiles.begin(ctx,

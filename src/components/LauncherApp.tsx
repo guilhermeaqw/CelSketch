@@ -7,7 +7,7 @@ import { NewProjectModal } from './NewProjectModal';
 import { useHarmonyStore } from '../store/useHarmonyStore';
 import { WelcomeScreen } from './WelcomeScreen';
 import { StudioNav } from './StudioNav';
-import { House, Newspaper, ChartColumn } from 'lucide-react';
+import { House, Newspaper, ChartColumn, Heart } from 'lucide-react';
 import React, { useState } from 'react';
 import { Download, ExternalLink, RefreshCw } from 'lucide-react';
 import { ReleaseNotesBody } from './ReleaseNotesBody';
@@ -30,7 +30,7 @@ function formatReleaseDate(iso?: string): string {
 }
 
 export const LauncherApp: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<'general' | 'news' | 'activity'>('general');
+  const [activeTab, setActiveTab] = useState<'general' | 'news' | 'activity' | 'support'>('general');
   const [launching, setLaunching] = useState(false);
   const {
     appVersion, installMode, editorOpen, phase, updateInfo, progress, errorMsg,
@@ -77,8 +77,16 @@ export const LauncherApp: React.FC = () => {
     create: action => action === 'new' ? useHarmonyStore.getState().setNewProjectModalOpen(true) : handleLaunchEditor(null,action),
     busy: launching || isBusyUpdating,
     activity: activeTab === 'activity' ? <ActivityPanel/> : null,
-    showNews: activeTab === 'news',
-    news: (<section className="launcher-news" data-launcher-news="true">
+    showNews: activeTab === 'news' || activeTab === 'support',
+    news: activeTab === 'support' ? (
+      <section className="launcher-news" aria-labelledby="launcher-support-title" style={{ maxWidth: '58ch', lineHeight: 1.6 }}>
+        <h2 id="launcher-support-title">Apoie o CelSketch</h2>
+        <p>Que bom ter você desenhando com a gente! ♡</p>
+        <p>Ao comprar um dos nossos cursos, você vai ajudar a financiar o desenvolvimento do CelSketch,
+          das próximas atualizações às grandes melhorias que a gente sonha em trazer pra sua mesa de desenho.</p>
+        <p>Assim que os cursos estiverem disponíveis, os links vão aparecer aqui.</p>
+      </section>
+    ) : (<section className="launcher-news" data-launcher-news="true">
             <h2>{updateInfo?.releaseName || `CelSketch v${version}`}</h2>
             {updateInfo?.publishedAt && <small>Publicado em {formatReleaseDate(updateInfo.publishedAt)}</small>}
             <ReleaseNotesBody notes={updateInfo?.releaseNotes || ''} />
@@ -86,7 +94,8 @@ export const LauncherApp: React.FC = () => {
           </section>),
     controls: <>
       <StudioNav launcher label="Seções do launcher" value={activeTab} onChange={tab=>setActiveTab(tab)} choices={[
-        {id:'activity',label:'Atividade',icon:ChartColumn},{id:'general',label:'Biblioteca',icon:House},{id:'news',label:'Novidades',icon:Newspaper}
+        {id:'activity',label:'Atividade',icon:ChartColumn},{id:'general',label:'Biblioteca',icon:House},{id:'news',label:'Novidades',icon:Newspaper},
+        {id:'support',label:'Apoie',icon:Heart}
       ]}/>
       {editorOpen && <button className="library-return" disabled={launching || isBusyUpdating} onClick={()=>handleLaunchEditor(null)}>Voltar ao editor</button>}
     </>,

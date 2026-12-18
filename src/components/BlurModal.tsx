@@ -1,3 +1,4 @@
+import { useBlurApply } from './useBlurApply';
 import { useFilterShortcuts } from './useFilterShortcuts';
 import { BlurControls } from './BlurControls';
 import React, { useEffect, useState, useCallback } from 'react';
@@ -45,6 +46,8 @@ export const BlurModal: React.FC = () => {
   const { activeLayer, currentFrame, hasSelection, activeSelectionInverted, applySelection } =
     useFilterTarget(allFrames);
   const isBlocked = !activeLayer || activeLayer.locked || activeLayer.type === 'folder' || activeLayer.type === 'camera';
+  const job = useBlurApply(blurModalOpen);
+  const large = useHarmonyStore(s=>s.canvasWidth*s.canvasHeight > 4_000_000);
   const cfg = { mode, radius, angle, direction, radialStyle, centerX, centerY };
   const isNoop = isNoopBlur(cfg);
 
@@ -62,11 +65,15 @@ export const BlurModal: React.FC = () => {
     if (!previewEnabled || isBlocked || isNoop) {
       setBlurPreview(null);
     } else {
-      setBlurPreview({ mode, radius, angle, direction, radialStyle, centerX, centerY, allFrames });
+      const refresh = () => setBlurPreview({ mode, radius, angle, direction, radialStyle, centerX, centerY, allFrames });
+      if (!large) return refresh();
+      const timer = setTimeout(refresh,90);
+      return () => clearTimeout(timer);
     }
-  }, [blurModalOpen, mode, radius, angle, direction, radialStyle, centerX, centerY, allFrames, previewEnabled, isBlocked, isNoop, setBlurPreview]);
+  }, [large, blurModalOpen, mode, radius, angle, direction, radialStyle, centerX, centerY, allFrames, previewEnabled, isBlocked, isNoop, setBlurPreview]);
 
   const handleClose = useCallback(() => {
+    job.cancel();
     setBlurPreview(null);
     setBlurModalOpen(false);
   }, [setBlurPreview, setBlurModalOpen]);
@@ -80,34 +87,14 @@ export const BlurModal: React.FC = () => {
     setCenterY(0.5);
   }, []);
 
-  const handleApply = useCallback(() => {
-    if (isBlocked || isNoop) {
-      handleClose();
-      return;
-    }
-
-    if (hasSelection) {
-      applySelection('blur', (source, output) => applyBlurToCanvas(source, output, { mode, radius, angle, direction, radialStyle, centerX, centerY }));
-    } else {
-      applyLayerBlur({ mode, radius, angle, direction, radialStyle, centerX, centerY }, allFrames);
-    }
+  const handleApply = () => {
+    if (job.busy) return;
+    if (isBlocked || isNoop) return handleClose();
+    if (large || allFrames) return void job.apply(cfg,allFrames,handleClose);
+    if (hasSelection) applySelection('blur', (source, output) => applyBlurToCanvas(source, output, cfg));
+    else applyLayerBlur(cfg, allFrames);
     handleClose();
-  }, [
-    isBlocked,
-    isNoop,
-    hasSelection,
-    applySelection,
-    mode,
-    radius,
-    angle,
-    direction,
-    radialStyle,
-    centerX,
-    centerY,
-    allFrames,
-    applyLayerBlur,
-    handleClose
-  ]);
+  };
 
   useFilterShortcuts(blurModalOpen, handleClose, handleApply);
 
@@ -208,6 +195,7 @@ export const BlurModal: React.FC = () => {
           )}
         </div>
 
+        <fieldset disabled={job.busy} style={{display:"contents"}}>
         <BlurControls
           mode={mode}
           radius={radius}
@@ -230,7 +218,8 @@ export const BlurModal: React.FC = () => {
           <span>Aplicar em todos os quadros desta camada</span>
         </label>
 
-        {/* Actions */}
+        </fieldset>
+        {job.error && <span role="alert">{job.error}</span>}
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginTop: 2 }}>
           <button
             onClick={handleReset}
@@ -267,7 +256,7 @@ export const BlurModal: React.FC = () => {
             </button>
             <button
               onClick={handleApply}
-              disabled={isBlocked || isNoop}
+              disabled={job.busy || isBlocked || isNoop}
               style={{
                 padding: '6px 13px',
                 borderRadius: 6,
@@ -282,7 +271,7 @@ export const BlurModal: React.FC = () => {
               }}
             >
               <Check size={14} />
-              Aplicar
+              {job.busy ? 'Aplicando…' : 'Aplicar'}
             </button>
           </div>
         </div>
