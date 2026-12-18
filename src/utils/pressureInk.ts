@@ -116,10 +116,21 @@ function paintSegment(c:CanvasRenderingContext2D,x:number,y:number,u:number,v:nu
 
 // Erase the obsolete tail on whole texture pixels, then repair any earlier
 // segments it crossed before painting the new suffix in the original order.
+let patch:CanvasRenderingContext2D|undefined;
 function restorePrefix(c:CanvasRenderingContext2D,start:number,end:number,x:number,y:number,scale:number,pad:number){
   if(start>=end)return;
+  let l=Infinity,t=Infinity,r=-Infinity,b=-Infinity;
+  for(let i=start-3;i<end;i+=3){
+    l=Math.min(l,segments[i]);r=Math.max(r,segments[i]);
+    t=Math.min(t,segments[i+1]);b=Math.max(b,segments[i+1]);
+  }
+  const left=Math.floor((l-x-pad)*scale)-2, top=Math.floor((t-y-pad)*scale)-2;
+  const width=Math.ceil((r-x+pad)*scale)+2-left,height=Math.ceil((b-y+pad)*scale)+2-top;
+  // CPU rasterizers can change stroke antialiasing at a clip boundary.
+  // Restore from an unclipped scratch region with a small guard band.
+  const guard=8;
   // Rebuilding beats clipping when the sampler changed most of the path.
-  if(start*2<end || end-start>24){
+  if(start*2<end || end-start>24 || width+2*guard>256 || height+2*guard>256){
     c.setTransform(1,0,0,1,0,0);
     c.clearRect(0,0,c.canvas.width,c.canvas.height);
     c.setTransform(scale,0,0,scale,-x*scale,-y*scale);
@@ -128,24 +139,29 @@ function restorePrefix(c:CanvasRenderingContext2D,start:number,end:number,x:numb
     }
     return;
   }
-  let l=Infinity,t=Infinity,r=-Infinity,b=-Infinity;
-  for(let i=start-3;i<end;i+=3){
-    l=Math.min(l,segments[i]);r=Math.max(r,segments[i]);
-    t=Math.min(t,segments[i+1]);b=Math.max(b,segments[i+1]);
+  if(!patch){
+    const tile=document.createElement('canvas');
+    tile.width=tile.height=256;
+    patch=tile.getContext('2d')!;
   }
-  const left=Math.floor((l-x-pad)*scale)-2, top=Math.floor((t-y-pad)*scale)-2;
-  const width=Math.ceil((r-x+pad)*scale)+2-left,height=Math.ceil((b-y+pad)*scale)+2-top;
-  c.save();
-  c.setTransform(1,0,0,1,0,0);
-  c.beginPath();c.rect(left,top,width,height);c.clip();
-  c.clearRect(left,top,width,height);
-  c.setTransform(scale,0,0,scale,-x*scale,-y*scale);
+  patch.resetTransform();
+  patch.clearRect(0,0,256,256);
+  patch.setTransform(scale,0,0,scale,-x*scale-left+guard,-y*scale-top+guard);
+  patch.lineWidth=c.lineWidth;
+  patch.lineCap=c.lineCap;
+  patch.strokeStyle=c.strokeStyle;
   const margin=2*pad+5/scale;
   for(let i=3;i<start;i+=3){
     const ax=segments[i-3],ay=segments[i-2],bx=segments[i],by=segments[i+1];
     if(Math.min(ax,bx)>r+margin || Math.max(ax,bx)<l-margin ||
        Math.min(ay,by)>b+margin || Math.max(ay,by)<t-margin)continue;
-    paintSegment(c,ax,ay,bx,by,segments[i+2]);
+    paintSegment(patch,ax,ay,bx,by,segments[i+2]);
   }
+  c.save();
+  c.resetTransform();
+  c.globalAlpha=1;
+  c.globalCompositeOperation='source-over';
+  c.clearRect(left,top,width,height);
+  c.drawImage(patch.canvas,guard,guard,width,height,left,top,width,height);
   c.restore();
 }
