@@ -1,3 +1,5 @@
+import { softwareVignette } from './softwareVignette';
+import { isSoftwareRenderer } from './filterShaders';
 import { uploadSource } from './uploadSource';
 import { PostRegion, type PostUpdate } from '../tiles/postRegion';
 import type { PostProcessSettings } from '../types/harmony';
@@ -6,6 +8,7 @@ class WebGLPostProcessor {
   private canvas: HTMLCanvasElement;
   private gl: WebGL2RenderingContext | null = null;
   private contextLost = false;
+  private software = false;
   private vao: WebGLVertexArrayObject | null = null;
   private srcTex: WebGLTexture | null = null;
   private progPass1: WebGLProgram | null = null;
@@ -126,6 +129,7 @@ class WebGLPostProcessor {
       });
       if (!gl) return;
       this.gl = gl;
+      this.software = !!gl.getExtension && isSoftwareRenderer(gl);
       this.fboBase = null;
       this.fboHalfA = null;
       this.fboHalfB = null;
@@ -169,6 +173,10 @@ class WebGLPostProcessor {
     const w = targetCanvas.width;
     const h = targetCanvas.height;
     if (w <= 0 || h <= 0) return false;
+    if (this.software && softwareVignette(targetCanvas, pp)) {
+      this.region.reset();
+      return true;
+    }
     if (this.canvas.width !== w || this.canvas.height !== h) this.region.reset();
     if (this.canvas.width !== w) this.canvas.width = w;
     if (this.canvas.height !== h) this.canvas.height = h;
@@ -278,21 +286,13 @@ class WebGLPostProcessor {
     } finally { this.region.end(gl); }
   }
 }
-let sharedWebGLProcessor: WebGLPostProcessor | null | undefined;
-export function applyPostProcessWebGL(
-  canvas: HTMLCanvasElement,
-  pp: PostProcessSettings, update?:PostUpdate
-): boolean {
-  if (typeof document === 'undefined') return false;
-  if (sharedWebGLProcessor === undefined) {
-    sharedWebGLProcessor = new WebGLPostProcessor();
-  }
-  return sharedWebGLProcessor ? sharedWebGLProcessor.apply(canvas, pp, update) : false;
+let shared: WebGLPostProcessor | undefined;
+function processor() {
+  if (typeof document !== 'undefined') return shared ??= new WebGLPostProcessor();
 }
-export function isWebGLPostProcessAvailable(): boolean {
-  if (typeof document === 'undefined') return false;
-  if (sharedWebGLProcessor === undefined) {
-    sharedWebGLProcessor = new WebGLPostProcessor();
-  }
-  return Boolean(sharedWebGLProcessor?.isAvailable());
+export function applyPostProcessWebGL(canvas: HTMLCanvasElement, pp: PostProcessSettings, update?:PostUpdate) {
+  return processor()?.apply(canvas, pp, update) ?? false;
+}
+export function isWebGLPostProcessAvailable() {
+  return processor()?.isAvailable() ?? false;
 }
