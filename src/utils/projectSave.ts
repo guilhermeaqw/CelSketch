@@ -5,7 +5,7 @@ import { projectData } from '../store/projectData';
 import { useHarmonyStore } from '../store/useHarmonyStore';
 import { preloadFrameImages, renderFrameToCanvas } from './canvasRenderer';
 import { packProjectToZip } from './projectCodec';
-import { renderPreviewFrame, buildProjectPreviewFrames, projectPoster, saveCachedPreview } from './previewCache';
+import { renderPreviewFrame, buildProjectPreviewFrames, projectPoster, encodePreview, previewCanvas, saveCachedPreview } from './previewCache';
 
 const RECENT_KEY = 'celsketch_recent_projects';
 const THUMBS_KEY = 'celsketch_recent_thumbs';
@@ -33,9 +33,11 @@ async function saveProjectThumbnail(filePath: string) {
     const src = document.createElement('canvas');
     await renderPreviewFrame(src, s.layers, previewFrame, s.canvasWidth, s.canvasHeight, isCancelled);
     if (isCancelled()) return;
-    const dataUrl = projectPoster(src);
+    const thumb = encodePreview(src, previewCanvas(src.width, src.height, 768), 0.90);
+    const seed = { frame: previewFrame, poster: projectPoster(src), thumb };
+    src.width = src.height = 0;
     const map = JSON.parse(localStorage.getItem(THUMBS_KEY) || '{}');
-    map[filePath] = dataUrl;
+    map[filePath] = seed.poster;
     // Prune orphaned thumbnails not in the active recent projects list (prevents 5MB localStorage exhaustion!)
     const activeRecents = new Set(loadRecentPaths());
     activeRecents.add(filePath);
@@ -54,7 +56,7 @@ async function saveProjectThumbnail(filePath: string) {
     };
     window.setTimeout(() => {
       if (isCancelled()) return;
-      buildProjectPreviewFrames(snap, {isCancelled})
+      buildProjectPreviewFrames(snap, {isCancelled, seed})
         .then((preview) => {
           if (!isCancelled() && preview && preview.frames.length > 0) {
             return saveCachedPreview(filePath, preview);
@@ -191,7 +193,7 @@ async function writeScene(mode: SaveMode): Promise<SaveResult> {
     if (mode === 'copy') return { status: 'canceled' };
     destination = target.filePath;
   }
-  const data = mode === 'auto' && typeof Worker !== 'undefined'
+  const data = typeof Worker !== 'undefined'
     ? await import('./backgroundSave').then(m => m.packInBackground(snapshot.data))
         .catch(() => packProjectToZip(snapshot.data))
     : await packProjectToZip(snapshot.data);

@@ -146,7 +146,7 @@ function frameVisualSignature(
   return sig;
 }
 
-function previewCanvas(width: number, height: number, maxEdge: number) {
+export function previewCanvas(width: number, height: number, maxEdge: number) {
   const scale = Math.min(1, maxEdge / Math.max(width, height));
   const canvas = document.createElement('canvas');
   canvas.width = Math.max(1, Math.round(width * scale));
@@ -154,7 +154,7 @@ function previewCanvas(width: number, height: number, maxEdge: number) {
   return canvas;
 }
 
-function encodePreview(source: HTMLCanvasElement, target: HTMLCanvasElement, quality: number) {
+export function encodePreview(source: HTMLCanvasElement, target: HTMLCanvasElement, quality: number) {
   const ctx = target.getContext('2d')!;
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(source, 0, 0, target.width, target.height);
@@ -174,13 +174,18 @@ export async function renderPreviewFrame(
   height: number,
   isCancelled?: () => boolean
 ): Promise<void> {
-  const slices = frameSlices(
-    canvas, layers, frame, width, height, '#ffffff', true, undefined, undefined, undefined, true
-  );
+  const drawing = () => (globalThis as { __celsketchDrawing?: boolean }).__celsketchDrawing;
+  while (drawing()) {
+    if (isCancelled?.()) return;
+    await new Promise<void>(resolve => setTimeout(resolve, 80));
+  }
+  const slices = frameSlices(canvas, layers, frame, width, height, '#ffffff', true, undefined, undefined, undefined, true);
   // A task boundary lets input and paint run. Exiting the loop closes the generator.
   for (const _ of slices) {
-    await new Promise<void>(resolve => setTimeout(resolve, 0));
-    if (isCancelled?.()) return;
+    do {
+      await new Promise<void>(resolve => setTimeout(resolve, drawing() ? 80 : 0));
+      if (isCancelled?.()) return;
+    } while (drawing());
   }
 }
 
@@ -193,6 +198,7 @@ export async function buildProjectPreviewFrames(
   parsed: Pick<HarmonyProjectData, 'layers' | 'width' | 'height' | 'fps' | 'playStart' | 'playEnd'>,
   options?: {
     isCancelled?: () => boolean;
+    seed?: { frame: number; poster: string; thumb: string };
     onPartial?: (preview: CachedAnimPreview) => void;
   }
 ): Promise<CachedAnimPreview | null> {
@@ -244,12 +250,17 @@ export async function buildProjectPreviewFrames(
   const src = document.createElement('canvas');
   const thumb = previewCanvas(width, height, 768);
   const posterFrame = Number.isFinite(minF) ? Math.max(startF, Math.min(maxF, minF)) : startF;
-  await renderPreviewFrame(src, layers, posterFrame, width, height, options?.isCancelled);
+  const seed = options?.seed;
+  const reuse = seed?.frame === posterFrame;
+  if (!reuse) await renderPreviewFrame(src, layers, posterFrame, width, height, options?.isCancelled);
   if (options?.isCancelled?.()) return null;
-  const poster = projectPoster(src);
+  const poster = reuse ? seed.poster : projectPoster(src);
 
   const frames: string[] = [];
   const renderedBySig = new Map<string, string>();
+  if (seed && seed.frame >= startF && seed.frame <= maxF) {
+    renderedBySig.set(frameVisualSignature(layers, seed.frame, solo, masks), seed.thumb);
+  }
   let rendersSinceYield = 0;
 
   for (let f = startF; f <= maxF; f += step) {
