@@ -171,7 +171,12 @@ export function usePointerRelease({
 
   // On palm rejection / pointercancel, ABORT in-progress stroke instead of committing partial garbage!
   const handlePointerCancel = (event: React.PointerEvent<HTMLCanvasElement>) => {
-    if (!ownsPointer(activePointer.current, event)) return;
+    const owner = activePointer.current;
+    // An explicit cancel can be dispatched by the editor for a captured pen.
+    // Lost capture, motion and commits still require the original event source.
+    const explicitCancel = event.type === 'pointercancel' && owner?.isTrusted &&
+      owner.pointerId === event.pointerId && owner.pointerType === event.pointerType;
+    if (!explicitCancel && !ownsPointer(owner, event)) return;
     abortPointer();
   };
 

@@ -245,9 +245,9 @@ export function useStagePaint({
         let projected:ReturnType<typeof paintWithPostProjection>;
         try {
           projected = paintWithPostProjection(paintStageScene,
-          { scene, bucket, gesture, transformState, surfaces, selection, studyView },
-          ctx, ordered, soloActive, draftStroke, snapshot, hasOnion
-        );
+            { scene, bucket, gesture, transformState, surfaces, selection, studyView },
+            ctx, ordered, soloActive, draftStroke, snapshot, hasOnion
+          );
         } finally { finishComposition?.(); }
         const { composed, isThroughCamera, activeCamState, activeCamLayer } = projected;
         if (snapshot) {
@@ -257,9 +257,9 @@ export function useStagePaint({
         const finishOverlay = stageMeter?.begin('Sobreposições');
         try {
           createOverlayPainter(
-          { scene, ruler, gesture, transformState, selection: detached ? { ...selection, lassoClosed: false } : selection, crop },
-          { ctx, isThroughCamera, activeCamState, draftStroke, stabilizerCursor, activeCamLayer }
-        );
+            { scene, ruler, gesture, transformState, selection: detached ? { ...selection, lassoClosed: false } : selection, crop },
+            { ctx, isThroughCamera, activeCamState, draftStroke, stabilizerCursor, activeCamLayer }
+          );
         } finally { finishOverlay?.(); }
         if (finish && matrix && composed && !ctx.isContextLost?.()) finish(matrix);
         if (reusable && composed) {
