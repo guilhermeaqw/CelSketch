@@ -133,3 +133,29 @@ test('4K eco caches a single dense adjustment prefix and invalidates it on edits
   assert.equal(draw(changed),502);
   assert.ok(f.surfaces.every(c=>!c.width));
 });
+
+test('4K eco reuses a dense upper stack when drawing below masks', t => {
+  const f = fixture(t,3840,2160);
+  const layers = Array.from({length:502},(_,i)=>({type:'drawing',id:String(i),adjustment:i===501}));
+  layers[31].maskLayerId='30';
+  function draw(stack) {
+    let calls=0;
+    f.target.clearRect();
+    f.comp.draw(f.target,stack,'0',true,true,[1],(ctx,start,end)=>{
+      calls+=end-start;
+      ctx.canvas.keys.push(...stack.slice(start,end));
+    },true);
+    assert.deepEqual(f.target.canvas.keys,stack);
+    return calls;
+  }
+  assert.equal(draw(layers),502);
+  assert.equal(draw(layers),2);
+  const edit=layers.slice();
+  edit[0]={...edit[0],opacity:.5};
+  assert.equal(draw(edit),2);
+  const changed=edit.slice();
+  changed[30]={...edit[30],opacity:.5};
+  // Immutable revisions must invalidate a changed mask.
+  assert.equal(draw(changed),502);
+  assert.equal(f.peak,3840*2160*4);
+});

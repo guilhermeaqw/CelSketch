@@ -97,6 +97,7 @@ function DrawingThumbnail({ layer }: { layer: DrawingLayer }) {
     let partial: (NonNullable<typeof previous> & { next: number }) | undefined;
     let unsubscribe: (() => void) | undefined;
     let request: number | null = null;
+    let deferred: number | undefined;
     const pending = new Set<HTMLImageElement>();
     function detachImages() {
       pending.forEach(img => img.removeEventListener('load', schedule));
@@ -108,6 +109,10 @@ function DrawingThumbnail({ layer }: { layer: DrawingLayer }) {
     }
     const paint = () => {
       request = null;
+      if ((window as Window & { __celsketchDrawing?: boolean }).__celsketchDrawing) {
+        deferred = window.setTimeout(() => { deferred = undefined; schedule(); }, 100);
+        return;
+      }
       const ctx = el.getContext('2d');
       if (!ctx) return;
       const state = useHarmonyStore.getState();
@@ -170,7 +175,7 @@ function DrawingThumbnail({ layer }: { layer: DrawingLayer }) {
       if (!pending.size) previous = { strokes, width, height, infinite };
     };
     function schedule() {
-      if (request !== null || largeQueue.has(paint)) return;
+      if (deferred !== undefined || request !== null || largeQueue.has(paint)) return;
       const { canvasWidth, canvasHeight } = useHarmonyStore.getState();
       if (Math.max(canvasWidth, canvasHeight) >= 10000) {
         largeQueue.add(paint);
@@ -182,6 +187,8 @@ function DrawingThumbnail({ layer }: { layer: DrawingLayer }) {
     function stop() {
       unsubscribe?.();
       unsubscribe = undefined;
+      if (deferred !== undefined) window.clearTimeout(deferred);
+      deferred = undefined;
       if (request !== null) cancelAnimationFrame(request);
       if (largeQueue.delete(paint) && !largeQueue.size && largeFrame !== null) {
         cancelAnimationFrame(largeFrame);
@@ -200,7 +207,7 @@ function DrawingThumbnail({ layer }: { layer: DrawingLayer }) {
       }
       if (unsubscribe) return;
       unsubscribe = useHarmonyStore.subscribe((next, prev) => {
-        if (request !== null || largeQueue.has(paint)) return;
+        if (deferred !== undefined || request !== null || largeQueue.has(paint)) return;
         if (next.canvasWidth !== prev.canvasWidth || next.canvasHeight !== prev.canvasHeight ||
             next.infiniteCanvas !== prev.infiniteCanvas ||
             ((next.layers !== prev.layers || next.currentFrame !== prev.currentFrame) &&
