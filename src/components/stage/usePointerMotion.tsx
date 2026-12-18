@@ -131,6 +131,7 @@ export function usePointerMotion({
     if (
       !isDrawing &&
       !gesture.draftStrokeRef.current &&
+      !gesture.liquifySessionRef.current &&
       !selection.freeLasso?.current &&
       !encloseActiveRef.current &&
       !eyedropperHover &&

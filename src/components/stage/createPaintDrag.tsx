@@ -110,7 +110,7 @@ export function createPaintDrag({ selection, scene, gesture, surfaces, ruler, in
     }
 
     // Live Liquify pixel warp on pointer move — ZERO React setState per move!
-    if (activeTool === 'liquify' && isDrawing && liquifySessionRef.current && liquifyLastPtRef.current) {
+    if (activeTool === 'liquify' && liquifySessionRef.current && liquifyLastPtRef.current) {
       const prevPt = liquifyLastPtRef.current;
       liquifyLastPtRef.current = pt;
       const radius = Math.max(10, liquifySize / 2);

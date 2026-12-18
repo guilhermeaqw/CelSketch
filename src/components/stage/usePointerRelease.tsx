@@ -130,7 +130,7 @@ export function usePointerRelease({
       setDragLastPt(null);
       return;
     }
-    if (activeTool === 'liquify' && isDrawing && liquifySessionRef.current) {
+    if (activeTool === 'liquify' && liquifySessionRef.current) {
       const session = liquifySessionRef.current;
       if (session.modified) {
         const committed = commitLiquifySessionToStroke(session);
