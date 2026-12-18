@@ -221,14 +221,21 @@ export default function NavigatorPanel(){
     function schedule(compare = false){
       dirty=true;
       const current=store.getState();
-      const defer=!!current.postProcess?.enabled && !current.isPlaying && completedScene===current.activeSceneId;
+      // Coalesce rapid edits even without post effects. Keep the first
+      // preview and playback responsive, and bound the delay during bursts.
+      const defer=!current.isPlaying && completedScene===current.activeSceneId;
       // Never cancel the resume timer of a suspended frame.
-      if (timer && waitingForEdit && (defer || compare)) { clearTimeout(timer); timer=0; }
+      if (timer && waitingForEdit && (defer || compare)) {
+        if (!compare && performance.now()-queuedSince>=750) return;
+        clearTimeout(timer);
+        timer=0;
+      }
       if (!raf && !timer && idle===undefined) {
         waitingForEdit=true;
         const now=performance.now();
         queuedSince ||= now;
-        const delay=compare ? 0 : defer ? Math.min(250,Math.max(0,750-(now-queuedSince))) : current.isPlaying?250:editDelay;
+        const quietPeriod=current.postProcess?.enabled ? 250 : editDelay;
+        const delay=compare ? 0 : defer ? Math.min(quietPeriod,Math.max(0,750-(now-queuedSince))) : current.isPlaying?250:editDelay;
         timer=window.setTimeout(begin,delay);
       }
     }
