@@ -51,6 +51,15 @@ export function applyAdjustment(
     ctx.fillRect(0, 0, source.width, source.height);
     ctx.restore();
   }
+  // A full-strength vignette needs only the current pixel. Lower layers and
+  // their masks are already composed, so no copy of the stack is needed.
+  if (opacity === 1 && !layer.clippingMask && !layer.maskLayerId && !tonal &&
+      post?.enabled && post.vignette > 0 && !post.motionBlur && !post.chromaticAberration &&
+      !post.bloomIntensity && !post.filmGrain && ctx.globalAlpha === 1 &&
+      ctx.filter === 'none' && ctx.getTransform().isIdentity) {
+    applyScaledPost(source, post, scale);
+    return;
+  }
   const result=prepare(filtered??=document.createElement('canvas'),source.width,source.height);
   result.save();
   if (e && e.blur > 0) result.filter = 'blur(' + e.blur * scale + 'px)';

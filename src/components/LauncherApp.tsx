@@ -1,16 +1,17 @@
 import { UpdateOffer } from './UpdateOffer';
 import { RELEASES_URL, useLauncherUpdates } from './useLauncherUpdates';
 import { LauncherUpdateOverlay, UpdateNotice } from './LauncherUpdateOverlay';
-import { ActivityPanel } from './ActivityPanel';
 import type { LibraryAction } from '../../electron/libraryAction';
-import { NewProjectModal } from './NewProjectModal';
+import { LazyNewProjectModal } from '../LazyNewProjectModal';
 import { useHarmonyStore } from '../store/useHarmonyStore';
 import { WelcomeScreen } from './WelcomeScreen';
 import { StudioNav } from './StudioNav';
 import { House, Newspaper, ChartColumn, Heart } from 'lucide-react';
-import React, { useState } from 'react';
+import React, { lazy, Suspense, useState } from 'react';
 import { Download, ExternalLink, RefreshCw } from 'lucide-react';
 import { ReleaseNotesBody } from './ReleaseNotesBody';
+
+const ActivityPanel = lazy(() => import('./ActivityPanel').then(m => ({ default: m.ActivityPanel })));
 
 function formatBytes(bytes: number): string {
   if (!bytes || bytes <= 0) return '0 MB';
@@ -76,7 +77,9 @@ export const LauncherApp: React.FC = () => {
     pickFile: handlePickProject,
     create: action => action === 'new' ? useHarmonyStore.getState().setNewProjectModalOpen(true) : handleLaunchEditor(null,action),
     busy: launching || isBusyUpdating,
-    activity: activeTab === 'activity' ? <ActivityPanel/> : null,
+    activity: activeTab === 'activity' ? (
+      <Suspense fallback={null}><ActivityPanel /></Suspense>
+    ) : null,
     showNews: activeTab === 'news' || activeTab === 'support',
     news: activeTab === 'support' ? (
       <section className="launcher-news" aria-labelledby="launcher-support-title" style={{ maxWidth: '58ch', lineHeight: 1.6 }}>
@@ -125,7 +128,8 @@ export const LauncherApp: React.FC = () => {
         />Atualizar automaticamente
       </label>
     </footer>
-  }}/><NewProjectModal onCreate={settings => handleLaunchEditor(null, settings)} />
+  }}/>
+    <LazyNewProjectModal onCreate={settings => handleLaunchEditor(null, settings)} />
     {notice && <UpdateNotice message={notice} onClose={() => setNotice('')} />}
     {(phase === 'downloading' || phase === 'installing' || (phase === 'ready' && !editorOpen && !errorMsg)) &&
       <LauncherUpdateOverlay phase={phase} from={appVersion} to={version} progress={progress} onCancel={handleCancelDownload} />}

@@ -2,6 +2,7 @@ import React from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useHarmonyStore } from './store/useHarmonyStore';
 import { lazy } from 'react';
+import { LazyNewProjectModal } from './LazyNewProjectModal';
 const HsvModal = lazy(() =>
   import('./components/HsvModal').then((m) => ({ default: m.HsvModal }))
 );
@@ -23,9 +24,6 @@ const ReferenceWindow = lazy(() =>
 export const UnsavedCloseModal = lazy(() =>
   import('./components/UnsavedCloseModal').then((m) => ({ default: m.UnsavedCloseModal }))
 );
-export const NewProjectModal = lazy(() =>
-  import('./components/NewProjectModal').then((m) => ({ default: m.NewProjectModal }))
-);
 
 export const LazyModalHost: React.FC<{ closeConfirmOpen: boolean; onCloseConfirm: () => void }> = ({
   closeConfirmOpen,
@@ -36,7 +34,6 @@ export const LazyModalHost: React.FC<{ closeConfirmOpen: boolean; onCloseConfirm
     levelsModalOpen,
     blurModalOpen,
     settingsModalOpen,
-    newProjectModalOpen,
     exportModalOpen,
     referenceWindowOpen
   } = useHarmonyStore(
@@ -45,7 +42,6 @@ export const LazyModalHost: React.FC<{ closeConfirmOpen: boolean; onCloseConfirm
       levelsModalOpen: s.levelsModalOpen,
       blurModalOpen: s.blurModalOpen,
       settingsModalOpen: s.settingsModalOpen,
-      newProjectModalOpen: s.newProjectModalOpen,
       exportModalOpen: s.exportModalOpen,
       referenceWindowOpen: s.referenceWindowOpen
     }))
@@ -57,7 +53,7 @@ export const LazyModalHost: React.FC<{ closeConfirmOpen: boolean; onCloseConfirm
       {levelsModalOpen && <LevelsModal />}
       {blurModalOpen && <BlurModal />}
       {settingsModalOpen && <SettingsModal />}
-      {newProjectModalOpen && <NewProjectModal />}
+      <LazyNewProjectModal />
       {exportModalOpen && <ExportModal />}
       {referenceWindowOpen && <ReferenceWindow />}
       {closeConfirmOpen && <UnsavedCloseModal open={closeConfirmOpen} onClose={onCloseConfirm} />}

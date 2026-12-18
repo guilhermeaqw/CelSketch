@@ -6,7 +6,6 @@ import { useAutoSave } from './useAutoSave';
 import { watchImages } from './components/canvasImages';
 import { watchCopies } from './components/editorClipboard';
 import { watchRecordings } from './store/recordings';
-import { NodeView } from './components/NodeView';
 import { useCommandShortcuts } from './components/useCommandShortcuts';
 import { RecentColors } from './components/RecentColors';
 import { QuickBrush } from './components/QuickBrush';
@@ -34,7 +33,8 @@ import { useHarmonyStore } from './store/useHarmonyStore';
 import { hasAnyBlockingModal } from './store/storeHelpers';
 import { isTextEditingTarget, decodeAudioBufferTrack } from './utils/appUtils';
 import { ToolWheel, type WheelOrigin } from './components/ToolWheel';
-import { LazyModalHost, NewProjectModal, UnsavedCloseModal } from './LazyModalHost';
+import { LazyModalHost, UnsavedCloseModal } from './LazyModalHost';
+import { LazyNewProjectModal } from './LazyNewProjectModal';
 import { StatusBarFrame } from './EditorStatus';
 import { useEditorKeyboard } from './useEditorKeyboard';
 import { RecoveryBanner } from './RecoveryBanner';
@@ -45,6 +45,7 @@ import { useReferenceSync } from './useReferenceSync';
 export { isTextEditingTarget, decodeAudioBufferTrack };
 
 // Lazy-load modals & overlays on demand so Editor startup is lean and instant!
+const NodeView = lazy(() => import('./components/NodeView').then(m => ({ default: m.NodeView })));
 const WelcomeScreen = lazy(() =>
   import('./components/WelcomeScreen').then((m) => ({ default: m.WelcomeScreen }))
 );
@@ -140,7 +141,7 @@ export const App: React.FC = () => {
     return (
       <Suspense fallback={<div style={{ width: '100vw', height: '100vh', background: '#171920' }} />}>
         <WelcomeScreen />
-        <NewProjectModal />
+        <LazyNewProjectModal />
         {recoveryBanner}
         {closeConfirmOpen && (
           <UnsavedCloseModal open={closeConfirmOpen} onClose={() => setCloseConfirmOpen(false)} />
@@ -152,7 +153,11 @@ export const App: React.FC = () => {
   return (
     <div className="app-shell" data-workspace={workspace} data-drawing-focus={focused}>
       {shortcutEditor}
-      {graphOpen&&<NodeView close={()=>setGraphOpen(false)}/>}
+      {graphOpen && (
+        <Suspense fallback={null}>
+          <NodeView close={() => setGraphOpen(false)} />
+        </Suspense>
+      )}
       <EditorUpdateOffer />
       <PerformanceMonitor />
       <TitleBar actionsHost={focused ? null : actionsHost} commandsBlocked={closeConfirmOpen || !!wheelOrigin} onToggleFocus={()=>setFocused(value=>!value)}

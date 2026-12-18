@@ -91,24 +91,19 @@ export function usePointerPress({
     }
     const eraserTip = e.pointerType === 'pen' && e.button === 5 && (e.buttons & 32) !== 0;
     if (activePointer.current !== null || (e.button !== 0 && e.button !== 1 && !eraserTip)) return;
-    activePointer.current = e.pointerId;
-    // Allow middle-click pan, ignore right-click (button 2) and extra buttons so context menus/barrel buttons never draw!
-    if (e.button === 1) {
+    const { pointerId, pointerType, isTrusted } = e;
+    activePointer.current = { pointerId, pointerType, isTrusted };
+    if (isTrusted) {
       try {
-        e.currentTarget.setPointerCapture(e.pointerId);
+        e.currentTarget.setPointerCapture(pointerId);
       } catch {
-        // Ignore if synthetic/disconnected pointerId
+        // The pointer may already have disconnected.
       }
+    }
+    if (e.button === 1) {
       setIsPanning(true);
       setPanStart({ x: e.clientX - panX, y: e.clientY - panY });
       return;
-    }
-
-
-    try {
-      e.currentTarget.setPointerCapture(e.pointerId);
-    } catch {
-      // Ignore if synthetic/disconnected pointerId
     }
 
     // Hold D + Click -> pick the topmost layer containing pixels under the cursor! (disabled during Transform/Crop)

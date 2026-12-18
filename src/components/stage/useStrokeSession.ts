@@ -1,3 +1,4 @@
+import { type PointerOwner } from './pointerOwner';
 import { type LiquifySession } from '../../utils/liquifyUtils';
 import { useRef, useEffect, useState } from 'react';
 import { Point, Stroke } from '../../types/harmony';
@@ -60,7 +61,7 @@ export function useStrokeSession() {
     undoPushed: boolean;
   } | null>(null);
 
-  const activePointer = useRef<number | null>(null);
+  const activePointer = useRef<PointerOwner | null>(null);
 
   return {
     liquifySessionRef,

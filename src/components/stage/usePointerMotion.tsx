@@ -1,3 +1,4 @@
+import { ownsPointer } from './pointerOwner';
 import type { useStrokeSession } from './useStrokeSession';
 import type { useStageScene } from './useStageScene';
 import type { useStageBucket } from './useStageBucket';
@@ -83,7 +84,7 @@ export function usePointerMotion({
   const { readColorAtClient, getPointFromEvent } = input;
 
   const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (activePointer.current !== null && activePointer.current !== e.pointerId) return;
+    if (activePointer.current !== null && !ownsPointer(activePointer.current, e)) return;
     if (activeTool === 'paint' && bucketProbe === null) {
       if (e.buttons === 0 && !e.altKey && !spaceHeld && !rHeld && !isPlaying) {
         const pt = screenToCanvas(e.clientX, e.clientY);

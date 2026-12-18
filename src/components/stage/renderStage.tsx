@@ -1,3 +1,4 @@
+import { ownsPointer } from './pointerOwner';
 import { separateSelection, SelectionOutline } from './SelectionOutline';
 import type { useStageSurfaces } from './useStageSurfaces';
 import type { useStageRulers } from './useStageRulers';
@@ -127,7 +128,8 @@ export function renderStage({
         onPointerUp={release.handlePointerUp}
         onPointerCancel={release.handlePointerCancel}
         onLostPointerCapture={release.handlePointerCancel}
-        onPointerLeave={() => {
+        onPointerLeave={(e) => {
+          if (gesture.activePointer.current && !ownsPointer(gesture.activePointer.current, e)) return;
           bucket.clearBucketHover();
           feedback.cursorInsideCanvasRef.current = false;
           if (ruler.linePreview.current) {

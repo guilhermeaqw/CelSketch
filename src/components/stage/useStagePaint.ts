@@ -1,3 +1,4 @@
+import { stageMeter } from '../../utils/stageMeter';
 import { StageTiles, localStack } from '../../tiles/stageTiles';
 import { artworkLayers } from '../../store/layerPresentation';
 import { separateSelection } from './SelectionOutline';
@@ -184,7 +185,7 @@ export function useStagePaint({
       !scene.hsvPreview && !scene.levelsPreview && !scene.blurPreview &&
       scene.symmetryMode === 'none' && !selection.lassoClosed && !selection.lassoPoints.length &&
       !ruler.ellipseRuler.guide && !studyView.study && !scene.lightTable && localStack(ordered);
-    const paintStage = (snapshot?: (canvas: HTMLCanvasElement) => void, layerSwitch = false) => {
+    const drawScene = (snapshot?: (canvas: HTMLCanvasElement) => void, layerSwitch = false) => {
       // An incomplete paint must never certify the canvas for another switch.
       const previous = displayed.current;
       if (!snapshot) displayed.current = null;
@@ -240,18 +241,26 @@ export function useStagePaint({
           [rect.width, rect.height, dpr].join('/'));
         drawStagePaper(ctx, scene, rect, dpr, !!snapshot);
         const matrix = finish && ctx.getTransform();
-        const { composed, isThroughCamera, activeCamState, activeCamLayer } = paintWithPostProjection(paintStageScene,
+        const finishComposition = stageMeter?.begin('Composição');
+        let projected:ReturnType<typeof paintWithPostProjection>;
+        try {
+          projected = paintWithPostProjection(paintStageScene,
           { scene, bucket, gesture, transformState, surfaces, selection, studyView },
           ctx, ordered, soloActive, draftStroke, snapshot, hasOnion
         );
+        } finally { finishComposition?.(); }
+        const { composed, isThroughCamera, activeCamState, activeCamLayer } = projected;
         if (snapshot) {
           snapshot(canvas);
           return;
         }
-        createOverlayPainter(
+        const finishOverlay = stageMeter?.begin('Sobreposições');
+        try {
+          createOverlayPainter(
           { scene, ruler, gesture, transformState, selection: detached ? { ...selection, lassoClosed: false } : selection, crop },
           { ctx, isThroughCamera, activeCamState, draftStroke, stabilizerCursor, activeCamLayer }
         );
+        } finally { finishOverlay?.(); }
         if (finish && matrix && composed && !ctx.isContextLost?.()) finish(matrix);
         if (reusable && composed) {
           displayed.current = { revision, canvas, dpr, width: rect.width, height: rect.height };
@@ -259,6 +268,11 @@ export function useStagePaint({
       } finally {
         ctx.restore();
       }
+    };
+    const paintStage:typeof drawScene = (snapshot, layerSwitch) => {
+      if (!stageMeter) return drawScene(snapshot, layerSwitch);
+      const finish = stageMeter.begin('Cena');
+      try { return drawScene(snapshot, layerSwitch); } finally { finish(); }
     };
     // Always bind the new target. RAF, pointer input and export must never
     // skip painting or retag bands belonging to the previous active layer.

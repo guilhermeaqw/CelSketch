@@ -269,6 +269,7 @@ function electronMain(run=exercise) {
   });
   app.commandLine.appendSwitch('force-device-scale-factor', '1');
   app.commandLine.appendSwitch('enable-precise-memory-info');
+  if (process.env.QA_CPU_ONLY === '1') app.disableHardwareAcceleration();
   if (process.env.QA_FOREGROUND === '1') {
     app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
     app.commandLine.appendSwitch('disable-renderer-backgrounding');

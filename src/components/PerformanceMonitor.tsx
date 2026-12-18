@@ -1,8 +1,10 @@
+import { EditorBenchmark } from './EditorBenchmark';
+import { observeStage } from '../utils/stageMeter';
 import { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import './PerformanceMonitor.css';
 
-type Sample = { block:number; fps:number; gap:number; cpu:number|null; gpu:number|null; ram:number|null; accelerated?:boolean };
+type Sample = { hot?:ReturnType<ReturnType<typeof observeStage>["take"]>[number]; block:number; fps:number; gap:number; cpu:number|null; gpu:number|null; ram:number|null; accelerated?:boolean };
 
 export function PerformanceMonitor() {
   const [open,setOpen] = useState(false);
@@ -17,8 +19,21 @@ export function PerformanceMonitor() {
 function Monitor({ close }: { close:()=>void }) {
   const [samples,setSamples] = useState<Sample[]>([]);
   const panel = useRef<HTMLElement>(null);
+  useEffect(()=>{
+    const node = panel.current!;
+    function fit() {
+      const box = node.getBoundingClientRect();
+      node.style.top = Math.max(0,Math.min(box.top,innerHeight-box.height))+'px';
+      node.style.left = Math.max(0,Math.min(box.left,innerWidth-box.width))+'px';
+    }
+    const observer = new ResizeObserver(fit);
+    observer.observe(node);
+    window.addEventListener('resize',fit);
+    return ()=>{ observer.disconnect(); window.removeEventListener('resize',fit); };
+  },[]);
   const offset = useRef<{x:number;y:number} | undefined>(undefined);
   useEffect(() => {
+    const meter = observeStage();
     let request = 0, stopped = false, pending = false;
     let start = performance.now(), last = start, frames = 0, gap = 0;
     let block = 0;
@@ -37,19 +52,21 @@ function Monitor({ close }: { close:()=>void }) {
       const longest = Math.round(block);
       block = frames = gap = 0;
       start = now;
+      const hot = meter.take()[0];
       pending = true;
       Promise.resolve(window.harmonyAPI?.monitorSample?.()).catch(()=>undefined).then(data => {
         pending = false;
         if (!stopped) setSamples(prev => [...prev.slice(-59), {
-          fps, block:longest, gap:worst, cpu:data?.cpu ?? null, gpu:data?.gpu ?? null,
+          hot, fps, block:longest, gap:worst, cpu:data?.cpu ?? null, gpu:data?.gpu ?? null,
           ram:data?.ram ?? null, accelerated:data?.accelerated
         }]);
       });
     }
-    function reset() { last = start = performance.now(); frames = gap = 0; }
+    function reset() { meter.take(); block = 0; last = start = performance.now(); frames = gap = 0; }
     document.addEventListener('visibilitychange', reset);
     request = requestAnimationFrame(tick);
     return () => {
+      meter.stop();
       observer.disconnect();
       stopped = true;
       document.removeEventListener('visibilitychange', reset);
@@ -92,5 +109,9 @@ function Monitor({ close }: { close:()=>void }) {
       (sample.gpu ?? 0) >= 95 ? 'GPU com carga alta' : (sample.cpu ?? 0) >= 90 ? 'CPU com carga alta' :
       sample.gap >= 50 ? 'Intervalo longo entre quadros' : 'Sem pico nesta amostra'}</small>}
     {sample?.gpu==null && <small>GPU sem leitura disponível</small>}
+    <small title="Tempo de execução no editor, sem a espera da GPU. Etapas internas são medidas separadamente.">
+      {sample?.hot ? 'Maior custo · '+sample.hot.step+' · '+sample.hot.total.toFixed(1)+' ms em '+sample.hot.count+' chamadas · pico '+sample.hot.peak.toFixed(1)+' ms' : 'Desenhe para medir as etapas da cena'}
+    </small>
+    <EditorBenchmark/>
   </aside>;
 }

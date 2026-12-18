@@ -1,3 +1,4 @@
+import { ownsPointer } from './pointerOwner';
 import type { useStrokeSession } from './useStrokeSession';
 import type { useStageTransform } from './useStageTransform';
 import type { useStageScene } from './useStageScene';
@@ -89,7 +90,7 @@ export function usePointerRelease({
   const { ellipseRuler } = ruler;
 
   const handlePointerUp = (event: React.PointerEvent<HTMLCanvasElement>) => {
-    if (activePointer.current !== event.pointerId) return;
+    if (!ownsPointer(activePointer.current, event)) return;
     activePointer.current = null;
     if (cameraDragRef.current) {
       cameraDragRef.current = null;
@@ -170,7 +171,7 @@ export function usePointerRelease({
 
   // On palm rejection / pointercancel, ABORT in-progress stroke instead of committing partial garbage!
   const handlePointerCancel = (event: React.PointerEvent<HTMLCanvasElement>) => {
-    if (activePointer.current !== event.pointerId) return;
+    if (!ownsPointer(activePointer.current, event)) return;
     abortPointer();
   };
 

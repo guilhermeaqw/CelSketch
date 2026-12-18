@@ -1,3 +1,4 @@
+import { stageMeter } from './stageMeter';
 import { paintText } from './textTransform';
 import { shapePaths } from './shapePaths';
 import { pointRotation } from './symmetry';
@@ -15,7 +16,10 @@ export function renderStroke(
   opacityMultiplier = 1,
   liveInk = false
 ) {
-  paintStroke(ctx, stroke, tintColor, opacityMultiplier, false,liveInk);
+  if (!stageMeter?.inScene) return paintStroke(ctx, stroke, tintColor, opacityMultiplier, false,liveInk);
+  const finish = stageMeter.begin(liveInk ? (stroke.tool==='eraser'?'Borracha':'Pincel') : 'Reprodução de traços');
+  try { paintStroke(ctx, stroke, tintColor, opacityMultiplier, false,liveInk); }
+  finally { finish(); }
 }
 
 function paintStroke(

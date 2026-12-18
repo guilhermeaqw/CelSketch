@@ -31,6 +31,8 @@ jobs:
         shell: pwsh
         run: |
           $env:QA_APP_ROOT = (Resolve-Path release-celsketch/win-unpacked/resources/app.asar).Path
+          node scripts/qa-monitor93.cjs --layers=200
+          if ($LASTEXITCODE) { exit 1 }
           node scripts/qa-blur91.cjs
           if ($LASTEXITCODE) { exit 1 }
           # Standard hosted Windows runners use software rasterization.
