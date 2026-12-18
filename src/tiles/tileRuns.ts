@@ -61,6 +61,16 @@ export class TileRuns {
       }
       if(this.used>=columns*height*.7)return false;
     }
+    if (this.used && (!Number.isInteger(a) || !Number.isInteger(d))) {
+      const end=Math.max(...this.rows.keys())+1;
+      const right=Math.max(...Array.from(this.rows.values(),row=>row.right));
+      // CPU Skia rounds fractional samples relative to the clipped image.
+      // Anchor both axes and prefer a full pass to a wide partial repaint.
+      const left=0;
+      this.used=end*(right-left);
+      if(this.used>=columns*height*.7)return false;
+      for(let i=0;i<end;i++)this.rows.set(i,{left,right});
+    }
     return this.used>0;
   }
 
