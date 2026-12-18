@@ -182,17 +182,28 @@ function summarize(pairs, startRound) {
 async function exercise(app, win) {
   if (config.monitor) require(path.join(root,'dist-electron/monitor.js')).registerMonitor();
   const wc = win.webContents;
-  const js = code => wc.executeJavaScript(code);
+  let phase = 'load';
+  const js = async code => {
+    const timer = setTimeout(() => {
+      console.error('Renderer stalled:', phase, code.slice(0, 48));
+      app.exit(1);
+    }, 90000);
+    try { return await wc.executeJavaScript(code); }
+    finally { clearTimeout(timer); }
+  };
   const errors = [];
-  wc.on('console-message', (_, details) => {
-    if (details.level === 'error') errors.push(details.message);
-    if (details.message.startsWith('Dense stroke')) console.log(details.message);
+  wc.on('console-message', (_, details, legacyMessage) => {
+    const message = details?.message ?? legacyMessage;
+    if (details?.level === 'error' || details === 3) errors.push(message);
+    if (message?.startsWith('Dense stroke')) console.log(message);
   });
   await win.loadFile(path.join(root, 'dist/index.html'));
   win.show();
   win.focus();
   wc.focus();
   const dense = Number(process.env.QA_DENSE_WIDTH || 0);
+  phase = 'dimensions';
+  if (dense) console.log('Dense phase', phase);
   const ready = "document.querySelectorAll('.panel-layers .layer-entry').length === " +
     layers + (dense ? " && document.body.innerText.includes('" + dense + "×" + (dense*9/16) + "')" : ' && (' + targets + ')()');
   const deadline = Date.now() + 45000;
@@ -200,8 +211,12 @@ async function exercise(app, win) {
     assert.ok(Date.now() < deadline, 'Missing expected canvas dimensions or targets or layers');
     await new Promise(r => setTimeout(r, 120));
   }
+  phase = 'configure';
+  if (dense) console.log('Dense phase', phase);
   await js('(' + configure + ')(' + JSON.stringify(config) + ')');
   await new Promise(r => setTimeout(r, 1500));
+  phase = 'benchmark';
+  if (dense) console.log('Dense phase', phase);
   const stage = await js('(' + benchmark + ')(' + moves + ',' + !!config.binary + ',' + dense + ')');
   console.log(JSON.stringify({ root, layers, config, stage, electron: process.versions.electron,
     acceleration: app.getGPUFeatureStatus() }));
@@ -212,6 +227,7 @@ async function exercise(app, win) {
   }))`);
   let firstPair;
   for (let i = 0; i <= rounds; i++) {
+    phase = 'stroke ' + i;
     if (dense) console.log('Starting dense stroke pair',i);
     const pair = await js('window.qaPair()');
     if (config.monitor) {

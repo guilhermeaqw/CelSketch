@@ -154,9 +154,17 @@ async function saveCopy(state: State, filePath: string, format: 'png' | 'jpeg'):
     renderFrameToCanvas(canvas, layers, currentFrame, canvasWidth, canvasHeight,
       format === 'png' ? paperColor(state) : '#ffffff', true, postProcess);
     const dpi = state.openScenes.find(scene => scene.id === state.activeSceneId)?.dpi;
-    const url = format === 'png'
-      ? withPngDensity(canvas.toDataURL('image/png'), dpi)
-      : canvas.toDataURL('image/jpeg', 0.95);
+    const encoded = await new Promise<string>((resolve, reject) => {
+      canvas.toBlob(blob => {
+        canvas.width = canvas.height = 0;
+        if (!blob) return reject(new Error('Falha ao gerar a imagem.'));
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result as string);
+        reader.onerror = () => reject(reader.error);
+        reader.readAsDataURL(blob);
+      }, 'image/' + format, 0.95);
+    });
+    const url = format === 'png' ? withPngDensity(encoded, dpi) : encoded;
     const result = await window.harmonyAPI!.saveImageCopy(filePath, url);
     return result.ok ? { status: 'exported', filePath }
       : { status: 'error', error: result.error || 'Falha ao salvar a cópia.' };

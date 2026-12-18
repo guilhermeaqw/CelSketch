@@ -58,7 +58,28 @@ const monitorMemory = require('./interaction/monitorMemory.cjs');
 async function exercise(win, memory) {
   const wc = win.webContents;
   const js = code => wc.executeJavaScript(code);
-  const send = event => wc.sendInputEvent(event);
+  const foreground = process.env.QA_FOREGROUND === '1';
+  // Electron's sendInputEvent requires native focus. CDP targets the hidden page directly.
+  async function send(event) {
+    if (foreground) return wc.sendInputEvent(event);
+    const { type, keyCode, x, y, modifiers = [] } = event;
+    if (keyCode) {
+      return wc.debugger.sendCommand('Input.dispatchKeyEvent', {
+        type: type === 'keyDown' ? 'rawKeyDown' : 'keyUp',
+        key: keyCode.toLowerCase(), code: 'Key' + keyCode,
+        windowsVirtualKeyCode: keyCode.charCodeAt(0), modifiers: modifiers.includes('control') ? 2 : 0
+      });
+    }
+    return wc.debugger.sendCommand('Input.dispatchMouseEvent', {
+      type: { mouseDown: 'mousePressed', mouseMove: 'mouseMoved', mouseUp: 'mouseReleased' }[type],
+      x, y, button: 'left', buttons: type === 'mouseUp' ? 0 : 1, clickCount: type === 'mouseMove' ? 0 : 1
+    });
+  }
+  async function endMeasurement() {
+    const sample = await js('window.qaEnd()');
+    assert.ok(sample.frames > 0 && sample.p50 > 0, 'No usable native animation frame intervals');
+    return sample;
+  }
   const stage = 'canvas[data-drawing-canvas]';
   const nav = '.panel-navigator canvas';
   async function wait(label, code) {
@@ -84,13 +105,13 @@ async function exercise(win, memory) {
   }
   async function click(selector, text) {
     const { x, y } = await center(selector, text);
-    for (const type of ['mouseDown', 'mouseUp']) send({ type, button: 'left', clickCount: 1, x, y });
+    for (const type of ['mouseDown', 'mouseUp']) await send({ type, button: 'left', clickCount: 1, x, y });
   }
   async function drag(point, dx, dy, steps) {
     for (let i = 0; i <= steps + 1; i++) {
       const end = i > steps;
       const t = Math.min(i / steps, 1);
-      send({
+      await send({
         type: end ? 'mouseUp' : i ? 'mouseMove' : 'mouseDown',
         x: Math.round(point.x + dx * t), y: Math.round(point.y + dy * t),
         button: 'left', clickCount: 1, modifiers: end ? [] : ['leftButtonDown']
@@ -109,9 +130,8 @@ async function exercise(win, memory) {
     source: '(' + require('./interaction/stageMirror.cjs') + ')()'
   });
   await win.loadFile(path.join(appRoot, 'dist/index.html'));
-  wc.debugger.detach();
-  win.show();
-  win.focus();
+  if (foreground) wc.debugger.detach();
+  if (foreground) win.show();
   assert.equal(await js('!!window.__disableSharedProjection'), baseline);
   const scene = await wait('project', "document.querySelector('.panel-tab.active .scene-name span')?.textContent");
   await center(stage);
@@ -145,10 +165,10 @@ async function exercise(win, memory) {
     await drag(point, distance, 0, 30);
     await wait('pan', `${polygon} !== ${JSON.stringify(before)}`);
     await drag({ ...point, x: point.x + distance }, -distance, 0, 30);
-    navigation = await js('window.qaEnd()');
+    navigation = await endMeasurement();
   }
 
-  for (const type of ['keyDown', 'keyUp']) send({ type, keyCode: 'B' });
+  for (const type of ['keyDown', 'keyUp']) await send({ type, keyCode: 'B' });
   await wait('brush', "document.querySelector('.tool-btn.active')?.title.startsWith('Pincel')");
   const dirty = "!!document.querySelector('.panel-tab.active .scene-name b')";
   assert.equal(await js(dirty), false);
@@ -158,13 +178,13 @@ async function exercise(win, memory) {
     const picked = new Set();
     if (pick) {
       for (let i = 0; i < 18; i++) {
-        send({type:'keyDown',keyCode:'D'});
+        await send({type:'keyDown',keyCode:'D'});
         await pause(20);
         for (const type of ['mouseDown','mouseUp']) {
-          send({type, x:x-75+(i%6)*26, y:y-45+i*5, button:'left', clickCount:1});
+          await send({type, x:x-75+(i%6)*26, y:y-45+i*5, button:'left', clickCount:1});
         }
         await pause(30);
-        send({type:'keyUp',keyCode:'D'});
+        await send({type:'keyUp',keyCode:'D'});
         await pause(50);
         const id = await js("document.querySelector('.layer-entry[data-active=true]')?.dataset.moveLayer");
         if (id) picked.add(id);
@@ -177,7 +197,7 @@ async function exercise(win, memory) {
       await pause(350);
     }
     await wait('dirty scene', dirty);
-    const drawing = await js('window.qaEnd()');
+    const drawing = await endMeasurement();
     return { drawing, picked: picked.size };
   }
 
@@ -194,7 +214,7 @@ async function exercise(win, memory) {
     for(let i=0;i<5;i++){
       const n=await js("document.querySelectorAll('[data-move-layer]').length");
       const t=performance.now();
-      for(const type of ['keyDown','keyUp'])send({type,keyCode:'R',modifiers:['control']});
+      for(const type of ['keyDown','keyUp'])await send({type,keyCode:'R',modifiers:['control']});
       await js('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(1))))');
       layerTimes.push([n,await js("document.querySelectorAll('[data-move-layer]').length"),performance.now()-t]);
       await pause(220)
@@ -208,7 +228,7 @@ async function exercise(win, memory) {
     assert.ok(comparison.frames > 0 && comparison.outside === 0);
   }
   console.log(JSON.stringify({
-    version: require(path.join(appRoot, 'package.json')).version, scene, wasOn, baseline,
+    version: require(path.join(appRoot, 'package.json')).version, scene, wasOn, baseline, foreground,
     navigation, ...last, initialHits, peakMiB: memory.peakMiB,
     rounds: rounds > 1 ? results : undefined
   }));
@@ -224,7 +244,7 @@ if (!process.versions.electron) {
   desktop(ipcMain, file, appRoot);
   app.whenReady().then(() => {
     const win = new BrowserWindow({
-      width: pick ? 1900 : 1440, height: pick ? 1040 : 960, useContentSize: true, show: false,
+      width: pick ? 1900 : 1440, height: pick ? 1040 : 960, useContentSize: true, show: false, focusable: process.env.QA_FOREGROUND === '1',
       webPreferences: {
         preload: path.join(appRoot, 'dist-electron/preload.js'), backgroundThrottling: false,
         contextIsolation: true, sandbox: true, nodeIntegration: false

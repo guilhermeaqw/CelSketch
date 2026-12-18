@@ -58,7 +58,8 @@ function setup(path, target, ok = true) {
   const exports = {};
   vm.runInNewContext(js, { exports, require: id => modules[id], window: { harmonyAPI: api },
     localStorage: { getItem: () => null, setItem: () => log.push(['recent']) },
-    document: { createElement: () => ({ toDataURL: mime => mime === 'image/png' ? png : jpeg }) }
+    FileReader: class { readAsDataURL(value) { this.result = value; this.onload(); } },
+    document: { createElement: () => ({ toBlob: (done, mime) => done(mime === 'image/png' ? png : jpeg) }) }
   });
   exports.registerRecovery('a', 'recover');
   return { save: exports.saveProject, log, state };

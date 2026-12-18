@@ -1,3 +1,4 @@
+import type { Inputs } from './layerPainterInputs';
 import { clipDabAppend } from '../../tiles/dabAppend';
 import { layerCacheCapacity } from '../../utils/bitmapBudget';
 import { invalidateDraft, restoreDraft } from '../../tiles/draftRestore';
@@ -24,23 +25,6 @@ import {
   getInterpolatedLayerTransform
 } from '../../utils/canvasRenderer';
 import { traceSelectionPath } from '../../utils/selectionUtils';
-type Inputs = {
-  scene: ReturnType<typeof useStageScene>;
-  bucket: Pick<ReturnType<typeof useStageBucket>, 'bucketMask'>;
-  gesture: Pick<ReturnType<typeof useStrokeSession>, 'liquifySessionRef' | 'shiftLineAxisRef'>;
-  transformState: Pick<
-    ReturnType<typeof useStageTransform>,
-    | 'transformActive'
-    | 'transformCuts'
-    | 'transformOrigBounds'
-    | 'transformQuad'
-    | 'mapStrokesToQuad'
-    | 'transformOrigStrokes'
-  >;
-  surfaces: ReturnType<typeof useStageSurfaces>;
-  selection: Pick<ReturnType<typeof useStageSelection>, 'lassoClosed' | 'selectionPolys' | 'lassoInverted'>;
-};
-
 export function createLayerPainter(
   { scene, bucket, gesture, transformState, surfaces, selection }: Inputs,
   {
