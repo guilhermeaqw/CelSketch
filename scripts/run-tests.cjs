@@ -5,8 +5,12 @@ const os = require('os');
 
 const rootDir = path.resolve(__dirname, '..');
 
+const suite = process.argv[2] ?? 'all';
+if (!['all','unit','integration','e2e'].includes(suite)) throw Error('Unknown suite: '+suite);
+const enabled = name => suite === 'all' || suite === name;
+
 function run(binary, args, env = process.env) {
-  const result = spawnSync(binary, args, { cwd: rootDir, stdio: 'inherit', env });
+  const result = spawnSync(binary, args, { cwd: rootDir, stdio: 'inherit', env, timeout: 600000 });
   if (result.error) throw result.error;
   if (result.status !== 0) throw new Error(args[0] + ' failed: ' + (result.signal ?? result.status));
 }
@@ -15,8 +19,9 @@ const tests = fs.readdirSync(__dirname).filter(name => name.endsWith('.test.cjs'
 const requiresElectron = name => name === 'ribbonInk.test.cjs' || name.endsWith('.electron.test.cjs');
 const nodeTests = tests.filter(name => !requiresElectron(name));
 if (!nodeTests.length) throw new Error('No Node tests found');
-run(process.execPath, ['--test', ...nodeTests.map(name => path.join(__dirname, name))]);
+if (enabled("unit")) run(process.execPath, ['--test', ...nodeTests.map(name => path.join(__dirname, name))]);
 
+if (suite === 'unit') process.exit(0);
 const electronExe = require('electron');
 
 function runElectron(name, requireReport) {
@@ -41,6 +46,12 @@ function runElectron(name, requireReport) {
   }
 }
 
-for (const name of tests.filter(requiresElectron)) runElectron(name, false);
+if (enabled('integration')) {
+  const integrations = tests.filter(requiresElectron);
+  if (!integrations.length) throw Error('No integration tests found');
+  for (const name of integrations) runElectron(name, false);
+}
+if (enabled('e2e')) {
 runElectron('test-e2e.cjs', true);
 console.log('CelSketch E2E test suite PASSED!');
+}

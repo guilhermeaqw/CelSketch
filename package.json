@@ -12,6 +12,9 @@
     "build": "npm run build:renderer && npm run build:electron",
     "audit:modules": "node scripts/audit-modules.cjs",
     "test": "node scripts/run-tests.cjs",
+    "test:unit": "node scripts/run-tests.cjs unit",
+    "test:integration": "node scripts/run-tests.cjs integration",
+    "test:e2e": "node scripts/run-tests.cjs e2e",
     "dist:win": "npm run build && npm test && electron-builder --win",
     "dist:dir": "npm run build && npm test && electron-builder --win --dir"
   },

@@ -28,7 +28,11 @@ jobs:
       - run: node --test scripts/compare-pen86.test.cjs
       - run: npm ci
       - run: npm run audit:modules
-      - run: npm run dist:win -- --publish never
+      - run: npm run test:unit
+      - run: npm run build
+      - run: npm run test:integration
+      - run: npm run test:e2e
+      - run: npx --no-install electron-builder --win --publish never
       - name: Exercise the packaged editor
         shell: pwsh
         run: |
