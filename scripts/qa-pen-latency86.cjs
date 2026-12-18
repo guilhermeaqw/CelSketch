@@ -18,7 +18,7 @@ const flag = name => process.argv.includes('--' + name);
 const config = process.versions.electron ? JSON.parse(process.env.QA_PEN_CONFIG) : {
   moves: flag('long') ? 240 : 24,
   rounds: Number(process.argv.find(a => a.startsWith('--rounds='))?.slice(9) ?? (flag('long') ? 5 : 20)),
-  post: flag('post'), navigator: flag('navigator')
+  monitor: flag('monitor'), post: flag('post'), navigator: flag('navigator')
 };
 const { rounds, moves } = config;
 assert.ok(Number.isInteger(rounds) && rounds >= 1 && rounds <= 50, 'Expected 1–50 rounds');
@@ -109,8 +109,9 @@ async function benchmark(moves) {
     }
     const pointerup = await timed('pointerup', moves);
     const pointermove = await Promise.all(pending);
+    const upAt = performance.now();
     await sleep(100);
-    return { pointerdown, pointermove, pointerup, pixels: changed() };
+    return { afterUpDelay: Math.max(0,performance.now()-upAt-100), pointerdown, pointermove, pointerup, pixels: changed() };
   }
   const status = () => ({focus:document.hasFocus(),visibility:document.visibilityState,
     width:canvas.width, height:canvas.height, connected:canvas.isConnected});
@@ -159,6 +160,7 @@ function summarize(pairs, startRound) {
 }
 
 async function exercise(app, win) {
+  if (config.monitor) require(path.join(root,'dist-electron/monitor.js')).registerMonitor();
   const wc = win.webContents;
   const js = code => wc.executeJavaScript(code);
   const errors = [];
@@ -182,9 +184,16 @@ async function exercise(app, win) {
   console.log(JSON.stringify({ root, layers, config, stage, electron: process.versions.electron,
     acceleration: app.getGPUFeatureStatus() }));
   const pairs = [];
+  if (config.monitor) await js(`document.body.dispatchEvent(new KeyboardEvent('keydown',{
+    key:'F9',code:'F9',bubbles:true,cancelable:true
+  }))`);
   let firstPair;
   for (let i = 0; i <= rounds; i++) {
     const pair = await js('window.qaPair()');
+    if (config.monitor) {
+      const tiles = await js("document.querySelector('[data-tiles]')?.innerText");
+      console.log(JSON.stringify({ tiles }));
+    }
     const ms = summarize([pair], i);
     if (!i) firstPair = ms;
     const compact = tool => ({ ...pair[tool], pointermove: ms[tool].pointermove });

@@ -1,3 +1,4 @@
+import { reportPaint } from '../../tiles/tileRuns';
 import { stageMeter } from '../../utils/stageMeter';
 import { StageTiles, localStack } from '../../tiles/stageTiles';
 import { artworkLayers } from '../../store/layerPresentation';
@@ -236,6 +237,7 @@ export function useStagePaint({
       }
       ctx.save();
       try {
+        if (!snapshot && draftStroke) reportPaint(canvas);
         const finish = !snapshot && local && tiles.begin(ctx,
           resized || ruler.linePreview.current ? null : draftStroke, stabilizerCursor,
           [rect.width, rect.height, dpr].join('/'));

@@ -1,3 +1,4 @@
+import { liveTiles } from '../tiles/tileRuns';
 import { readBackdropTiles } from './canvas/tileBackdrop';
 import { useHarmonyStore } from '../store/useHarmonyStore';
 import { observeStage } from '../utils/stageMeter';
@@ -81,6 +82,7 @@ function Monitor({ close }: { close:()=>void }) {
       if (hot) log?.('stage:'+hot.step.normalize('NFD').replace(/[^a-zA-Z]/g,''),hot.peak);
       log?.('frame:gap',worst);
       if (worst >= 50) {
+        if (liveTiles.time && now-liveTiles.time < 1100) log?.('tiles:live',liveTiles.partial?liveTiles.count:-1);
         const tiles = readBackdropTiles();
         log?.('tiles:cached', tiles?.cached ?? -1);
         if (tiles) log?.('tiles:updated', tiles.updated);
@@ -151,7 +153,8 @@ function Monitor({ close }: { close:()=>void }) {
       <small title="Maior tempo de uma chamada de desenho na CPU. A espera pela GPU fica fora da medição.">
         {peak ? <>Etapa mais lenta <b>{peak.step} · {peak.peak.toFixed(1).replace('.',',')} ms</b></> : 'Desenhe para medir as etapas da cena'}
       </small>
-      <small data-tiles title="Composição de fundo. Memória estimada dos pixels em cache, sem incluir a imagem final.">
+      <small data-tiles title="Tiles de 64 px na tela. O cache abaixo é da composição de fundo. Memória estimada dos pixels em cache, sem incluir a imagem final.">
+        Último quadro do traço · {liveTiles.time ? <b>{liveTiles.partial ? liveTiles.count+' de '+liveTiles.total+' tiles · 64 px' : 'Quadro inteiro'}</b> : 'aguardando'}<br/>
         Tiles em cache <b>{tiles?.cached ?? 0}</b>
         {tiles ? <> · {(tiles.bytes/1048576).toFixed(2).replace('.',',')} MiB · {tiles.size} px<br/>
           Última atualização <b>{tiles.updated} de {tiles.total}</b> tiles · {tiles.strokes} desenhos de traço</>

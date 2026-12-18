@@ -37,6 +37,7 @@ const clock=new Intl.DateTimeFormat('pt-BR',{timeStyle:'medium',hour12:false});
 const date=new Intl.DateTimeFormat('pt-BR',{dateStyle:'short'});
 function describe(event:string,data:Record<string,unknown>={}):string{
   if(event==='stroke')return String(data.message);
+  if(event==='tiles:live') return Number(data.ms)<0?'Traço em quadro inteiro':'Tiles do traço — '+data.ms;
   if(event==='tiles:cached') return Number(data.ms) < 0 ? 'Sem projeção por tiles' : 'Tiles em cache — '+data.ms;
   if(event==='tiles:updated') return 'Tiles na última atualização — '+data.ms;
   if(event==='frame:pauses') return 'Pausas de 50 ms ou mais no intervalo — '+data.ms;
