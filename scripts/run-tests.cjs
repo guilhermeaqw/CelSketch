@@ -54,7 +54,14 @@ function runElectron(name, requireReport) {
       console.log(JSON.stringify(report, null, 2));
     }
   } catch (error) {
-    if (fs.existsSync(reportPath)) console.error(fs.readFileSync(reportPath, 'utf8'));
+    if (fs.existsSync(reportPath)) {
+      const raw = fs.readFileSync(reportPath, 'utf8');
+      console.error(raw);
+      let summary = raw;
+      try { const r = JSON.parse(raw); summary = JSON.stringify({ failed: r.failed, errors: r.errors }); } catch {}
+      console.log('::error title=E2E report::' + summary.slice(0, 3500)
+        .replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A'));
+    }
     throw error;
   } finally {
     fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 150 });
