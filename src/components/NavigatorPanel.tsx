@@ -154,6 +154,10 @@ export default function NavigatorPanel(){
       }
       function advance() {
         raf=timer=0;
+        if (drawing()) {
+          timer=window.setTimeout(resumeStrokePreview,editDelay);
+          return;
+        }
         const current=store.getState();
         const superseded = !skippedRefresh && dirty && !current.isPlaying && completedScene === s.activeSceneId &&
           artworkLayers(current.layers) !== source;
@@ -162,14 +166,6 @@ export default function NavigatorPanel(){
           job.return();
           skippedRefresh = current.activeSceneId === s.activeSceneId;
           schedule(changedComparison);
-          return;
-        }
-        if (drawing()) {
-          timer = window.setTimeout(()=>{
-            timer=0;
-            if(drawing()) advance();
-            else runPreview(advance);
-          }, editDelay);
           return;
         }
         if (!job.next().done) {
@@ -194,11 +190,18 @@ export default function NavigatorPanel(){
           });
         }
       }
+      function resumeStrokePreview(){
+        if(drawing()){timer=window.setTimeout(resumeStrokePreview,editDelay);return}
+        timer=0;
+        runPreview(advance);
+      }
       advance();
     }
     function drawing(){return (window as Window & {__celsketchDrawing?:boolean}).__celsketchDrawing}
     function schedule(compare = false){
       dirty=true;
+      // The pending callback will read the latest state after the stroke.
+      if (raf || idle!==undefined || (timer && (!waitingForEdit || drawing()))) return;
       const current=store.getState();
       // Coalesce rapid edits even without post effects. Keep the first
       // preview and playback responsive, and bound the delay during bursts.
@@ -220,7 +223,8 @@ export default function NavigatorPanel(){
     }
     const stopComparison=usePostComparison.subscribe(() => schedule(true));
     const unsub=store.subscribe((s,p)=>{
-      if(s.isPlaying!==p.isPlaying||pixelRevision(s.layers)!==pixelRevision(p.layers)||s.currentFrame!==p.currentFrame||s.activeSceneId!==p.activeSceneId||
+      const pixelsChanged=s.layers!==p.layers && pixelRevision(s.layers)!==pixelRevision(p.layers);
+      if(s.isPlaying!==p.isPlaying||pixelsChanged||s.currentFrame!==p.currentFrame||s.activeSceneId!==p.activeSceneId||
         s.infiniteCanvas!==p.infiniteCanvas||s.postProcess!==p.postProcess||s.cameraViewMode!==p.cameraViewMode||
         s.canvasWidth!==p.canvasWidth||s.canvasHeight!==p.canvasHeight){
           if (s.activeSceneId!==p.activeSceneId) setLoadingPreview(true);

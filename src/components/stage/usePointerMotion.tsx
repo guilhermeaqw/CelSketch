@@ -48,7 +48,7 @@ export function usePointerMotion({
     activePointer,
     spaceHeld,
     rHeld,
-    isDrawing,
+    drawingRef,
     altHeld,
     encloseActiveRef,
     isRotating,
@@ -101,21 +101,29 @@ export function usePointerMotion({
     if (containerRect) {
       const mx = e.clientX - containerRect.left;
       const my = e.clientY - containerRect.top;
-      lastCursorLocalRef.current = { x: mx, y: my };
+      const cursor = lastCursorLocalRef.current;
+      if (cursor) {
+        cursor.x = mx;
+        cursor.y = my;
+      } else lastCursorLocalRef.current = { x: mx, y: my };
       cursorInsideCanvasRef.current = true;
       if (brushRingRef.current) {
         brushRingRef.current.style.transform = `translate3d(${mx - brushRingDiameter / 2}px, ${my - brushRingDiameter / 2}px, 0)`;
-        brushRingRef.current.style.opacity = '1';
+        if (brushRingRef.current.style.opacity !== '1') brushRingRef.current.style.opacity = '1';
       }
       if (eyedropperSwatchRef.current) {
         eyedropperSwatchRef.current.style.transform = `translate3d(${mx + 18}px, ${my - 26}px, 0)`;
       }
     }
 
+    const isDrawing = drawingRef.current;
     if (!isDrawing && (e.shiftKey || linePreview.current)) {
-      linePreview.current =
+      const preview =
         e.shiftKey && !e.ctrlKey && !e.altKey && lastLinePoint() ? screenToCanvas(e.clientX, e.clientY) : null;
-      scheduleLivePaint();
+      if (preview || linePreview.current) {
+        linePreview.current = preview;
+        scheduleLivePaint();
+      }
     }
     // Ultra-fast early exit when simply hovering mouse/pen with brush/eraser/shapes (0.02ms, ZERO coordinate math!)
     const isAltBlockedTool =

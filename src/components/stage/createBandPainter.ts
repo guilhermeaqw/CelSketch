@@ -128,28 +128,28 @@ export function createBandPainter(
         }
       }
 
-      // Collect visible consecutive clippingMask layers directly above this base layer (WYSIWYG with export!)
-      const clippedChildren: typeof ordered = [];
-      for (let k = idx + 1; k < look; k++) {
-        if (isLayerEffectivelyVisible(ordered[k], layers, soloActive)) {
-          clippedChildren.push(ordered[k]);
-        }
+      let childIndex = idx + 1;
+      while (childIndex < look && !isLayerEffectivelyVisible(ordered[childIndex], layers, soloActive)) {
+        childIndex++;
       }
 
-      if (clippedChildren.length > 0 && !layer.clippingMask) {
+      if (childIndex < look) {
         if (!clipGroupCanvasRef.current) {
           clipGroupCanvasRef.current = document.createElement('canvas');
         }
-        const gCanvas = clipGroupCanvasRef.current;
+        let gCanvas = clipGroupCanvasRef.current;
         if (gCanvas.width !== canvasWidth || gCanvas.height !== canvasHeight) {
           gCanvas.width = canvasWidth;
           gCanvas.height = canvasHeight;
         }
-        const gctx = gCanvas.getContext('2d');
+        let gctx = gCanvas.getContext('2d');
         if (gctx) {
           gctx.clearRect(0, 0, canvasWidth, canvasHeight);
           renderLayerInto(gctx, layer, 'source-over');
-          for (const clipChild of clippedChildren) {
+          const firstVisible = childIndex;
+          for (; childIndex < look; childIndex++) {
+            const clipChild = ordered[childIndex];
+            if (childIndex !== firstVisible && !isLayerEffectivelyVisible(clipChild, layers, soloActive)) continue;
             if (clipChild.adjustment) {
               if (!deferPost || !clipChild.postProcess) applyAdjustment(gctx, clipChild, layers, currentFrame, drawRawLayer);
               continue;
@@ -169,15 +169,18 @@ export function createBandPainter(
               }
               const bctx = blendScratch.getContext('2d');
               if (bctx) {
-                bctx.clearRect(0, 0, canvasWidth, canvasHeight);
-                bctx.globalCompositeOperation = 'source-over';
+                bctx.globalCompositeOperation = 'copy';
                 bctx.drawImage(gCanvas, 0, 0);
+                bctx.globalCompositeOperation = 'source-over';
                 renderLayerInto(bctx, clipChild, childBlend);
                 bctx.globalCompositeOperation = 'destination-in';
                 bctx.drawImage(gCanvas, 0, 0);
                 bctx.globalCompositeOperation = 'source-over';
-                gctx.clearRect(0, 0, canvasWidth, canvasHeight);
-                gctx.drawImage(blendScratch, 0, 0);
+                // Continue on the masked result instead of copying it back to the group.
+                clipBlendScratchRef.current = gCanvas;
+                clipGroupCanvasRef.current = blendScratch;
+                gCanvas = blendScratch;
+                gctx = bctx;
               } else {
                 renderLayerInto(gctx, clipChild, 'source-atop');
               }

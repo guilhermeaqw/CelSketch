@@ -1,16 +1,11 @@
 import { type PointerOwner } from './pointerOwner';
 import { type LiquifySession } from '../../utils/liquifyUtils';
-import { useRef, useEffect, useState } from 'react';
+import { useCallback, useRef, useLayoutEffect, useState } from 'react';
 import { Point, Stroke } from '../../types/harmony';
 
 export function useStrokeSession() {
-  const [isDrawing, setIsDrawing] = useState(false);
-  useEffect(() => {
-    (window as any).__celsketchDrawing = isDrawing;
-    return () => {
-      (window as any).__celsketchDrawing = false;
-    };
-  }, [isDrawing]);
+  const [isDrawing, setDrawingState] = useState(false);
+  const drawingRef = useRef(false);
   const [isPanning, setIsPanning] = useState(false);
   const [spaceHeld, setSpaceHeld] = useState(false);
   const [rHeld, setRHeld] = useState(false);
@@ -27,6 +22,28 @@ export function useStrokeSession() {
 
   const shiftLineAxisRef = useRef<'h' | 'v' | null>(null);
   const shiftLineOriginRef = useRef<Point | null>(null);
+
+  // Pointer events can span an entire stroke before React renders again.
+  const setIsDrawing = useCallback((drawing: boolean) => {
+    drawingRef.current = drawing;
+    (window as Window & { __celsketchDrawing?: boolean }).__celsketchDrawing = drawing;
+    if (!drawing) {
+      timedStart.current = null;
+      stabilizerCursorRef.current = null;
+      stabilizerTipRef.current = null;
+      shiftLineAxisRef.current = null;
+      shiftLineOriginRef.current = null;
+    }
+    setDrawingState(drawing);
+  }, []);
+
+  useLayoutEffect(() => {
+    const host = window as Window & { __celsketchDrawing?: boolean };
+    host.__celsketchDrawing = drawingRef.current;
+    return () => {
+      host.__celsketchDrawing = false;
+    };
+  }, []);
   const [textDraft, setTextDraft] = useState<{
     canvasX: number;
     canvasY: number;
@@ -66,6 +83,7 @@ export function useStrokeSession() {
   return {
     liquifySessionRef,
     isDrawing,
+    drawingRef,
     draftStrokeRef,
     stabilizerCursorRef,
     setIsDrawing,

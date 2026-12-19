@@ -251,7 +251,7 @@ export function createLayerPainter(
         // With one cache slot, another layer can evict the active cel between samples.
         const retainPatch = !snapshot && ordered.length > 1 &&
           layerCacheCapacity(canvasWidth, canvasHeight, scene.isEcoMode) === 1;
-        restoreDraft(lctx, effectiveDraft, strokes, imageTick, base, !view && symmetryMode === 'none', retainPatch);
+        restoreDraft(lctx, effectiveDraft, strokes, imageTick, base, symmetryMode === 'none', retainPatch, view);
         if (view || symmetryMode !== 'none' || !previewRoundEraser(lctx, effectiveDraft)) {
           if (view) view.paintLive(lctx, effectiveDraft);
           else renderStroke(lctx, effectiveDraft, undefined, 1, true);

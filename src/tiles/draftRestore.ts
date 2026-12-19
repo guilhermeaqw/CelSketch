@@ -3,7 +3,10 @@ import type { Stroke } from '../types/harmony';
 import { liveBounds } from './eligibility';
 import type { Rect } from './grid';
 
+type View = { key: string; matrix: DOMMatrix };
+
 type Draft = {
+  viewKey?: string;
   token: object;
   count: number;
   tick: number;
@@ -23,12 +26,23 @@ export function invalidateDraft(canvas: HTMLCanvasElement) {
 
 // Round out to device-independent document tiles. Restoring one rectangle
 // avoids antialias seams and a draw call per tile along long diagonals.
-export function draftTiles(stroke: Stroke, width: number, height: number, tile = 128): Rect | undefined {
+export function draftTiles(stroke: Stroke, width: number, height: number, tile = 128, view?: View): Rect | undefined {
   if ((stroke.tool !== 'brush' && stroke.tool !== 'eraser') ||
       (stroke.minSizeRatio ?? 0) < 0 || (stroke.minSizeRatio ?? 0) > 1) return;
   const box = liveBounds(stroke);
   if (!box) return;
-  const pad = 4 + stroke.size;
+  let pad = 4 + stroke.size;
+  if (view) {
+    const {a,b,c,d,e,f} = view.matrix;
+    // Below 20% the stroke renderer may resample the path. Keep a full
+    // restore there and for rotated or flipped views.
+    if (b || c || !(a >= .2 && a < 1 && d === a) || !Number.isFinite(e+f)) return;
+    box.x = box.x*a + e;
+    box.y = box.y*d + f;
+    box.width *= a;
+    box.height *= d;
+    pad = pad*a + 4;
+  }
   const x = Math.max(0, Math.floor((box.x-pad)/tile)*tile);
   const y = Math.max(0, Math.floor((box.y-pad)/tile)*tile);
   const right = Math.min(width, Math.ceil((box.x+box.width+pad)/tile)*tile);
@@ -39,20 +53,20 @@ export function draftTiles(stroke: Stroke, width: number, height: number, tile =
 
 export function restoreDraft(
   ctx: CanvasRenderingContext2D, stroke: Stroke, marks: Stroke[], tick: number,
-  base: () => HTMLCanvasElement, eligible: boolean, retainPatch = false
+  base: () => HTMLCanvasElement, eligible: boolean, retainPatch = false, view?: View
 ) {
   const canvas = ctx.canvas;
   const {width, height} = canvas;
-  const dirty = eligible && width*height >= 1024*1024 && draftTiles(stroke,width,height);
+  const dirty = eligible && width*height >= 1024*1024 && draftTiles(stroke,width,height,128,view);
   const last = dirty && generation.get(canvas);
   invalidateDraft(canvas);
-  const sameView = last && last.tick === tick && last.width === width && last.height === height;
+  const sameView = last && last.viewKey === view?.key && last.tick === tick && last.width === width && last.height === height;
   const sameBase = sameView && (last.token === strokeIdentity(marks) || (!last.count && !marks.length));
   // A released stroke can have a different tail from the last preview.
   // Restore both footprints only when history confirms an exact append.
   const final = marks[marks.length-1];
   const extra = sameView && marks.length === last.count+1 &&
-    (!last.count || followsDraft(last.token,marks)) && draftTiles(final,width,height);
+    (!last.count || followsDraft(last.token,marks)) && draftTiles(final,width,height,128,view);
   let patch = sameBase && retainPatch ? last.patch : undefined;
   if (patch && patch.getContext('2d')?.isContextLost?.()) patch = undefined;
   if (sameBase || extra) {
@@ -93,7 +107,7 @@ export function restoreDraft(
       } else patch = undefined;
     }
     generation.set(canvas, {
-      token:strokeIdentity(marks), count:marks.length, tick,width,height,dirty,patch
+      viewKey:view?.key, token:strokeIdentity(marks), count:marks.length, tick,width,height,dirty,patch
     });
   }
 }

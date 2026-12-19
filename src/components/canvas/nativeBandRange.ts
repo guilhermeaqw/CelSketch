@@ -53,3 +53,12 @@ export function lowerBand(layers: DrawingLayer[], native: boolean, index: number
   }
   return { from: 0, length: prefix };
 }
+
+// Both ranges exclude the active cel. The caller checks its clipping boundary,
+// solo state and view signature before reusing the previous range decisions.
+export function sameStaticLayers(previous: DrawingLayer[], layers: DrawingLayer[], index: number) {
+  if (previous.length !== layers.length) return false;
+  for (let i = 0; i < index; i++) if (previous[i] !== layers[i]) return false;
+  for (let i = index + 1; i < layers.length; i++) if (previous[i] !== layers[i]) return false;
+  return true;
+}

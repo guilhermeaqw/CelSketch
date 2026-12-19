@@ -6,6 +6,11 @@ type Transform = { x:number; y:number; rotation:number; scale:number };
 
 // Only committed strokes are immutable. Never cache the growing draft.
 const maxSpan = 16384;
+// Keep only the last reduced scale per immutable stroke. Clipped runs
+// depend on the viewport and must never enter this cache.
+let cachedPoints = 0;
+const pointBudget = 32768;
+let reduced = new WeakMap<Stroke, {factor:number; proxy:Stroke}>();
 const extents = new WeakMap<Stroke, {x:number;y:number;rx:number;ry:number;long:boolean}>();
 export function committedBounds(stroke:Stroke) {
   const hit=extents.get(stroke);
@@ -28,10 +33,12 @@ export function committedBounds(stroke:Stroke) {
 export function viewportLayer(view:DOMMatrix,width:number,height:number,k:Transform) {
   const matrix = view.translate(width/2+k.x,height/2+k.y)
     .rotate(k.rotation).scale(k.scale).translate(-width/2,-height/2);
-  const key = ':'+[matrix.a,matrix.b,matrix.c,matrix.d,matrix.e,matrix.f].join(',');
+  const {a,b,c,d,e,f}=matrix;
+  const key = ':'+[a,b,c,d,e,f].join(',');
+  const aa=Math.abs(a), ab=Math.abs(b), ac=Math.abs(c), ad=Math.abs(d);
   // The renderer spaces dabs in input units. Below 20%, use two input
   // units per backing pixel and cancel that scale in the draw transform.
-  const scale = Math.max(Math.hypot(matrix.a,matrix.b), Math.hypot(matrix.c,matrix.d));
+  const scale = Math.max(Math.hypot(a,b), Math.hypot(c,d));
   const factor = scale < .2 ? scale*2 : 1;
   const raster = factor > 0 && factor < 1 ? matrix.scale(1/factor) : matrix;
 
@@ -60,14 +67,43 @@ export function viewportLayer(view:DOMMatrix,width:number,height:number,k:Transf
     }
   }
   function paintCommitted(ctx:CanvasRenderingContext2D,stroke:Stroke,tint?:string){
-    if(stroke.points.length && ['brush','pencil','eraser'].includes(stroke.tool)){
+    if(stroke.points.length && (stroke.tool==='brush' || stroke.tool==='pencil' || stroke.tool==='eraser')){
       const {x,y,rx,ry,long}=committedBounds(stroke);
-      const {a,b,c,d,e,f}=matrix;
       const pad=32+scale*stroke.size*(stroke.pressureMapping?.stamp ? 8 : 3);
-      const dx=Math.abs(a*x+c*y+e-ctx.canvas.width/2);
-      const dy=Math.abs(b*x+d*y+f-ctx.canvas.height/2);
-      if(dx>ctx.canvas.width/2+Math.abs(a)*rx+Math.abs(c)*ry+pad ||
-         dy>ctx.canvas.height/2+Math.abs(b)*rx+Math.abs(d)*ry+pad) return;
+      const {width,height}=ctx.canvas;
+      const dx=Math.abs(a*x+c*y+e-width/2);
+      const dy=Math.abs(b*x+d*y+f-height/2);
+      const sx=aa*rx+ac*ry, sy=ab*rx+ad*ry;
+      if(dx>width/2+sx+pad || dy>height/2+sy+pad) return;
+      // Inside the padded viewport, visibleRuns only scales and filters
+      // points in layer axes. Panning at the same scale preserves both.
+      if(factor>0 && factor<1 && dx+sx<width/2+pad && dy+sy<height/2+pad){
+        let entry=reduced.get(stroke);
+        if(entry?.factor!==factor){
+          const runs=visibleRuns(stroke.points,matrix,width,height,pad,factor);
+          if(runs.length!==1) return paint(ctx,stroke,tint,long);
+          const proxy=visualStroke(stroke,factor);
+          proxy.points=runs[0];
+          entry={factor,proxy};
+          // Bound retained geometry even when undo history keeps strokes alive.
+          if (!stroke.clipPolys?.length && proxy.points.length <= pointBudget) {
+            if (cachedPoints + proxy.points.length > pointBudget) {
+              reduced = new WeakMap();
+              cachedPoints = 0;
+            }
+            cachedPoints += proxy.points.length;
+            reduced.set(stroke,entry);
+          }
+        }
+        ctx.save();
+        try {
+          ctx.setTransform(raster);
+          renderStroke(ctx,entry.proxy,tint,1,false);
+        } finally {
+          ctx.restore();
+        }
+        return;
+      }
       return paint(ctx,stroke,tint,long);
     }
     paint(ctx,stroke,tint);

@@ -1,4 +1,4 @@
-import { canReuseNativeBands, independent, longestBand, lowerBand } from './nativeBandRange.ts';
+import { sameStaticLayers, canReuseNativeBands, independent, longestBand, lowerBand } from './nativeBandRange.ts';
 import { TileBackdrop } from './tileBackdrop.ts';
 import { DistantBand } from './distantBand.ts';
 import type { DrawingLayer } from '../../types/harmony';
@@ -60,7 +60,8 @@ export class LiveComposition {
     this.shared = undefined;
     this.ranges.length = 0;
     const sameOrder = this.previous === layers && this.activeId === activeId;
-    const index = sameOrder ? this.activeIndex : layers.findIndex(l => l.id === activeId);
+    const index = this.activeId === activeId && layers[this.activeIndex]?.id === activeId
+      ? this.activeIndex : layers.findIndex(l => l.id === activeId);
     // An isolated adjustment stack must blend at document resolution.
     // Allow one UHD band on either side of the active layer, never two in eco.
     // Global post switches from the viewport to document pixels on pen-up.
@@ -88,10 +89,13 @@ export class LiveComposition {
       signature.length===this.signature.length && signature.every((v,i)=>v===this.signature[i]);
     // CanvasStage keeps the immutable render order stable between pen samples.
     const repeat = sameView && sameOrder;
+    const unchanged = repeat || sameView && this.activeId === activeId && index === this.activeIndex &&
+      sameStaticLayers(previous, layers, index);
+    const sameCheckpoint = repeat || unchanged && independent(previous[index]) === independent(layers[index]);
     if (!repeat || !paper?.share) this.distant?.clear();
-    const below = repeat ? {from:this.belowStart,length:this.belowEnd-this.belowStart}
+    const below = unchanged ? {from:this.belowStart,length:this.belowEnd-this.belowStart}
       : lowerBand(layers, native, index, activeId, isolatedStack);
-    const above = repeat ? this.above : longestBand(layers, native, index + 1, layers.length, activeId);
+    const above = unchanged ? this.above : longestBand(layers, native, index + 1, layers.length, activeId);
     const belowEnd=below.from+below.length;
     // When a layer is added on top, append only the old active cel to the
     // existing band. Reuse requires identical lower layers and all ancestors.
@@ -99,8 +103,6 @@ export class LiveComposition {
       belowEnd===index && index===layers.length-1 && previous.length===index &&
       this.belowEnd===index-1 && !layers[index].solo && !layers[index].clippingMask &&
       previous.every((l,i)=>layers[i]===l);
-    const unchanged=repeat || sameView && previous.length===layers.length &&
-      this.activeId===activeId && previous[index]?.id===activeId && layers.every((l,i)=>i===index || l===previous[i]);
     if(!unchanged && !live){
       this.clear();
       paint(target,0,layers.length);
@@ -150,10 +152,10 @@ export class LiveComposition {
     // One checkpoint inside the existing band budget. A native, flat prefix
     // can be restored without replaying hundreds of layers when moving down.
     const checkpoint = native && slots >= 3 && !isolatedStack && below.from === 0 &&
-      belowEnd === index && index >= 128 && (repeat || layers.every(independent))
-      ? (repeat ? this.checkpointEnd : Math.floor((index-3)/8)*8) : 0;
+      belowEnd === index && index >= 128 && (sameCheckpoint || layers.every(independent))
+      ? (sameCheckpoint ? this.checkpointEnd : Math.floor((index-3)/8)*8) : 0;
     if (this.bands[2] && (!checkpoint || checkpoint !== this.checkpointEnd ||
-        !sameView || (!repeat && !sameRange(0,checkpoint)))) {
+        !sameView || (!unchanged && !sameRange(0,checkpoint)))) {
       this.bands[2].context.canvas.width = 0;
       this.bands[2] = undefined;
     }

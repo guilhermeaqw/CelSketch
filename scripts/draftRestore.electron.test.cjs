@@ -42,6 +42,24 @@ function compare({restoreDraft,renderStroke,appendHistoryStrokes}){
       frames++;
     }
   }
+  const marks=[{}];
+  const stroke={tool:'brush',preset:'sai_pen',size:18,color:'#115599',opacity:.7,points:[]};
+  for (const [i,scale] of [.25,.25,.25,.5,.5,.1,.1].entries()) {
+    const matrix=new DOMMatrix([scale,0,0,scale,103.5,48.75]);
+    const view={matrix,key:matrix.toString()};
+    stroke.points.push({x:1800+i*50,y:840,pressure:.8});
+    expected.clearRect(0,0,width,height);
+    expected.drawImage(base.canvas,0,0);
+    const before=regions;
+    restoreDraft(actual,stroke,marks,2,()=>base.canvas,true,false,view);
+    if ((regions>before)!==[1,2,4].includes(i)) throw Error('Unexpected restore at sample '+i);
+    for (const ctx of [actual,expected]) {
+      ctx.save();ctx.setTransform(matrix);renderStroke(ctx,stroke,undefined,1,true);ctx.restore();
+    }
+    const pixels=c=>new Uint32Array(c.getImageData(0,0,width,height).data.buffer);
+    const a=pixels(actual),b=pixels(expected);
+    if(a.some((v,j)=>v!==b[j])) throw Error('Zoom restore mismatch '+i);
+  }
   return {regions,frames};
 }
 app.whenReady().then(async()=>{
