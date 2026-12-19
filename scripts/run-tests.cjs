@@ -15,7 +15,10 @@ function run(binary, args, env = process.env) {
   if (result.stderr) process.stderr.write(result.stderr);
   if (result.error) throw result.error;
   if (result.status !== 0) {
-    const tail = ((result.stdout || '') + (result.stderr || '')).slice(-1500)
+    const all = (result.stdout || '') + (result.stderr || '');
+    const lines = all.split(/\r?\n/).filter(l => /error|assert|fail|timeout|not ok/i.test(l)
+      && !/listRecentProjects|bus\.cc|viz_main/.test(l));
+    const tail = (lines.slice(-25).join('\n') || all.slice(-1500)).slice(0, 3500)
       .replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
     console.log('::error title=Test output::' + tail);
     throw new Error(args[0] + ' failed: ' + (result.signal ?? result.status));

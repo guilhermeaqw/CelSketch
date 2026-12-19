@@ -19,6 +19,7 @@ let requestedScene;
 ipcMain.handle('launcher:launchEditor', (_event, opts) => { requestedScene = opts.action; return {ok:true}; });
 ipcMain.handle('launcher:takeAction', () => requestedScene ?? null);
 ipcMain.handle('file:getLaunchFile', () => null);
+ipcMain.handle('ref:listRecentProjects', () => []);
 ipcMain.handle('file:listRecoveries', () => []);
 ipcMain.handle('file:checkRecovery', () => ({ exists: false }));
 let offerUpdate = false;
