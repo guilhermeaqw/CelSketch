@@ -19,6 +19,7 @@ async function exercise(){
   toggle(true);
   await sleep(100);
   if(!panel.isConnected || panel.querySelector('progress,.editor-benchmark'))throw Error('Unexpected F9 behavior');
+  panel.querySelector('button[aria-expanded]')?.click();
   await wait('.perf-monitor [role=status]');
   if(!panel.querySelector('.perf-summary')?.innerText.includes('Pausas') ||
      !panel.querySelector('.perf-scene')?.innerText.includes('camadas'))throw Error('Missing diagnostic summary');
@@ -48,6 +49,7 @@ async function exercise(){
 }
 const qa=require('./qa-graphics83.cjs');
 if(process.versions.electron)qa.electronMain(async(_,win)=>{
+  require('electron').ipcMain.handle('monitor:sample',()=>({}));
   await win.loadFile(path.join(root,'dist/index.html'));
   win.show();
   console.log('Monitor',await win.webContents.executeJavaScript('('+exercise.toString()+')()'));
