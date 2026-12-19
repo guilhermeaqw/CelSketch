@@ -1,4 +1,13 @@
+export interface ImageProject {
+  name: string;
+  width: number;
+  height: number;
+  imageDataUrl: string;
+}
+
 export interface NewSceneSettings {
+  imageDataUrl?: string;
+  otherImages?: ImageProject[];
   name: string;
   width: number;
   height: number;

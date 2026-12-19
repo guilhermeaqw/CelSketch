@@ -1,3 +1,4 @@
+import { createImageProjects } from './components/projectImageDrop';
 import { openProject } from './utils/openProject';
 import { recordingDefault } from './store/recordings';
 import type { RecoveryEntry } from './types/harmony';
@@ -51,6 +52,7 @@ export function useEditorLaunch(startupStarted:React.MutableRefObject<boolean>,s
     const performAction = (action: LibraryAction|null) => {
       const state = useHarmonyStore.getState();
       if (action && typeof action === 'object') {
+        if (action.imageDataUrl) return createImageProjects(action);
         if (action.workspace === 'animation' || action.workspace === 'illustration') {
           if (useStudio.getState().workspace !== action.workspace) useLayoutStore.getState().select(action.workspace);
         }

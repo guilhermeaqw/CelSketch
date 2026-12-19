@@ -101,7 +101,7 @@ export function registerWindowIpc(ipc: Pick<IpcMain, 'handle'>, services: Window
 
   let downloads = 0;
   ipc.handle('ref:importImage', async (event, raw: unknown) => {
-    if (!sender(event, boards) || typeof raw !== 'string' || raw.length > 16384 || downloads >= 3) return null;
+    if (!sender(event, all) || typeof raw !== 'string' || raw.length > 16384 || downloads >= 3) return null;
     downloads++;
     try {
       return await referenceImage(new URL(raw), AbortSignal.timeout(12000));

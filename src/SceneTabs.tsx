@@ -1,5 +1,6 @@
 import { discardSceneRecovery } from './utils/projectSave';
 import { useHarmonyStore } from './store/useHarmonyStore';
+import { projectDrop } from './components/projectImageDrop';
 import { Plus, X } from 'lucide-react';
 
 type SceneState = Pick<ReturnType<typeof useHarmonyStore.getState>,
@@ -14,7 +15,7 @@ export function SceneTabs({
   sceneStrip, openScenes, activeSceneId, isDirty, switchSceneTab, closeSceneTab, setReturningToLibrary
 }: SceneTabsProps) {
   return (
-    <div className="scene-strip" ref={sceneStrip} role="group" aria-label="Cenas abertas">
+    <div {...projectDrop()} className="scene-strip" ref={sceneStrip} role="group" aria-label="Cenas abertas">
       {openScenes.map((scene) => {
         const isActive = scene.id === activeSceneId;
         const tabDirty = isActive ? isDirty : scene.isDirty;

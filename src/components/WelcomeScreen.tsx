@@ -1,4 +1,6 @@
 import './WelcomeScreen.css';
+import { projectDrop } from './projectImageDrop';
+import type { LibraryAction } from '../../electron/libraryAction';
 import { SidebarHighlight } from './SidebarHighlight';
 import { useClientFolders } from './ClientFolders';
 import React, { useState, useEffect, useRef } from 'react';
@@ -22,7 +24,7 @@ import { ProjectGrid } from './ProjectGrid';
 interface LibraryHost {
   openFile:(path:string)=>void;
   pickFile:()=>void;
-  create:(action:'new'|'warmup')=>void;
+  create:(action:LibraryAction)=>void;
   busy:boolean;
   controls:React.ReactNode;
   status:React.ReactNode;
@@ -97,7 +99,7 @@ export const WelcomeScreen: React.FC<{host?:LibraryHost}> = ({host}) => {
   }, [host,setNewProjectModalOpen]);
 
   return (
-    <div data-welcome-screen="true" data-launcher-shell={host ? "true" : undefined} className="studio-home project-library">
+    <div {...projectDrop(host?.create,undefined,host?.busy)} data-welcome-screen="true" data-launcher-shell={host ? "true" : undefined} className="studio-home project-library">
       <div className="title-bar drag-region">
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <img

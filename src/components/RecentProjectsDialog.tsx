@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { FileImage, X } from 'lucide-react';
 import './RecentProjectsDialog.css';
+import { projectDrop } from './projectImageDrop';
 
 function loadThumbnails(): Record<string, string> {
   try {
@@ -44,7 +45,7 @@ export function RecentProjectsDialog({ paths, onOpen, onClose }: Props) {
   }
 
   return (
-    <dialog ref={dialog} className="recent-projects-dialog" aria-label="Projetos recentes"
+    <dialog {...projectDrop(undefined,onClose,!!opening)} ref={dialog} className="recent-projects-dialog" aria-label="Projetos recentes"
       onKeyDown={event => event.stopPropagation()}
       onCancel={event => { event.preventDefault(); if (!opening) onClose(); }}>
       <header>

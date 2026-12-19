@@ -80,6 +80,15 @@ export function renderStage({
   return (
     <div
       ref={surfaces.containerRef}
+        onDragOver={(e) => {
+          e.preventDefault();
+          e.dataTransfer.dropEffect = 'copy';
+        }}
+        onDrop={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          importImages(e.dataTransfer, false, ruler.screenToCanvas(e.clientX, e.clientY));
+        }}
       style={{
         flex: 1,
         position: 'relative',
@@ -115,15 +124,6 @@ export function renderStage({
         key={surfaces.canvasRecoveryKey}
         ref={surfaces.canvasRef}
         data-drawing-canvas
-        onDragOver={(e) => {
-          e.preventDefault();
-          e.dataTransfer.dropEffect = 'copy';
-        }}
-        onDrop={(e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          importImages(e.dataTransfer, false, ruler.screenToCanvas(e.clientX, e.clientY));
-        }}
         onPointerDown={e=>startTrace(e,press.handlePointerDown,gesture.draftStrokeRef)}
         onPointerMove={e=>moveTrace(e,motion.handlePointerMove,ownsPointer(gesture.activePointer.current,e))}
         onPointerUp={e=>{

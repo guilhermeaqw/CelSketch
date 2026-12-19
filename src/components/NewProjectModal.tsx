@@ -1,3 +1,4 @@
+import { projectDrop } from './projectImageDrop';
 import {recordingDefault} from '../store/recordings';
 import { useLayoutStore } from '../store/panelLayout';
 import React, { useLayoutEffect, useRef, useMemo, useState } from 'react';
@@ -165,7 +166,7 @@ function ProjectForm({ onCreate }: Props) {
 
   const ratio = parsedWidth / parsedHeight;
   return (
-    <dialog ref={dialog} className="new-project" aria-labelledby="project-title"
+    <dialog {...projectDrop(onCreate,()=>setNewProjectModalOpen(false))} ref={dialog} className="new-project" aria-labelledby="project-title"
       data-new-project-modal="true" onCancel={() => setNewProjectModalOpen(false)}>
       <form className="project-form" onSubmit={handleSubmit}
         onInvalid={e => { if (timing.current && e.target instanceof Node && timing.current.contains(e.target)) timing.current.open = true; }}>

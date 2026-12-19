@@ -241,11 +241,9 @@ async function libraryQA(){
   const js=code=>win.webContents.executeJavaScript(code);
   await load();
   await js("localStorage.setItem('celsketch_recent_projects',JSON.stringify(['C:/QA/teste.celsketch']))");
-  await load();
-  await until(()=>js("!!document.querySelector('.client-picker select')"),'project folder control');
+  await load(); await until(()=>js("!!document.querySelector('.client-picker select')"),'project folder control');
   await js(`(async()=>{
-    const q=s=>document.querySelector(s);
-    const wait=()=>new Promise(r=>setTimeout(r,90));
+    const q=s=>document.querySelector(s), wait=()=>new Promise(r=>setTimeout(r,90));
     q('.folder-heading button').click(); await wait();
     q('.client-dialog input').value='Cliente X';
     q('.client-dialog button[type=submit]').click(); await wait();
@@ -267,11 +265,9 @@ async function libraryQA(){
     await wait();
     localStorage.removeItem('celsketch_recent_projects');
   })()`);
-  await load();
-  await until(()=>js("document.querySelector('.client-picker select')?.selectedOptions[0]?.textContent==='Cliente X'"),'saved folder');
+  await load(); await until(()=>js("document.querySelector('.client-picker select')?.selectedOptions[0]?.textContent==='Cliente X'"),'saved folder');
   await js(`(async()=>{
-    const q=s=>document.querySelector(s);
-    const wait=()=>new Promise(r=>setTimeout(r,90));
+    const q=s=>document.querySelector(s), wait=()=>new Promise(r=>setTimeout(r,90));
     const folder=q('[data-library-folder][title="Cliente X"]');
     if(folder.querySelector('small').textContent!=='1')throw Error('folder count');
     folder.click(); await wait();
@@ -286,6 +282,7 @@ async function libraryQA(){
     q('.studio-remove').click(); await wait();
     if(q('.client-picker'))throw Error('remove from library');
   })()`);
+  await require('./qa-image-drops.cjs')(win,actions,until,root);
   win.destroy();
-  console.log('PASS project folders');
+  console.log('PASS project folders and PNG drop');
 }
