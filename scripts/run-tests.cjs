@@ -45,7 +45,12 @@ function runElectron(name, requireReport) {
     });
     if (requireReport) {
       const report = JSON.parse(fs.readFileSync(reportPath, 'utf8'));
-      if (report.ok !== true) throw new Error(name + ' reported failure');
+      if (report.ok !== true) {
+        const tail = JSON.stringify(report).slice(0, 3500)
+          .replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
+        console.log('::error title=E2E report::' + tail);
+        throw new Error(name + ' reported failure');
+      }
       console.log(JSON.stringify(report, null, 2));
     }
   } catch (error) {
