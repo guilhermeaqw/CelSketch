@@ -7,8 +7,8 @@ const path = require('node:path');
 const root = path.resolve(__dirname, '..');
 const phase = process.argv.includes('before') ? 'before' : 'after';
 const out = fs.mkdtempSync(path.join(os.tmpdir(), 'celsketch-modal-' + phase + '-'));
-const profile = path.join(out,'profile');
-fs.mkdirSync(profile);
+const profile = process.env.CELSKETCH_TEST_PROFILE || path.join(out,'profile');
+fs.mkdirSync(profile,{recursive:true});
 app.setPath('userData', profile);
 app.commandLine.appendSwitch('force-device-scale-factor', '1');
 console.log('QA artifacts:', out);
@@ -222,6 +222,10 @@ async function scenario(host,width,height,infinite) {
 }
 setTimeout(()=>app.exit(2),150000);
 app.whenReady().then(async()=>{
+  if (process.argv.includes('--library-only')) {
+    await libraryQA();
+    return app.exit(0);
+  }
   if(phase==='after')await libraryQA();
   for(const [w,h,infinite] of [[1280,800,false],[800,480,true],[1024,600,false]]){
     for(const host of ['launcher','editor'])await scenario(host,w,h,infinite);
