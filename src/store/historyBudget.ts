@@ -22,6 +22,30 @@ const differences = new WeakMap<HistorySnapshot, WeakMap<HistorySnapshot, number
 // Result -> exact base -> added payload bytes. Neither array pins the other.
 const prefixes = new WeakMap<Stroke[], WeakMap<object, number>>();
 
+// A materialized held cel copies every stroke header (new ids, shared
+// points). Without this, the first history comparison against the origin
+// cel walks all copied headers on pen-up, which is the commit-time peak
+// for eraser/alpha-lock strokes on held frames. Registering the origin
+// lets estimate charge the header delta in O(1). Kept separate from
+// prefixes: copied strokes are not the origin strokes, so direct-append
+// and draft-following checks must not claim they are.
+const MATERIALIZED_HEADER_BYTES = 768;
+const origins = new WeakMap<Stroke[], { origin: WeakRef<Stroke[]>; delta: number }>();
+const derived = new WeakMap<Stroke[], { origin: WeakRef<Stroke[]>; added: number; forward: number }>();
+
+// The adjacent snapshot may hold the origin cel itself or an append-prefix
+// of it (the state before the last strokes were added to that cel).
+function derivesFrom(candidate: unknown, originRef: WeakRef<Stroke[]>): boolean {
+  const origin = originRef.deref();
+  return !!origin && (candidate === origin || prefixes.get(origin)?.has(candidate as object) === true);
+}
+
+export function registerMaterializedStrokes(copy: Stroke[], origin: Stroke[]) {
+  if (copy.length) {
+    origins.set(copy, { origin: new WeakRef(origin), delta: copy.length * MATERIALIZED_HEADER_BYTES });
+  }
+}
+
 const tokens = new WeakMap<Stroke[], object>();
 export function strokeIdentity(marks: Stroke[]) {
   let token = tokens.get(marks);
@@ -50,6 +74,17 @@ export function appendHistoryStrokes(base: Stroke[], added: Stroke[]): Stroke[] 
   const token = tokens.get(base);
   if (token) keys.set(token,addedBytes);
   prefixes.set(result, keys);
+  const materialized = origins.get(base);
+  const origin = materialized?.origin.deref();
+  if (materialized && origin && origin !== base) {
+    derived.set(result, {
+      origin: materialized.origin,
+      added: addedBytes + materialized.delta,
+      forward: materialized.delta
+    });
+    // Further appends to this cel still derive from the same origin.
+    origins.set(result, materialized);
+  }
   return result;
 }
 
@@ -73,6 +108,13 @@ function estimate(value: unknown, adjacent?: unknown): number {
       // Undo builds redo in reverse order. Slots are already charged above.
       const addedBytes = prefixes.get(value)?.get(peer);
       if (addedBytes !== undefined) return bytes + addedBytes;
+      // Materialized held cel: charge the copied-header delta, not a walk
+      // over every header. Forward pins the origin headers; reverse also
+      // pins the appended payload.
+      const fromOrigin = derived.get(peer as Stroke[]);
+      if (fromOrigin && derivesFrom(value, fromOrigin.origin)) return bytes + fromOrigin.forward;
+      const toOrigin = derived.get(value as Stroke[]);
+      if (toOrigin && derivesFrom(peer, toOrigin.origin)) return bytes + toOrigin.added;
     }
     const first = value[0];
     // Account for Point[] in constant time, including pressure and timing.

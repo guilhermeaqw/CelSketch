@@ -130,7 +130,8 @@ export const ExportModal: React.FC = () => {
                 { id: 'mp4', label: videoCodec.label },
                 { id: 'gif', label: 'GIF Animado' },
                 { id: 'png_seq', label: 'Sequência PNG' },
-                { id: 'png', label: 'Frame Atual (PNG)' }
+                { id: 'png', label: 'Frame Atual (PNG)' },
+                { id: 'psd', label: 'Frame Atual (PSD)' }
               ].map((opt) => (
                 <button
                   key={opt.id}
@@ -146,7 +147,7 @@ export const ExportModal: React.FC = () => {
             </div>
           </div>
 
-          {format !== 'png' && (
+          {format !== 'png' && format !== 'psd' && (
             <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
               <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11.5 }}>
                 Início:
@@ -205,7 +206,7 @@ export const ExportModal: React.FC = () => {
             </div>
           )}
 
-          {(format === 'png' || format === 'png_seq') && (
+          {(format === 'png' || format === 'png_seq' || format === 'psd') && (
             <label
               style={{
                 display: 'flex',
@@ -245,7 +246,7 @@ export const ExportModal: React.FC = () => {
             ) : (
               <>
                 Resolução: {canvasWidth}×{canvasHeight} • {fps} FPS{' '}
-                {format !== 'png' ? `• ${safeEnd - safeStart + 1} frames` : ''}
+                {format !== 'png' && format !== 'psd' ? `• ${safeEnd - safeStart + 1} frames` : ''}
               </>
             )}
           </div>

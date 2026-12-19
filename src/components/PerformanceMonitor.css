@@ -3,24 +3,88 @@
   max-width:100vw; padding:10px 14px; color:var(--text-main); background:var(--bg-panel);
   box-shadow:0 12px 35px #0005; border:1px solid color-mix(in srgb,currentColor 14%,transparent);
   border-radius:12px; font-size:12px; font-variant-numeric:tabular-nums;
+  max-height:calc(100vh - 90px); overflow:auto;
+  transform-origin:top left; animation:perf-in .28s ease-out;
 }
-.perf-monitor header,.perf-monitor div {display:flex;align-items:center;justify-content:space-between}
-.perf-monitor header {cursor:move;touch-action:none;font-weight:600;margin-bottom:6px}
-.perf-monitor button {background:none;border:0;color:inherit;cursor:pointer;padding:5px}
-.perf-monitor div {display:grid;grid-template-columns:1fr 118px 68px;height:36px}
-.perf-monitor line {stroke:var(--accent-blue);stroke-width:1.7;stroke-linecap:round}
-.perf-monitor output {text-align:right}
-.perf-monitor small {display:block;color:var(--text-muted);margin-top:6px}
-.perf-monitor {max-height:calc(100vh - 90px);overflow:auto}
-.perf-monitor [data-level="bom"] {color:#62dba1}
-.perf-monitor [data-level="médio"] {color:#ffcf64}
-.perf-monitor [data-level="ruim"] {color:#ff777c}
-.perf-monitor line[data-level] {stroke:currentColor}
-.perf-monitor .open-logs {width:100%;margin-top:10px;border-radius:6px;background:color-mix(in srgb,currentColor 7%,transparent)}
-.perf-monitor .open-logs:hover {background:color-mix(in srgb,currentColor 14%,transparent)}
-:root[data-theme="light"] .perf-monitor [data-level="bom"] {color:#087045}
-:root[data-theme="light"] .perf-monitor [data-level="médio"] {color:#855900}
-:root[data-theme="light"] .perf-monitor [data-level="ruim"] {color:#ba222b}
-.perf-monitor .perf-scene {margin:0 0 4px}
-.perf-summary {border-top:1px solid color-mix(in srgb,currentColor 12%,transparent);padding-top:2px}
-.perf-summary b {font-weight:500;color:var(--text-main);font-variant-numeric:tabular-nums}
+@keyframes perf-in { from { opacity:0; transform:translateY(6px) scale(.98); } }
+@keyframes perf-pulse { 50% { opacity:.35; transform:scale(.72); } }
+@keyframes perf-note-in { from { opacity:0; transform:translateY(-3px); } }
+
+.perf-monitor header { display:flex; align-items:center; gap:8px; cursor:grab; touch-action:none; user-select:none; font-weight:600; margin-bottom:6px; }
+.perf-monitor header:active { cursor:grabbing; }
+.perf-title { display:inline-flex; align-items:center; gap:5px; white-space:nowrap; }
+.perf-title svg { flex:none; color:var(--text-muted); transition:color .15s ease; }
+.perf-monitor header:hover .perf-title svg { color:var(--text-main); }
+
+/* Estado geral: leitura rápida no topo, cor + palavra (nunca só cor). */
+.perf-status {
+  display:inline-flex; align-items:center; gap:6px; margin-left:auto; padding:3px 9px;
+  border:1px solid color-mix(in srgb,currentColor 35%,transparent); border-radius:999px;
+  background:color-mix(in srgb,currentColor 10%,transparent);
+  color:var(--text-muted); font-size:11px; font-weight:600; white-space:nowrap;
+  transition:color .4s ease, background-color .4s ease, border-color .4s ease;
+}
+.perf-status i, .perf-label i { flex:none; width:7px; height:7px; border-radius:50%; background:currentColor; transition:background-color .4s ease, color .4s ease; }
+.perf-status[data-level="ruim"] i { animation:perf-pulse 1.6s ease-in-out infinite; }
+
+.perf-monitor button { background:none; border:0; color:inherit; cursor:pointer; font:inherit; transition:background-color .15s ease, transform .12s ease; }
+.perf-monitor button:focus-visible { outline:2px solid var(--accent-blue); outline-offset:1px; }
+.perf-close { display:grid; place-items:center; flex:none; width:32px; height:32px; margin:-4px -6px -4px 0; border-radius:8px; }
+.perf-close:hover { background:color-mix(in srgb,currentColor 10%,transparent); }
+.perf-close:active { transform:scale(.92); }
+
+.perf-monitor .perf-scene { margin:0 0 4px; }
+
+/* Métricas: linha inteira destaca no hover para ler rótulo, gráfico e valor juntos. */
+.perf-row {
+  display:grid; grid-template-columns:1fr 118px 68px; align-items:center; height:36px;
+  margin:0 -6px; padding:0 6px; border-radius:8px; transition:background-color .15s ease;
+}
+.perf-row:hover { background:color-mix(in srgb,currentColor 5%,transparent); }
+.perf-label { display:inline-flex; align-items:center; gap:7px; min-width:0; }
+.perf-label i { color:var(--text-muted); opacity:.45; }
+.perf-label i[data-level] { opacity:1; }
+.perf-row svg { background:color-mix(in srgb,currentColor 4%,transparent); border-radius:6px; }
+.perf-monitor line { stroke:var(--accent-blue); stroke-width:1.7; stroke-linecap:round; transition:stroke .4s ease; }
+.perf-now { fill:var(--accent-blue); transition:fill .4s ease; }
+.perf-monitor output { text-align:right; font-weight:600; transition:color .4s ease; }
+.perf-row[data-metric="fps"] output { font-size:16px; }
+
+.perf-monitor small { display:block; color:var(--text-muted); margin-top:6px; }
+.perf-monitor [data-level="bom"] { color:#62dba1; }
+.perf-monitor [data-level="médio"] { color:#ffcf64; }
+.perf-monitor [data-level="ruim"] { color:#ff777c; }
+.perf-monitor line[data-level] { stroke:currentColor; }
+.perf-now[data-level] { fill:currentColor; }
+:root[data-theme="light"] .perf-monitor [data-level="bom"] { color:#087045; }
+:root[data-theme="light"] .perf-monitor [data-level="médio"] { color:#855900; }
+:root[data-theme="light"] .perf-monitor [data-level="ruim"] { color:#ba222b; }
+
+.perf-summary { border-top:1px solid color-mix(in srgb,currentColor 12%,transparent); margin-top:6px; padding-top:8px; }
+.perf-summary h2 { margin:0; font-size:11px; font-weight:600; letter-spacing:.06em; text-transform:uppercase; color:var(--text-muted); }
+.perf-summary b { font-weight:500; color:var(--text-main); font-variant-numeric:tabular-nums; transition:color .4s ease; }
+.perf-summary b[data-level] { font-weight:600; }
+
+/* Avisos com fundo tingido e ícone: distinguíveis das linhas de detalhe. */
+.perf-monitor .perf-alert, .perf-monitor .perf-error {
+  display:flex; align-items:center; gap:6px; margin-top:8px; padding:6px 8px;
+  border:1px solid color-mix(in srgb,currentColor 30%,transparent); border-radius:8px;
+  background:color-mix(in srgb,currentColor 9%,transparent); font-weight:500;
+  animation:perf-note-in .25s ease-out;
+}
+.perf-alert svg, .perf-error svg { flex:none; }
+
+.perf-monitor .open-logs {
+  display:flex; align-items:center; justify-content:center; gap:6px;
+  width:100%; min-height:36px; margin-top:10px; padding:6px 10px; border-radius:8px; font-weight:500;
+  border:1px solid color-mix(in srgb,currentColor 14%,transparent);
+  background:color-mix(in srgb,currentColor 7%,transparent);
+}
+.perf-monitor .open-logs:hover { background:color-mix(in srgb,currentColor 14%,transparent); }
+.perf-monitor .open-logs:active { transform:scale(.99); }
+
+@media (prefers-reduced-motion: reduce) {
+  .perf-monitor, .perf-monitor *, .perf-monitor *::before, .perf-monitor *::after {
+    animation:none !important; transition:none !important;
+  }
+}

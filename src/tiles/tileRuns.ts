@@ -1,6 +1,6 @@
 import type { Stroke } from '../types/harmony';
 
-import { markClip } from './paintStats';
+import { markClip } from './paintStats.ts';
 
 // Keep previous coverage to erase retreating tips. Each row is one contiguous
 // run, so work and storage are bounded by viewport height, not stroke length.
@@ -9,7 +9,8 @@ export class TileRuns {
   private used = 0;
   private previousCursor: {x:number;y:number}|null = null;
 
-  constructor(private readonly appendOnly = false) {}
+  private readonly appendOnly: boolean;
+  constructor(appendOnly = false) { this.appendOnly = appendOnly; }
   private length = 0;
   private tail?: Stroke['points'][number];
 
@@ -55,14 +56,21 @@ export class TileRuns {
       if(this.used>=columns*height*.7)return false;
     }
     if (this.used && (!Number.isInteger(a) || !Number.isInteger(d))) {
-      const end=Math.max(...this.rows.keys())+1;
-      const right=Math.max(...Array.from(this.rows.values(),row=>row.right));
-      // CPU Skia rounds fractional samples relative to the clipped image.
-      // Anchor both axes and prefer a full pass to a wide partial repaint.
-      const left=0;
-      this.used=end*(right-left);
+      // CPU Skia rounds fractional samples relative to the clipped image, so
+      // the clip must be one rectangle anchored on 64px tile edges. The
+      // bounding box of the existing rows already sits on those edges in
+      // both axes, which keeps the sampling phase without expanding the
+      // repaint back to the origin. Prefer a full pass past 70% coverage.
+      let top=Infinity, end=0, left=Infinity, right=0;
+      for(const [y,row] of this.rows) {
+        if(y<top)top=y;
+        if(y+1>end)end=y+1;
+        if(row.left<left)left=row.left;
+        if(row.right>right)right=row.right;
+      }
+      this.used=(end-top)*(right-left);
       if(this.used>=columns*height*.7)return false;
-      for(let i=0;i<end;i++)this.rows.set(i,{left,right});
+      for(let i=top;i<end;i++)this.rows.set(i,{left,right});
     }
     return this.used>0;
   }

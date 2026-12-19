@@ -12,7 +12,7 @@ function load(name, deps = {}) {
     toDataURL: () => 'data:image/png;base64,test'
   }) };
   new Function('module', 'require', 'document', 'Image', code)(
-    mod, id => deps[id] ?? {}, document, class { complete = false }
+    mod, id => deps[id] ?? (id.startsWith('./') ? load(id.slice(2).replace(/\.ts$/, ''), deps) : {}), document, class { complete = false }
   );
   return mod.exports;
 }

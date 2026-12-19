@@ -20,6 +20,8 @@ export type ShortcutActionId =
   | 'tool_eyedropper'
   | 'tool_hand'
   | 'tool_zoom'
+  | 'zoom_in'
+  | 'zoom_out'
   | 'brush_size_dec'
   | 'brush_size_inc'
   | 'swap_colors'
@@ -35,10 +37,24 @@ export type ShortcutActionId =
   | 'toggle_ref'
   | 'toggle_notes';
 
+export type ShortcutCategory =
+  | 'Ferramentas'
+  | 'Zoom e navegação'
+  | 'Pincel e cor'
+  | 'Animação e visualização';
+
+/** Display order and one-line hint for each category in the shortcuts screen. */
+export const SHORTCUT_CATEGORIES: Array<{ name: ShortcutCategory; hint: string }> = [
+  { name: 'Ferramentas', hint: 'Desenho, seleção e formas' },
+  { name: 'Zoom e navegação', hint: 'Aproximar, afastar e mover a tela' },
+  { name: 'Pincel e cor', hint: 'Tamanho do pincel, cores e menu radial' },
+  { name: 'Animação e visualização', hint: 'Reprodução, guias e janelas' }
+];
+
 export interface ShortcutDefinition {
   id: ShortcutActionId;
   label: string;
-  category: 'Ferramentas' | 'Pincel & Tela' | 'Animação & Visualização';
+  category: ShortcutCategory;
   defaultKey: string;
 }
 
@@ -62,27 +78,30 @@ export const SHORTCUT_DEFINITIONS: ShortcutDefinition[] = [
   { id: 'tool_ellipse', label: 'Elipse', category: 'Ferramentas', defaultKey: 'o' },
   { id: 'tool_text', label: 'Texto', category: 'Ferramentas', defaultKey: 't' },
   { id: 'tool_eyedropper', label: 'Conta-gotas', category: 'Ferramentas', defaultKey: 'i' },
-  { id: 'tool_hand', label: 'Mão (Mover Tela)', category: 'Ferramentas', defaultKey: 'h' },
-  { id: 'tool_zoom', label: 'Lupa (Zoom)', category: 'Ferramentas', defaultKey: 'z' },
+  // Zoom e navegação
+  { id: 'zoom_in', label: 'Aproximar (Zoom +)', category: 'Zoom e navegação', defaultKey: 'ctrl+=' },
+  { id: 'zoom_out', label: 'Afastar (Zoom -)', category: 'Zoom e navegação', defaultKey: 'ctrl+-' },
+  { id: 'tool_zoom', label: 'Lupa (Zoom)', category: 'Zoom e navegação', defaultKey: 'z' },
+  { id: 'tool_hand', label: 'Mão (Mover Tela)', category: 'Zoom e navegação', defaultKey: 'h' },
+  { id: 'reset_view', label: 'Resetar Zoom / Visualização', category: 'Zoom e navegação', defaultKey: '5' },
+  { id: 'flip_x', label: 'Espelhar Tela Horizontalmente', category: 'Zoom e navegação', defaultKey: 'f1' },
+  { id: 'crop_mode', label: 'Recortar / Redimensionar Tela', category: 'Zoom e navegação', defaultKey: 'c' },
 
-  // Pincel & Tela
-  { id: 'mixer_sample', label: 'Capturar área para o Mixer Brush', category: 'Pincel & Tela', defaultKey: 'shift+i' },
-  { id: 'brush_size_dec', label: 'Diminuir Tamanho do Pincel', category: 'Pincel & Tela', defaultKey: 'BracketLeft' },
-  { id: 'brush_size_inc', label: 'Aumentar Tamanho do Pincel', category: 'Pincel & Tela', defaultKey: 'BracketRight' },
-  { id: 'swap_colors', label: 'Trocar Cor Principal / Secundária', category: 'Pincel & Tela', defaultKey: 'x' },
-  { id: 'crop_mode', label: 'Recortar / Redimensionar Tela', category: 'Pincel & Tela', defaultKey: 'c' },
-  { id: 'tool_wheel', label: 'Menu radial (segure, aponte e solte)', category: 'Pincel & Tela', defaultKey: 'f2' },
-  { id: 'drawing_focus', label: 'Modo de desenho focado', category: 'Pincel & Tela', defaultKey: 'f8' },
-  { id: 'flip_x', label: 'Espelhar Tela Horizontalmente', category: 'Pincel & Tela', defaultKey: 'f1' },
-  { id: 'reset_view', label: 'Resetar Zoom / Visualização', category: 'Pincel & Tela', defaultKey: '5' },
+  // Pincel e cor
+  { id: 'brush_size_dec', label: 'Diminuir Tamanho do Pincel', category: 'Pincel e cor', defaultKey: 'BracketLeft' },
+  { id: 'brush_size_inc', label: 'Aumentar Tamanho do Pincel', category: 'Pincel e cor', defaultKey: 'BracketRight' },
+  { id: 'swap_colors', label: 'Trocar Cor Principal / Secundária', category: 'Pincel e cor', defaultKey: 'x' },
+  { id: 'mixer_sample', label: 'Capturar área para o Mixer Brush', category: 'Pincel e cor', defaultKey: 'shift+i' },
+  { id: 'tool_wheel', label: 'Menu radial (segure, aponte e solte)', category: 'Pincel e cor', defaultKey: 'f2' },
+  { id: 'drawing_focus', label: 'Modo de desenho focado', category: 'Pincel e cor', defaultKey: 'f8' },
 
-  // Animação & Visualização
-  { id: 'toggle_play', label: 'Reproduzir / Pausar (Play)', category: 'Animação & Visualização', defaultKey: 'shift+space' },
-  { id: 'toggle_monitor', label: 'Monitor de desempenho', category: 'Animação & Visualização', defaultKey: 'f9' },
-  { id: 'toggle_onion', label: 'Ligar / Desligar Onion Skin', category: 'Animação & Visualização', defaultKey: 'alt+o' },
-  { id: 'toggle_light_table', label: 'Ligar / Desligar Light Table', category: 'Animação & Visualização', defaultKey: 'alt+l' },
-  { id: 'toggle_ref', label: 'Abrir / Fechar Janela de Referência', category: 'Animação & Visualização', defaultKey: 'alt+r' },
-  { id: 'toggle_notes', label: 'Abrir ou fechar Notas', category: 'Animação & Visualização', defaultKey: 'alt+n' }
+  // Animação e visualização
+  { id: 'toggle_play', label: 'Reproduzir / Pausar (Play)', category: 'Animação e visualização', defaultKey: 'shift+space' },
+  { id: 'toggle_monitor', label: 'Monitor de desempenho', category: 'Animação e visualização', defaultKey: 'f9' },
+  { id: 'toggle_onion', label: 'Ligar / Desligar Onion Skin', category: 'Animação e visualização', defaultKey: 'alt+o' },
+  { id: 'toggle_light_table', label: 'Ligar / Desligar Light Table', category: 'Animação e visualização', defaultKey: 'alt+l' },
+  { id: 'toggle_ref', label: 'Abrir / Fechar Janela de Referência', category: 'Animação e visualização', defaultKey: 'alt+r' },
+  { id: 'toggle_notes', label: 'Abrir ou fechar Notas', category: 'Animação e visualização', defaultKey: 'alt+n' }
 ];
 
 export type ShortcutMap = Record<ShortcutActionId, string>;
@@ -99,6 +118,19 @@ export function getDefaultShortcuts(): ShortcutMap {
 
 export function isLayerPickShortcut(combo:string) {
   return /^(shift\+)?d$/i.test(combo.trim());
+}
+
+/** True when two combos mean the same zoom key ('ctrl+=' vs 'ctrl+shift+=' vs 'ctrl++'). */
+export function sameZoomCombo(a: string, b: string): boolean {
+  const norm = (combo: string) => {
+    const clean = combo.trim().toLowerCase();
+    const parts = (clean.endsWith('++') ? clean.slice(0, -1) + '=' : clean).split('+').filter(Boolean);
+    const base = parts[parts.length - 1];
+    if (base !== '=' && base !== '+' && base !== '-' && base !== '_') return combo.trim().toLowerCase();
+    const mods = parts.slice(0, -1).filter(m => m !== 'shift').sort().join('+');
+    return `${mods}+${base === '+' ? '=' : base === '_' ? '-' : base}`;
+  };
+  return norm(a) === norm(b);
 }
 
 export function loadCustomShortcuts(): ShortcutMap {
@@ -118,8 +150,14 @@ export function loadCustomShortcuts(): ShortcutMap {
         defaults.toggle_monitor='';
       }
       if(!('mixer_sample' in parsed)&&Object.values(parsed).includes(defaults.mixer_sample))defaults.mixer_sample='';
+      // Zoom became remappable later: never steal a combo another action already uses.
+      for (const id of ['zoom_in', 'zoom_out'] as const) {
+        if (!(id in parsed) && Object.values(parsed).some(k => typeof k === 'string' && sameZoomCombo(k, defaults[id]))) {
+          defaults[id] = '';
+        }
+      }
       for (const def of SHORTCUT_DEFINITIONS) {
-        if (typeof parsed[def.id] === 'string' && (parsed[def.id].trim()||def.id==='tool_smudge'||def.id==='mixer_sample'||def.id==='toggle_monitor')) {
+        if (typeof parsed[def.id] === 'string' && (parsed[def.id].trim()||def.id==='tool_smudge'||def.id==='mixer_sample'||def.id==='toggle_monitor'||def.id==='zoom_in'||def.id==='zoom_out')) {
           if (!isLayerPickShortcut(parsed[def.id])) defaults[def.id] = parsed[def.id].trim();
         }
       }
@@ -153,6 +191,10 @@ export function keyboardEventToCombo(e: KeyboardEvent): string | null {
     base = e.code;
   } else if (e.key === ' ') {
     base = 'space';
+  } else if (e.key === '+') {
+    base = '=';
+  } else if (e.key === '_') {
+    base = '-';
   } else {
     base = e.key.toLowerCase();
   }
@@ -161,15 +203,25 @@ export function keyboardEventToCombo(e: KeyboardEvent): string | null {
 
 export function matchesShortcutCombo(e: KeyboardEvent, combo: string | undefined): boolean {
   if (!combo) return false;
-  const parts = combo.split('+');
+  // Legacy saves may hold 'ctrl++'; normalize to the '=' key it was recorded from.
+  const normalized = combo.endsWith('++') ? combo.slice(0, -1) + '=' : combo;
+  const parts = normalized.split('+');
   const keyPart = parts[parts.length - 1];
   const needCtrl = parts.includes('ctrl');
   const needAlt = parts.includes('alt');
   const needShift = parts.includes('shift');
+  // '=' and '-' are reached with Shift on many layouts ('+' / '_'), so Shift is
+  // not part of the identity of those two keys: Ctrl+= and Ctrl++ both zoom in.
+  const zoomKey = keyPart === '=' || keyPart === '+' || keyPart === '-' || keyPart === '_';
 
   if ((e.ctrlKey || e.metaKey) !== needCtrl) return false;
   if (e.altKey !== needAlt) return false;
-  if (e.shiftKey !== needShift) return false;
+  if (!zoomKey && e.shiftKey !== needShift) return false;
+  if (zoomKey) {
+    const want = keyPart === '+' ? '=' : keyPart === '_' ? '-' : keyPart;
+    const got = e.key === '+' ? '=' : e.key === '_' ? '-' : e.key.toLowerCase();
+    return got === want;
+  }
 
   if (keyPart === 'BracketLeft' || keyPart === 'BracketRight') {
     return e.code === keyPart;

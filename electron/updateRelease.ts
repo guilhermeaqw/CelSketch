@@ -29,20 +29,27 @@ export interface UpdateCheckResult {
   error?: string;
 }
 
+// The install mode cannot change while the app runs, but this used to do a
+// synchronous directory listing on the main process for every update check.
+let cachedInstallMode: InstallMode | undefined;
 export function detectInstallMode(): InstallMode {
-  if (!app.isPackaged) return 'dev';
-  if (process.env.PORTABLE_EXECUTABLE_FILE) return 'portable';
-  const exeDir = path.dirname(process.execPath);
-  // electron-builder NSIS places "Uninstall CelSketch.exe" in the installation root
-  try {
-    const entries = rawFs.readdirSync(exeDir);
-    if (entries.some((name) => /^uninstall.*\.exe$/i.test(name))) {
-      return 'installed';
+  if (cachedInstallMode) return cachedInstallMode;
+  cachedInstallMode = ((): InstallMode => {
+    if (!app.isPackaged) return 'dev';
+    if (process.env.PORTABLE_EXECUTABLE_FILE) return 'portable';
+    const exeDir = path.dirname(process.execPath);
+    // electron-builder NSIS places "Uninstall CelSketch.exe" in the installation root
+    try {
+      const entries = rawFs.readdirSync(exeDir);
+      if (entries.some((name) => /^uninstall.*\.exe$/i.test(name))) {
+        return 'installed';
+      }
+    } catch {
+      // ignore
     }
-  } catch {
-    // ignore
-  }
-  return 'unpacked';
+    return 'unpacked';
+  })();
+  return cachedInstallMode;
 }
 
 function parseSemver(raw: string): { major: number; minor: number; patch: number; pre: string } {

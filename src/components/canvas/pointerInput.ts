@@ -32,23 +32,55 @@ export function samplePointer(event:PointerEvent, map:(sample:PointerEvent)=>Poi
   return samples?.length ? samples.map(map) : [map(event)];
 }
 
+/**
+ * Estabilizador por tempo: o alpha histórico foi calibrado por amostra, então
+ * o atraso em ms variava com a taxa da caneta (~65ms a 200Hz, ~217ms a 60Hz
+ * no smoothing alto). Com elapsedMs nas amostras, o alpha é normalizado pelo
+ * dt real: alpha(dt) = 1-(1-alpha_ref)^(dt/dt_ref), com dt_ref de 120Hz,
+ * preservando a sensação atual numa taxa típica e igualando o atraso em ms
+ * entre 60/120/200Hz. Sem elapsedMs, o comportamento é o histórico.
+ * dt é limitado a 100ms (pausa/jank não vira salto total; o idle stabilizer
+ * já alcança o cursor parado) e dt<=0 (timestamps duplicados, ex.: cursor
+ * parado gerando eventos) usa o passo de referência histórico, para a ponta
+ * continuar alcançando o cursor e não descartar a forma do traço.
+ */
+export const STABILIZER_DT_REF_MS = 1000 / 120;
+const PRESSURE_ALPHA_REF = .35;
+
+export function stabilizerAlphaRef(smoothing:number) {
+  return smoothing > 0 ? Math.max(.06, Math.pow(1 - smoothing / 100, 1.65)) : 1;
+}
+
+export function timeNormalizedAlpha(alphaRef:number, dtMs:number|undefined) {
+  if (dtMs === undefined || !Number.isFinite(dtMs)) return alphaRef;
+  if (dtMs <= 0) return alphaRef;
+  const dt = Math.min(dtMs, 100);
+  return 1 - Math.pow(1 - alphaRef, dt / STABILIZER_DT_REF_MS);
+}
+
 // Only mutate the in-progress stroke. The stabilizer tip moves even below the emission threshold.
 export function appendSamples(points:Point[], samples:Point[], smoothing:number, tip:Point|null, zoom=0) {
   let last = points[points.length-1];
-  const alpha = smoothing > 0 ? Math.max(.06,Math.pow(1-smoothing/100,1.65)) : 1;
+  const alphaRef = stabilizerAlphaRef(smoothing);
+  let prevElapsed = tip?.elapsedMs ?? last?.elapsedMs;
   for (const raw of samples) {
     const sample=zoom>0 ? refineSample(points,raw,zoom) : raw;
     let next = sample;
     if (smoothing > 0) {
       const from = tip ?? last ?? sample;
+      const dt = sample.elapsedMs !== undefined && prevElapsed !== undefined
+        ? sample.elapsedMs - prevElapsed : undefined;
+      const alpha = timeNormalizedAlpha(alphaRef, dt);
       next = {
         x:from.x+(sample.x-from.x)*alpha,
         y:from.y+(sample.y-from.y)*alpha,
-        pressure:interpolatePressure(from.pressure ?? 1,sample.pressure ?? 1,.35)
+        pressure:interpolatePressure(from.pressure ?? 1,sample.pressure ?? 1,
+          timeNormalizedAlpha(PRESSURE_ALPHA_REF, dt))
       };
       if(sample.elapsedMs!==undefined)next.elapsedMs=sample.elapsedMs;
       tip = next;
     }
+    prevElapsed = sample.elapsedMs;
     if (!last || Math.hypot(next.x-last.x,next.y-last.y) >= (smoothing > 0 ? .75 : .6)/Math.max(1,zoom)) {
       points.push(next);
       last=next;

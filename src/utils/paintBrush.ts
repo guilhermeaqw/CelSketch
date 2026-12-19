@@ -11,6 +11,20 @@ import { strokeCurve } from './strokeCurve';
 import { liveBrushPreview } from './kuroPreview';
 import { paintOpacityPen } from './opacityPen';
 
+// Shared nib radius for ribbon presets: full and append-only painters must
+// build identical capsules.
+export function makeRibbonRadius(stroke:Stroke,curvePts:{x:number;y:number;pressure?:number;elapsedMs?:number}[]) {
+  const minRatio = stroke.minSizeRatio ?? 0.05;
+  const preset = stroke.preset || 'sai_pen';
+  return (pressure: number, _idx: number, _total: number, point=curvePts[_idx]) => {
+    if (minRatio >= 0.99) return Math.max(0.4, stroke.size / 2);
+    const p = Math.max(0.02, Math.min(1, sizePressure(stroke,pressure,point)));
+    const curveExp = preset === 'sai_inkpen' ? 1.68 : preset === 'sai_pen' ? 1.35 : 1.25;
+    const width = stroke.size * (minRatio + (1 - minRatio) * Math.pow(p, curveExp));
+    return Math.max(0.35, width / 2);
+  };
+}
+
 export function paintBrush(ctx:CanvasRenderingContext2D,stroke:Stroke,activeColor:string,opacityMultiplier:number,exactPath:boolean,liveInk:boolean) {
 const pts=stroke.points;
 if(!pts.length)return;
@@ -60,17 +74,7 @@ if(!pts.length)return;
     const preview = liveInk && !exactPath ? liveBrushPreview(stroke, smoothing) : undefined;
     const curvePts = exactPath ? pts : preview?.points ?? strokeCurve(pts, smoothing);
 
-    const calcRadius = (pressure: number, _idx: number, _total: number, point=curvePts[_idx]) => {
-      // Uniform single size when pen pressure is disabled (minRatio >= 0.99)
-      if (minRatio >= 0.99) {
-        return Math.max(0.4, stroke.size / 2);
-      }
-      // Clean, faithful pressure response (ZERO artificial index-pinched necks on thick starts!)
-      const p = Math.max(0.02, Math.min(1, sizePressure(stroke,pressure,point)));
-      const curveExp = preset === 'sai_inkpen' ? 1.68 : preset === 'sai_pen' ? 1.35 : 1.25;
-      const width = stroke.size * (minRatio + (1 - minRatio) * Math.pow(p, curveExp));
-      return Math.max(0.35, width / 2);
-    };
+    const calcRadius = makeRibbonRadius(stroke, curvePts);
 
     if (stroke.pressureMapping && ['sai_pen','sai_inkpen','node_sumi','node_kuro'].includes(preset)) {
       ribbonInk(ctx,curvePts,stroke.size,tipColor,stroke.pressureMapping,liveInk);

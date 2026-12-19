@@ -9,6 +9,7 @@ import type { useStageFeedback } from './useStageFeedback';
 import type { useStageCrop } from './useStageCrop';
 import type { createToolPress } from './createToolPress';
 import { cloneQuad } from '../canvas/transformHelpers';
+import { reconcileAltHeld } from './altPickState';
 import React from 'react';
 type Inputs = {
   gesture: ReturnType<typeof useStrokeSession>;
@@ -33,7 +34,7 @@ type Inputs = {
   >;
   surfaces: Pick<ReturnType<typeof useStageSurfaces>, 'containerRef'>;
   navigation: Pick<ReturnType<typeof useStageNavigation>, 'zoomAtCursor'>;
-  feedback: Pick<ReturnType<typeof useStageFeedback>, 'setPenStatus'>;
+  feedback: Pick<ReturnType<typeof useStageFeedback>, 'setPenStatus' | 'setEyedropperPreviewHex'>;
   crop: Pick<
     ReturnType<typeof useStageCrop>,
     'hitTestCropHandle' | 'setActiveCropHandle' | 'setCropDragStart' | 'cropRect'
@@ -59,6 +60,8 @@ export function usePointerPress({
     setIsPanning,
     setPanStart,
     dHeld,
+    altHeld,
+    setAltHeld,
     rHeld,
     setRotateOrigin,
     setIsRotating,
@@ -80,10 +83,17 @@ export function usePointerPress({
   const { getPointFromEvent, pickLayerAtCanvasPoint, sampleColorAtClient } = input;
   const { containerRef } = surfaces;
   const { zoomAtCursor } = navigation;
-  const { setPenStatus } = feedback;
+  const { setPenStatus, setEyedropperPreviewHex } = feedback;
   const { hitTestCropHandle, setActiveCropHandle, setCropDragStart, cropRect } = crop;
 
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    // Repair a lost Alt keyup/keydown before deciding pick vs paint, so the
+    // cursor and the next pointermove agree with the physical key.
+    if (e.altKey !== altHeld) {
+      reconcileAltHeld(altHeld, { type: 'pointer', altKey: e.altKey }, setAltHeld, () =>
+        setEyedropperPreviewHex(null)
+      );
+    }
     if (e.button === 2 && activePointer.current === null && !editingStudy && !transformActive) {
       e.preventDefault();
       onOpenWheel({ x: e.clientX, y: e.clientY, pointerId: e.pointerId });

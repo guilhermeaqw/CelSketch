@@ -15,7 +15,7 @@ const stubs = {
 const hook = registerHooks({
   resolve(spec, context, next) {
     if (Object.hasOwn(stubs, spec)) return next('data:text/javascript,' + encodeURIComponent(stubs[spec]), context);
-    return next(spec === './pointerOwner' ? spec + '.ts' : spec, context);
+    return next(spec.startsWith('.') && !/\.(ts|tsx|js|css)$/.test(spec) ? spec + '.ts' : spec, context);
   },
   load(url, context, next) {
     if (url.endsWith('.tsx')) return {format:'module-typescript', source:readFileSync(new URL(url),'utf8'), shortCircuit:true};

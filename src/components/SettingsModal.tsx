@@ -1,11 +1,11 @@
-import { commandOwner } from './commandKeys';
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Palette, Keyboard, RotateCcw, Search, Brush, Cpu, Save, X, AlertTriangle } from 'lucide-react';
+import { Palette, Keyboard, RotateCcw, Search, Brush, Cpu, Save, X, AlertTriangle, Pencil } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { useHarmonyStore } from '../store/useHarmonyStore';
 import { PerformanceSettings } from './PerformanceSettings';
 import './SettingsModal.css';
-import { SHORTCUT_DEFINITIONS, formatShortcutLabel, keyboardEventToCombo, isLayerPickShortcut, type ShortcutActionId } from '../utils/shortcuts';
+import { SHORTCUT_CATEGORIES, SHORTCUT_DEFINITIONS, formatShortcutLabel, keyboardEventToCombo, type ShortcutActionId } from '../utils/shortcuts';
+import { toolShortcutConflict } from './toolShortcutConflict';
 import { ThemeSettings } from './ThemeSettings';
 
 export const SettingsModal: React.FC = () => {
@@ -83,11 +83,11 @@ export const SettingsModal: React.FC = () => {
     };
   }, [open]);
   const [query, setQuery] = useState('');
-  const [occupied,setOccupied]=useState(false);
+  const [occupied,setOccupied]=useState('');
   const [recordingId, setRecordingId] = useState<ShortcutActionId | null>(null);
 
   useEffect(() => {
-    setOccupied(false);
+    setOccupied('');
     if (!open) {
       setRecordingId(null);
       return;
@@ -102,7 +102,8 @@ export const SettingsModal: React.FC = () => {
         }
         const combo = keyboardEventToCombo(e);
         if (combo) {
-          if(isLayerPickShortcut(combo)||commandOwner(combo)){setOccupied(true);return}
+          const conflict = toolShortcutConflict(recordingId, combo, customShortcuts);
+          if(conflict){setOccupied(conflict);return}
           setCustomShortcut(recordingId, combo);
           setRecordingId(null);
         }
@@ -116,13 +117,15 @@ export const SettingsModal: React.FC = () => {
     };
     window.addEventListener('keydown', onKeyDown, true);
     return () => window.removeEventListener('keydown', onKeyDown, true);
-  }, [open, recordingId, setCustomShortcut, setOpen]);
+  }, [open, recordingId, setCustomShortcut, setOpen, customShortcuts]);
 
   // Detect duplicate shortcut assignments so user immediately sees conflicts
   const conflictCombos = useMemo(() => {
     const counts = new Map<string, number>();
     for (const def of SHORTCUT_DEFINITIONS) {
-      const k = (customShortcuts[def.id] || def.defaultKey).toLowerCase();
+      const raw = (customShortcuts[def.id] ?? def.defaultKey).toLowerCase();
+      if (!raw) continue;
+      const k = raw.replace('shift+=', '=').replace('shift+-', '-').replace(/\+\+$/, '+=');
       counts.set(k, (counts.get(k) || 0) + 1);
     }
     const dupes = new Set<string>();
@@ -139,15 +142,16 @@ export const SettingsModal: React.FC = () => {
       (d) =>
         d.label.toLowerCase().includes(q) ||
         d.category.toLowerCase().includes(q) ||
-        formatShortcutLabel(customShortcuts[d.id] || d.defaultKey).toLowerCase().includes(q)
+        formatShortcutLabel(customShortcuts[d.id] ?? d.defaultKey).toLowerCase().includes(q)
     );
   }, [query, customShortcuts]);
 
-  const categories: Array<'Ferramentas' | 'Pincel & Tela' | 'Animação & Visualização'> = [
-    'Ferramentas',
-    'Pincel & Tela',
-    'Animação & Visualização'
-  ];
+  const visibleCategories = SHORTCUT_CATEGORIES.filter(({ name }) => filteredDefs.some(def => def.category === name));
+  const showNumberKeyRow = !query.trim() || /tecla|zoom|aproxim|afast|^1$|^2$/.test(query.trim().toLowerCase());
+  const jumpToCategory = (name: string) => {
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    document.getElementById('cs-cat-' + name)?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
+  };
 
   if (!open) return null;
 
@@ -189,20 +193,25 @@ export const SettingsModal: React.FC = () => {
                   <RotateCcw size={13} aria-hidden />Restaurar padrões
                 </button>
               </div>
-              <p role="status">{recordingId && occupied ? 'Atalho já reservado. Escolha outra combinação.' : recordingId ? 'Pressione a nova combinação ou Esc para cancelar.'
-                : filteredDefs.length ? 'Selecione um atalho e pressione a nova combinação.' : 'Nenhum atalho encontrado.'}</p>
+              <p role="status">{recordingId && occupied ? occupied : recordingId ? 'Pressione a nova combinação ou Esc para cancelar.'
+                : filteredDefs.length ? 'Clique num atalho para editar: pressione a nova combinação e pronto.' : 'Nenhum atalho encontrado.'}</p>
+              {visibleCategories.length > 1 && <div className="cs-cat-chips" aria-label="Categorias de atalhos">
+                {visibleCategories.map(({ name }) =>
+                  <button key={name} onClick={() => jumpToCategory(name)}>{name}</button>)}
+              </div>}
               <div className="cs-keys" key={query}>
-                {categories.map(category => {
+                {SHORTCUT_CATEGORIES.map(({ name: category, hint }) => {
                   const items = filteredDefs.filter(def => def.category === category);
-                  if (!items.length) return null;
+                  const numberKeyRow = category === 'Zoom e navegação' && showNumberKeyRow;
+                  if (!items.length && !numberKeyRow) return null;
                   return (
-                    <div key={category}>
-                      <h4>{category}</h4>
+                    <div key={category} className="cs-cat" id={'cs-cat-' + category}>
+                      <h4>{category}<small>{hint}</small></h4>
                       {items.map(def => {
-                        const combo = customShortcuts[def.id] || def.defaultKey;
+                        const combo = customShortcuts[def.id] ?? def.defaultKey;
                         const recording = recordingId === def.id;
-                        const conflict = conflictCombos.has(combo.toLowerCase());
-                        const keyLabel = recording ? 'Pressione…' : formatShortcutLabel(combo);
+                        const conflict = !!combo && conflictCombos.has(combo.toLowerCase().replace('shift+=', '=').replace('shift+-', '-').replace(/\+\+$/, '+='));
+                        const keyLabel = recording ? 'Pressione…' : formatShortcutLabel(combo) || 'Sem atalho';
                         return (
                           <div className="cs-key-row" key={def.id}>
                             <span>{def.label}</span>
@@ -217,12 +226,20 @@ export const SettingsModal: React.FC = () => {
                               </button>
                             )}
                             <button className="cs-combo" aria-pressed={recording}
-                              aria-label={`${def.label}, ${keyLabel}${conflict ? ', conflito' : ''}`}
+                              title="Clique e pressione a nova combinação"
+                              aria-label={`Editar atalho de ${def.label}, atual ${keyLabel}${conflict ? ', conflito' : ''}`}
                               onBlur={() => { if (recording) setRecordingId(null); }}
-                              onClick={() => setRecordingId(recording ? null : def.id)}>{keyLabel}</button>
+                              onClick={() => setRecordingId(recording ? null : def.id)}>
+                              {keyLabel}<Pencil size={11} aria-hidden />
+                            </button>
                           </div>
                         );
                       })}
+                      {numberKeyRow && <div className="cs-key-row">
+                        <span>Teclas 1 e 2
+                          <small>1 aproxima o zoom · 2 afasta o zoom</small></span>
+                        <span className="cs-combo" aria-hidden>1 / 2</span>
+                      </div>}
                     </div>
                   );
                 })}

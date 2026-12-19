@@ -123,6 +123,30 @@ export function renderVariableWidthRibbon(
   else if (batch) ctx.fill();
 }
 
+/**
+ * Emit capsules from `from` on (capsule i joins points i-1 and i), applying
+ * the same near-duplicate skipping as the full ribbon. Append-only painters
+ * use this so a frame only builds geometry for the new segment.
+ */
+export function forEachRibbonCapsule(
+  pts: Point[],
+  from: number,
+  calcRadius: (p: number, idx: number, total: number) => number,
+  emit: (x0: number, y0: number, r0: number, x1: number, y1: number, r1: number) => void
+) {
+  const n = pts.length;
+  let kept = Math.max(0, Math.min(from - 1, n - 1));
+  let radius = Math.fround(calcRadius(pts[kept].pressure ?? 1, kept, n));
+  for (let i = kept + 1; i < n; i++) {
+    const point = pts[i];
+    if (i !== n - 1 && Math.hypot(point.x - pts[kept].x, point.y - pts[kept].y) < 0.35) continue;
+    const next = Math.fround(calcRadius(point.pressure ?? 1, i, n));
+    emit(pts[kept].x, pts[kept].y, radius, point.x, point.y, next);
+    kept = i;
+    radius = next;
+  }
+}
+
 // One bounded checkpoint across previews. Validate real coordinates and nib
 // radii, since smoothing, pressure programs and deduplication can change them.
 // Keep the tail outside the checkpoint so a moving tip never freezes in place.
@@ -147,15 +171,31 @@ function paintLivePath(ctx:CanvasRenderingContext2D, pts:Point[],
   }
   const path=reusable ? old!.path : new Path2D();
   let end=reusable ? old!.length : 1;
-  function extend(to:number) {
-    for(;end<to;end++){
-      const j=end*3;
-      fillTwoCircleCapsule(path,values[j-3],values[j-2],values[j-1],
+  function extend(target:Path2D, from:number, to:number) {
+    for(let i=from;i<to;i++){
+      const j=i*3;
+      fillTwoCircleCapsule(target,values[j-3],values[j-2],values[j-1],
         values[j],values[j+1],values[j+2],true);
     }
   }
-  extend(Math.floor((n-16)/64)*64 || 1);
+  const checkpointEnd=Math.floor((n-16)/64)*64 || 1;
+  extend(path,end,checkpointEnd);
+  end=Math.max(end,checkpointEnd);
+  // Copying the checkpoint Path2D every frame is O(stroke). With an opaque
+  // solid fill the checkpoint and the tail can be filled separately: their
+  // overlap composites idempotently. Translucent or pattern fills keep the
+  // single-path copy so overlapping capsules never darken twice.
+  const opaque=ctx.globalAlpha===1 && typeof ctx.fillStyle==='string' &&
+    (ctx.globalCompositeOperation==='source-over' || ctx.globalCompositeOperation==='destination-out');
+  if(opaque){
+    checkpoint={path,length:end,values};
+    const tail=new Path2D();
+    extend(tail,end,n);
+    ctx.fill(path);
+    if(end<n)ctx.fill(tail);
+    return;
+  }
   checkpoint={path:new Path2D(path),length:end,values};
-  extend(n);
+  extend(path,end,n);
   ctx.fill(path);
 }

@@ -2,6 +2,7 @@ import { heldOrigin } from '../store/heldCel.ts';
 import { isDirectStrokeAppend } from '../store/historyBudget.ts';
 import type { Stroke } from '../types/harmony';
 import { strokeBounds } from '../tiles/eligibility.ts';
+import { registerGovernedCache } from './memoryGovernor.ts';
 
 interface Bitmap {
   strokesRef: Stroke[];
@@ -46,6 +47,34 @@ export function thumbnailSource(id: string, frame: number, strokes: Stroke[], wi
     }
   }
 }
+
+// Governador: estima os bitmaps montados e, sob pressão, despeja apenas
+// checkpoints de histórico (derivados; o replay os reconstrói). Bitmaps
+// base visíveis nunca são despejados por aqui.
+registerGovernedCache({
+  id: 'layerHistory',
+  priority: 40,
+  estimateBytes: () => {
+    let bytes = 0;
+    for (const cache of mounted) {
+      for (const entry of cache.values()) bytes += entry.canvas.width * entry.canvas.height * 4;
+    }
+    return bytes;
+  },
+  evict: (bytesToFree) => {
+    let freed = 0;
+    for (const cache of mounted) {
+      for (const [key, entry] of cache) {
+        if (freed >= bytesToFree) return freed;
+        if (!entry.checkpoint) continue;
+        freed += entry.canvas.width * entry.canvas.height * 4;
+        cache.delete(key);
+        entry.canvas.width = entry.canvas.height = 0;
+      }
+    }
+    return freed;
+  }
+});
 
 const accesses = new WeakMap<LayerBitmapCache, number>();
 

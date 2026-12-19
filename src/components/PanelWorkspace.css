@@ -78,13 +78,49 @@
 }
 .panel-preview::after{content:" · Esc cancela";color:var(--text-muted);white-space:nowrap}
 
+/* While dragging, the source panel stays in place, dimmed, until the drop. */
+.panel-unit[data-dragging=true]{opacity:.45;outline:1px dashed var(--signal);outline-offset:-1px}
+
+/* Destination placeholder: exact column, insertion half or tab group the
+   panel will occupy on drop. Geometry comes from inline style. */
 .panel-zone{
-  position:fixed;pointer-events:none;z-index:9998;inset:60px 6px 24px;width:min(26vw,280px);
-  background:var(--selection-wash);border-radius:9px;box-shadow:inset 0 0 0 2px var(--signal);
+  position:fixed;pointer-events:none;z-index:9998;box-sizing:border-box;
+  background:var(--selection-wash);border:2px solid var(--signal);border-radius:9px;
 }
-.zone-left{right:auto;border-left:4px solid var(--signal)}
-.zone-right{left:auto;border-right:4px solid var(--signal)}
-.zone-bottom{top:auto;width:auto;height:24vh;border-bottom:4px solid var(--signal)}
+.panel-zone[data-label]::after{
+  content:attr(data-label);position:absolute;top:6px;left:6px;
+  padding:2px 7px;font-size:11px;line-height:14px;white-space:nowrap;
+  color:var(--text-main);background:var(--bg-panel);
+  border:1px solid var(--signal);border-radius:6px;
+}
+.panel-zone.zone-tab{background:var(--violet-wash);border-color:var(--violet)}
+.panel-zone.zone-tab[data-label]::after{border-color:var(--violet)}
+.panel-zone.zone-insert{border-width:1px;border-style:dashed}
+.panel-zone.insert-row-before{box-shadow:inset 0 4px 0 var(--signal)}
+.panel-zone.insert-row-after{box-shadow:inset 0 -4px 0 var(--signal)}
+.panel-zone.insert-col-before{box-shadow:inset 4px 0 0 var(--signal)}
+.panel-zone.insert-col-after{box-shadow:inset -4px 0 0 var(--signal)}
+
+/* Outline of the dragged panel following the cursor at its drop size. */
+.panel-ghost{
+  position:fixed;left:0;top:0;pointer-events:none;z-index:9997;box-sizing:border-box;
+  border:1.5px solid var(--signal);border-radius:9px;
+  background:color-mix(in srgb,var(--bg-panel) 45%,transparent);
+  box-shadow:0 10px 34px #0006;
+}
+.panel-ghost>span{
+  display:inline-block;margin:5px;padding:2px 7px;font-size:11px;line-height:14px;
+  color:var(--text-main);background:var(--bg-panel);
+  border:1px solid var(--studio-line);border-radius:6px;
+}
+.panel-ghost.ghost-float{border-style:solid;background:color-mix(in srgb,var(--bg-panel) 60%,transparent)}
+@media (prefers-reduced-motion:no-preference){
+  .panel-zone{transition:left 140ms ease-out,top 140ms ease-out,width 140ms ease-out,
+    height 140ms ease-out,background-color 140ms ease-out,border-color 140ms ease-out}
+  .panel-ghost{animation:panel-ghost-in 120ms ease-out}
+  .panel-unit[data-dragging=true]{transition:opacity 120ms ease-out}
+}
+@keyframes panel-ghost-in{from{opacity:0}to{opacity:1}}
 .panel-unit[data-group=layers][data-single=true] .illustration-shelf>header{position:absolute;top:1px;right:32px;z-index:1;gap:4px}
 .panel-unit[data-group=layers] .illustration-shelf>header strong{font-size:0}
 .panel-unit[data-group=layers] .illustration-shelf>header strong small{font-size:11px}

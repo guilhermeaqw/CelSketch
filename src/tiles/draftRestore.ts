@@ -43,12 +43,32 @@ export function draftTiles(stroke: Stroke, width: number, height: number, tile =
     box.height *= d;
     pad = pad*a + 4;
   }
-  const x = Math.max(0, Math.floor((box.x-pad)/tile)*tile);
-  const y = Math.max(0, Math.floor((box.y-pad)/tile)*tile);
-  const right = Math.min(width, Math.ceil((box.x+box.width+pad)/tile)*tile);
-  const bottom = Math.min(height, Math.ceil((box.y+box.height+pad)/tile)*tile);
-  if (right <= x || bottom <= y || (right-x)*(bottom-y) > width*height/2) return;
+  const rect = tileRect(
+    {x:box.x-pad, y:box.y-pad, width:box.width+pad*2, height:box.height+pad*2},
+    width, height, tile);
+  if (!rect || rect.width*rect.height > width*height/2) return;
+  return rect;
+}
+
+// Round a bounds box out to whole tiles, clamped to the surface. Tile-aligned
+// edges keep segment restores free of antialias seams.
+export function tileRect(bounds: Rect, width: number, height: number, tile = 128): Rect | undefined {
+  const x = Math.max(0, Math.floor(bounds.x/tile)*tile);
+  const y = Math.max(0, Math.floor(bounds.y/tile)*tile);
+  const right = Math.min(width, Math.ceil((bounds.x+bounds.width)/tile)*tile);
+  const bottom = Math.min(height, Math.ceil((bounds.y+bounds.height)/tile)*tile);
+  if (right <= x || bottom <= y) return;
   return {x,y,width:right-x,height:bottom-y};
+}
+
+// Restore the committed base inside one rectangle, ready for an append-only
+// painter to composite only the changed segment over it.
+export function restoreDraftRect(
+  ctx: CanvasRenderingContext2D, rect: Rect, base: HTMLCanvasElement | null
+) {
+  ctx.clearRect(rect.x, rect.y, rect.width, rect.height);
+  if (base) ctx.drawImage(base, rect.x, rect.y, rect.width, rect.height,
+    rect.x, rect.y, rect.width, rect.height);
 }
 
 export function restoreDraft(

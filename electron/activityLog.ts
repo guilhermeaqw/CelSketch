@@ -8,7 +8,8 @@ const labels:Record<string,string>={
   focus:'Janela em foco', blur:'Janela perdeu o foco', minimize:'Janela minimizada',
   restore:'Janela restaurada', maximize:'Janela maximizada', unmaximize:'Janela em tamanho normal',
   unresponsive:'Janela sem resposta', responsive:'Janela voltou a responder', close:'Fechando janela',
-  'renderer:longTask':'Tarefa longa', 'renderer:error':'Erro na interface',
+  'renderer:longTask':'Tarefa longa', 'renderer:longTaskDrawing':'Tarefa longa desenhando',
+  'renderer:longTaskUnfocused':'Tarefa longa sem foco', 'renderer:error':'Erro na interface',
   'renderer:rejection':'Falha em tarefa assíncrona', 'frame:gap':'Maior intervalo entre quadros',
   'scene:change':'Troca de cena', 'layer:select':'Seleção de camada',
   'layers:countChanged':'Quantidade de camadas alterada',
@@ -85,7 +86,7 @@ export function installActivityLog() {
       buffer.push('\r\n=== CelSketch '+version+'   |   '+day+' ===\r\n\r\n');
     }
     const error=event.startsWith('error:') || ['renderer:error','renderer:rejection','Falha ao carregar'].includes(event);
-    const slow=data?.slow===true||event==='unresponsive'||event==='renderer:longTask'||
+    const slow=data?.slow===true||event==='unresponsive'||event.startsWith('renderer:longTask')||
       ((event==='frame:gap'||event.startsWith('stage:')) && Number(data?.ms)>=50);
     const flag=error?'[ERRO] ':slow?'[LENTIDÃO] ':'';
     const line=clock.format(now)+'  '+area.padEnd(12)+'  '+flag+describe(event,data);

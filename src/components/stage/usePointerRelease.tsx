@@ -13,6 +13,7 @@ import { commitDraftStroke } from './commitDraftStroke';
 import { cloneQuad } from '../canvas/transformHelpers';
 import React, { useEffect, useCallback } from 'react';
 import { finishStageFill } from './finishStageFill';
+import { reconcileAltHeld } from './altPickState';
 type Inputs = {
   gesture: ReturnType<typeof useStrokeSession>;
   transformState: ReturnType<typeof useStageTransform>;
@@ -23,7 +24,7 @@ type Inputs = {
     ReturnType<typeof useStageSurfaces>,
     'layerBitmapCacheRef' | 'scheduleLivePaint' | 'liveStrokeIdRef' | 'liveStrokeRenderedCountRef'
   >;
-  feedback: Pick<ReturnType<typeof useStageFeedback>, 'showFillToast'>;
+  feedback: Pick<ReturnType<typeof useStageFeedback>, 'showFillToast' | 'setEyedropperPreviewHex'>;
   ruler: Pick<ReturnType<typeof useStageRulers>, 'connecting' | 'lineAnchor' | 'ellipseRuler'>;
 };
 
@@ -53,7 +54,9 @@ export function usePointerRelease({
     encloseActiveRef,
     enclosePointsRef,
     draftStrokeRef,
-    stabilizerCursorRef
+    stabilizerCursorRef,
+    altHeld,
+    setAltHeld
   } = gesture;
   const {
     transformActive,
@@ -91,6 +94,13 @@ export function usePointerRelease({
 
   const handlePointerUp = (event: React.PointerEvent<HTMLCanvasElement>) => {
     if (!ownsPointer(activePointer.current, event)) return;
+    // Ending a pick drag without Alt held (keyup lost under pointer
+    // capture) must not leave the temporary eyedropper active.
+    if (event.altKey !== altHeld) {
+      reconcileAltHeld(altHeld, { type: 'pointer', altKey: event.altKey }, setAltHeld, () =>
+        feedback.setEyedropperPreviewHex(null)
+      );
+    }
     activePointer.current = null;
     if (cameraDragRef.current) {
       cameraDragRef.current = null;

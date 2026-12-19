@@ -5,8 +5,9 @@ import { paperColor } from '../utils/canvasPaper';
 import { exportImages } from '../utils/layerResolver';
 import { renderFrameToCanvas } from '../utils/canvasRenderer';
 import { exportPngSequence, exportGifAnimation, exportVideoAnimation } from '../utils/exporter';
+import { exportPsdFrame } from '../utils/psdExport';
 
-export type ExportFormat = 'png' | 'png_seq' | 'gif' | 'mp4';
+export type ExportFormat = 'png' | 'png_seq' | 'gif' | 'mp4' | 'psd';
 export const canceledMessage = 'Exportação cancelada.';
 
 type ExportRequest = Pick<HarmonyState,
@@ -60,6 +61,30 @@ export async function runModalExport(
         setStatus(`Erro: ${res.error}`);
       } else {
         setStatus(res.canceled ? canceledMessage : 'PNG exportado com sucesso!');
+      }
+    } else if (format === 'psd') {
+      await images.preload(layers, currentFrame, currentFrame);
+      const res = await exportPsdFrame(
+        layers, currentFrame, canvasWidth, canvasHeight, projectName, setStatus,
+        {
+          bgColor: transparentBg===null ? paperColor(state) : transparentBg ? null : '#ffffff',
+          postProcess,
+          dpi
+        }
+      );
+      if (res.error) {
+        setIsError(true);
+        setStatus(`Erro: ${res.error}`);
+      } else if (res.canceled) {
+        setStatus(canceledMessage);
+      } else {
+        const sizeLabel = res.byteLength
+          ? ` (${(res.byteLength / (1024 * 1024)).toFixed(2)} MB, ${res.layerCount} camadas)`
+          : '';
+        const skipped = res.skippedAdjustments
+          ? ` ${res.skippedAdjustments} camada(s) de ajuste ficam só na prévia composta.`
+          : '';
+        setStatus(`PSD exportado com sucesso!${sizeLabel}${skipped}`);
       }
     } else if (format === 'png_seq') {
       const res = await exportPngSequence(

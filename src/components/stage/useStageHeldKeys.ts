@@ -3,6 +3,7 @@ import type { useStageFeedback } from './useStageFeedback';
 import { useEffect } from 'react';
 import { useHarmonyStore } from '../../store/useHarmonyStore';
 import { hasAnyBlockingModal } from '../../store/storeHelpers';
+import { altHeldFromSignal, reconcileAltHeld, type AltSignal } from './altPickState';
 
 export function isTextEditingTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
@@ -29,7 +30,16 @@ export function useStageHeldKeys({ gesture, feedback }: Inputs) {
 
   // Hold Space to pan, Hold R to rotate canvas
   useEffect(() => {
+    // Alt state is repaired by every signal that proves it, not only by its
+    // own keydown/keyup: that keyup is lost on Alt+Tab, focus changes and
+    // pointer capture, which left the temporary eyedropper stuck on.
+    const applyAlt = (signal: AltSignal) => {
+      const proven = altHeldFromSignal(signal);
+      if (proven === null) return;
+      reconcileAltHeld(!proven, signal, setAltHeld, () => setEyedropperPreviewHex(null));
+    };
     const onKeyDown = (e: KeyboardEvent) => {
+      applyAlt({ type: 'keydown', key: e.key, altKey: e.altKey });
       if (e.target instanceof Element && e.target.closest('.wheel-dialog')) return;
       if (hasAnyBlockingModal(useHarmonyStore.getState())) return;
       if (isTextEditingTarget(e.target)) return;
@@ -41,11 +51,10 @@ export function useStageHeldKeys({ gesture, feedback }: Inputs) {
         setRHeld(true);
       } else if (e.key.toLowerCase() === 'd' && !e.ctrlKey && !e.metaKey && !e.altKey) {
         setDHeld(true);
-      } else if (e.key === 'Alt') {
-        setAltHeld(true);
       }
     };
     const onKeyUp = (e: KeyboardEvent) => {
+      applyAlt({ type: 'keyup', key: e.key, altKey: e.altKey });
       if (e.code === 'Space') {
         setSpaceHeld(false);
         setIsPanning(false);
@@ -54,27 +63,32 @@ export function useStageHeldKeys({ gesture, feedback }: Inputs) {
         setIsRotating(false);
       } else if (e.key.toLowerCase() === 'd') {
         setDHeld(false);
-      } else if (e.key === 'Alt') {
-        setAltHeld(false);
-        setEyedropperPreviewHex(null);
       }
     };
-    const onBlur = () => {
+    const releaseAll = (signal: AltSignal) => {
       setSpaceHeld(false);
       setIsPanning(false);
       setRHeld(false);
       setIsRotating(false);
       setDHeld(false);
-      setAltHeld(false);
-      setEyedropperPreviewHex(null);
+      applyAlt(signal);
     };
+    const onBlur = () => releaseAll({ type: 'blur' });
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') releaseAll({ type: 'hidden' });
+    };
+    const onPageHide = () => releaseAll({ type: 'pagehide' });
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
     window.addEventListener('blur', onBlur);
+    window.addEventListener('pagehide', onPageHide);
+    document.addEventListener('visibilitychange', onVisibility);
     return () => {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', onBlur);
+      window.removeEventListener('pagehide', onPageHide);
+      document.removeEventListener('visibilitychange', onVisibility);
     };
   }, []);
 }

@@ -9,6 +9,7 @@ import { useLayoutStore } from './store/panelLayout';
 import { useHarmonyStore } from './store/useHarmonyStore';
 import { hasAnyBlockingModal } from './store/storeHelpers';
 import { matchesShortcutCombo } from './utils/shortcuts';
+import { ZOOM_IN_FACTOR, ZOOM_OUT_FACTOR, numberKeyZoomFactor } from './utils/zoom';
 import { isHistoryShortcut, isTextEditingTarget, decodeAudioBufferTrack } from './utils/appUtils';
 import { saveProject } from './utils/projectSave';
 import { type WheelOrigin } from './components/ToolWheel';
@@ -32,6 +33,12 @@ export function useEditorKeyboard(pointer: React.RefObject<{x:number;y:number}>,
         return;
       }
 
+      // Remappable zoom (Atalhos > Zoom e navegação), checked before the fixed
+      // Ctrl block so any combo works. Defaults Ctrl+= / Ctrl+-; wheel untouched.
+      const zoomFactor = matchesShortcutCombo(e, s.customShortcuts.zoom_in) ? ZOOM_IN_FACTOR
+        : matchesShortcutCombo(e, s.customShortcuts.zoom_out) ? ZOOM_OUT_FACTOR
+        : numberKeyZoomFactor(e);
+      if (zoomFactor) { e.preventDefault(); s.setZoom(s.zoom * zoomFactor); return; }
       if (e.ctrlKey || e.metaKey) {
         const k = e.key.toLowerCase();
         let handledCtrl = true;
@@ -124,12 +131,6 @@ export function useEditorKeyboard(pointer: React.RefObject<{x:number;y:number}>,
           if (insideRef || refHovered) return;
           e.preventDefault();
           try { await pasteLayer(); } catch { window.alert('Não foi possível colar a imagem.'); }
-        } else if (k === '=' || k === '+') {
-          e.preventDefault();
-          s.setZoom(s.zoom * 1.15);
-        } else if (k === '-') {
-          e.preventDefault();
-          s.setZoom(s.zoom * 0.85);
         } else if (k === '0') {
           e.preventDefault();
           s.resetView();

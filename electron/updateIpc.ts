@@ -24,8 +24,14 @@ export function registerUpdateIpc(windows: UpdateWindows, resumeMarker: string) 
   let updateVersion: string | undefined;
   let resume: { version: string; file: string } | undefined;
 
+  // Editor poll, launcher poll and the manual refresh button can all ask at
+  // once; share one in-flight network check instead of running duplicates.
+  let pendingCheck: Promise<UpdateCheckResult> | null = null;
   ipcMain.handle('updater:check', async (event) => {
-    const res = await checkForUpdates();
+    if (!pendingCheck) {
+      pendingCheck = checkForUpdates().finally(() => { pendingCheck = null; });
+    }
+    const res = await pendingCheck;
     lastUpdateCheck = res;
     const mainWindow = windows.editor();
     if (mainWindow && !mainWindow.isDestroyed()) {

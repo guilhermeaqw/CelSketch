@@ -4,6 +4,7 @@ import { names, panels, useLayoutStore } from '../store/panelLayout';
 import { SHORTCUT_DEFINITIONS, formatShortcutLabel, type ShortcutActionId } from '../utils/shortcuts';
 
 import { registeredCommand } from './useCommandShortcuts';
+import { ZOOM_IN_FACTOR, ZOOM_OUT_FACTOR } from '../utils/zoom';
 import { useCommandKeys } from './commandKeys';
 type Action = {id:string; label:string; shortcut?:string; run:()=>void; action?:ShortcutActionId};
 export type SearchProps = {wheel:()=>void; focus:()=>void; blocked:boolean; prepare:()=>void};
@@ -34,6 +35,7 @@ export function editorCommands({wheel,focus}:SearchProps):Command[]{
     tool_ellipse:()=>s.setTool('ellipse'),tool_text:()=>s.setTool('text'),
     tool_eyedropper:()=>s.setTool('eyedropper'),tool_hand:()=>s.setTool('hand'),
     tool_zoom:()=>s.setTool('zoom'),tool_wheel:wheel,drawing_focus:focus,
+    zoom_in:()=>s.setZoom(s.zoom*ZOOM_IN_FACTOR),zoom_out:()=>s.setZoom(s.zoom*ZOOM_OUT_FACTOR),
     mixer_sample:captureMixerSample,brush_size_dec:()=>resize(-1),brush_size_inc:()=>resize(1),
     swap_colors:s.swapColors,crop_mode:()=>s.setCropMode(!s.cropMode),
     reset_view:s.resetView,flip_x:s.toggleFlipX,toggle_play:s.togglePlay,
@@ -68,7 +70,7 @@ export function editorCommands({wheel,focus}:SearchProps):Command[]{
   for(const {id,label,category} of SHORTCUT_DEFINITIONS){
     commands.push({id,action:id,label,category,run:shortcuts[id],shortcut:formatShortcutLabel(s.customShortcuts[id])});
   }
-  const animation='Animação & Visualização';
+  const animation='Animação e visualização';
   add(animation,'next',undefined,'.');
   add(animation,'previous',undefined,',');
   add(animation,'duplicate',undefined,'F6');

@@ -6,26 +6,43 @@ import { useHarmonyStore } from '../store/useHarmonyStore';
 import { saveOpenScenes } from '../utils/projectSave';
 import './UpdateOffer.css';
 
-export function useUpdatePoll(enabled:boolean, check:()=>void) {
+// Launcher keeps the eager defaults (it is open briefly and its whole job is
+// updating). The editor passes a long interval: the 2026-12-19 log showed 142
+// checks in one session (median gap 223 s, 44 right after window focus), each
+// a ~0.8 s network round trip in the main process, for a result that almost
+// never changes mid-session. Focus/online only re-check once the interval has
+// elapsed, hidden windows never check, and the check itself is deferred to
+// idle time so it cannot land in the middle of a stroke's frame budget.
+export function useUpdatePoll(enabled:boolean, check:()=>void, intervalMs = 5 * 60000, minGapMs = 60000) {
   const latest = useRef(check);
   latest.current = check;
   useEffect(() => {
     if (!enabled) return;
     let last = Date.now();
+    let idleId: number | undefined;
+    let timeoutId: number | undefined;
+    const run = () => { idleId = undefined; timeoutId = undefined; latest.current(); };
     const poll = () => {
-      if (Date.now() - last < 60000 || !navigator.onLine) return;
+      if (Date.now() - last < minGapMs || !navigator.onLine || document.hidden) return;
       last = Date.now();
-      latest.current();
+      if (idleId !== undefined || timeoutId !== undefined) return;
+      if (typeof window.requestIdleCallback === 'function') {
+        idleId = window.requestIdleCallback(run, { timeout: 2000 });
+      } else {
+        timeoutId = window.setTimeout(run, 0);
+      }
     };
-    const timer = window.setInterval(poll, 5 * 60000);
+    const timer = window.setInterval(poll, intervalMs);
     window.addEventListener('focus', poll);
     window.addEventListener('online', poll);
     return () => {
       clearInterval(timer);
+      if (idleId !== undefined) window.cancelIdleCallback?.(idleId);
+      if (timeoutId !== undefined) window.clearTimeout(timeoutId);
       window.removeEventListener('focus', poll);
       window.removeEventListener('online', poll);
     };
-  }, [enabled]);
+  }, [enabled, intervalMs, minGapMs]);
 }
 
 export function UpdateOffer({version, accept, later, discard, error='', busy=false}:{
@@ -97,7 +114,8 @@ export function EditorUpdateOffer() {
     }).catch(()=>{});
     return ()=>{active=false;off?.()};
   },[]);
-  useUpdatePoll(!busy,()=>{void window.harmonyAPI?.checkForUpdates?.().catch(()=>{})});
+  // Editor: check on open (above), then at most every 15 min, focus included.
+  useUpdatePoll(!busy,()=>{void window.harmonyAPI?.checkForUpdates?.().catch(()=>{})}, 15 * 60000, 15 * 60000);
   const dirty = useHarmonyStore(s=>s.isDirty || s.openScenes.some(scene=>scene.id!==s.activeSceneId && scene.isDirty));
   const [discarding,setDiscarding] = useState(false);
   const [discardVersion,setDiscardVersion] = useState<string|null>(null);

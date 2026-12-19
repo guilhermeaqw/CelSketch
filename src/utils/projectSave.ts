@@ -235,7 +235,10 @@ async function writeScene(mode: SaveMode): Promise<SaveResult> {
   latest.markSceneSaved(activeSceneId, name, path, unchanged);
   if (unchanged) await discardSceneRecovery(activeSceneId).catch(console.warn);
   const recentPaths = mode === 'save' || mode === 'saveAs' ? saveRecentPath(path) : undefined;
-  if (useHarmonyStore.getState().activeSceneId === activeSceneId) {
+  // Autosave runs on a timer while drawing: rendering the thumbnail and the
+  // animated preview there costs a full frame render plus encodes. Manual
+  // saves and closing refresh them, so the welcome screen stays current.
+  if (mode !== 'auto' && useHarmonyStore.getState().activeSceneId === activeSceneId) {
     const thumbnail = saveProjectThumbnail(path);
     if (mode === 'close') await thumbnail;
   }

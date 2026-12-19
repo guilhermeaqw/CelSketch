@@ -1,5 +1,75 @@
-import { Point } from '../types/harmony';
+import type { Point } from '../types/harmony';
 import { MAX_SEGMENT_DABS } from './brushGeometry';
+
+/**
+ * Espaçamento de dab estilo MyPaint: dabs mais espaçados (menos drawImage
+ * por traço) com compensação de alpha por dab para manter a densidade de
+ * tinta. A compensação é o opaque_linearize do MyPaint: se N dabs de alpha
+ * `a` compõem 1-(1-a)^N, espaçar por um fator f reduz N por f, então
+ * alpha_novo = 1-(1-a)^f recompõe a mesma cobertura média ao longo do traço.
+ * O fator é por preset: presets macios/de baixa alpha aceitam 1,4x; a trama
+ * (textura de hachura) aceita pouco; o binary (pixel art, alpha 1, sem
+ * compensação possível) não espaça para não pontilhar linhas de 1-2px.
+ * O multiplicador eco (1,55x) continua por cima, sem compensação própria,
+ * preservando o visual eco atual em relação ao novo espaçamento.
+ */
+export const DAB_SPACING_FACTOR: Record<string, number> = {
+  csp_line: 1.4,
+  sai_airbrush: 1.4,
+  sai_water: 1.4,
+  sai_brush: 1.4,
+  sai_marker: 1.4,
+  sketch_graphite: 1.4,
+  sai_pencil: 1.4,
+  node_mina: 1.35,
+  node_trama: 1.15,
+  sai_binary: 1
+};
+
+export function dabSpacingFactor(preset: string): number {
+  return DAB_SPACING_FACTOR[preset] ?? 1.4;
+}
+
+/** Espaçamento histórico (antes do fator), por preset. */
+export function baseDabSpacing(preset: string, size: number, ecoMult: number): number {
+  switch (preset) {
+    case 'node_trama': return Math.max(3, size * .19);
+    case 'node_mina': return Math.max(.7, size * .085);
+    case 'csp_line': return Math.max(1.1, size * 0.11) * ecoMult;
+    case 'sai_airbrush': return Math.max(1.6, size * 0.16) * ecoMult;
+    case 'sai_water': return Math.max(1.2, size * 0.11) * ecoMult;
+    case 'sai_brush': return Math.max(1.0, size * 0.10) * ecoMult;
+    case 'sai_marker': return Math.max(0.9, size * 0.07) * ecoMult;
+    case 'sai_binary': return Math.max(0.75, Math.min(1.5, Math.round(size) * 0.22));
+    case 'sketch_graphite': return Math.max(0.9, size * 0.11) * ecoMult;
+    case 'sai_pencil': return Math.max(0.85, size * 0.095) * ecoMult;
+    default: return Math.max(1.2, size * 0.14) * ecoMult;
+  }
+}
+
+export function dabSpacingFor(preset: string, size: number, ecoMult: number): number {
+  return baseDabSpacing(preset, size, ecoMult) * dabSpacingFactor(preset);
+}
+
+/** opaque_linearize: alpha por dab que preserva a densidade ao espaçar. */
+export function compensateDabAlpha(alpha: number, factor: number): number {
+  if (!Number.isFinite(alpha)) return alpha;
+  const a = Math.max(0, Math.min(1, alpha));
+  if (!(factor > 1) || a === 0 || a === 1) return a;
+  return 1 - Math.pow(1 - a, factor);
+}
+
+/**
+ * Quantiza a pressão em 64 degraus. Os caches de carimbo (brushTips/
+ * brushSurfaces) são chaveados por tipo:cor, sem raio, então quem ganha é o
+ * cache de raio por pressão e a estabilidade do alpha entre dabs vizinhos;
+ * o erro máximo é 1/128 de pressão, subpixel no raio.
+ */
+export function quantizePressure(pressure: number, steps = 64): number {
+  if (!Number.isFinite(pressure)) return pressure;
+  const p = Math.max(0, Math.min(1, pressure));
+  return Math.round(p * steps) / steps;
+}
 
 /**
  * Returns true if this stroke can be rendered in O(1) incremental segments onto a live stroke canvas

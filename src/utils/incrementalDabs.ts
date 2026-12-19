@@ -4,32 +4,7 @@ import { Stroke } from '../types/harmony';
 import { getBinaryCircleStamp, getProceduralTip, hash2d, trimEndpointHooks } from './brushGeometry';
 import { getTintedSutTip } from './brushSurfaces';
 import { globalEcoMode } from './renderQuality';
-import { type LiveDabState, stepDabsIncremental } from './dabSpacing';
-
-function getIncrementalDabSpacing(preset: string, size: number, ecoMult: number): number {
-  switch (preset) {
-    case 'node_trama':return Math.max(3,size*.19);
-    case 'node_mina':return Math.max(.7,size*.085);
-    case 'csp_line':
-      return Math.max(1.1, size * 0.11) * ecoMult;
-    case 'sai_airbrush':
-      return Math.max(1.6, size * 0.16) * ecoMult;
-    case 'sai_water':
-      return Math.max(1.2, size * 0.11) * ecoMult;
-    case 'sai_brush':
-      return Math.max(1.0, size * 0.10) * ecoMult;
-    case 'sai_marker':
-      return Math.max(0.9, size * 0.07) * ecoMult;
-    case 'sai_binary':
-      return Math.max(0.75, Math.min(1.5, Math.round(size) * 0.22));
-    case 'sketch_graphite':
-      return Math.max(0.9, size * 0.11) * ecoMult;
-    case 'sai_pencil':
-      return Math.max(0.85, size * 0.095) * ecoMult;
-    default:
-      return Math.max(1.2, size * 0.14) * ecoMult;
-  }
-}
+import { compensateDabAlpha, dabSpacingFactor, dabSpacingFor, quantizePressure, type LiveDabState, stepDabsIncremental } from './dabSpacing';
 
 /**
  * Shared dab-stamping routine used identically by BOTH live incremental drawing AND final committed renderStroke!
@@ -47,7 +22,8 @@ export function renderIncrementalDabsWithState(
   const preset = stroke.preset || 'sai_pen';
   const minRatio = stroke.minSizeRatio ?? 0.05;
   const ecoMult = globalEcoMode ? 1.55 : 1;
-  const spacing = getIncrementalDabSpacing(preset, stroke.size, ecoMult);
+  const spacing = dabSpacingFor(preset, stroke.size, ecoMult);
+  const alphaFactor = dabSpacingFactor(preset);
   const srcPts = finalize ? trimEndpointHooks(stroke.points) : stroke.points;
 
   // Compare the mapped pressure, since a brush program may vary by position or time.
@@ -55,7 +31,7 @@ export function renderIncrementalDabsWithState(
   let lastRadius = 0;
   const calcDabRadius = (pressure: number) => {
     if (minRatio >= 0.99) return Math.max(0.4, stroke.size / 2);
-    const p = Math.max(0.02, Math.min(1, pressure));
+    const p = Math.max(0.02, quantizePressure(pressure));
     if (p === lastPressure) return lastRadius;
     const width = stroke.size * (minRatio + (1 - minRatio) * Math.pow(p, 1.25));
     lastPressure = p;
@@ -80,14 +56,14 @@ export function renderIncrementalDabsWithState(
         ctx.rotate(hash2d(pt.index,7.13)*Math.PI);
         ctx.translate(0,r*(shape-.7)*.48);
         ctx.scale(1.16,.5+.42*shape);
-        ctx.globalAlpha=baseOpacity*amount;
+        ctx.globalAlpha=compensateDabAlpha(baseOpacity*amount,alphaFactor);
         ctx.drawImage(tip,-r,-r,r*2,r*2);
       }else{
         // A tapered dry nib, tilted across the direction of travel.
         ctx.rotate(pt.angle+.72+.88*shape);
         const width=Math.max(.48,stroke.size*.024)*(.68+shape*.65);
         const w=Math.max(width,minWidth);
-        ctx.globalAlpha=baseOpacity*amount*(width/w);
+        ctx.globalAlpha=compensateDabAlpha(baseOpacity*amount,alphaFactor)*(width/w);
         ctx.fillStyle=tipColor;
         ctx.beginPath();ctx.moveTo(-r,0);
         ctx.quadraticCurveTo(-r*.14,-w*1.8,r,0);
@@ -99,13 +75,13 @@ export function renderIncrementalDabsWithState(
   } else if (preset === 'csp_line') {
     const tip = getTintedSutTip('line', tipColor);
     if (!tip) return;
-    ctx.globalAlpha = isScratchAlphaOne ? 1 : baseOpacity;
+    ctx.globalAlpha = isScratchAlphaOne ? 1 : compensateDabAlpha(baseOpacity, alphaFactor);
     stepDabsIncremental(
       srcPts,
       spacing,
       state,
       (pt) => {
-        if(stroke.pressureMapping) ctx.globalAlpha=(isScratchAlphaOne?1:baseOpacity)*inkPressure(stroke,pt.pressure,1,pt);
+        if(stroke.pressureMapping) ctx.globalAlpha=compensateDabAlpha((isScratchAlphaOne?1:baseOpacity)*inkPressure(stroke,pt.pressure,1,pt),alphaFactor);
         const p = minRatio >= 0.99 ? 1 : Math.max(0.02, Math.min(1, sizePressure(stroke,pt.pressure,pt)));
         const diam =
           minRatio >= 0.99
@@ -140,7 +116,7 @@ export function renderIncrementalDabsWithState(
       (pt) => {
         const p = minRatio >= 0.99 ? 1 : Math.max(0.04, Math.min(1, sizePressure(stroke,pt.pressure,pt)));
         const r = Math.max(2.2, calcDabRadius(p) * 1.48);
-        const alpha = Math.min(1, baseOpacity * 0.085 * inkPressure(stroke,pt.pressure,(0.35 + 0.65 * p),pt));
+        const alpha = Math.round(Math.min(1, compensateDabAlpha(baseOpacity * 0.085 * inkPressure(stroke,pt.pressure,(0.35 + 0.65 * p),pt), alphaFactor)) * 255) / 255;
         if (alpha !== lastAlpha) {
           ctx.globalAlpha = alpha;
           lastAlpha = alpha;
@@ -162,7 +138,7 @@ export function renderIncrementalDabsWithState(
         ctx.save();
         ctx.translate(pt.x, pt.y);
         ctx.rotate(rot);
-        ctx.globalAlpha = Math.min(0.85, baseOpacity * 0.13 * inkPressure(stroke,pt.pressure,(0.35 + 0.65 * p),pt));
+        ctx.globalAlpha = Math.min(0.85, compensateDabAlpha(baseOpacity * 0.13 * inkPressure(stroke,pt.pressure,(0.35 + 0.65 * p),pt), alphaFactor));
         ctx.drawImage(tip, -r, -r, r * 2, r * 2);
         ctx.restore();
       },
@@ -180,7 +156,7 @@ export function renderIncrementalDabsWithState(
         ctx.save();
         ctx.translate(pt.x, pt.y);
         ctx.rotate(pt.angle);
-        ctx.globalAlpha = Math.min(1, baseOpacity * inkPressure(stroke,pt.pressure,(0.24 + 0.55 * p),pt));
+        ctx.globalAlpha = Math.min(1, compensateDabAlpha(baseOpacity * inkPressure(stroke,pt.pressure,(0.24 + 0.55 * p),pt), alphaFactor));
         ctx.drawImage(tip, -r, -r, r * 2, r * 2);
         ctx.restore();
       },
@@ -188,13 +164,13 @@ export function renderIncrementalDabsWithState(
     );
   } else if (preset === 'sai_marker') {
     ctx.fillStyle = tipColor;
-    ctx.globalAlpha = Math.min(1, baseOpacity * 0.32);
+    ctx.globalAlpha = Math.min(1, compensateDabAlpha(baseOpacity * 0.32, alphaFactor));
     stepDabsIncremental(
       srcPts,
       spacing,
       state,
       (pt) => {
-        if(stroke.pressureMapping) ctx.globalAlpha=baseOpacity*.32*inkPressure(stroke,pt.pressure,1,pt);
+        if(stroke.pressureMapping) ctx.globalAlpha=compensateDabAlpha(baseOpacity*.32*inkPressure(stroke,pt.pressure,1,pt),alphaFactor);
         const p = minRatio >= 0.99 ? 1 : Math.max(0.2, Math.min(1, sizePressure(stroke,pt.pressure,pt)));
         const r = Math.max(1.5, calcDabRadius(p));
         ctx.save();
@@ -242,7 +218,7 @@ export function renderIncrementalDabsWithState(
         ctx.save();
         ctx.translate(pt.x, pt.y);
         ctx.rotate(rot);
-        ctx.globalAlpha = Math.min(1, baseOpacity * inkPressure(stroke,pt.pressure,(isGraphite ? 0.2 + 0.65 * p : 0.24 + 0.66 * p),pt));
+        ctx.globalAlpha = Math.min(1, compensateDabAlpha(baseOpacity * inkPressure(stroke,pt.pressure,(isGraphite ? 0.2 + 0.65 * p : 0.24 + 0.66 * p),pt), alphaFactor));
         ctx.drawImage(tip, -r, -r, r * 2, r * 2);
         ctx.restore();
       },

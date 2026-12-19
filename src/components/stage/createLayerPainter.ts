@@ -25,6 +25,7 @@ import {
   getInterpolatedLayerTransform
 } from '../../utils/canvasRenderer';
 import { traceSelectionPath } from '../../utils/selectionUtils';
+import { invalidateRibbonAppend, paintRibbonAppend } from '../../utils/ribbonAppend';
 export function createLayerPainter(
   { scene, bucket, gesture, transformState, surfaces, selection }: Inputs,
   {
@@ -244,8 +245,18 @@ export function createLayerPainter(
           }
         }
         sourceCanvas = layerBuffer;
+      } else if (!view && !snapshot && symmetryMode === 'none' && !shiftLineAxisRef.current &&
+          paintRibbonAppend(lctx, effectiveDraft, () => strokes.length ? base() : null,
+            `${baseCacheKey}:${strokes.length}:${imageTick}`)) {
+        // Append-only ribbon: only the new segment was repainted/recomposited.
+        invalidateDraft(layerBuffer);
+        liveStrokeIdRef.current = null;
+        liveStrokeRenderedCountRef.current = 0;
+        sourceCanvas = layerBuffer;
       } else {
-        // Exact 100% WYSIWYG rendering via renderStroke for G-Pen, InkPen, Eraser, Sketch.sut, Opacity Pen, Blur/Smudge, Shapes!
+        // Exact 100% WYSIWYG rendering via renderStroke for Sketch.sut, Opacity Pen, Blur/Smudge, Shapes,
+        // plus ribbon strokes under symmetry, viewport transforms or selection clips!
+        invalidateRibbonAppend(layerBuffer);
         liveStrokeIdRef.current = null;
         liveStrokeRenderedCountRef.current = 0;
         // With one cache slot, another layer can evict the active cel between samples.

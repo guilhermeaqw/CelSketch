@@ -10,6 +10,7 @@ import type { useStageTransform } from './useStageTransform';
 import type { useStageSelection } from './useStageSelection';
 import type { useStageSampling } from './useStageSampling';
 import type { createToolDrag } from './createToolDrag';
+import { reconcileAltHeld } from './altPickState';
 import React from 'react';
 type Inputs = {
   gesture: ReturnType<typeof useStrokeSession>;
@@ -50,6 +51,7 @@ export function usePointerMotion({
     rHeld,
     drawingRef,
     altHeld,
+    setAltHeld,
     encloseActiveRef,
     isRotating,
     isPanning,
@@ -85,6 +87,16 @@ export function usePointerMotion({
 
   const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (activePointer.current !== null && !ownsPointer(activePointer.current, e)) return;
+    // The event modifier is ground truth. If the Alt keyup was lost, this
+    // move ends the temporary pick instead of sampling with stale state;
+    // if the keydown was lost, it starts it. Use the proven value now,
+    // without waiting for the state update to render.
+    const effectiveAlt =
+      e.altKey === altHeld
+        ? altHeld
+        : reconcileAltHeld(altHeld, { type: 'pointer', altKey: e.altKey }, setAltHeld, () =>
+            setEyedropperPreviewHex(null)
+          );
     if (activeTool === 'paint' && bucketProbe === null) {
       if (e.buttons === 0 && !e.altKey && !spaceHeld && !rHeld && !isPlaying) {
         const pt = screenToCanvas(e.clientX, e.clientY);
@@ -135,7 +147,7 @@ export function usePointerMotion({
       activeTool === 'magicwand' ||
       activeTool === 'zoom';
     const eyedropperHover =
-      !transformActive && !cropMode && ((altHeld && !isAltBlockedTool) || activeTool === 'eyedropper');
+      !transformActive && !cropMode && ((effectiveAlt && !isAltBlockedTool) || activeTool === 'eyedropper');
     if (
       !isDrawing &&
       !gesture.draftStrokeRef.current &&

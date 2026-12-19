@@ -25,7 +25,7 @@ class CanvasRow {
 const modules = {'./webglFilters': {applyHslWebGL:()=>false, applyLevelsWebGL:()=>false}};
 function load(name) {
   if (modules[name]) return modules[name];
-  const code = ts.transpileModule(source('utils/'+name+'.ts'), {
+  const code = ts.transpileModule(source('utils/'+name.replace(/\.ts$/,'')+'.ts'), {
     compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}
   }).outputText;
   const api = modules[name] = {};

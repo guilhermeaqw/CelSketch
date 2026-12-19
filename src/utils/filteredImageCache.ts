@@ -1,8 +1,13 @@
 import type { DrawingLayer } from '../types/harmony';
 import { applyHslToCanvas, HsvAdjustment } from './hsvUtils';
 import { applyLevelsToCanvas, LevelsAdjustment } from './levelsUtils';
+// Namespace + optional calls: harnesses de teste carregam este cache isolado,
+// sem o governador; no app ele sempre existe e impõe a fatia do perfil.
+import * as gov from './memoryGovernor';
 
 const MAX_BYTES = 256 * 1024 * 1024;
+// Fatia do governador: 96 MiB no eco, 256 MiB (histórico) no normal/alto.
+const capBytes = () => gov?.memorySliceBytes?.('filtered') ?? MAX_BYTES;
 const entries = new Map<string, { id: number; canvas: HTMLCanvasElement; bytes: number }>();
 let usedBytes = 0;
 
@@ -28,6 +33,21 @@ function release(key: string) {
     pending.delete(entry.id);
   }
 }
+
+// Despejo por pressão global: LRU primeiro, sempre mantendo a entrada mais
+// recente (é a que o chamador atual vai desenhar). Só cache derivado.
+function evictFiltered(bytesToFree: number) {
+  let freed = 0;
+  while (freed < bytesToFree && entries.size > 1) {
+    const oldest = entries.keys().next().value!;
+    freed += entries.get(oldest)!.bytes;
+    release(oldest);
+  }
+  return freed;
+}
+gov?.registerGovernedCache?.({
+  id: 'filtered', priority: 20, estimateBytes: () => usedBytes, evict: evictFiltered
+});
 
 // Batch changes and read the latest document only at idle, outside the paint loop.
 const pending = new Map<number, HTMLImageElement>();
@@ -114,12 +134,14 @@ export function getFilteredImage(
   }
 
   const bytes = out.width * out.height * 4;
-  if (!bytes || bytes > MAX_BYTES) return out;
-  while (entries.size >= 64 || usedBytes + bytes > MAX_BYTES) {
+  const maxBytes = capBytes();
+  if (!bytes || bytes > maxBytes) return out;
+  while (entries.size >= 64 || usedBytes + bytes > maxBytes) {
     release(entries.keys().next().value!);
   }
   entries.set(key, { id, canvas: out, bytes });
   usedBytes += bytes;
+  gov?.enforceMemoryBudget?.();
   checkVariants(id, img);
   return out;
 }

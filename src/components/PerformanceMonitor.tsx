@@ -3,7 +3,7 @@ import { readBackdropTiles } from './canvas/tileBackdrop';
 import { useHarmonyStore } from '../store/useHarmonyStore';
 import { observeStage } from '../utils/stageMeter';
 import { useEffect, useRef, useState } from 'react';
-import { X } from 'lucide-react';
+import { FolderOpen, GripHorizontal, TriangleAlert, X } from 'lucide-react';
 import './PerformanceMonitor.css';
 
 type Sample = { scene:string; pauses:number; available?:number; totalRam?:number; hot?:ReturnType<ReturnType<typeof observeStage>["take"]>[number]; block:number; fps:number; gap:number; cpu:number|null; gpu:number|null; ram:number|null; accelerated?:boolean };
@@ -114,6 +114,9 @@ function Monitor({ close }: { close:()=>void }) {
   const slowest=Math.max(0,...samples.map(s=>s.gap));
   const peak=samples.reduce<Sample['hot']>((best,s)=>s.hot && s.hot.peak>=(best?.peak??0)?s.hot:best,undefined);
   const memoryPeak=Math.max(0,...samples.map(s=>s.ram??0));
+  const levels=(['fps','gap','cpu','gpu','ram'] as const).map(key=>level(key,sample));
+  const overall=!sample?undefined:levels.includes('ruim')?'ruim':levels.includes('médio')?'médio':'bom';
+  const overallLabel=!sample?'Coletando…':overall==='ruim'?'Travando':overall==='médio'?'Alerta':'OK';
   return <aside className="perf-monitor" aria-label="Monitor de desempenho" ref={panel}>
     <header onPointerDown={e=>{
       if (e.button || (e.target as Element).closest('button')) return;
@@ -125,15 +128,25 @@ function Monitor({ close }: { close:()=>void }) {
       if (!p || !d || !e.currentTarget.hasPointerCapture(e.pointerId)) return;
       p.style.left = Math.max(0,Math.min(innerWidth-p.offsetWidth,e.clientX-d.x))+'px';
       p.style.top = Math.max(0,Math.min(innerHeight-p.offsetHeight,e.clientY-d.y))+'px';
-    }}>Monitor de desempenho<button aria-label="Fechar monitor" onClick={close}><X size={14}/></button></header>
+    }}><span className="perf-title" title="Arraste para mover o monitor"><GripHorizontal size={14} aria-hidden="true"/>Monitor de desempenho</span>
+      <span className="perf-status" data-level={overall} title="Estado geral a partir dos indicadores abaixo"><i aria-hidden="true"/>{overallLabel}</span>
+      <button className="perf-close" aria-label="Fechar monitor" title="Fechar monitor" onClick={close}><X size={14}/></button></header>
     <small className="perf-scene">{sample?.scene ?? 'Coletando dados…'}</small>
     {(['fps','gap','cpu','gpu','ram'] as const).map((key,i)=>{
       const label = ['FPS da interface','Maior intervalo','CPU do app','GPU do app','RAM do editor'][i];
       const unit = ['',' ms','%','%',' MiB'][i];
+      const help = [
+        'Quadros por segundo da interface. 55 ou mais: bom · 30 a 54: médio · abaixo de 30: ruim',
+        'Maior espera entre quadros no último segundo. Até 20 ms: bom · 21 a 50 ms: médio · acima de 50 ms: ruim',
+        'Uso do processador pelo app. Abaixo de 70%: bom · 70 a 89%: médio · 90% ou mais: ruim',
+        'Motor mais ocupado do processo gráfico no Windows. Abaixo de 70%: bom · 70 a 89%: médio · 90% ou mais: ruim',
+        'Memória do editor em relação à RAM total. Abaixo de 20%: bom · 20 a 39%: médio · 40% ou mais: ruim'
+      ][i];
       const max = key==='gpu'||key==='cpu'?100:Math.max(1,...samples.map(s=>s[key]??0));
       const value = sample?.[key];
-      return <div key={key} title={key==='gpu'?'Motor mais ocupado do processo gráfico no Windows':label}>
-        {label}
+      const state = level(key,sample);
+      return <div className="perf-row" data-metric={key} key={key} title={help}>
+        <span className="perf-label"><i data-level={state} aria-hidden="true"/>{label}</span>
         <svg width="118" height="28" viewBox="0 0 118 28" aria-hidden="true">
           {samples.map((s,j)=>{
             const prev = samples[j-1]?.[key], v = s[key];
@@ -141,11 +154,13 @@ function Monitor({ close }: { close:()=>void }) {
             const x = 118-2*(samples.length-1-j);
             return <line data-level={level(key,s)} key={j} x1={x-2} x2={x} y1={26-24*prev/max} y2={26-24*v/max}/>;
           })}
+          {value!=null && <circle className="perf-now" data-level={state} cx="116" cy={26-24*value/max} r="2.2"/>}
         </svg>
-        <output data-level={level(key,sample)} title={level(key,sample)}>{value==null?'—':Math.round(value)+unit}</output>
+        <output data-level={state} aria-label={label+': '+(value==null?'sem leitura':Math.round(value)+unit)+(state?', '+state:'')}>{value==null?'—':Math.round(value)+unit}</output>
       </div>;
     })}
-    {sample && <section className="perf-summary" aria-label="Diagnóstico recente">
+    {sample && <section className="perf-summary" aria-labelledby="perf-summary-title">
+      <h2 id="perf-summary-title">Diagnóstico recente</h2>
       <small role="status">{sample.accelerated==null?'Aceleração sem leitura':sample.accelerated?'Canvas acelerado':'Canvas por software'} · {samples.length} de 60 amostras</small>
       <small title="Intervalos de pelo menos 50 ms entre quadros da interface. A janela oculta não entra na medição.">
         Pausas ≥ 50 ms <b data-level={stalls?'médio':'bom'}>{stalls}</b> · Maior intervalo <b data-level={slowest>=50?'ruim':slowest>20?'médio':'bom'}>{slowest} ms</b>
@@ -164,14 +179,14 @@ function Monitor({ close }: { close:()=>void }) {
         {sample.available!=null && <> · RAM livre <b>{(sample.available/1024).toFixed(1).replace('.',',')} GiB</b></>}
       </small>
       {(sample.block>=50 || sample.gpu==null || (sample.gpu??0)>=95 || (sample.cpu??0)>=90) &&
-        <small data-level="médio">{sample.block>=50?'Interface ocupada por '+sample.block+' ms':
+        <small className="perf-alert" data-level="médio"><TriangleAlert size={13} aria-hidden="true"/>{sample.block>=50?'Interface ocupada por '+sample.block+' ms':
           (sample.cpu??0)>=90?'CPU com carga alta':sample.gpu==null?'GPU sem leitura disponível':'GPU com carga alta'}</small>}
     </section>}
     <button className="open-logs" onClick={async()=>{
       try { setLogError(!await window.harmonyAPI?.openLogs?.()); }
       catch { setLogError(true); }
-    }}>Abrir logs</button>
-    {logError && <small role="alert">Não foi possível abrir os registros.</small>}
+    }} title="Abrir a pasta de registros do CelSketch"><FolderOpen size={14} aria-hidden="true"/>Abrir logs</button>
+    {logError && <small className="perf-error" data-level="ruim" role="alert"><TriangleAlert size={13} aria-hidden="true"/>Não foi possível abrir os registros. Tente de novo.</small>}
   </aside>;
 }
 

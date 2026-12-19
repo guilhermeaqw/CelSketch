@@ -44,8 +44,17 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
 window.addEventListener('error',()=>window.harmonyAPI?.logEvent?.('renderer:error',0));
 window.addEventListener('unhandledrejection',()=>window.harmonyAPI?.logEvent?.('renderer:rejection',0));
 if(PerformanceObserver.supportedEntryTypes.includes('longtask')){
+  // Log every long task (not just the batch's worst) with its context, so the
+  // registro can tell drawing stalls from alt-tab repaint and hidden-window
+  // work: the 2026-12-19 logs could not separate those three.
   new PerformanceObserver(list=>{
-    const worst=Math.max(...list.getEntries().map(t=>t.duration));
-    if(worst>=100)window.harmonyAPI?.logEvent?.('renderer:longTask',worst);
+    for(const entry of list.getEntries()){
+      if(entry.duration<100)continue;
+      const drawing=(window as Window&{__celsketchDrawing?:boolean}).__celsketchDrawing;
+      const name=drawing?'renderer:longTaskDrawing'
+        :document.hidden||!document.hasFocus()?'renderer:longTaskUnfocused'
+        :'renderer:longTask';
+      window.harmonyAPI?.logEvent?.(name,entry.duration);
+    }
   }).observe({entryTypes:['longtask']});
 }

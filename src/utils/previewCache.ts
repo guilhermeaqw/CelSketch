@@ -1,6 +1,7 @@
 import type { DrawingLayer, HarmonyProjectData } from '../types/harmony';
 import { getEffectiveCelSourceFrame, isLayerEffectivelyVisible, preloadFrameImages } from './canvasRenderer';
 import { frameSlices } from './frameRenderer';
+import { registerGovernedCache } from './memoryGovernor.ts';
 
 export interface CachedAnimPreview {
   poster: string;
@@ -16,6 +17,15 @@ const MAX_PREVIEW_FRAMES = 24;
 
 let dbPromise: Promise<IDBDatabase | null> | null = null;
 
+// Governador: só observação (IndexedDB é disco; não despeja por pressão de
+// RAM). O relatório mostra os bytes da última prévia retida em memória.
+let retainedPreviewBytes = 0;
+function notePreview(preview: CachedAnimPreview | null) {
+  if (preview) retainedPreviewBytes = preview.poster.length + preview.frames.reduce((n, f) => n + f.length, 0);
+  return preview;
+}
+registerGovernedCache({ id: 'preview', priority: 10, observeOnly: true, estimateBytes: () => retainedPreviewBytes });
+
 function openPreviewDb(): Promise<IDBDatabase | null> {
   if (typeof indexedDB === 'undefined') return Promise.resolve(null);
   if (dbPromise) return dbPromise;
@@ -24,29 +34,15 @@ function openPreviewDb(): Promise<IDBDatabase | null> {
       const req = indexedDB.open(DB_NAME, 1);
       req.onupgradeneeded = () => {
         const db = req.result;
-        if (!db.objectStoreNames.contains(STORE_NAME)) {
-          db.createObjectStore(STORE_NAME);
-        }
+        if (!db.objectStoreNames.contains(STORE_NAME)) db.createObjectStore(STORE_NAME);
       };
       req.onsuccess = () => {
         const db = req.result;
-        db.onclose = () => {
-          dbPromise = null;
-        };
-        db.onversionchange = () => {
-          db.close();
-          dbPromise = null;
-        };
+        db.onclose = () => { dbPromise = null; };
+        db.onversionchange = () => { db.close(); dbPromise = null; };
         resolve(db);
       };
-      req.onerror = () => {
-        dbPromise = null;
-        resolve(null);
-      };
-      req.onblocked = () => {
-        dbPromise = null;
-        resolve(null);
-      };
+      req.onerror = req.onblocked = () => { dbPromise = null; resolve(null); };
     } catch {
       dbPromise = null;
       resolve(null);
@@ -64,7 +60,7 @@ export async function getCachedPreview(filePath: string): Promise<CachedAnimPrev
       const req = tx.objectStore(STORE_NAME).get(filePath);
       req.onsuccess = () => {
         const val = req.result as CachedAnimPreview | undefined;
-        resolve(val?.poster && Array.isArray(val.frames) && val.frames.length > 0 ? val : null);
+        resolve(notePreview(val?.poster && Array.isArray(val.frames) && val.frames.length > 0 ? val : null));
       };
       req.onerror = () => resolve(null);
     } catch {
@@ -74,6 +70,7 @@ export async function getCachedPreview(filePath: string): Promise<CachedAnimPrev
 }
 
 export async function saveCachedPreview(filePath: string, preview: CachedAnimPreview): Promise<void> {
+  notePreview(preview);
   const db = await openPreviewDb();
   if (!db) return;
   return new Promise((resolve) => {
@@ -288,11 +285,5 @@ export async function buildProjectPreviewFrames(
     }
   }
 
-  return {
-    poster,
-    frames,
-    fps: projectFps,
-    step,
-    updatedAt: Date.now()
-  };
+  return notePreview({ poster, frames, fps: projectFps, step, updatedAt: Date.now() });
 }

@@ -75,7 +75,9 @@ export function useStageNavigation({ surfaces, scene }: Inputs) {
       zoomAtCursor(e.clientX, e.clientY, factor);
     };
     canvas.addEventListener('wheel', onWheel, { passive: false });
-    return () => canvas.removeEventListener('wheel', onWheel);
+    return () => {
+      canvas.removeEventListener('wheel', onWheel);
+    };
   }, [canvasRecoveryKey, zoomAtCursor]);
 
   return { zoomAtCursor, zoomPercent };

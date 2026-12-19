@@ -20,7 +20,7 @@ export function inkPressure(s:Stroke,p:number,original:number,pt?:Point){
 let field:HTMLCanvasElement|undefined;
 // A single bounded list of endpoints + evaluated alpha, shared by all previews.
 // No second bitmap. Overflow and final rendering use the full path.
-const capacity = 4096;
+const capacity = 16384;
 const segments = new Float64Array(capacity * 3);
 // Snapshot values, since live points can be edited in place. Each sample
 // records the last selected point and the next free segment offset.
@@ -151,6 +151,84 @@ export function ribbonInk(ctx:CanvasRenderingContext2D,points:Point[],size:numbe
 
 function skipSample(a:Point,b:Point,stepSquared:number){
   return (b.x-a.x)**2+(b.y-a.y)**2<stepSquared && Math.abs((a.pressure??1)-(b.pressure??1))<.025;
+}
+
+// Append-only ink field for live ribbon previews. Unlike ribbonInk above,
+// the field lives in absolute canvas coordinates at a fixed scale, so growing
+// the stroke never moves the texture origin or replays earlier segments:
+// each frame only paints segments selected from the new points. Selection
+// matches the final render; the final point is not forced, so a decision
+// never has to be undone when the next point arrives.
+export type RibbonInkField={
+  canvas?:HTMLCanvasElement; ctx?:CanvasRenderingContext2D;
+  width:number; height:number; scale:number; anchor?:Point; next:number;
+};
+export function createRibbonInkField():RibbonInkField{
+  return {width:0,height:0,scale:1,next:0};
+}
+export function resetRibbonInkField(field:RibbonInkField){
+  field.anchor=undefined; field.next=0;
+  if(field.ctx && field.canvas){
+    field.ctx.setTransform(1,0,0,1,0,0);
+    field.ctx.clearRect(0,0,field.canvas.width,field.canvas.height);
+  }
+}
+
+export function paintRibbonInkField(
+  field:RibbonInkField, target:CanvasRenderingContext2D,
+  points:Point[], size:number, color:string, mapping:Mapping
+):CanvasPattern|null{
+  const width=target.canvas.width, height=target.canvas.height;
+  if(!width || !height || !points.length)return null;
+  // Same preview resolution policy as ribbonInk for long strokes.
+  const scale=Math.min(size>=12 ? .5 : 1, 2048/Math.max(width,height));
+  if(!field.canvas){
+    field.canvas=document.createElement('canvas');
+    field.canvas.addEventListener?.('contextrestored',()=>resetRibbonInkField(field));
+  }
+  if(field.width!==width || field.height!==height || field.scale!==scale){
+    field.canvas.width=Math.ceil(width*scale);
+    field.canvas.height=Math.ceil(height*scale);
+    field.width=width; field.height=height; field.scale=scale;
+    field.ctx=field.canvas.getContext('2d') ?? undefined;
+    field.anchor=undefined; field.next=0;
+  }
+  const c=field.ctx;
+  if(!c || c.isContextLost?.())return null;
+  const pad=size+5;
+  c.setTransform(scale,0,0,scale,0,0);
+  c.lineWidth=pad*2;
+  c.strokeStyle=color;
+  c.lineCap='round';
+  const step=Math.min(size/8,4);
+  const stepSquared=step*step;
+  const code=mapping.inkCode;
+  if(!field.anchor){
+    field.anchor={...points[0]};
+    field.next=Math.max(1,field.next);
+    // Seed the alpha at the first point so a dot or a still-dense start is
+    // visible before the first selected segment; that segment's erase band
+    // covers this disc exactly when it is painted.
+    const first=field.anchor;
+    const alpha=code?evaluate(code,first.pressure??1,first.x,first.y,mapping.seed??0,first.elapsedMs)
+      :response(first.pressure??1,mapping.opacity);
+    paintSegment(c,first.x,first.y,first.x,first.y,alpha);
+  }
+  let anchor=field.anchor;
+  for(let i=field.next;i<points.length;i++){
+    const b=points[i];
+    if(skipSample(anchor,b,stepSquared))continue;
+    const pressure=((anchor.pressure??1)+(b.pressure??1))/2;
+    const alpha=code?evaluate(code,pressure,b.x,b.y,mapping.seed??0,b.elapsedMs)
+      :response(pressure,mapping.opacity);
+    paintSegment(c,anchor.x,anchor.y,b.x,b.y,alpha);
+    anchor={...b};
+  }
+  field.anchor=anchor;
+  field.next=points.length;
+  const pattern=target.createPattern(field.canvas,'no-repeat');
+  if(pattern)pattern.setTransform(new DOMMatrix().scaleSelf(1/scale));
+  return pattern;
 }
 
 function paintSegment(c:CanvasRenderingContext2D,x:number,y:number,u:number,v:number,alpha:number){

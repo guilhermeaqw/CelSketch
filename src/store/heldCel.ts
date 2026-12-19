@@ -1,5 +1,5 @@
 import type { Stroke } from '../types/harmony';
-import { appendHistoryStrokes } from './historyBudget.ts';
+import { appendHistoryStrokes, registerMaterializedStrokes } from './historyBudget.ts';
 
 // Committed geometry is immutable. Copy editable headers and give each
 // new cel independent IDs, without walking points or embedded stamp frames.
@@ -7,7 +7,10 @@ const origins = new WeakMap<Stroke[], WeakRef<Stroke[]>>();
 export function materializeHeld(strokes: Stroke[]) {
   const id = 'st-mat-' + Date.now() + '-' + Math.random().toString(36).slice(2);
   const copy = strokes.map((stroke, i) => ({ ...stroke, id: id + '-' + i }));
-  if (copy.length) origins.set(copy, new WeakRef(strokes));
+  if (copy.length) {
+    origins.set(copy, new WeakRef(strokes));
+    registerMaterializedStrokes(copy, strokes);
+  }
   return copy;
 }
 

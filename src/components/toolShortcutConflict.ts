@@ -1,5 +1,5 @@
 import { commandOwner } from './commandKeys';
-import { SHORTCUT_DEFINITIONS, type ShortcutActionId, type ShortcutMap } from '../utils/shortcuts';
+import { SHORTCUT_DEFINITIONS, sameZoomCombo, type ShortcutActionId, type ShortcutMap } from '../utils/shortcuts';
 
 export const shapeKeys = {
   polygon: 'shift+p',
@@ -21,14 +21,14 @@ const fixed:Record<string,string>={
 const control:Record<string,string>={
   a:'Selecionar tudo',c:'Copiar',d:'Cancelar seleção',l:'Níveis',n:'Novo projeto',
   o:'Abrir projeto',r:'Nova camada',s:'Salvar',t:'Transformar',u:'Matiz e saturação',
-  v:'Colar',x:'Recortar',y:'Escala de cinza',z:'Desfazer','0':'Redefinir zoom',
-  '=':'Aumentar zoom','-':'Diminuir zoom'
+  v:'Colar',x:'Recortar',y:'Escala de cinza',z:'Desfazer','0':'Redefinir zoom'
+  // Ctrl+= / Ctrl+- are the remappable zoom_in / zoom_out actions, not reserved.
 };
 
 export function toolShortcutConflict(action:ShortcutActionId|null,combo:string,map:ShortcutMap){
   if(action && commandOwner(combo))return "Já usado por um comando de menu ou painel.";
   const key=combo.toLowerCase();
-  const duplicate=SHORTCUT_DEFINITIONS.find(d=>d.id!==action&&map[d.id]?.toLowerCase()===key);
+  const duplicate=SHORTCUT_DEFINITIONS.find(d=>d.id!==action&&map[d.id]&&(map[d.id].toLowerCase()===key||sameZoomCombo(map[d.id],key)));
   if(duplicate)return 'Já usado por '+duplicate.label+'.';
   if(action==='toggle_ref' && key==='alt+r')return '';
   const parts=key.split('+');

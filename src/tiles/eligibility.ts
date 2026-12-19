@@ -64,8 +64,59 @@ export function strokeBounds(stroke: Stroke): { x: number; y: number; width: num
 
 // Round erasers have the same footprint for live restoration. Do not widen
 // the set of presets accepted by the offline tile compositor.
+const ribbonPresets = new Set(['sai_pen', 'sai_inkpen', 'node_sumi', 'node_kuro']);
 export function liveBounds(stroke: Stroke) {
-  if (stroke.tool === 'eraser' && stroke.preset === 'sai_pen')
-    return strokeBounds({ ...stroke, preset: undefined });
+  // Every ribbon preset has the same capsule footprint for live restoration,
+  // whichever tool carries it.
+  if ((stroke.tool === 'brush' || stroke.tool === 'pencil' || stroke.tool === 'eraser') &&
+      stroke.preset && ribbonPresets.has(stroke.preset))
+    return strokeBounds({ ...stroke, tool: 'brush', preset: 'sai_pen' });
   return strokeBounds(stroke);
+}
+
+// Kill switch for the append-only live ribbon painter. When off, ribbon
+// strokes fall back to the full redraw path in the layer painter.
+export const RIBBON_APPEND_ENABLED = true;
+
+/**
+ * True when the live stroke is a variable-width ribbon whose shape can be
+ * kept on a scratch surface and extended segment by segment: G-Pen, ink,
+ * sumi, kuro and the round eraser. Dab, stamp, smudge and shape strokes
+ * keep their existing paths, as do selection-clipped strokes.
+ */
+export function canAppendRibbon(stroke: Stroke): boolean {
+  if (!RIBBON_APPEND_ENABLED) return false;
+  if (stroke.tool !== 'brush' && stroke.tool !== 'pencil' && stroke.tool !== 'eraser') return false;
+  // paintBrush defaults a missing preset to the G-Pen ribbon.
+  if (stroke.preset && !ribbonPresets.has(stroke.preset)) return false;
+  // Without smooth edges capsules are filled one by one and overlap alpha
+  // accumulates; the scratch union would change that look.
+  if (!stroke.smoothEdges) return false;
+  if (stroke.pressureMapping?.stamp || stroke.mirroredStampWidth !== undefined) return false;
+  if (stroke.clipPolys?.length || stroke.clipInverted || stroke.extraPolys?.length) return false;
+  if (!Number.isFinite(stroke.size) || stroke.size <= 0) return false;
+  if (!Number.isFinite(stroke.opacity)) return false;
+  const minRatio = stroke.minSizeRatio ?? 0.05;
+  if (!(minRatio >= 0 && minRatio <= 1)) return false;
+  return !!stroke.points?.length;
+}
+
+/** Bounds of points[from..] expanded by the nib radius, for segment restores. */
+export function pointsBounds(
+  points: { x: number; y: number }[], from: number, size: number
+): { x: number; y: number; width: number; height: number } | null {
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (let i = Math.max(0, from); i < points.length; i++) {
+    const point = points[i];
+    if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) return null;
+    if (point.x < minX) minX = point.x;
+    if (point.y < minY) minY = point.y;
+    if (point.x > maxX) maxX = point.x;
+    if (point.y > maxY) maxY = point.y;
+  }
+  if (minX === Infinity) return null;
+  const pad = Math.max(0.4, size / 2) + 3;
+  const x = Math.floor(minX - pad);
+  const y = Math.floor(minY - pad);
+  return { x, y, width: Math.ceil(maxX + pad) - x, height: Math.ceil(maxY + pad) - y };
 }
