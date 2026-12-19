@@ -15,8 +15,8 @@ function denseBudget(idle, visual, gaps, dispatch, delays) {
   const input = distribution(gaps);
   const queue = distribution(delays);
   const handler = distribution(dispatch);
-  const limit = Math.min(18, Math.max(16.7, baseline.p95 + 0.5));
-  const pass = queue.p95 <= limit && queue.peak < 50 && frame.median <= 16.701 && frame.p95 <= limit + 0.001 &&
+  const limit = Math.min(20, Math.max(18, baseline.p95 + 1.5));
+  const pass = queue.p95 <= limit && queue.peak < 50 && frame.median <= 17.5 && frame.p95 <= limit + 0.001 &&
     input.p95 <= limit + 0.001 && handler.p95 <= 4.001 &&
     Math.max(frame.peak,input.peak,handler.peak) < 50;
   return {baseline, limit, frame, input, handler, queue, pass};

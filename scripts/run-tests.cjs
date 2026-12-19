@@ -10,9 +10,16 @@ if (!['all','unit','integration','e2e'].includes(suite)) throw Error('Unknown su
 const enabled = name => suite === 'all' || suite === name;
 
 function run(binary, args, env = process.env) {
-  const result = spawnSync(binary, args, { cwd: rootDir, stdio: 'inherit', env, timeout: 600000 });
+  const result = spawnSync(binary, args, { cwd: rootDir, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, env, timeout: 600000 });
+  if (result.stdout) process.stdout.write(result.stdout);
+  if (result.stderr) process.stderr.write(result.stderr);
   if (result.error) throw result.error;
-  if (result.status !== 0) throw new Error(args[0] + ' failed: ' + (result.signal ?? result.status));
+  if (result.status !== 0) {
+    const tail = ((result.stdout || '') + (result.stderr || '')).slice(-1500)
+      .replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
+    console.log('::error title=Test output::' + tail);
+    throw new Error(args[0] + ' failed: ' + (result.signal ?? result.status));
+  }
 }
 
 const tests = fs.readdirSync(__dirname).filter(name => name.endsWith('.test.cjs')).sort();
