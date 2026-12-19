@@ -242,10 +242,22 @@ async function libraryQA(){
   await js(`(async()=>{
     const q=s=>document.querySelector(s);
     const wait=()=>new Promise(r=>setTimeout(r,90));
-    q('.client-bar button').click(); await wait();
+    q('.folder-heading button').click(); await wait();
     q('.client-dialog input').value='Cliente X';
     q('.client-dialog button[type=submit]').click(); await wait();
     const picker=q('.client-picker select');
+    const dragTo=async target=>{
+      target.scrollIntoView({block:'center'});
+      const r=target.getBoundingClientRect();
+      const point={clientX:r.left+r.width/2,clientY:r.top+r.height/2};
+      q('.studio-card').dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,button:0}));
+      for(const type of ['pointermove','pointerup'])window.dispatchEvent(new PointerEvent(type,point));
+      await wait();
+    };
+    await dragTo(q('[data-library-folder][title="Cliente X"]'));
+    if(picker.selectedIndex!==1)throw Error('drag into folder');
+    await dragTo(q('[data-library-folder=""]'));
+    if(picker.selectedIndex!==0)throw Error('drag out of folder');
     picker.selectedIndex=1;
     picker.dispatchEvent(new Event('change',{bubbles:true}));
     await wait();
@@ -256,9 +268,10 @@ async function libraryQA(){
   await js(`(async()=>{
     const q=s=>document.querySelector(s);
     const wait=()=>new Promise(r=>setTimeout(r,90));
-    const bar=q('.client-bar select');
-    bar.value=q('.client-picker select').value;
-    bar.dispatchEvent(new Event('change',{bubbles:true})); await wait();
+    const folder=q('[data-library-folder][title="Cliente X"]');
+    if(folder.querySelector('small').textContent!=='1')throw Error('folder count');
+    folder.click(); await wait();
+    if(q('.folder-title h1').textContent!=='Cliente X')throw Error('folder navigation');
     q('[title="Renomear pasta"]').click(); await wait();
     q('.client-dialog input').value='Cliente Y';
     q('.client-dialog button[type=submit]').click(); await wait();

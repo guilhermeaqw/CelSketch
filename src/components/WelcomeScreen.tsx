@@ -44,12 +44,7 @@ export const WelcomeScreen: React.FC<{host?:LibraryHost}> = ({host}) => {
   const filtered = searching || library.recentOnly || !library.sortable;
   const clearFilters = () => {
     setSearch('');
-    // The folder selector owns its filter state. Reuse its normal change handler.
-    const folder = searchInput.current?.closest('main')?.querySelector<HTMLSelectElement>('.client-bar select');
-    if (folder && folder.value !== 'all') {
-      folder.value = 'all';
-      folder.dispatchEvent(new Event('change', { bubbles: true }));
-    }
+    library.reset();
     searchInput.current?.focus();
   };
   const shortcuts = useRef<HTMLDialogElement>(null);
@@ -140,6 +135,7 @@ export const WelcomeScreen: React.FC<{host?:LibraryHost}> = ({host}) => {
             </button>
           </div>
           {host?.controls}
+          {!host?.showNews && library.sidebar}
           <div className="studio-utilities">
             <SidebarHighlight/>
             <button aria-haspopup="dialog" onClick={e => {
@@ -156,7 +152,7 @@ export const WelcomeScreen: React.FC<{host?:LibraryHost}> = ({host}) => {
         </aside>
         <main className="studio-gallery">
           {host?.showNews ? host.news : <>
-          <header><h1>Biblioteca</h1>
+          <header><div className="folder-title"><h1 title={library.title}>{library.title}</h1>{library.actions}</div>
             <label className="library-search">
               <Search size={15} aria-hidden="true" />
               <input ref={searchInput} type="search" aria-label="Buscar projetos" placeholder="Buscar projeto ou pasta" value={search} onChange={e => setSearch(e.target.value)} />
@@ -169,9 +165,9 @@ export const WelcomeScreen: React.FC<{host?:LibraryHost}> = ({host}) => {
             <div className="studio-empty library-empty">
               <div role="status">
                 <h2>{searching ? 'Nenhum projeto encontrado' : library.recentOnly ? 'Nenhum projeto recente' :
-                  filtered ? 'Nenhum projeto neste filtro' : 'Sua biblioteca está vazia'}</h2>
+                  library.actions ? 'Pasta vazia' : filtered ? 'Nenhum projeto neste filtro' : 'Sua biblioteca está vazia'}</h2>
                 <p>{searching ? 'Tente outro nome ou limpe os filtros.' :
-                  filtered ? 'Limpe os filtros para ver todos os projetos.' : 'Crie um projeto ou abra um arquivo do computador.'}</p>
+                  library.actions ? 'Em Todos, arraste um projeto para esta pasta na lateral.' : filtered ? 'Limpe os filtros para ver todos os projetos.' : 'Crie um projeto ou abra um arquivo do computador.'}</p>
               </div>
               <div className="library-empty-actions">
                 {filtered && <button onClick={clearFilters}>Limpar filtros</button>}

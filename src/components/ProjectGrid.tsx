@@ -6,7 +6,7 @@ import type { useWelcomeRecents } from './useWelcomeRecents';
 import type { useRecentDrag } from './useRecentDrag';
 
 interface ProjectGridProps {
-  library: Pick<ReturnType<typeof useClientFolders>, 'paths' | 'sortable' | 'recentOnly' | 'forget' | 'picker'>;
+  library: Pick<ReturnType<typeof useClientFolders>, 'move' | 'paths' | 'sortable' | 'recentOnly' | 'forget' | 'picker'>;
   recents: Omit<ReturnType<typeof useWelcomeRecents>, 'handleClearRecents' | 'rememberRecent' | 'moveRecent'>;
   drag: ReturnType<typeof useRecentDrag>;
   busy?: boolean;
@@ -53,7 +53,7 @@ export function ProjectGrid({ library, recents, drag, busy, handleOpenRecent }: 
                 if (el && draggable) cardRefs.current.set(idx, el);
                 else cardRefs.current.delete(idx);
               }}
-              onPointerDown={draggable ? (e) => { if (e.button === 0) startRecentDrag(idx, e); } : undefined}
+              onPointerDown={busy ? undefined : e => startRecentDrag(idx, e, draggable, id => library.move(fp, id))}
               onClick={activate}
               onContextMenu={event => {
                 event.preventDefault();
