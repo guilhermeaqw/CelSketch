@@ -49,7 +49,14 @@ function runElectron(name, requireReport) {
 if (enabled('integration')) {
   const integrations = tests.filter(requiresElectron);
   if (!integrations.length) throw Error('No integration tests found');
-  for (const name of integrations) runElectron(name, false);
+  for (const name of integrations) {
+    console.log('::notice title=Integration::' + name);
+    try { runElectron(name, false); }
+    catch (error) {
+      console.log('::error title=Integration failed::' + name + ' ' + error.message);
+      throw error;
+    }
+  }
 }
 if (enabled('e2e')) {
 runElectron('test-e2e.cjs', true);

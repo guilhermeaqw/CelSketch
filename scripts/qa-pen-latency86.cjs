@@ -264,6 +264,7 @@ async function exercise(app, win) {
   if (dense) {
     const metrics = require('./dense-budget.cjs')(idle,visualGaps,frameGaps,dispatch,delays);
     console.log(JSON.stringify({dense,...metrics}));
+    if (!metrics.pass) console.log('::error title=Dense budget::' + JSON.stringify(metrics));
     assert.ok(metrics.pass, 'Dense painting exceeded latency limits');
   }
   console.log(JSON.stringify({ result: 'PASS', layers, rounds, config, warmupPairs: 1,
