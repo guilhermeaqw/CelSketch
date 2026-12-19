@@ -1,6 +1,7 @@
 import { useCallback, useRef } from 'react';
 import type { createReferenceVideos } from './referenceVideos';
-import { GROUP_COLORS, type RefGroup, type RefItem } from './types';
+import { usedGroups, remapParents } from './groupTree';
+import { type RefGroup, type RefItem } from './types';
 
 interface SelectionOptions {
   itemsRef: React.MutableRefObject<RefItem[]>;
@@ -26,7 +27,7 @@ export function useReferenceSelection({
     const newGroup: RefGroup = {
       id: `grp-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
       name: `Grupo ${groupsRef.current.length + 1}`,
-      color: GROUP_COLORS[groupsRef.current.length % GROUP_COLORS.length]
+      color: '#94a3b8'
     };
     const selSet = new Set(sel);
     setGroups((prev) => [...prev, newGroup]);
@@ -38,9 +39,8 @@ export function useReferenceSelection({
     const selSet = new Set(selectedIdsRef.current);
     if (selSet.size === 0) return;
     const nextItems = itemsRef.current.map((it) => (selSet.has(it.id) ? { ...it, groupId: null } : it));
-    const remainingGroupIds = new Set(nextItems.map((it) => it.groupId).filter(Boolean));
     setItems(nextItems);
-    setGroups((prev) => prev.filter((g) => remainingGroupIds.has(g.id)));
+    setGroups((prev) => usedGroups(prev,nextItems));
     showToast('Itens desagrupados');
   }, [showToast]);
 
@@ -48,8 +48,7 @@ export function useReferenceSelection({
     const selSet = new Set(selectedIdsRef.current);
     const chosen = itemsRef.current.filter((it) => selSet.has(it.id));
     if (chosen.length === 0) return;
-    const usedGroupIds = new Set(chosen.map((it) => it.groupId).filter(Boolean));
-    const chosenGroups = groupsRef.current.filter((g) => usedGroupIds.has(g.id));
+    const chosenGroups = usedGroups(groupsRef.current,chosen);
     internalClipboardRef.current = {
       files: videos.copy(chosen),
       items: chosen.map((it) => ({ ...it })),
@@ -62,11 +61,12 @@ export function useReferenceSelection({
     const clip = internalClipboardRef.current;
     if (!clip || clip.items.length === 0) return false;
     const groupIdMap = new Map<string, string>();
-    const clonedGroups: RefGroup[] = clip.groups.map((g, idx) => {
+    const copies: RefGroup[] = clip.groups.map((g, idx) => {
       const nid = `grp-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 5)}`;
       groupIdMap.set(g.id, nid);
       return { ...g, id: nid, name: `${g.name} (cópia)` };
     });
+    const clonedGroups = remapParents(copies,groupIdMap);
     const clonedItems: RefItem[] = clip.items.map((it, idx) => ({
       ...it,
       id: `ref-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 5)}`,

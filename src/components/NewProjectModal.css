@@ -30,6 +30,8 @@ dialog.new-project {
   overflow:auto;
   min-height:0;
 }
+.project-heading { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap }
+.project-heading button { display:inline-flex; align-items:center; gap:6px }
 .project-body h2 { margin:0 0 2px; font-size:19px; letter-spacing:-.03em; font-weight:600 }
 .project-body p { margin:0; color:var(--text-muted); line-height:1.5; font-size:12px }
 .project-body label { display:grid; min-width:0; gap:6px; font-size:12px; color:var(--text-muted) }

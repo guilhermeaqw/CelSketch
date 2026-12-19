@@ -1,5 +1,5 @@
 import { useCallback, useEffect } from 'react';
-import { arrange, bounds } from './layout';
+import { arrange, bounds, type LayoutGroup } from './layout';
 import type { RefItem } from './types';
 
 interface ViewportOptions {
@@ -9,6 +9,7 @@ interface ViewportOptions {
   boardPanRef: React.MutableRefObject<{ x: number; y: number }>;
   setBoardZoom: (zoom: number) => void;
   setBoardPan: React.Dispatch<React.SetStateAction<{ x: number; y: number }>>;
+  groupsRef?: React.RefObject<readonly LayoutGroup[]>;
   itemsRef: React.MutableRefObject<RefItem[]>;
   selectedIdsRef: React.MutableRefObject<string[]>;
   setItems: (items: RefItem[]) => void;
@@ -17,27 +18,77 @@ interface ViewportOptions {
 
 export function useReferenceViewport({
   isVisible, boardRef, boardZoomRef, boardPanRef, setBoardZoom, setBoardPan,
-  itemsRef, selectedIdsRef, setItems, showToast
+  groupsRef, itemsRef, selectedIdsRef, setItems, showToast
 }: ViewportOptions) {
   useEffect(() => {
     const board = boardRef.current;
     if (!board || !isVisible) return;
+    let frame = 0;
+    let targetZoom = boardZoomRef.current;
+    let anchorX = 0;
+    let anchorY = 0;
+    let lastTime = 0;
+
+    const stopZoom = () => {
+      cancelAnimationFrame(frame);
+      frame = 0;
+    };
+
+    const animate = (now: number) => {
+      const zoom = boardZoomRef.current;
+      const pan = boardPanRef.current;
+      const blend = 1 - Math.exp(-Math.max(1, now - lastTime) / 48);
+      lastTime = now;
+      const next = Math.abs(targetZoom - zoom) < 0.0001
+        ? targetZoom : zoom + (targetZoom - zoom) * blend;
+      const ratio = next / zoom;
+      const nextPan = {
+        x: anchorX + (pan.x - anchorX) * ratio,
+        y: anchorY + (pan.y - anchorY) * ratio
+      };
+      boardZoomRef.current = next;
+      boardPanRef.current = nextPan;
+      setBoardZoom(next);
+      setBoardPan(nextPan);
+      frame = next === targetZoom ? 0 : requestAnimationFrame(animate);
+    };
+
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
+      const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? board.clientHeight : 1;
+      if (!e.ctrlKey && !e.metaKey && (e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY))) {
+        stopZoom();
+        const pan = boardPanRef.current;
+        const nextPan = {
+          x: pan.x - (e.deltaX || e.deltaY) * unit,
+          y: pan.y - (e.shiftKey ? 0 : e.deltaY * unit)
+        };
+        boardPanRef.current = nextPan;
+        setBoardPan(nextPan);
+        return;
+      }
+      if (!e.deltaY) return;
       const rect = board.getBoundingClientRect();
-      const mx = e.clientX - rect.left;
-      const my = e.clientY - rect.top;
-      const factor = e.deltaY < 0 ? 1.12 : 0.89;
-      const prevZ = boardZoomRef.current;
-      const nextZ = Math.max(0.15, Math.min(6, prevZ * factor));
-      const ratio = nextZ / prevZ;
-      boardZoomRef.current = nextZ;
-      setBoardZoom(nextZ);
-      setBoardPan((p) => ({ x: mx - (mx - p.x) * ratio, y: my - (my - p.y) * ratio }));
+      anchorX = e.clientX - rect.left - board.clientLeft;
+      anchorY = e.clientY - rect.top - board.clientTop;
+      const base = frame ? targetZoom : boardZoomRef.current;
+      const speed = e.ctrlKey && Math.abs(e.deltaY * unit) < 20 ? 0.01 : 0.0012;
+      targetZoom = Math.max(0.15, Math.min(6, base * Math.exp(-e.deltaY * unit * speed)));
+      if (!frame && targetZoom !== base) {
+        lastTime = performance.now();
+        frame = requestAnimationFrame(animate);
+      }
     };
     board.addEventListener('wheel', onWheel, { passive: false });
-    return () => board.removeEventListener('wheel', onWheel);
-  }, [isVisible]);
+    board.addEventListener('pointerdown', stopZoom, true);
+    window.addEventListener('keydown', stopZoom, true);
+    return () => {
+      stopZoom();
+      board.removeEventListener('wheel', onWheel);
+      board.removeEventListener('pointerdown', stopZoom, true);
+      window.removeEventListener('keydown', stopZoom, true);
+    };
+  }, [isVisible, boardRef, boardZoomRef, boardPanRef, setBoardZoom, setBoardPan]);
 
   const getSpawnPos = useCallback((offsetIdx = 0) => {
     const rect = boardRef.current?.getBoundingClientRect();
@@ -56,7 +107,7 @@ export function useReferenceViewport({
       setBoardPan({ x: 0, y: 0 });
       return;
     }
-    const { minX, minY, maxX, maxY } = bounds(cur);
+    const { minX, minY, maxX, maxY } = bounds(cur, true, groupsRef?.current ?? []);
     const rect = board.getBoundingClientRect();
     const pad = 32;
     const bw = Math.max(1, maxX - minX);
@@ -68,7 +119,7 @@ export function useReferenceViewport({
       x: (rect.width - bw * nextZ) / 2 - minX * nextZ,
       y: (rect.height - bh * nextZ) / 2 - minY * nextZ
     });
-  }, []);
+  }, [groupsRef]);
 
   const fitAllItems = useCallback(() => fitItems(itemsRef.current), [fitItems]);
 
@@ -76,12 +127,15 @@ export function useReferenceViewport({
     const board = boardRef.current;
     if (!board || !itemsRef.current.length) return;
     const ids = selectedIdsRef.current;
-    const next = arrange(itemsRef.current, ids, board.clientWidth / Math.max(1, board.clientHeight));
+    const current = itemsRef.current;
+    const aspect = board.clientWidth / Math.max(1, board.clientHeight);
+    const next = arrange(current, ids, aspect, groupsRef?.current ?? []);
+    if (next === current) return;
     setItems(next);
-    const selection = new Set(ids);
-    fitItems(ids.length > 1 ? next.filter(item => selection.has(item.id)) : next);
+    // arrange preserves object identity only for fixed items.
+    fitItems(next.filter((item, i) => item !== current[i]));
     showToast(ids.length > 1 ? 'Seleção organizada' : 'Referências organizadas');
-  }, [fitItems, showToast]);
+  }, [fitItems, groupsRef, showToast]);
 
   return { getSpawnPos, fitAllItems, autoPackGrid };
 }

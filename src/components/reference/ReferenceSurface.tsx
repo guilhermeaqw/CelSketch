@@ -1,6 +1,7 @@
 import React from 'react';
 import { ImagePlus } from 'lucide-react';
 import { Connections, InkSurface } from './BoardTools';
+import { groupFrames } from './groupTree';
 import { RefGroupFrame } from './RefGroupFrame';
 import { RefItemFrame } from './RefItemFrame';
 import type { useBoardGestures } from './useBoardGestures';
@@ -105,8 +106,7 @@ export function ReferenceSurface({
         }}
       >
         <Connections items={items}/>
-        {groups.map((grp) => {
-          const members = items.filter((it) => it.groupId === grp.id);
+        {groupFrames(groups,items).map(({group:grp, members, box}) => {
           const allSelected = members.length > 0 && members.every((m) => selectedSet.has(m.id));
           return (
             <RefGroupFrame
@@ -115,7 +115,10 @@ export function ReferenceSurface({
               members={members}
               allSelected={allSelected}
               isEditing={editingGroupId === grp.id}
-              onStartDrag={startItemsDrag}
+              box={box}
+              target={gestures.dropId === grp.id}
+              onColor={color => setGroups(prev => prev.map(g=>g.id===grp.id ? {...g,color} : g))}
+              onStartDrag={(ids,e)=>startItemsDrag(ids,e,grp.id)}
               onSelectMembers={(memberIds, additive) =>
                 setSelectedIds(additive ? Array.from(new Set([...selectedIds, ...memberIds])) : memberIds)
               }
@@ -144,7 +147,6 @@ export function ReferenceSurface({
             rHeld={rHeld}
             selectedIds={selectedIds}
             setSelectedIds={setSelectedIds}
-            getGroupIds={group => items.filter(it => it.groupId === group).map(it => it.id)}
             setEditingNoteId={setEditingNoteId}
             startItemsDrag={startItemsDrag}
             startItemResize={startItemResize}

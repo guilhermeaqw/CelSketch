@@ -34,6 +34,12 @@ export function renderProjectMenus(
           <button role="menuitem" className="dropdown-item" {...bindCommand('menu:new', 'Novo projeto', handleNewScene)}>
             <span>Novo projeto</span><span style={{ color: '#888' }}>Ctrl+N</span>
           </button>
+          <button role="menuitem" className="dropdown-item" onClick={() => {
+            setOpenMenu(null);
+            useHarmonyStore.getState().createWarmupScene();
+          }}>
+            <span>Aquecimento</span>
+          </button>
           <button role="menuitem" className="dropdown-item" {...bindCommand('menu:open', 'Abrir projeto…', handleOpen)}>
             <span>Abrir projeto…</span><span style={{ color: '#888' }}>Ctrl+O</span>
           </button>

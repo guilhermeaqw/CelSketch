@@ -1,8 +1,11 @@
 import { useState } from 'react';
 import { trackPointer, type GestureCleanup } from './trackPointer';
-import type { RefItem } from './types';
+import { dropTargets, groupAt, usedGroups } from './groupTree';
+import type { RefGroup, RefItem } from './types';
 
 interface BoardGestures {
+  groupsRef: React.MutableRefObject<RefGroup[]>;
+  setGroups: React.Dispatch<React.SetStateAction<RefGroup[]>>;
   itemsRef: React.MutableRefObject<RefItem[]>;
   selectedIdsRef: React.MutableRefObject<string[]>;
   setItems: React.Dispatch<React.SetStateAction<RefItem[]>>;
@@ -21,7 +24,7 @@ interface BoardGestures {
 }
 
 export function useBoardGestures({
-  itemsRef, selectedIdsRef, setItems, setSelectedIds, showToast, activeCleanupRef,
+  groupsRef, setGroups, itemsRef, selectedIdsRef, setItems, setSelectedIds, showToast, activeCleanupRef,
   boardRef, boardZoomRef, boardPanRef, setBoardPan, setEditingNoteId, setEditingGroupId,
   spaceHeld, rHeld, dropperMode
 }: BoardGestures) {
@@ -84,7 +87,8 @@ export function useBoardGestures({
     }
   };
 
-  const startItemsDrag = (targetIds: string[], e: React.PointerEvent) => {
+  const [dropId,setDropId] = useState<string>();
+  const startItemsDrag = (targetIds: string[], e: React.PointerEvent, movingGroup?:string) => {
     if (e.button !== 0) return;
     e.stopPropagation();
     e.preventDefault();
@@ -93,12 +97,22 @@ export function useBoardGestures({
     const startX = e.clientX,
       startY = e.clientY;
     const dragSet = new Set(targetIds);
+    // Freeze hit areas so dragging a member cannot stretch its own target.
+    const frames = dropTargets(groupsRef.current,itemsRef.current,movingGroup);
+    const rect = boardRef.current?.getBoundingClientRect();
+    const hit = (ev:PointerEvent) => rect && groupAt(frames,
+      (ev.clientX-rect.left-boardPanRef.current.x)/boardZoomRef.current,
+      (ev.clientY-rect.top-boardPanRef.current.y)/boardZoomRef.current);
+    let moved = false;
     const origMap = new Map<string, { x: number; y: number }>();
     for (const it of itemsRef.current) {
       if (dragSet.has(it.id)) origMap.set(it.id, { x: it.x, y: it.y });
     }
     const onMove = (ev: PointerEvent) => {
       const z = boardZoomRef.current || 1;
+      if (!moved && Math.hypot(ev.clientX-startX,ev.clientY-startY)<4) return;
+      moved = true;
+      setDropId(hit(ev));
       const dx = (ev.clientX - startX) / z;
       const dy = (ev.clientY - startY) / z;
       setItems((prev) =>
@@ -108,42 +122,61 @@ export function useBoardGestures({
         })
       );
     };
-    trackPointer(activeCleanupRef, onMove);
+    trackPointer(activeCleanupRef, onMove, event => {
+      setDropId(undefined);
+      if (!moved || !rect || event?.type !== 'pointerup') return;
+      const destination = hit(event as PointerEvent);
+      if (movingGroup) {
+        setGroups(prev => usedGroups(prev.map(g=>g.id===movingGroup ?
+          {...g,parentId:destination} : g),itemsRef.current));
+      } else {
+        const assign = (it:RefItem) => dragSet.has(it.id) ? {...it,groupId:destination} : it;
+        setItems(prev=>prev.map(assign));
+        setGroups(prev=>usedGroups(prev,itemsRef.current.map(assign)));
+      }
+    });
   };
 
   const startItemResize = (item: RefItem, e: React.PointerEvent) => {
     if (e.button !== 0) return;
     e.stopPropagation();
     e.preventDefault();
-    const startX = e.clientX,
-      startY = e.clientY;
-    const origW = item.w,
-      origH = item.h;
-    const ratio = origH / Math.max(1, origW);
+    const { currentTarget: handle, pointerId, clientX, clientY } = e;
+    if (e.isTrusted) handle.setPointerCapture(pointerId);
+    const corner = handle.getAttribute('data-resize-corner') || 'se';
+    const sx = corner.endsWith('w') ? -1 : 1;
+    const sy = corner.startsWith('n') ? -1 : 1;
+    const angle = ((item.rotation || 0) * Math.PI) / 180;
+    const cos = Math.cos(angle);
+    const sin = Math.sin(angle);
+    const { w: origW, h: origH } = item;
 
     const onMove = (ev: PointerEvent) => {
+      if (ev.pointerId !== pointerId) return;
       const z = boardZoomRef.current || 1;
-      const dx = (ev.clientX - startX) / z;
-      const dy = (ev.clientY - startY) / z;
+      const dx = (ev.clientX - clientX) / z;
+      const dy = (ev.clientY - clientY) / z;
+      const dw = sx * (cos * dx + sin * dy);
+      const dh = sy * (cos * dy - sin * dx);
+      let w: number, h: number;
       if (item.kind === 'text') {
-        setItems((prev) =>
-          prev.map((it) =>
-            it.id === item.id
-              ? { ...it, w: Math.max(120, Math.round(origW + dx)), h: Math.max(54, Math.round(origH + dy)) }
-              : it
-          )
-        );
+        w = Math.max(120, Math.round(origW + dw));
+        h = Math.max(54, Math.round(origH + dh));
       } else {
-        const delta = Math.abs(dx) >= Math.abs(dy) ? dx : dy / Math.max(0.1, ratio);
-        const nextW = Math.max(48, origW + delta);
-        setItems((prev) =>
-          prev.map((it) =>
-            it.id === item.id ? { ...it, w: Math.round(nextW), h: Math.round(nextW * ratio) } : it
-          )
-        );
+        // Project onto the diagonal for smooth proportional scaling.
+        const scale = 1 + (dw * origW + dh * origH) / (origW ** 2 + origH ** 2);
+        w = Math.max(48, origW * scale);
+        h = w * origH / origW;
       }
+
+      // Move the center in board coordinates to keep the opposite corner fixed.
+      const u = sx * (w - origW) / 2;
+      const v = sy * (h - origH) / 2;
+      const x = item.x + (origW - w) / 2 + cos * u - sin * v;
+      const y = item.y + (origH - h) / 2 + sin * u + cos * v;
+      setItems((prev) => prev.map((it) => it.id === item.id ? { ...it, x, y, w, h } : it));
     };
-    trackPointer(activeCleanupRef, onMove);
+    trackPointer(activeCleanupRef, onMove, undefined, handle);
   };
 
   const startItemRotate = (anchorItem: RefItem, e: React.PointerEvent, targetIds?: string[]) => {
@@ -184,5 +217,5 @@ export function useBoardGestures({
   };
 
 
-  return { marqueeBox, handleBoardPointerDown, startItemsDrag, startItemResize, startItemRotate };
+  return { dropId, marqueeBox, handleBoardPointerDown, startItemsDrag, startItemResize, startItemRotate };
 }

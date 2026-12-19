@@ -1,7 +1,7 @@
 import {recordingDefault} from '../store/recordings';
 import { useLayoutStore } from '../store/panelLayout';
 import React, { useLayoutEffect, useRef, useMemo, useState } from 'react';
-import { ArrowLeftRight, ChevronDown, ChevronRight, Infinity as Infinite, Frame, PenTool, Film, PanelsTopLeft } from 'lucide-react';
+import { Flame, ArrowLeftRight, ChevronDown, ChevronRight, Infinity as Infinite, Frame, PenTool, Film, PanelsTopLeft } from 'lucide-react';
 import { useHarmonyStore } from '../store/useHarmonyStore';
 
 import { useStudio, type Workspace } from '../store/illustration';
@@ -63,7 +63,7 @@ const categories = [
   { id: 'storyboard', label: 'Storyboard', icon: PanelsTopLeft, preset: PRESETS_BY_CATEGORY.animation.find(p => p.id === 'sakuga-12')! }
 ] as const;
 type Category = typeof categories[number]['id'];
-type Props = { onCreate?: (settings: NewSceneSettings & { workspace?: Workspace }) => void };
+type Props = { onCreate?: (action: 'warmup' | (NewSceneSettings & { workspace?: Workspace })) => void };
 const presets = Object.values(PRESETS_BY_CATEGORY).flat();
 
 export function NewProjectModal(props: Props) {
@@ -170,7 +170,16 @@ function ProjectForm({ onCreate }: Props) {
       <form className="project-form" onSubmit={handleSubmit}
         onInvalid={e => { if (timing.current && e.target instanceof Node && timing.current.contains(e.target)) timing.current.open = true; }}>
         <div className="project-body">
-          <h2 id="project-title">Novo projeto</h2>
+          <div className="project-heading">
+            <h2 id="project-title">Novo projeto</h2>
+            <button type="button" data-new-project-warmup="true" onClick={() => {
+              if (onCreate) onCreate('warmup');
+              else useHarmonyStore.getState().createWarmupScene();
+              setNewProjectModalOpen(false);
+            }}>
+              <Flame size={16} aria-hidden />Aquecimento
+            </button>
+          </div>
           <div className="project-categories" role="radiogroup" aria-label="Categoria do projeto">
             {categories.map(({id, label, icon: Icon, preset}) => (
               <label key={id}>

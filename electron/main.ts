@@ -8,6 +8,7 @@ import { restrictNavigation } from './windowNavigation';
 import { consumeResume, PROJECT_EXTS } from './updateResume';
 import { editorPlacement, rememberEditor } from './editorPlacement';
 import { pathToFileURL } from 'node:url';
+import * as recentBoards from './recentReferenceProjects';
 import { registerWindowIpc } from './windowIpc';
 import { RecoveryStore } from './recovery';
 import type { LibraryAction } from './libraryAction';
@@ -205,6 +206,7 @@ app.on('window-all-closed', () => {
 });
 
 registerWindowIpc(ipcMain, {
+  recentBoards,
   window: role => role === 'editor' ? mainWindow : role === 'launcher' ? launcher.current() : reference.current(),
   entryUrl: app.isPackaged
     ? pathToFileURL(path.join(__dirname, '../dist/index.html')).href

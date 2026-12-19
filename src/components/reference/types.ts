@@ -3,6 +3,7 @@ export const REF_BOARD_STORAGE_KEY = 'celsketch_ref_board_v2';
 export type RefItemKind = 'image' | 'gif' | 'video' | 'text' | 'checklist' | 'drawing';
 
 export interface RefGroup {
+  parentId?: string;
   id: string;
   name: string;
   color: string;

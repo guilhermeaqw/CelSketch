@@ -5,11 +5,11 @@ export type GestureCleanup = MutableRefObject<(() => void) | null>;
 export function trackPointer(
   active: GestureCleanup,
   move: (event: PointerEvent) => void,
-  finish?: () => void,
+  finish?: (event?:Event) => void,
   handle?: Element
 ) {
-  const stop = () => {
-    finish?.();
+  const stop = (event?:Event) => {
+    finish?.(event);
     if (handle) {
       window.removeEventListener('blur', stop);
       handle.removeEventListener('lostpointercapture', stop);

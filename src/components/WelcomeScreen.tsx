@@ -33,6 +33,7 @@ interface LibraryHost {
 export const WelcomeScreen: React.FC<{host?:LibraryHost}> = ({host}) => {
   const [search,setSearch] = useState('');
   const searchInput = useRef<HTMLInputElement>(null);
+  const launchWarmup = () => host ? host.create('warmup') : createWarmupScene();
   const launchNew = () => { if (!host) setNewProjectModalOpen(true); else if (!host.busy) host.create('new'); };
   const { createWarmupScene, loadProjectData, setShowWelcome, setNewProjectModalOpen } = useHarmonyStore();
   const recents = useWelcomeRecents();
@@ -130,7 +131,7 @@ export const WelcomeScreen: React.FC<{host?:LibraryHost}> = ({host}) => {
             <button data-welcome-open="true" disabled={host?.busy} onClick={handleOpenExisting}>
               <FolderOpen size={16} />Abrir projeto<kbd>Ctrl+O</kbd>
             </button>
-            <button data-welcome-warmup="true" disabled={host?.busy} onClick={() => host ? host.create("warmup") : createWarmupScene()}>
+            <button data-welcome-warmup="true" disabled={host?.busy} onClick={launchWarmup}>
               <Flame size={16} />Aquecimento
             </button>
           </div>
@@ -174,6 +175,9 @@ export const WelcomeScreen: React.FC<{host?:LibraryHost}> = ({host}) => {
                 {!searching && <>
                   <button className="library-create" disabled={host?.busy} onClick={launchNew}>
                     <FilePlus size={16} aria-hidden />Novo projeto
+                  </button>
+                  <button disabled={host?.busy} onClick={launchWarmup}>
+                    <Flame size={16} aria-hidden />Aquecimento
                   </button>
                   <button disabled={host?.busy} onClick={handleOpenExisting}>
                     <FolderOpen size={16} aria-hidden />Abrir projeto

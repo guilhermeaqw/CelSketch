@@ -11,13 +11,12 @@ type FrameProps = React.ComponentProps<typeof RefItemContent> &
     boardZoomRef: React.MutableRefObject<number>;
     selectedIds: string[];
     setSelectedIds: (ids: string[]) => void;
-    getGroupIds: (group: string) => string[];
     setEditingNoteId: (id: string) => void;
   };
 
 export function RefItemFrame({
   item, isSelected: isSel, isEditingText, dropperMode, onSampleColor: emitPickedColor,
-  spaceHeld, rHeld, boardZoomRef, selectedIds, setSelectedIds, getGroupIds, setEditingNoteId,
+  spaceHeld, rHeld, boardZoomRef, selectedIds, setSelectedIds, setEditingNoteId,
   startItemsDrag, startItemResize, startItemRotate, resetRotationSelected, ...contentProps
 }: FrameProps) {
   const sampleFromRefImage = (item: RefItem, imgEl: HTMLImageElement, clientX: number, clientY: number) => {
@@ -76,11 +75,8 @@ export function RefItemFrame({
           }
           nextDragIds = [...selectedIds, item.id];
           setSelectedIds(nextDragIds);
-        } else if (isSel) {
+        } else if (isSel && !item.groupId) {
           nextDragIds = selectedIds;
-        } else if (item.groupId) {
-          nextDragIds = getGroupIds(item.groupId);
-          setSelectedIds(nextDragIds);
         } else {
           nextDragIds = [item.id];
           setSelectedIds(nextDragIds);
@@ -169,23 +165,43 @@ export function RefItemFrame({
           >
             <RotateCw size={10} />
           </div>
-          <div
-            onPointerDown={(e) => startItemResize(item, e)}
-            title="Arraste para redimensionar"
-            style={{
-              position: 'absolute',
-              right: -5,
-              bottom: -5,
-              width: 11,
-              height: 11,
-              background: '#3a86ff',
-              border: '1.5px solid #fff',
-              borderRadius: 2,
-              cursor: 'nwse-resize',
-              touchAction: 'none',
-              zIndex: 5
-            }}
-          />
+          {(['nw', 'ne', 'sw', 'se'] as const).map((corner) => {
+            const west = corner.endsWith('w');
+            const north = corner.startsWith('n');
+            const angle = (item.rotation || 0) + (west === north ? 45 : -45);
+            const cursor = ['ew', 'nwse', 'ns', 'nesw'][(Math.round(angle / 45) % 4 + 4) % 4];
+            return (
+              <div
+                key={corner}
+                data-resize-corner={corner}
+                onPointerDown={(e) => {
+                  if (!spaceHeld && !rHeld && !e.altKey) startItemResize(item, e);
+                }}
+                title="Arraste para redimensionar"
+                style={{
+                  position: 'absolute',
+                  left: west ? 0 : '100%',
+                  top: north ? 0 : '100%',
+                  width: 24,
+                  height: 24,
+                  transform: `translate(-50%, -50%) scale(${1 / (boardZoomRef.current || 1)})`,
+                  display: 'grid',
+                  placeItems: 'center',
+                  cursor: `${cursor}-resize`,
+                  touchAction: 'none',
+                  zIndex: 5
+                }}
+              >
+                <span style={{
+                  width: 11,
+                  height: 11,
+                  background: '#3a86ff',
+                  border: '1.5px solid #fff',
+                  borderRadius: 2
+                }} />
+              </div>
+            );
+          })}
         </>
       )}
     </div>

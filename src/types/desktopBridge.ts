@@ -138,6 +138,8 @@ declare global {
       refClosePopout?: () => Promise<{ ok: boolean }>;
       refSetAlwaysOnTop?: (flag: boolean) => Promise<{ ok: boolean }>;
       refSetWindowOpacity?: (alpha: number) => Promise<{ ok: boolean }>;
+      refListRecentProjects?: () => Promise<Array<{ id: string; name: string; count: number }>>;
+      refLoadRecentProject?: (id: string) => Promise<import('./harmony').RefBoardData | null>;
       refImportImage?: (url: string) => Promise<string | null>;
       refMove?: (x: number, y: number) => Promise<void>;
       refPickColor?: (hex: string) => Promise<{ ok: boolean }>;

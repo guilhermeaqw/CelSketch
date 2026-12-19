@@ -54,6 +54,7 @@ async function referenceImage(url: URL, signal: AbortSignal): Promise<string | n
 
 type Role = 'editor' | 'launcher' | 'reference';
 interface WindowServices {
+  recentBoards: typeof import('./recentReferenceProjects');
   window: (role: Role) => BrowserWindow | null;
   entryUrl: string;
   recovery: Pick<RecoveryStore, 'run' | 'discardSession'>;
@@ -66,6 +67,7 @@ interface WindowServices {
 
 export function registerWindowIpc(ipc: Pick<IpcMain, 'handle'>, services: WindowServices) {
   let board: string | null = null;
+  let boardFile: string | null = null;
   let boardScene: string | undefined;
   const knownScenes = new Set<string>();
   const live = (role: Role) => {
@@ -92,6 +94,11 @@ export function registerWindowIpc(ipc: Pick<IpcMain, 'handle'>, services: Window
 
   const all = ['editor', 'launcher', 'reference'] as const;
   const boards = ['editor', 'reference'] as const;
+  ipc.handle('ref:listRecentProjects', event =>
+    sender(event, boards) ? services.recentBoards.listRecentProjects(event.sender, boardFile) : []);
+  ipc.handle('ref:loadRecentProject', (event, id: unknown) =>
+    sender(event, boards) ? services.recentBoards.loadRecentProject(event.sender, id) : null);
+
   let downloads = 0;
   ipc.handle('ref:importImage', async (event, raw: unknown) => {
     if (!sender(event, boards) || typeof raw !== 'string' || raw.length > 16384 || downloads >= 3) return null;
@@ -174,6 +181,7 @@ export function registerWindowIpc(ipc: Pick<IpcMain, 'handle'>, services: Window
     if (editor && typeof scene === 'string' && file !== undefined) {
       if (!(file === null || (typeof file === 'string' && file.length <= 32768))) return { ok: false };
       services.selectReferenceProject(scene, file);
+      boardFile = file;
       boardScene = scene;
       knownScenes.add(scene);
     } else if (file !== undefined || (editor && scene !== undefined && scene !== boardScene) ||

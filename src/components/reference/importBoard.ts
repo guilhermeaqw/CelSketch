@@ -1,4 +1,5 @@
 import { unpackProjectPayload } from '../../utils/projectCodec.ts';
+import { usedGroups, remapParents } from './groupTree.ts';
 import { bounds } from './layout.ts';
 import type { PersistedBoardState, RefItem } from './types';
 
@@ -41,6 +42,10 @@ export async function readBoardFile(file: File, readPureRef: (data: ArrayBuffer)
     const project = await unpackProjectPayload({ bytes: new Uint8Array(buffer) });
     board = project.referenceBoard;
   }
+  return cloneBoard(board);
+}
+
+export function cloneBoard(board?:PersistedBoardState) {
   if (!board) return { items: [], groups: [] };
   if (!Array.isArray(board.items) || !board.items.every(validItem) ||
       new Set(board.items.map(item => item.id)).size !== board.items.length) {
@@ -48,9 +53,8 @@ export async function readBoardFile(file: File, readPureRef: (data: ArrayBuffer)
   }
 
   const ids = new Map(board.items.map(item => [item.id, crypto.randomUUID()]));
-  const used = new Set(board.items.map(item => item.groupId));
   const groupIds = new Map<string, string>();
-  const groups = (board.groups ?? []).filter(group => used.has(group.id)).map(group => {
+  const groups = usedGroups(board.groups ?? [],board.items).map(group => {
     if (typeof group.name !== 'string' || typeof group.color !== 'string') throw new Error('Grupo inválido');
     const id = crypto.randomUUID();
     groupIds.set(group.id, id);
@@ -61,7 +65,7 @@ export async function readBoardFile(file: File, readPureRef: (data: ArrayBuffer)
     groupId: item.groupId ? groupIds.get(item.groupId) : undefined,
     links: item.links?.filter(id => ids.has(id)).map(id => ids.get(id)!)
   }));
-  return { items, groups };
+  return { items, groups:remapParents(groups,groupIds) };
 }
 
 export function appendBoard(current: RefItem[], imported: RefItem[]) {

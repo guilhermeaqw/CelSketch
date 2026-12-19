@@ -270,7 +270,7 @@ export interface RefBoardData {
     noteColor?: string;
     fontSize?: number;
   }>;
-  groups: Array<{ id: string; name: string; color: string }>;
+  groups: Array<{ id: string; name: string; color: string; parentId?: string }>;
   grayscale?: boolean;
 }
 

@@ -1,3 +1,6 @@
+import { usedGroups } from './reference/groupTree';
+import { RecentReferenceBoards } from './reference/RecentReferenceBoards';
+import { useRecentBoards } from './reference/useRecentBoards';
 import { ReferenceSurface } from './reference/ReferenceSurface';
 import { ReferenceFrame } from './reference/ReferenceFrame';
 import { useReferenceFeedback } from './reference/useReferenceFeedback';
@@ -103,7 +106,7 @@ const ReferenceBoard: React.FC<{ standalone: boolean }> = ({ standalone }) => {
 
   const { getSpawnPos, fitAllItems, autoPackGrid } = useReferenceViewport({
     isVisible, boardRef, boardZoomRef, boardPanRef, setBoardZoom, setBoardPan,
-    itemsRef, selectedIdsRef, setItems, showToast
+    groupsRef, itemsRef, selectedIdsRef, setItems, showToast
   });
 
   const { readFiles, importDrop } = useReferenceImport({
@@ -127,9 +130,8 @@ const ReferenceBoard: React.FC<{ standalone: boolean }> = ({ standalone }) => {
     const remaining = itemsRef.current
       .filter(item => !deleted.has(item.id))
       .map(item => item.links ? { ...item, links: item.links.filter(id => !deleted.has(id)) } : item);
-    const usedGroups = new Set(remaining.map(item => item.groupId).filter(Boolean));
     setItems(remaining);
-    setGroups(prev => prev.filter(group => usedGroups.has(group.id)));
+    setGroups(prev => usedGroups(prev,remaining));
     setSelectedIds([]);
   }, [setItems, setGroups]);
 
@@ -146,11 +148,13 @@ const ReferenceBoard: React.FC<{ standalone: boolean }> = ({ standalone }) => {
 
   const { spaceHeld, rHeld } = keyboard;
   const gestures = useBoardGestures({
+    groupsRef, setGroups,
     itemsRef, selectedIdsRef, setItems, setSelectedIds, showToast, activeCleanupRef,
     boardRef, boardZoomRef, boardPanRef, setBoardPan, setEditingNoteId, setEditingGroupId,
     spaceHeld, rHeld, dropperMode
   });
 
+  const recent = useRecentBoards(board,isVisible,fitAllItems,resetInteraction,showToast);
   if (!isVisible) return null;
 
   const selectedSet = new Set(selectedIds);
@@ -220,6 +224,7 @@ const ReferenceBoard: React.FC<{ standalone: boolean }> = ({ standalone }) => {
         }
       />
 
+      <RecentReferenceBoards {...recent}/>
       <ReferenceSurface
         board={board}
         gestures={gestures}

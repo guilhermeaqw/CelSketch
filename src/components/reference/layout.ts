@@ -13,14 +13,47 @@ function rotatedBox(item: RefItem) {
   return { x: item.x + (item.w - w) / 2, y: item.y + (item.h - h) / 2, w, h };
 }
 
-export function bounds(items: RefItem[], includeFrames = true) {
+export type LayoutGroup = { id: string; parentId?: string };
+
+function groupPaths(groups: readonly LayoutGroup[]) {
+  const parents = new Map(groups.map(g => [g.id, g.parentId] as const));
+  const paths = new Map<string, string[]>();
+  return (item: RefItem): string[] => {
+    if (!item.groupId) return [];
+    const cached = paths.get(item.groupId);
+    if (cached) return cached;
+    const path: string[] = [];
+    let id: string | undefined = item.groupId;
+    while (id) {
+      const cycle = path.indexOf(id);
+      if (cycle >= 0) {
+        // Break malformed cycles at the same root for every member.
+        const root = path.slice(cycle).sort()[0];
+        path.length = path.indexOf(root) + 1;
+        break;
+      }
+      path.push(id);
+      const parent: string | undefined = parents.get(id);
+      id = parent && parents.has(parent) ? parent : undefined;
+    }
+    paths.set(item.groupId, path.reverse());
+    return path;
+  };
+}
+
+export function bounds(items: RefItem[], includeFrames = true, groups: readonly LayoutGroup[] = []) {
+  return measure(items, groupPaths(groups), includeFrames);
+}
+
+function measure(items: RefItem[], pathOf: ReturnType<typeof groupPaths>, includeFrames = true) {
   if (!items.length) return { minX: 0, minY: 0, maxX: 0, maxY: 0 };
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
   for (const item of items) {
     const { x, y, w, h } = rotatedBox(item);
-    const pad = includeFrames && item.groupId ? groupPadding : 0;
+    const depth = includeFrames ? pathOf(item).length : 0;
+    const pad = depth * groupPadding;
     minX = Math.min(minX, x - pad);
-    minY = Math.min(minY, y - pad - (pad ? groupHeader : 0));
+    minY = Math.min(minY, y - pad - depth * groupHeader);
     maxX = Math.max(maxX, x + w + pad);
     maxY = Math.max(maxY, y + h + pad);
   }
@@ -102,40 +135,64 @@ function avoidFixed(x: number, y: number, size: Size, fixed: ReturnType<typeof b
   return Math.abs(dx) <= Math.abs(dy) ? { x: x + dx, y } : { x, y: y + dy };
 }
 
-export function arrange(items: RefItem[], selected: string[], aspect: number) {
+type Block = Size & { place: (x: number, y: number) => void };
+
+export function arrange(items: RefItem[], selected: string[], aspect: number, groups: readonly LayoutGroup[] = []) {
   const ids = new Set(selected);
   if (!Number.isFinite(aspect) || aspect <= 0) aspect = 1;
-  const groups = new Map<string, RefItem[]>();
-  for (const item of items) {
-    const key = item.groupId ? 'group:' + item.groupId : 'item:' + item.id;
-    if (!groups.has(key)) groups.set(key, []);
-    groups.get(key)!.push(item);
+  const pathOf = groupPaths(groups);
+  const moved = new Map<string, RefItem>();
+
+  // Each level packs direct items and complete child frames as siblings.
+  function partition(members: RefItem[], depth: number) {
+    const buckets = new Map<string, RefItem[]>();
+    for (const item of members) {
+      const group = pathOf(item)[depth];
+      const key = group ? 'group:' + group : 'item:' + item.id;
+      if (!buckets.has(key)) buckets.set(key, []);
+      buckets.get(key)!.push(item);
+    }
+    return Array.from(buckets.values());
   }
+
+  function buildBlock(members: RefItem[], depth: number): Block {
+    const item = members[0];
+    if (!pathOf(item)[depth]) {
+      const { w, h } = rotatedBox(item);
+      return {
+        w, h,
+        place(x, y) {
+          moved.set(item.id, { ...item, x: x + (w - item.w) / 2, y: y + (h - item.h) / 2 });
+        }
+      };
+    }
+    const children = partition(members, depth + 1).map(bucket => buildBlock(bucket, depth + 1));
+    const layout = pack(children, aspect);
+    return {
+      w: layout.w + 2 * groupPadding,
+      h: layout.h + 2 * groupPadding + groupHeader,
+      place(x, y) {
+        children.forEach((child, i) => child.place(
+          x + groupPadding + layout.positions[i].x,
+          y + groupPadding + groupHeader + layout.positions[i].y
+        ));
+      }
+    };
+  }
+
   const targets: RefItem[][] = [];
   const fixed: ReturnType<typeof bounds>[] = [];
-  for (const members of groups.values()) {
+  for (const members of partition(items, 0)) {
     if (ids.size <= 1 || members.some(item => ids.has(item.id))) targets.push(members);
-    else fixed.push(bounds(members));
+    else fixed.push(measure(members, pathOf));
   }
   if (!targets.length) return items;
-  const { minX, minY } = bounds(targets.flat());
-  const blocks = targets.map(members => {
-    const boxes = members.map(rotatedBox);
-    const layout = pack(boxes, aspect);
-    const pad = members[0].groupId ? groupPadding : 0;
-    const top = pad ? pad + groupHeader : 0;
-    return { members, boxes, layout, pad, top, w: layout.w + pad * 2, h: layout.h + pad + top };
-  });
+  const { minX, minY } = measure(targets.flat(), pathOf);
+  const blocks = targets.map(members => buildBlock(members, 0));
   const outer = pack(blocks, aspect);
   const anchor = avoidFixed(minX, minY, outer, fixed);
-  const moved = new Map<string, RefItem>();
-  blocks.forEach(({members, boxes, layout, pad, top}, i) => {
-    const origin = outer.positions[i];
-    members.forEach((item, j) => {
-      const x = anchor.x + origin.x + pad + layout.positions[j].x + (boxes[j].w - item.w) / 2;
-      const y = anchor.y + origin.y + top + layout.positions[j].y + (boxes[j].h - item.h) / 2;
-      moved.set(item.id, { ...item, x, y });
-    });
+  blocks.forEach((block, i) => {
+    block.place(anchor.x + outer.positions[i].x, anchor.y + outer.positions[i].y);
   });
   return items.map(item => moved.get(item.id) ?? item);
 }

@@ -1,0 +1,51 @@
+.ref-recent {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-height: 40vh;
+  overflow: auto;
+  background: var(--bg-panel);
+  color: var(--text-main);
+  border-bottom: 1px solid var(--studio-line);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  -webkit-app-region: no-drag;
+}
+
+.ref-recent summary {
+  padding: 7px 10px;
+  cursor: pointer;
+}
+
+.ref-recent fieldset,
+.ref-recent-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.ref-recent fieldset { padding: 2px 10px 10px; }
+.ref-recent-actions, .ref-recent p { flex-basis: 100%; }
+.ref-recent p { margin: 4px 0; }
+
+.ref-recent button {
+  max-width: 100%;
+  padding: 5px 9px;
+  border: 1px solid var(--studio-line);
+  border-radius: 5px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.ref-recent button:enabled:hover,
+.ref-recent button[aria-pressed="true"] { border-color: currentColor; }
+.ref-recent button[aria-pressed="true"] { font-weight: 700; }
+.ref-recent button:disabled { opacity: .55; cursor: wait; }
+.ref-recent :focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }

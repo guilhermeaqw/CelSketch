@@ -1,9 +1,15 @@
-import { bounds, groupHeader as headerH, groupPadding as pad } from './layout';
+import { groupHeader as headerH } from './layout';
 import React from 'react';
+import './RefGroupFrame.css';
 import type { RefGroup, RefItem } from './types';
+
+const palette = ['#94a3b8', '#739ad4', '#9382c9', '#cb879c', '#d7a369', '#79b599'];
 
 export interface RefGroupFrameProps {
   group: RefGroup;
+  box: {minX:number;minY:number;maxX:number;maxY:number};
+  target: boolean;
+  onColor: (color:string)=>void;
   members: RefItem[];
   allSelected: boolean;
   isEditing: boolean;
@@ -15,7 +21,7 @@ export interface RefGroupFrameProps {
 }
 
 export const RefGroupFrame: React.FC<RefGroupFrameProps> = ({
-  group,
+  group, box, target, onColor,
   members,
   allSelected,
   isEditing,
@@ -25,59 +31,46 @@ export const RefGroupFrame: React.FC<RefGroupFrameProps> = ({
   onRename,
   onFinishEdit
 }) => {
+  const paletteId = React.useId();
+  const color = group.color;
+
   if (members.length === 0) return null;
-  const box = bounds(members, false);
-  const minX = box.minX - pad;
-  const minY = box.minY - pad - headerH;
-  const maxX = box.maxX + pad;
-  const maxY = box.maxY + pad;
+  const {minX,minY,maxX,maxY} = box;
   const memberIds = members.map((m) => m.id);
 
   return (
     <div
+      className="ref-group-frame"
       style={{
-        position: 'absolute',
         left: minX,
         top: minY,
         width: maxX - minX,
         height: maxY - minY,
-        background: `${group.color}12`,
-        border: `1.5px dashed ${allSelected ? '#ffffff' : group.color}`,
-        borderRadius: 8,
-        pointerEvents: 'none'
+        outline: target ? '2px solid var(--accent)' : undefined,
+        background: 'color-mix(in srgb, '+color+' '+(target ? 18 : 6)+'%, transparent)',
+        borderColor: allSelected ? '#fff' : color
       }}
     >
-      <div
-        onPointerDown={(e) => {
-          e.stopPropagation();
-          onSelectMembers(memberIds, e.shiftKey);
-          onStartDrag(memberIds, e);
-        }}
-        onDoubleClick={(e) => {
-          e.stopPropagation();
-          onStartEdit();
-        }}
-        style={{
-          position: 'absolute',
-          left: 0,
-          top: 0,
-          right: 0,
-          height: headerH,
-          background: `${group.color}33`,
-          borderBottom: `1px solid ${group.color}55`,
-          borderTopLeftRadius: 6,
-          borderTopRightRadius: 6,
-          padding: '0 8px',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          cursor: 'move',
-          pointerEvents: 'auto',
-          userSelect: 'none'
-        }}
-      >
+      <div className="ref-group-frame__header" style={{ height: headerH }}>
+        <input
+          className="ref-group-frame__color"
+          type="color"
+          aria-label="Cor do grupo"
+          title="Cor do grupo"
+          list={paletteId}
+          value={color}
+          onChange={(e) => onColor(e.target.value)}
+          onPointerDown={(e) => e.stopPropagation()}
+          onDoubleClick={(e) => e.stopPropagation()}
+          onKeyDown={(e) => e.stopPropagation()}
+        />
+        <datalist id={paletteId}>
+          {palette.map((shade) => <option key={shade} value={shade} />)}
+        </datalist>
         {isEditing ? (
           <input
+            className="ref-group-frame__name"
+            aria-label="Nome do grupo"
             autoFocus
             value={group.name}
             onChange={(e) => onRename(e.target.value)}
@@ -87,19 +80,22 @@ export const RefGroupFrame: React.FC<RefGroupFrameProps> = ({
               if (e.key === 'Enter' || e.key === 'Escape') onFinishEdit();
             }}
             onPointerDown={(e) => e.stopPropagation()}
-            style={{
-              background: 'rgba(0,0,0,0.55)',
-              color: '#fff',
-              border: '1px solid #fff',
-              borderRadius: 3,
-              fontSize: 10.5,
-              padding: '0 4px',
-              width: 140,
-              outline: 'none'
-            }}
+            onDoubleClick={(e) => e.stopPropagation()}
           />
         ) : (
-          <span style={{ fontSize: 10.5, fontWeight: 700, color: '#f3f4f6' }}>
+          <span
+            className="ref-group-frame__title"
+            onPointerDown={(e) => {
+              if (e.button !== 0) return;
+              e.stopPropagation();
+              onSelectMembers(memberIds, e.shiftKey);
+              onStartDrag(memberIds, e);
+            }}
+            onDoubleClick={(e) => {
+              e.stopPropagation();
+              onStartEdit();
+            }}
+          >
             {group.name} ({members.length})
           </span>
         )}
