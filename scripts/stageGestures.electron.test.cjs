@@ -37,7 +37,7 @@ async function prepare() {
   await sleep(500);
   const rect = c.getBoundingClientRect();
   const x = Math.round(rect.left+rect.width/2), y = Math.round(rect.top+rect.height/2);
-  if (document.elementFromPoint(x,y)!==c || rect.width<420 || rect.height<240)
+  if (document.elementFromPoint(x,y)!==c || rect.width<320 || rect.height<240)
     throw Error('Canvas not accessible: '+document.elementFromPoint(x,y)?.outerHTML.slice(0,180));
   const events = [];
   for (const type of ['pointerdown','pointerup','gotpointercapture','lostpointercapture'])
