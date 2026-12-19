@@ -15,9 +15,13 @@ const mime = new Map(Object.entries({
 async function readBoard(file: string, hydrate: boolean) {
   if (!path.isAbsolute(file) || /^[\\/]{2}/.test(file) || file.slice(2).includes(':') ||
       !/^\.(celsketch|nexo|hrm)$/i.test(path.extname(file)) ||
-      !(await lstat(file)).isFile() || path.relative(path.resolve(file), await realpath(file))) return null;
+      !(await lstat(file)).isFile()) return null;
+  // Windows may expand a short directory name (e.g. RUNNER~1) in realpath.
+  const canonical = await realpath(file);
+  if (/^[\\/]{2}/.test(canonical) ||
+      path.relative(path.join(await realpath(path.dirname(file)),path.basename(file)),canonical)) return null;
 
-  const bytes = await readFile(file);
+  const bytes = await readFile(canonical);
   const { default: JSZip } = await import('jszip');
   const zip = bytes.readUInt32LE(0) === 0x04034b50 ? await JSZip.loadAsync(bytes) : null;
   const json = zip ? await zip.file('scene.json')?.async('string') : bytes.toString('utf8');
@@ -53,7 +57,10 @@ async function run(job:Job) {
   if ('file' in job) return readBoard(job.file,true);
   const matches: { file:string; count:number }[] = [];
   for(const file of job.files) {
-    const board = await readBoard(file,false).catch(()=>null);
+    const board = await readBoard(file,false).catch(error=>{
+      console.warn('Recent reference read failed', error.code ?? error.name);
+      return null;
+    });
     if (board) matches.push({file,count:board.items.length});
     if (matches.length===3) break;
   }
