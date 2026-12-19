@@ -58,7 +58,10 @@ export function tonalTable(mid=128, points?:TonePoint[]) {
 }
 
 // Consume the result immediately. Never change the layer bitmap or history cache.
-export function applyTonalCurve(source:HTMLCanvasElement, mid=128, points?:TonePoint[]) {
+// With a region, only that rectangle is copied/scanned; outside pixels of
+// the scratch are stale and must not be drawn.
+export function applyTonalCurve(source:HTMLCanvasElement, mid=128, points?:TonePoint[],
+  region?: { x:number; y:number; width:number; height:number }) {
   if ((!points?.length && (!Number.isFinite(mid) || mid===128)) || !source.width || !source.height) return source;
   const table = tonalTable(mid,points);
   if (table.every((y,x) => y===x)) return source;
@@ -67,9 +70,17 @@ export function applyTonalCurve(source:HTMLCanvasElement, mid=128, points?:ToneP
   if(canvas.height!==source.height)canvas.height=source.height;
   const ctx=canvas.getContext('2d',{willReadFrequently:true});
   if(!ctx)return source;
-  ctx.globalCompositeOperation='copy';
-  ctx.drawImage(source,0,0);
-  const pixels=ctx.getImageData(0,0,canvas.width,canvas.height);
+  const r = region && region.width > 0 && region.height > 0 ? region : undefined;
+  if (r) {
+    ctx.globalCompositeOperation='source-over';
+    ctx.clearRect(r.x,r.y,r.width,r.height);
+    ctx.drawImage(source,r.x,r.y,r.width,r.height,r.x,r.y,r.width,r.height);
+  } else {
+    ctx.globalCompositeOperation='copy';
+    ctx.drawImage(source,0,0);
+  }
+  const pixels=r ? ctx.getImageData(r.x,r.y,r.width,r.height)
+    : ctx.getImageData(0,0,canvas.width,canvas.height);
   const data=pixels.data;
   for(let i=0;i<data.length;i+=4){
     if(!data[i+3])continue;
@@ -77,6 +88,6 @@ export function applyTonalCurve(source:HTMLCanvasElement, mid=128, points?:ToneP
     data[i+1]=table[data[i+1]];
     data[i+2]=table[data[i+2]];
   }
-  ctx.putImageData(pixels,0,0);
+  ctx.putImageData(pixels,r?.x ?? 0,r?.y ?? 0);
   return canvas;
 }

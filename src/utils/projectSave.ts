@@ -116,7 +116,7 @@ type SaveResult =
   | { status: 'canceled' }
   | { status: 'error'; error: string };
 
-type SaveMode = 'save' | 'saveAs' | 'copy' | 'auto' | 'close';
+type SaveMode = 'save' | 'saveAs' | 'auto' | 'close';
 const recoveryIds = new Map<string, string>();
 const pending = new Map<string, Promise<SaveResult>>();
 
@@ -147,15 +147,26 @@ export async function saveProject(mode: SaveMode): Promise<SaveResult> {
   }
 }
 
-async function saveCopy(state: State, filePath: string, format: 'png' | 'jpeg'): Promise<SaveResult> {
+async function saveCopy(state: State, filePath: string, format: 'png' | 'jpeg' | 'psd'): Promise<SaveResult> {
   const { layers, currentFrame, canvasWidth, canvasHeight, postProcess } = state;
   const images = exportImages();
   try {
-    await images.preload(layers, currentFrame, currentFrame, true);
+    await images.preload(layers, currentFrame, currentFrame, true, true);
+    const dpi = state.openScenes.find(scene => scene.id === state.activeSceneId)?.dpi;
+    if (format === 'psd') {
+      // Loaded on demand so the PSD encoder stays out of the save path.
+      const { exportPsdFrame } = await import('./psdExport');
+      const res = await exportPsdFrame(
+        layers, currentFrame, canvasWidth, canvasHeight, undefined,
+        { bgColor: paperColor(state), postProcess, dpi, destination: filePath }
+      );
+      return res.error
+        ? { status: 'error', error: res.error }
+        : { status: 'exported', filePath };
+    }
     const canvas = document.createElement('canvas');
     renderFrameToCanvas(canvas, layers, currentFrame, canvasWidth, canvasHeight,
       format === 'png' ? paperColor(state) : '#ffffff', true, postProcess);
-    const dpi = state.openScenes.find(scene => scene.id === state.activeSceneId)?.dpi;
     const encoded = await new Promise<string>((resolve, reject) => {
       canvas.toBlob(blob => {
         canvas.width = canvas.height = 0;
@@ -185,12 +196,13 @@ async function writeScene(mode: SaveMode): Promise<SaveResult> {
   const { activeSceneId, projectPath } = snapshot;
   const projectName = snapshot.data.name;
   let destination = projectPath;
-  if (mode === 'copy' || mode === 'saveAs' || (mode === 'save' && !projectPath)) {
-    const target = await api.pickSaveTarget(projectName, mode === 'copy');
+  if (mode === 'saveAs' || (mode === 'save' && !projectPath)) {
+    const target = await api.pickSaveTarget(projectName);
     if (target.error) return { status: 'error', error: target.error };
     if (!target.filePath || !target.format) return { status: 'canceled' };
+    // PNG/JPEG/PSD are a copy of the current frame: the project keeps its
+    // path, dirty flag and recovery exactly as they were.
     if (target.format !== 'project') return saveCopy(state, target.filePath, target.format);
-    if (mode === 'copy') return { status: 'canceled' };
     destination = target.filePath;
   }
   const data = typeof Worker !== 'undefined'

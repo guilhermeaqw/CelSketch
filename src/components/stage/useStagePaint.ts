@@ -2,7 +2,7 @@ import { canClipPost, stageFeatures } from './stageFeatures';
 import { startPaint, finishPaint } from '../../tiles/paintStats';
 import { stageMeter } from '../../utils/stageMeter';
 import { StageTiles, localStack } from '../../tiles/stageTiles';
-import { artworkLayers, pixelRevision } from '../../store/layerPresentation';
+import { artworkLayers } from '../../store/layerPresentation';
 import { separateSelection } from './SelectionOutline';
 import { paintWithPostProjection } from './postProjection';
 import { hasNeighborInk } from './onionFrames';
@@ -19,10 +19,11 @@ import type { useStageCrop } from './useStageCrop';
 import { createOverlayPainter } from './createOverlayPainter';
 import { drawStagePaper } from './drawStagePaper';
 import { paintStageScene } from './paintStageScene';
+import { stagePaintRevisionDeps } from './stagePaintRevision';
 import { createIdleStabilizer } from './idleStabilizer';
 import { compositionOrder } from '../../utils/adjustmentStack';
 import { useMemo, useEffect, useRef } from 'react';
-type Inputs = {
+export type Inputs = {
   scene: ReturnType<typeof useStageScene>;
   gesture: Pick<
     ReturnType<typeof useStrokeSession>,
@@ -90,6 +91,10 @@ export function useStagePaint({
     return hasNeighborInk(layer,scene.currentFrame,scene.onionPrev,scene.onionNext) &&
       isLayerEffectivelyVisible(layer, scene.layers, soloActive);
   }), [ordered, scene.layers, scene.onionSkin, scene.currentFrame, scene.onionPrev, scene.onionNext, soloActive]);
+  // Tile state survives the pen-up effect rerun so the final frame can clip
+  // to the draft footprint instead of recomposing the whole canvas.
+  const tilesRef = useRef<StageTiles | null>(null);
+  if (!tilesRef.current) tilesRef.current = new StageTiles();
   const displayed = useRef<{
     revision: object; matrix: DOMMatrix;
     canvas: HTMLCanvasElement;
@@ -101,75 +106,13 @@ export function useStagePaint({
   // Every paint dependency except the editing target belongs to this revision.
   // The visible canvas itself is reused. No second frame or bitmap is retained.
   const detached = separateSelection(scene, transformState.transformActive);
-  const revision = useMemo(() => ({}), [
-    ruler.ellipseRuler.guide,
-    scene.infiniteCanvas,
-    scene.transparentPaper,
-    scene.paperAlpha,
-    bucket.bucketMask,
-    scene.bucketBehind,
-    surfaces.canvasRecoveryKey,
-    scene.canvasWidth,
-    scene.canvasHeight,
-    pixelRevision(scene.layers),
-    scene.activeSceneId,
-    scene.currentFrame,
-    scene.isPlaying,
-    scene.zoom,
-    scene.panX,
-    scene.panY,
-    scene.rotation,
-    scene.flipX,
-    scene.showGrid,
-    scene.showCameraFrame,
-    scene.showSafeArea,
-    scene.cameraViewMode,
-    scene.cameraGuides,
-    scene.totalFrames,
-    scene.lightTable,
-    scene.onionSkin,
-    scene.onionPrev,
-    scene.onionNext,
-    scene.brushOpacity,
-    scene.activeColor,
-    scene.secondaryColor,
-    scene.gradientToTransparent,
-    scene.brushSmoothing,
-    gesture.isPanning,
-    selection.lassoPoints.length ? selection.lassoPoints : null,
-    !detached && selection.lassoClosed,
-    !detached && selection.lassoInverted,
-    selection.lassoCursor,
-    scene.activeTool === 'polylasso' && !selection.lassoPoints.length ? 'lasso' : scene.activeTool,
-    scene.encloseMode,
-    scene.cropMode,
-    crop.cropRect,
-    transformState.transformActive,
-    transformState.transformQuad,
-    transformState.activeTransformHandle,
-    transformState.transformSubMode,
-    transformState.transformOrigStrokes,
-    transformState.transformCuts,
-    transformState.transformOrigBounds,
-    transformState.mapStrokesToQuad,
-    surfaces.imageTick,
-    surfaces.viewportTick,
-    studyView.study,
-    studyView.studyImage,
-    studyView.editingStudy,
-    scene.perspectiveMode,
-    scene.symmetryMode,
-    scene.symmetrySettings,
-    gesture.vanishingPoints,
-    scene.hsvPreview,
-    scene.levelsPreview,
-    scene.blurPreview,
-    scene.postProcess,
-    scene.comparingPost,
-    scene.isEcoMode,
-    scene.graphics,
-    detached ? null : selection.selectionPolys
-  ]);
+  // Color/opacity only reach the canvas via a live preview (bucket mask,
+  // polylasso fill, drawing gesture); switching brush must not repaint.
+  const previewInk = !!bucket.bucketMask || gesture.isDrawing ||
+    (scene.activeTool === 'polylassofill' && selection.lassoPoints.length >= 2);
+  const revision = useMemo(() => ({}), stagePaintRevisionDeps(
+    { scene, gesture, surfaces, transformState, studyView, ruler, bucket, selection, crop },
+    detached, previewInk));
   // Mask and adjustment pixels depend on the stack and frame, not the editing target.
   useEffect(() => {
     const targetType = scene.layers.find(layer => layer.id === scene.activeLayerId)?.type;
@@ -180,12 +123,21 @@ export function useStagePaint({
       !selection.lassoCursor && !ruler.ellipseRuler.guide &&
       (targetType === 'drawing' || targetType === 'folder');
 
-    const tiles = new StageTiles();
+    const tiles = tilesRef.current!;
     const local = gesture.isDrawing && (scene.activeTool === 'brush' || scene.activeTool === 'pencil' || scene.activeTool === 'eraser') && !scene.infiniteCanvas &&
       !scene.cameraViewMode && !scene.isPlaying && !gesture.isPanning && !transformState.transformActive &&
       !scene.hsvPreview && !scene.levelsPreview && !scene.blurPreview &&
       scene.symmetryMode === 'none' && !selection.lassoClosed && !selection.lassoPoints.length &&
       !ruler.ellipseRuler.guide && !studyView.study && !scene.lightTable && localStack(ordered, true);
+    // First paint after release: same locality, minus post/adjustment passes
+    // whose deferral changes on pen-up and would need the full canvas.
+    const penUpLocal = !gesture.isDrawing && !scene.infiniteCanvas &&
+      !scene.cameraViewMode && !scene.isPlaying && !gesture.isPanning && !transformState.transformActive &&
+      !scene.hsvPreview && !scene.levelsPreview && !scene.blurPreview &&
+      scene.symmetryMode === 'none' && !selection.lassoClosed && !selection.lassoPoints.length &&
+      !ruler.ellipseRuler.guide && !studyView.study && !scene.lightTable &&
+      !scene.postProcess?.enabled && !stageFeatures(scene.layers).adjustments &&
+      localStack(ordered, true);
     const drawScene = (snapshot?: (canvas: HTMLCanvasElement) => void, layerSwitch = false) => {
       // An incomplete paint must never certify the canvas for another switch.
       const previous = displayed.current;
@@ -240,9 +192,17 @@ export function useStagePaint({
         if (!snapshot && draftStroke) startPaint();
         const seed = unchanged && !hasOnion && !scene.postProcess?.enabled &&
           canClipPost(scene.layers) ? previous.matrix : undefined;
-        const finish = !snapshot && local && tiles.begin(ctx,
-          resized || ruler.linePreview.current ? null : draftStroke, stabilizerCursor,
-          [rect.width, rect.height, dpr].join('/'), seed);
+        const view = [rect.width, rect.height, dpr, scene.zoom, scene.panX, scene.panY,
+          scene.rotation, scene.flipX, scene.activeLayerId, scene.currentFrame,
+          scene.activeSceneId, scene.canvasWidth, scene.canvasHeight].join('/');
+        const finish = !snapshot && (local
+          ? tiles.begin(ctx, resized || ruler.linePreview.current ? null : draftStroke,
+              stabilizerCursor, view, seed)
+          : penUpLocal && !draftStroke && !resized
+            ? tiles.beginPenUp(ctx, view)
+            : undefined);
+        // Any other full paint invalidates the retained footprint.
+        if (!snapshot && !finish && !draftStroke) tiles.clear();
         drawStagePaper(ctx, scene, rect, dpr, !!snapshot);
         const matrix = (finish || reusable) && ctx.getTransform();
         const finishComposition = stageMeter?.begin('Composição');
@@ -252,7 +212,9 @@ export function useStagePaint({
             { scene, bucket, gesture, transformState, surfaces, selection, studyView },
             ctx, ordered, soloActive, draftStroke, snapshot, hasOnion,
             finish && matrix && stageFeatures(scene.layers).adjustments ? tiles.dirty?.documentClip(matrix) : undefined,
-            !snapshot && scene.canvasWidth*scene.canvasHeight > 4194304 ? target => drawStagePaper(target,scene,rect,dpr,false) : undefined
+            !snapshot && scene.canvasWidth*scene.canvasHeight > 4194304 ? target => drawStagePaper(target,scene,rect,dpr,false) : undefined,
+            false,
+            finish && matrix ? tiles.dirty?.documentRect(matrix, scene.canvasWidth, scene.canvasHeight) : undefined
           );
         } finally { finishComposition?.(); }
         const { composed, isThroughCamera, activeCamState, activeCamLayer } = projected;

@@ -16,6 +16,11 @@ export class DistantBand {
     this.entry = undefined;
   }
 
+  bytes() {
+    const canvas = this.entry?.ctx?.canvas;
+    return canvas ? canvas.width * canvas.height * 4 : 0;
+  }
+
   // Caller saves/restores the destination, including its existing clip.
   // A revision identifies immutable native pixels and dimensions.
   draw(target: CanvasRenderingContext2D, source: HTMLCanvasElement, revision: object, spareBytes: number) {

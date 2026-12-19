@@ -7,7 +7,7 @@ function compare({StageTiles,localStack,renderStroke}) {
   const surface=(alpha=false)=>Object.assign(document.createElement('canvas'),{width,height}).getContext('2d',{alpha});
   const actual=surface(), expected=surface(), ink=surface(true), cache=new StageTiles();
   const read=surface(true);
-  let max=0, regions=0, frames=0, firstDifference;
+  let max=0, regions=0, frames=0, firstDifference, diffs=0;
   const clippedByScale = {};
   const clip=actual.clip.bind(actual);
   actual.clip=(...args)=>{
@@ -36,9 +36,13 @@ function compare({StageTiles,localStack,renderStroke}) {
   if (!localStack([{...adjustment,effects:{curveMid:160}}, {...adjustment,postProcess:{enabled:true}}], true) ||
       localStack([{...adjustment,postProcess:{enabled:true,motionBlur:8}}]) ||
       localStack([{...adjustment,effects:{blur:5}}], true)) throw Error('adjustment locality');
-  for(const preset of ['sai_pen','node_sumi','sai_inkpen','sai_binary','sai_airbrush','sai_pencil','node_mina','node_trama','sai_marker','sai_water','sai_brush','sketch_graphite','csp_line']) for(const scale of [.41,1,1.73]){
+  for(const preset of ['sai_pen','node_sumi','sai_inkpen','sai_binary','sai_airbrush','sai_pencil','node_mina','node_trama','sai_marker','sai_water','sai_brush','sketch_graphite','csp_line','csp_sketch','sai_opacity_pen','blur_smudge']) for(const scale of [.41,1,1.73]){
     const before = regions;
-    const stroke={tool:'brush',preset,size:21,color:'#c04028',opacity:.7,points:[]};
+    // smoothEdges puts the ribbon presets on the segment clip (new segment
+    // plus old tail) instead of the cumulative union; the dab presets are
+    // unaffected. Either way the clipped pass must match the full pass to
+    // within the sampling-phase tolerance asserted below.
+    const stroke={tool:'brush',preset,size:21,color:'#c04028',opacity:.7,smoothEdges:true,points:[]};
     for(let i=0;i<21;i++){
       if(i===9)stroke.points.length=1;
       stroke.points.push({x:54+i*14,y:110+35*Math.sin(i),pressure:.7});
@@ -72,13 +76,14 @@ function compare({StageTiles,localStack,renderStroke}) {
           scale, frame:i, x:(j>>2)%width, y:Math.floor(j/(4*width)),
           channel:'RGBA'[j%4], actual:a[j], expected:b[j]
         };
+        diffs++;
         max=Math.max(max,Math.abs(a[j]-b[j]));
       }
       frames++;
     }
     clippedByScale[scale] = Math.min(clippedByScale[scale] ?? Infinity, regions-before);
   }
-  return {regions,frames,max,clippedByScale,firstDifference};
+  return {regions,frames,max,diffs,clippedByScale,firstDifference};
 }
 app.whenReady().then(async()=>{
   const source=buildSync({stdin:{contents:"export {lineSutImg,sketchSutImg,sketchPaperImg} from './src/utils/brushSurfaces';export * from './src/tiles/stageTiles'; export {renderStroke} from './src/utils/strokePainter'",resolveDir:process.cwd()},
@@ -88,8 +93,14 @@ app.whenReady().then(async()=>{
   await win.webContents.executeJavaScript(source+'\nPromise.all([paint.lineSutImg,paint.sketchSutImg,paint.sketchPaperImg].map(i=>i.decode()))');
   const result=await win.webContents.executeJavaScript('\n('+compare+')(paint)');
   console.log(result);
-  assert.equal(result.frames,819);
-  assert.equal(result.max,0,JSON.stringify(result.firstDifference));
+  assert.equal(result.frames,16*3*21); // 16 presets x 3 scales x 21 frames
+  // A tile-anchored clip at fractional zoom shifts Skia's sampling phase by
+  // a level or three inside the region (measured max 3/255 over 326 channel
+  // values in 1008 frames); anchoring at x=0 was exact but repainted the
+  // whole left strip. Stale ink from a too-small clip would differ by far
+  // more, in value and in count, so bound both.
+  assert.ok(result.max<=3,JSON.stringify(result.firstDifference));
+  assert.ok(result.diffs<=1000,'diffs '+result.diffs);
   for(const scale of [.41,1,1.73]) assert.ok(result.clippedByScale[scale]>0);
   assert.ok(result.regions>=30);
   app.exit(0);

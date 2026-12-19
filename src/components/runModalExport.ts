@@ -1,17 +1,15 @@
 import type { HarmonyState } from '../store/types';
 import { useHarmonyStore } from '../store/useHarmonyStore';
-import { withPngDensity } from '../utils/pngDensity';
 import { paperColor } from '../utils/canvasPaper';
 import { exportImages } from '../utils/layerResolver';
-import { renderFrameToCanvas } from '../utils/canvasRenderer';
 import { exportPngSequence, exportGifAnimation, exportVideoAnimation } from '../utils/exporter';
-import { exportPsdFrame } from '../utils/psdExport';
 
-export type ExportFormat = 'png' | 'png_seq' | 'gif' | 'mp4' | 'psd';
+// Animation only: a still frame (PNG/JPEG/PSD) is saved through Salvar como.
+export type ExportFormat = 'png_seq' | 'gif' | 'mp4';
 export const canceledMessage = 'Exportação cancelada.';
 
 type ExportRequest = Pick<HarmonyState,
-  'layers' | 'currentFrame' | 'canvasWidth' | 'canvasHeight' | 'postProcess' | 'projectName' | 'fps'
+  'layers' | 'canvasWidth' | 'canvasHeight' | 'postProcess' | 'projectName' | 'fps'
 > & {
   format: ExportFormat;
   safeStart: number;
@@ -27,7 +25,7 @@ interface ExportFeedback {
 }
 
 export async function runModalExport(
-  { format, layers, currentFrame, canvasWidth, canvasHeight, postProcess, projectName,
+  { format, layers, canvasWidth, canvasHeight, postProcess, projectName,
     fps, safeStart, safeEnd, transparentBg, gifOptimization }: ExportRequest,
   { setBusy, setIsError, setStatus }: ExportFeedback
 ) {
@@ -38,55 +36,7 @@ export async function runModalExport(
   const dpi = state.openScenes.find(scene => scene.id === state.activeSceneId)?.dpi;
   setStatus('Preparando exportação...');
   try {
-    if (format === 'png') {
-      await images.preload(layers, currentFrame, currentFrame);
-      const offscreen = document.createElement('canvas');
-      renderFrameToCanvas(
-        offscreen,
-        layers,
-        currentFrame,
-        canvasWidth,
-        canvasHeight,
-        transparentBg===null ? paperColor(state) : transparentBg ? null : '#ffffff',
-        true,
-        postProcess
-      );
-      const dataUrl = withPngDensity(offscreen.toDataURL('image/png'), dpi);
-      const pad = String(currentFrame).padStart(4, '0');
-      const safeName = (projectName || 'CelSketch').replace(/[<>:"/\\|?*\x00-\x1f]/g, '_');
-      const res = await window.harmonyAPI?.exportPng(dataUrl, `${safeName}_${pad}.png`);
-      if (!res) throw new Error('Não foi possível confirmar a gravação do PNG.');
-      if (res.error) {
-        setIsError(true);
-        setStatus(`Erro: ${res.error}`);
-      } else {
-        setStatus(res.canceled ? canceledMessage : 'PNG exportado com sucesso!');
-      }
-    } else if (format === 'psd') {
-      await images.preload(layers, currentFrame, currentFrame);
-      const res = await exportPsdFrame(
-        layers, currentFrame, canvasWidth, canvasHeight, projectName, setStatus,
-        {
-          bgColor: transparentBg===null ? paperColor(state) : transparentBg ? null : '#ffffff',
-          postProcess,
-          dpi
-        }
-      );
-      if (res.error) {
-        setIsError(true);
-        setStatus(`Erro: ${res.error}`);
-      } else if (res.canceled) {
-        setStatus(canceledMessage);
-      } else {
-        const sizeLabel = res.byteLength
-          ? ` (${(res.byteLength / (1024 * 1024)).toFixed(2)} MB, ${res.layerCount} camadas)`
-          : '';
-        const skipped = res.skippedAdjustments
-          ? ` ${res.skippedAdjustments} camada(s) de ajuste ficam só na prévia composta.`
-          : '';
-        setStatus(`PSD exportado com sucesso!${sizeLabel}${skipped}`);
-      }
-    } else if (format === 'png_seq') {
+    if (format === 'png_seq') {
       const res = await exportPngSequence(
         layers,
         safeStart,

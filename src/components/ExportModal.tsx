@@ -27,7 +27,6 @@ export const ExportModal: React.FC = () => {
     totalFrames,
     playStart,
     playEnd,
-    currentFrame,
     layers,
     postProcess
   } = useHarmonyStore(
@@ -41,7 +40,6 @@ export const ExportModal: React.FC = () => {
       totalFrames: s.totalFrames,
       playStart: s.playStart,
       playEnd: s.playEnd,
-      currentFrame: s.currentFrame,
       layers: s.layers,
       postProcess: s.postProcess
     }))
@@ -86,7 +84,7 @@ export const ExportModal: React.FC = () => {
   const safeEnd = Math.max(safeStart, Math.min(totalFrames, endFrame));
 
   const handleExport = () => runModalExport({
-    format, layers, currentFrame, canvasWidth, canvasHeight, postProcess, projectName,
+    format, layers, canvasWidth, canvasHeight, postProcess, projectName,
     fps, safeStart, safeEnd, transparentBg, gifOptimization
   }, { setBusy, setIsError, setStatus });
 
@@ -129,9 +127,7 @@ export const ExportModal: React.FC = () => {
               {[
                 { id: 'mp4', label: videoCodec.label },
                 { id: 'gif', label: 'GIF Animado' },
-                { id: 'png_seq', label: 'Sequência PNG' },
-                { id: 'png', label: 'Frame Atual (PNG)' },
-                { id: 'psd', label: 'Frame Atual (PSD)' }
+                { id: 'png_seq', label: 'Sequência PNG' }
               ].map((opt) => (
                 <button
                   key={opt.id}
@@ -147,66 +143,64 @@ export const ExportModal: React.FC = () => {
             </div>
           </div>
 
-          {format !== 'png' && format !== 'psd' && (
-            <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
-              <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11.5 }}>
-                Início:
-                <input
-                  type="number"
-                  min={1}
-                  max={totalFrames}
-                  disabled={busy}
-                  value={startFrameStr}
-                  onChange={(e) => {
-                    const raw = e.target.value;
-                    setStartFrameStr(raw);
-                    const n = parseInt(raw, 10);
-                    if (Number.isFinite(n) && n >= 1 && n <= totalFrames) {
-                      setStartFrame(n);
-                    }
-                  }}
-                  onBlur={() => {
-                    const n = Math.max(1, Math.min(totalFrames, parseInt(startFrameStr, 10) || 1));
+          <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11.5 }}>
+              Início:
+              <input
+                type="number"
+                min={1}
+                max={totalFrames}
+                disabled={busy}
+                value={startFrameStr}
+                onChange={(e) => {
+                  const raw = e.target.value;
+                  setStartFrameStr(raw);
+                  const n = parseInt(raw, 10);
+                  if (Number.isFinite(n) && n >= 1 && n <= totalFrames) {
                     setStartFrame(n);
-                    setStartFrameStr(String(n));
-                    if (n > endFrame) {
-                      setEndFrame(n);
-                      setEndFrameStr(String(n));
-                    }
-                  }}
-                  className="harmony-input"
-                  style={{ width: 56 }}
-                />
-              </label>
-              <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11.5 }}>
-                Fim:
-                <input
-                  type="number"
-                  min={1}
-                  max={totalFrames}
-                  disabled={busy}
-                  value={endFrameStr}
-                  onChange={(e) => {
-                    const raw = e.target.value;
-                    setEndFrameStr(raw);
-                    const n = parseInt(raw, 10);
-                    if (Number.isFinite(n) && n >= 1 && n <= totalFrames) {
-                      setEndFrame(n);
-                    }
-                  }}
-                  onBlur={() => {
-                    const n = Math.max(startFrame, Math.min(totalFrames, parseInt(endFrameStr, 10) || startFrame));
+                  }
+                }}
+                onBlur={() => {
+                  const n = Math.max(1, Math.min(totalFrames, parseInt(startFrameStr, 10) || 1));
+                  setStartFrame(n);
+                  setStartFrameStr(String(n));
+                  if (n > endFrame) {
                     setEndFrame(n);
                     setEndFrameStr(String(n));
-                  }}
-                  className="harmony-input"
-                  style={{ width: 56 }}
-                />
-              </label>
-            </div>
-          )}
+                  }
+                }}
+                className="harmony-input"
+                style={{ width: 56 }}
+              />
+            </label>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11.5 }}>
+              Fim:
+              <input
+                type="number"
+                min={1}
+                max={totalFrames}
+                disabled={busy}
+                value={endFrameStr}
+                onChange={(e) => {
+                  const raw = e.target.value;
+                  setEndFrameStr(raw);
+                  const n = parseInt(raw, 10);
+                  if (Number.isFinite(n) && n >= 1 && n <= totalFrames) {
+                    setEndFrame(n);
+                  }
+                }}
+                onBlur={() => {
+                  const n = Math.max(startFrame, Math.min(totalFrames, parseInt(endFrameStr, 10) || startFrame));
+                  setEndFrame(n);
+                  setEndFrameStr(String(n));
+                }}
+                className="harmony-input"
+                style={{ width: 56 }}
+              />
+            </label>
+          </div>
 
-          {(format === 'png' || format === 'png_seq' || format === 'psd') && (
+          {format === 'png_seq' && (
             <label
               style={{
                 display: 'flex',
@@ -245,8 +239,7 @@ export const ExportModal: React.FC = () => {
               </>
             ) : (
               <>
-                Resolução: {canvasWidth}×{canvasHeight} • {fps} FPS{' '}
-                {format !== 'png' && format !== 'psd' ? `• ${safeEnd - safeStart + 1} frames` : ''}
+                Resolução: {canvasWidth}×{canvasHeight} • {fps} FPS • {safeEnd - safeStart + 1} frames
               </>
             )}
           </div>

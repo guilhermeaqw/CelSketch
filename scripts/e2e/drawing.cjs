@@ -79,7 +79,9 @@ module.exports = async function checkDrawing(sleep) {
   }
 
   // v1.6.0: Real Pixel Liquify (J) smoke test (draw stroke, then warp with Liquify!)
-  const stageCanvas = document.querySelector('canvas');
+  // The stacked Pincéis panel mounts brush-preview canvases before the
+  // stage in the DOM, so a bare 'canvas' selector grabs a preview strip.
+  const stageCanvas = document.querySelector('canvas[data-drawing-canvas]');
   let liquifyWorked = false;
   if (stageCanvas) {
     const rect = stageCanvas.getBoundingClientRect();

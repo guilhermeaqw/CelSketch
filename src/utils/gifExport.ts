@@ -1,8 +1,8 @@
 import { exportImages } from './layerResolver';
 import { DrawingLayer, PostProcessSettings } from '../types/harmony';
-import { renderFrameToCanvas } from './canvasRenderer';
+import { createExportFrameCache, renderFrameToCanvas } from './canvasRenderer';
 import { sanitizeExportName } from './exportName';
-import { mapFrameToPalette } from './gifPalette';
+import { mapFrameToPalette, type GifPaletteScratch } from './gifPalette';
 
 export interface GifExportProfile {
   optimization: number;
@@ -152,11 +152,23 @@ export async function exportGifAnimation(
   };
 
   const images=exportImages();
+  // Identical consecutive frames (holds) merge by signature before any
+  // render/quantize; static layers reuse their raster across moving frames.
+  const cache = createExportFrameCache();
+  const paletteScratch: GifPaletteScratch = {};
+  let maskPool: Uint8Array | null = null;
+  let duplicateStreak = 0;
   try {
     for (let f = sFrame; f <= eFrame; f += frameStep) {
-      await images.prepareFrame(layers, f);
       onProgress?.(`Codificando GIF frame ${f}/${eFrame} (${profile.gifW}×${profile.gifH})...`);
-      renderFrameToCanvas(srcCanvas, layers, f, width, height, '#ffffff', true, postProcess);
+      if (cache.claimFrame(srcCanvas, layers, f, width, height, '#ffffff', true, postProcess) && pendingFrame) {
+        pendingFrame.delay += baseDelayMs;
+        if (++duplicateStreak % 64 === 0) await new Promise((r) => setTimeout(r, 0));
+        continue;
+      }
+      duplicateStreak = 0;
+      await images.prepareFrame(layers, f, true);
+      renderFrameToCanvas(srcCanvas, layers, f, width, height, '#ffffff', true, postProcess, undefined, undefined, false, cache);
       gctx.clearRect(0, 0, gifW, gifH);
       gctx.drawImage(srcCanvas, 0, 0, gifW, gifH);
       const imgData = gctx.getImageData(0, 0, gifW, gifH);
@@ -180,7 +192,7 @@ export async function exportGifAnimation(
       let changedCount = totalPixels;
       if (prevRendered) {
         let diffCount = 0;
-        const mask = useDeltaTransparency ? new Uint8Array(totalPixels) : null;
+        const mask = useDeltaTransparency ? (maskPool ??= new Uint8Array(totalPixels)).fill(0) : null;
         const tol = useDeltaTransparency ? deltaTolerance : 0;
         for (let i = 0; i < totalPixels; i++) {
           const p = i * 4;
@@ -214,6 +226,8 @@ export async function exportGifAnimation(
       // Quantize only the changed pixels on delta frames so all palette slots serve the moving artwork!
       let quantInput: Uint8Array | Uint8ClampedArray = data;
       if (unchangedMask && changedCount > 0 && changedCount < totalPixels) {
+        // Exact size on purpose: gifenc quantize reads the whole underlying
+        // buffer, so a pooled subarray view would quantize stale pixels.
         const packed = new Uint8Array(changedCount * 4);
         let k = 0;
         for (let i = 0; i < totalPixels; i++) {
@@ -235,9 +249,9 @@ export async function exportGifAnimation(
         palette.push([0, 0, 0]);
       }
 
-      const renderedOut: Uint8ClampedArray = prevRendered
-        ? new Uint8ClampedArray(prevRendered)
-        : new Uint8ClampedArray(totalPixels * 4);
+      // In place: the diff already ran, mapFrameToPalette only writes changed
+      // pixels, and unchanged ones must keep the previous rendered values.
+      const renderedOut: Uint8ClampedArray = prevRendered ?? new Uint8ClampedArray(totalPixels * 4);
       const index = mapFrameToPalette(
         data,
         gifW,
@@ -246,7 +260,8 @@ export async function exportGifAnimation(
         ditherStrength,
         transparentIndex,
         unchangedMask,
-        renderedOut
+        renderedOut,
+        paletteScratch
       );
       prevRendered = renderedOut;
 
@@ -273,6 +288,7 @@ export async function exportGifAnimation(
     );
     return { ...res, byteLength: bytes.byteLength };
   } finally {
+    cache.release();
     images.release();
     onProgress?.('');
     srcCanvas.width = 0;

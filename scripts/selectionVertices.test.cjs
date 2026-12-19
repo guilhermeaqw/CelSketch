@@ -1,0 +1,42 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const {
+  editableSelectionVertices, moveSelectionVertex, MAX_EDITABLE_SELECTION_VERTICES
+} = require('../src/components/stage/selectionVertices.ts');
+
+const square = [{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 10 }, { x: 0, y: 10 }];
+
+test('vertices are listed per polygon and dense contours get no dots', () => {
+  assert.deepEqual(
+    editableSelectionVertices([square, square]).map(v => [v.poly, v.index]),
+    [[0, 0], [0, 1], [0, 2], [0, 3], [1, 0], [1, 1], [1, 2], [1, 3]]);
+  const dense = [Array.from({ length: MAX_EDITABLE_SELECTION_VERTICES + 1 }, (_, i) => ({ x: i, y: i }))];
+  assert.deepEqual(editableSelectionVertices(dense), []);
+  assert.deepEqual(editableSelectionVertices([[{ x: 0, y: 0 }, { x: 1, y: 1 }]]), []);
+  assert.deepEqual(editableSelectionVertices([]), []);
+});
+
+test('moving a vertex copies only its polygon and ignores bad indexes', () => {
+  const other = square.map(p => ({ ...p }));
+  const moved = moveSelectionVertex([square, other], 0, 1, { x: 14, y: -3 });
+  assert.deepEqual(moved[0][1], { x: 14, y: -3 });
+  assert.deepEqual(square[1], { x: 10, y: 0 });
+  assert.equal(moved[1], other);
+  const same = [square];
+  assert.equal(moveSelectionVertex(same, 0, 99, { x: 0, y: 0 }), same);
+  assert.equal(moveSelectionVertex(same, 4, 0, { x: 0, y: 0 }), same);
+});
+
+test('dots only appear with a selection tool and no lasso in progress', () => {
+  const read = file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
+  const stage = read('src/components/stage/renderStage.tsx');
+  assert.match(stage, /editable=\{!gesture\.isDrawing && selection\.lassoPoints\.length === 0/);
+  assert.match(stage, /\['lasso', 'polylasso', 'rectselect', 'ellipseselect', 'magicwand'\]/);
+  const outline = read('src/components/stage/SelectionOutline.tsx');
+  assert.match(outline, /data-selection-vertex/);
+  assert.match(outline, /setPointerCapture/);
+  // Modified clicks stay add/subtract (or colour-pick) gestures, not drags.
+  assert.match(outline, /event\.shiftKey \|\| event\.altKey/);
+});

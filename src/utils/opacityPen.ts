@@ -1,5 +1,5 @@
 import { inkPressure } from './pressureInk';
-import { Stroke } from '../types/harmony';
+import { type Stroke } from '../types/harmony';
 import { resampleByDistance } from './brushGeometry';
 import { getReusableCanvas, getSketchScratch } from './brushSurfaces';
 

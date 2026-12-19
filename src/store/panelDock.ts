@@ -1,17 +1,12 @@
-// Pure panel-dock logic: layout shape, factory layout, saved-layout
-// normalization, panel moves and drag-drop geometry. No DOM, no store.
 
 export const names = {tools:'Ferramentas', color:'Cor', recent:'Cores recentes', properties:'Propriedades', brushes:'Pincéis', layers:'Camadas', timeline:'Timeline', post:'Pós-produção', navigator:'Navegador'};
 export type Panel = keyof typeof names;
 export const panels = Object.keys(names) as Panel[];
 export type Side = 'left' | 'right' | 'bottom' | 'float';
 export type Group = { tabs:Panel[]; active:Panel; side:Side; x:number; y:number; w:number; h:number };
-// `left` is the tool-rail column width wherever the tools dock; `dockLeft`
-// is the separate left panel column (Propriedades/Pincéis) beside it, so a
-// panel docking left never widens or pushes the toolbar. `right`/`bottom`
-// are the panel column/row sizes on those sides.
 export type Layout = {
   homes?:Partial<Record<Panel,{side:Side;index:number;peer?:Panel}>>;
+  stackedInspector?:boolean;
   groups:Group[]; hidden:Panel[];
   left:number; dockLeft?:number; right:number; bottom:number;
 };
@@ -32,9 +27,6 @@ export const postGroup = (width=1200):Group =>
   ({...group('post','float'),x:Math.max(10,width-630),y:85,w:310,h:510});
 export const isToolsGroup = (g:Group) => g.tabs.length===1 && g.tabs[0]==='tools';
 
-// Split visible groups of a side into the tool-rail column and the panel
-// column. The toolbar always gets its own column, outermost on its side;
-// panels stack in the neighbouring column, mirroring the right dock.
 export function sideColumns(groups:Group[], side:Side):{tools:Group[];panels:Group[]} {
   if (side!=='left' && side!=='right') return {tools:[],panels:groups};
   return {tools:groups.filter(isToolsGroup),panels:groups.filter(g=>!isToolsGroup(g))};
@@ -50,26 +42,26 @@ export const columnWidth = (layout:Layout, side:Side, kind:ColumnKind):number =>
 
 export type LegacyPanel = {dockedSize?:number;isFloating?:boolean;floatPos?:{x:number;y:number};floatSize?:{w:number;h:number}};
 
-// Factory layout: tools at the far left, Propriedades/Pincéis in their own
-// column right beside them, Cor/Cores recentes/Camadas on the right.
 export function factoryLayout(space:WorkspaceName, options:{
   width?:number;
   legacy?:{tools?:LegacyPanel;inspector?:LegacyPanel;timeline?:LegacyPanel};
 }={}):Layout {
   const animation = space==='animation';
   const tools = group('tools','left');
-  const inspector:Group = {...group('properties','left'),tabs:['properties','brushes'],active:'properties',h:animation?410:490};
+  const properties:Group = {...group('properties','left'),h:animation?300:340};
+  const brushes:Group = {...group('brushes','left'),h:animation?300:340};
   const color = group('color','right');
   color.h = animation?310:390;
   const timeline = group('timeline','bottom');
   const legacy = options.legacy ?? {};
-  for (const [g,data] of [[tools,legacy.tools],[inspector,legacy.inspector],[timeline,legacy.timeline]] as const) {
+  for (const [g,data] of [[tools,legacy.tools],[timeline,legacy.timeline]] as const) {
     if (data?.isFloating && data.floatPos && data.floatSize) {
       Object.assign(g,data.floatPos,data.floatSize,{side:'float'});
     }
   }
   return {
-    groups:[tools,inspector,color,group('recent','right'),group('layers','right'),timeline,
+    stackedInspector:true,
+    groups:[tools,properties,brushes,color,group('recent','right'),group('layers','right'),timeline,
       postGroup(options.width),navigatorGroup(options.width)],
     hidden:animation?['post','navigator','recent']:['timeline','post','navigator'],
     left:legacy.tools?.dockedSize||TOOL_RAIL_WIDTH,
@@ -79,8 +71,6 @@ export function factoryLayout(space:WorkspaceName, options:{
   };
 }
 
-// The factory arrangement before Propriedades/Pincéis moved left. Only an
-// untouched copy of it is migrated; any customized saved layout is kept.
 function legacyFactory(space:WorkspaceName, olderAnimation=false):Layout {
   const animation = space==='animation';
   const inspector:Group = {...group('color','right'),tabs:['color','properties','brushes'],
@@ -95,7 +85,7 @@ function legacyFactory(space:WorkspaceName, olderAnimation=false):Layout {
   };
 }
 function canonical(layout:Layout):string {
-  const {dockLeft:_,homes,...rest} = layout;
+  const {dockLeft:_,stackedInspector:__,homes,...rest} = layout;
   return JSON.stringify({
     ...rest,
     ...(homes && Object.keys(homes).length ? {homes} : {}),
@@ -108,12 +98,8 @@ export function isLegacyFactory(space:WorkspaceName, layout:Layout):boolean {
     (space==='animation' && value===canonical(legacyFactory(space,true)));
 }
 
-// Repair saved layouts without changing the user's arrangement: the tools
-// never share a tab group, and a left panel column saved before it had its
-// own width (when docking left stretched the shared rail, toolbar included)
-// gets that width back while the toolbar returns to its own column.
 export function normalizeLayout(layout:Layout):Layout {
-  const groups:Group[] = [];
+  let groups:Group[] = [];
   for (const g of layout.groups) {
     if (g.tabs.includes('tools') && g.tabs.length>1) {
       const rest = g.tabs.filter(t=>t!=='tools');
@@ -121,21 +107,33 @@ export function normalizeLayout(layout:Layout):Layout {
       groups.push({...g,tabs:rest,active:(rest as Panel[]).includes(g.active)?g.active:rest[0]});
     } else groups.push(g);
   }
+  if (!layout.stackedInspector) {
+    const stacked:Group[] = [];
+    for (const g of groups) {
+      const rest = g.tabs.filter(t=>t!=='properties' && t!=='brushes');
+      if (rest.length===g.tabs.length) { stacked.push(g); continue; }
+      if (rest.length) stacked.push({...g,tabs:rest,active:(rest as Panel[]).includes(g.active)?g.active:rest[0]});
+    }
+    const at = stacked.findIndex(g=>isToolsGroup(g) && g.side==='left');
+    const pair:Group[] = [
+      {...group('properties','left'),h:340},
+      {...group('brushes','left'),h:340},
+    ];
+    stacked.splice(at<0?0:at+1,0,...pair);
+    groups = stacked;
+  }
   let {left,dockLeft} = layout;
   if (typeof dockLeft!=='number' || !Number.isFinite(dockLeft) || dockLeft<=0) dockLeft = undefined;
   const leftPanels = groups.some(g=>g.side==='left' && !isToolsGroup(g));
-  // A tool rail wider than two tool columns next to left panels is the old
-  // shared-rail width, which belonged to the panel column.
   if (dockLeft===undefined && leftPanels && left>96) {
     dockLeft = left;
     left = TOOL_RAIL_WIDTH;
   }
-  return {...layout,groups,left,dockLeft};
+  return {...layout,stackedInspector:true,groups,left,dockLeft};
 }
 
 export function movePanel(l:Layout,id:Panel,side:Side,x:number,y:number,target?:Panel,position?:'before'|'after'):Layout {
   const old = l.groups.find(g=>g.tabs.includes(id))!;
-  // The toolbar never becomes a tab of another panel, nor hosts one.
   if (target && !position && (id==='tools' || target==='tools')) position = 'after';
   const homes = {...l.homes};
   if (old.side!=='float') homes[id] = {side:old.side,index:l.groups.indexOf(old),peer:old.tabs.find(t=>t!==id)};
@@ -154,7 +152,6 @@ export function movePanel(l:Layout,id:Panel,side:Side,x:number,y:number,target?:
     groups.splice(index<0?groups.length:index+Number(position==='after'),0,item);
   }
   const next:Layout = {...l,groups,homes};
-  // A panel column appearing on a side starts at a usable width; an
   // existing column (or a reorder inside it) keeps the chosen width.
   if ((side==='left' || side==='right') && id!=='tools' && old.side!==side &&
       !l.groups.some(g=>g.side===side && !isToolsGroup(g) && g.tabs.some(t=>t!==id))) {

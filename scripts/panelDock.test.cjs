@@ -18,12 +18,16 @@ const groupOf = (layout, id) => layout.groups.find(g => g.tabs.includes(id));
 test('factory layout docks Propriedades/Pincéis left, beside the toolbar', () => {
   const layout = factoryLayout('illustration', { width: 1600 });
   const tools = groupOf(layout, 'tools');
-  const inspector = groupOf(layout, 'properties');
+  const properties = groupOf(layout, 'properties');
+  const brushes = groupOf(layout, 'brushes');
   assert.equal(tools.side, 'left');
   assert.deepEqual(tools.tabs, ['tools']);
-  assert.equal(inspector.side, 'left');
-  assert.deepEqual(inspector.tabs, ['properties', 'brushes']);
-  assert.equal(inspector.active, 'properties');
+  // Separate stacked panels, Propriedades above Pincéis, never tabs.
+  assert.equal(properties.side, 'left');
+  assert.deepEqual(properties.tabs, ['properties']);
+  assert.equal(brushes.side, 'left');
+  assert.deepEqual(brushes.tabs, ['brushes']);
+  assert.ok(layout.groups.indexOf(properties) < layout.groups.indexOf(brushes));
   assert.equal(layout.left, 46);
   assert.equal(layout.dockLeft, 285);
   for (const id of ['color', 'recent', 'layers']) assert.equal(groupOf(layout, id).side, 'right', id);
@@ -81,12 +85,14 @@ test('normalize repairs a saved left dock that stretched the toolbar', () => {
 
   // Tools merged as a tab are split back into their own group.
   const merged = factoryLayout('illustration');
-  merged.groups = merged.groups.filter(g => !g.tabs.includes('tools'));
+  delete merged.stackedInspector;
+  merged.groups = merged.groups.filter(g => !g.tabs.includes('tools') && !g.tabs.includes('brushes'));
   merged.groups[0].tabs = ['tools', 'properties', 'brushes'];
   merged.groups[0].active = 'tools';
   const split = normalizeLayout(merged);
   assert.deepEqual(groupOf(split, 'tools').tabs, ['tools']);
-  assert.deepEqual(groupOf(split, 'properties').tabs, ['properties', 'brushes']);
+  assert.deepEqual(groupOf(split, 'properties').tabs, ['properties']);
+  assert.deepEqual(groupOf(split, 'brushes').tabs, ['brushes']);
   assert.equal(groupOf(split, 'properties').active, 'properties');
 });
 
@@ -95,7 +101,7 @@ test('docking a panel left gives it a column without touching the toolbar', () =
   // Start from the old arrangement: inspector on the right, no left column.
   const start = {
     ...layout, dockLeft: undefined,
-    groups: layout.groups.map(g => g.tabs.includes('properties') ? { ...g, side: 'right' } : g),
+    groups: layout.groups.map(g => g.tabs.includes('properties')||g.tabs.includes('brushes') ? { ...g, side: 'right' } : g),
   };
   const next = movePanel(start, 'properties', 'left', 0, 0, 'tools', 'after');
   assert.equal(groupOf(next, 'properties').side, 'left');
@@ -109,7 +115,7 @@ test('docking a panel left gives it a column without touching the toolbar', () =
   assert.deepEqual(groupOf(tabbed, 'layers').tabs, ['layers']);
   const toolsTabbed = movePanel(layout, 'tools', 'left', 0, 0, 'properties');
   assert.deepEqual(groupOf(toolsTabbed, 'tools').tabs, ['tools']);
-  assert.deepEqual(groupOf(toolsTabbed, 'properties').tabs, ['properties', 'brushes']);
+  assert.deepEqual(groupOf(toolsTabbed, 'properties').tabs, ['properties']);
 
   // Reordering inside an existing column keeps its chosen width.
   const narrow = { ...factoryLayout('illustration'), dockLeft: 200 };
@@ -123,11 +129,30 @@ test('docking a panel left gives it a column without touching the toolbar', () =
   assert.equal(groupOf(redock(floating, 'brushes'), 'brushes').side, 'left');
 });
 
+test('saved tabbed/floating inspector migrates to stacked left panels once', () => {
+  const saved = factoryLayout('illustration');
+  delete saved.stackedInspector;
+  saved.groups = saved.groups.filter(g => !g.tabs.includes('properties') && !g.tabs.includes('brushes'));
+  saved.groups.push({ tabs: ['properties', 'brushes'], active: 'brushes', side: 'float', x: 300, y: 200, w: 286, h: 490 });
+  const fixed = normalizeLayout(structuredClone(saved));
+  assert.deepEqual(groupOf(fixed, 'properties').tabs, ['properties']);
+  assert.deepEqual(groupOf(fixed, 'brushes').tabs, ['brushes']);
+  assert.equal(groupOf(fixed, 'properties').side, 'left');
+  assert.equal(groupOf(fixed, 'brushes').side, 'left');
+  assert.ok(fixed.groups.indexOf(groupOf(fixed, 'properties')) < fixed.groups.indexOf(groupOf(fixed, 'brushes')));
+  assert.equal(fixed.left, 46);
+  // A deliberate tab merge after migration is kept on the next load.
+  const merged = structuredClone(fixed);
+  merged.groups = merged.groups.filter(g => !g.tabs.includes('brushes'));
+  groupOf(merged, 'properties').tabs = ['properties', 'brushes'];
+  assert.deepEqual(groupOf(normalizeLayout(merged), 'properties').tabs, ['properties', 'brushes']);
+});
+
 test('side columns separate the toolbar from the panel stack', () => {
   const layout = factoryLayout('illustration');
   const left = sideColumns(layout.groups.filter(g => g.side === 'left'), 'left');
   assert.deepEqual(left.tools.map(g => g.active), ['tools']);
-  assert.deepEqual(left.panels.map(g => g.active), ['properties']);
+  assert.deepEqual(left.panels.map(g => g.active), ['properties', 'brushes']);
   const right = sideColumns(layout.groups.filter(g => g.side === 'right'), 'right');
   assert.deepEqual(right.tools, []);
   assert.deepEqual(right.panels.map(g => g.active), ['color', 'recent', 'layers']);
@@ -191,7 +216,7 @@ test('drop preview zones match the destination column, tab or insertion', () => 
 });
 
 test('dropping a panel back onto its own group keeps it in place', () => {
-  const own = hit('properties', 'left', ['properties', 'brushes'], ctx.columns.leftPanels);
+  const own = hit('properties', 'left', ['properties'], ctx.columns.leftPanels);
   const stay = resolveDrop(200, 468, 'brushes', own, ctx);
   assert.equal(stay.kind, 'tab');
   assert.equal(stay.target, 'properties');

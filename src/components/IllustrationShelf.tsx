@@ -7,6 +7,7 @@ import { layerTree } from '../store/layerMove';
 import { LayerAdjustments } from './LayerAdjustments';
 import { useLayerDrag } from './useLayerDrag';
 import { selectPixels, useLayerSelectionReady } from './useLayerSelection';
+import { SelectionResizeDialog } from './SelectionResizeDialog';
 import { LayerMenu, sizeKey } from './LayerMenu';
 import { editLayers } from '../store/editLayers';
 import './PanelContents.css';
@@ -35,6 +36,7 @@ export const IllustrationShelf = memo(function IllustrationShelf() {
   const canSelect = useHarmonyStore(s => !s.isPlaying && !s.cropMode) && ready;
   const hasSelection = useHarmonyStore(s => !!s.activeSelectionPolys?.length);
   const [adjustId, setAdjustId] = useState<string | null>(null);
+  const [resizing, setResizing] = useState<boolean | null>(null);
   const [editing,setEditing] = useState<string | null>(null);
   const selectedIds = useHarmonyStore(s=>s.selectedLayerIds);
   const clips = useMemo(() => layerClips(layers), [layers]);
@@ -94,9 +96,10 @@ export const IllustrationShelf = memo(function IllustrationShelf() {
     </div>}
     {canSelect && hasSelection && <div role="group" aria-label="Tamanho da seleção" style={{display:'flex',alignItems:'center',gap:6,fontSize:12}}>
       <span>Seleção</span>
-      <button className="icon-btn" title="Contrair seleção em 1 px" aria-label="Contrair seleção em 1 px" onClick={()=>void selectPixels({expand:false})}>−1 px</button>
-      <button className="icon-btn" title="Expandir seleção em 1 px" aria-label="Expandir seleção em 1 px" onClick={()=>void selectPixels({expand:true})}>+1 px</button>
+      <button className="icon-btn" title="Contrair seleção…" aria-label="Contrair seleção…" aria-haspopup="dialog" onClick={()=>setResizing(false)}>Contrair…</button>
+      <button className="icon-btn" title="Expandir seleção…" aria-label="Expandir seleção…" aria-haspopup="dialog" onClick={()=>setResizing(true)}>Expandir…</button>
     </div>}
+    {resizing !== null && <SelectionResizeDialog expand={resizing} close={()=>setResizing(null)} />}
     <div ref={listRef} className="illustration-layers" data-layer-list><div className="layer-stack">
       {activeIndex >= 0 && <i ref={highlight} className="layer-highlight" style={{'--active-index':activeIndex} as CSSProperties} aria-hidden="true"/>}
       {blocks.map((block, index) => {

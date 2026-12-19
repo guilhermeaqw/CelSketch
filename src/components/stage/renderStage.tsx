@@ -1,6 +1,7 @@
 import { startTrace, moveTrace, finishTrace } from './strokeTrace';
 import { ownsPointer } from './pointerOwner';
 import { separateSelection, SelectionOutline } from './SelectionOutline';
+import { moveSelectionVertex } from './selectionVertices';
 import type { useStageSurfaces } from './useStageSurfaces';
 import type { useStageRulers } from './useStageRulers';
 import type { useStudyPreview } from './useStudyPreview';
@@ -168,7 +169,12 @@ export function renderStage({
 
       {selection.lassoClosed && selection.selectionPolys.length > 0 &&
         separateSelection(scene, transformState.transformActive) &&
-        <SelectionOutline scene={scene} polygons={selection.selectionPolys} inverted={selection.lassoInverted} />}
+        <SelectionOutline scene={scene} polygons={selection.selectionPolys} inverted={selection.lassoInverted}
+          editable={!gesture.isDrawing && selection.lassoPoints.length === 0 &&
+            ['lasso', 'polylasso', 'rectselect', 'ellipseselect', 'magicwand'].includes(scene.activeTool)}
+          mapPoint={ruler.screenToCanvas}
+          onMoveVertex={(poly, index, point) =>
+            selection.setSelectionPolys(prev => moveSelectionVertex(prev, poly, index, point))} />}
 
       {scene.symmetryMode !== 'none' &&
         !studyView.editingStudy &&

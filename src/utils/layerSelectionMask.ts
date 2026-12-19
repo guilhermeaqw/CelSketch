@@ -1,17 +1,47 @@
 import type { Point } from '../types/harmony';
 
-// One document pixel per click. Outside the document is always unselected.
-export function resizeMask(mask: Uint8Array, w: number, h: number, expand: boolean) {
+export const MAX_SELECTION_RESIZE_PIXELS = 1000;
+
+// Grow/shrink by `pixels` document pixels in one pass. Repeating the old
+// 4-neighbour step N times is exactly a Manhattan-distance threshold, so a
+// two-pass distance transform gives the same mask without N full scans.
+// Outside the document is always unselected (it erodes border pixels).
+export function resizeMask(mask: Uint8Array, w: number, h: number, expand: boolean, pixels = 1) {
+  const n = Math.min(MAX_SELECTION_RESIZE_PIXELS, Math.max(0, Math.floor(pixels) || 0));
   const result = new Uint8Array(mask.length);
+  if (!n) {
+    result.set(mask);
+    return result;
+  }
+  // Distance to the nearest "source" pixel, capped at n + 1 (all we compare).
+  // Expand: source = selected. Contract: source = unselected or outside.
+  const cap = n + 1;
+  const dist = new Uint16Array(mask.length);
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
       const i = y * w + x;
-      if (expand) {
-        result[i] = mask[i] || (x && mask[i-1]) || (x+1 < w && mask[i+1]) ||
-          (y && mask[i-w]) || (y+1 < h && mask[i+w]) || 0;
-      } else if (x && y && x+1 < w && y+1 < h) {
-        result[i] = mask[i] & mask[i-1] & mask[i+1] & mask[i-w] & mask[i+w];
-      }
+      if (expand) dist[i] = mask[i] ? 0 : cap;
+      else if (!mask[i]) dist[i] = 0;
+      else dist[i] = x && y && x + 1 < w && y + 1 < h ? cap : 1;
+    }
+  }
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const i = y * w + x;
+      let d = dist[i];
+      if (x && dist[i - 1] + 1 < d) d = dist[i - 1] + 1;
+      if (y && dist[i - w] + 1 < d) d = dist[i - w] + 1;
+      dist[i] = d;
+    }
+  }
+  for (let y = h - 1; y >= 0; y--) {
+    for (let x = w - 1; x >= 0; x--) {
+      const i = y * w + x;
+      let d = dist[i];
+      if (x + 1 < w && dist[i + 1] + 1 < d) d = dist[i + 1] + 1;
+      if (y + 1 < h && dist[i + w] + 1 < d) d = dist[i + w] + 1;
+      dist[i] = d;
+      result[i] = expand ? Number(d <= n) : Number(d > n);
     }
   }
   return result;

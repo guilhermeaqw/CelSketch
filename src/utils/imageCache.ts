@@ -1,3 +1,4 @@
+import { drawnStack } from './drawnStack.ts';
 import { getEffectiveFrameStrokes } from './frameIndex.ts';
 import { enforceMemoryBudget, memorySliceBytes, registerGovernedCache } from './memoryGovernor.ts';
 import type { DrawingLayer, Stroke } from '../types/harmony';
@@ -72,16 +73,26 @@ export function exportImages() {
   const held = new Map<string, HTMLImageElement>();
   exportsInProgress.add(held);
   return {
-    async prepareFrame(layers: DrawingLayer[], frame: number) {
+    async prepareFrame(layers: DrawingLayer[], frame: number, visibleOnly = false) {
       const urls = new Set<string>();
-      for (const layer of layers) {
-        if (layer.type !== 'folder') collectImageUrls(getEffectiveFrameStrokes(layer, frame), urls);
+      if (visibleOnly) {
+        // Export composites only the drawn stack (+ mask sources): decoding
+        // hidden/solo-excluded cels per frame is pure waste. Callers that
+        // rasterize a single possibly-hidden layer keep the default.
+        for (const entry of drawnStack(layers, frame)) {
+          collectImageUrls(getEffectiveFrameStrokes(entry.layer, frame), urls);
+          if (entry.maskSource) collectImageUrls(getEffectiveFrameStrokes(entry.maskSource, frame), urls);
+        }
+      } else {
+        for (const layer of layers) {
+          if (layer.type !== 'folder') collectImageUrls(getEffectiveFrameStrokes(layer, frame), urls);
+        }
       }
       for (const url of held.keys()) if (!urls.has(url)) held.delete(url);
       await loadImages(urls, held);
     },
-    preload: (layers: DrawingLayer[], start: number, end: number, strict = false) =>
-      preloadFrameImages(layers, start, end, held).then(() => {
+    preload: (layers: DrawingLayer[], start: number, end: number, strict = false, visibleOnly = false) =>
+      preloadFrameImages(layers, start, end, held, visibleOnly).then(() => {
         if (strict) for (const image of held.values()) {
           if (!image.complete || !image.naturalWidth) throw Error('Não foi possível carregar uma das imagens.');
         }
@@ -155,9 +166,26 @@ export function getCachedImage(dataUrl: string, crop?: HTMLCanvasElement, allowS
 export async function preloadFrameImages(
   layers: DrawingLayer[],
   startFrame?: number,
-  endFrame?: number, held?: Map<string, HTMLImageElement>
+  endFrame?: number, held?: Map<string, HTMLImageElement>, visibleOnly = false
 ): Promise<void> {
   const urls = new Set<string>();
+  if (visibleOnly && startFrame !== undefined && endFrame !== undefined) {
+    // Only cels that can reach the pixels in this range; each distinct cel
+    // (by identity, so holds collapse) contributes its URLs once.
+    const seen = new Set<Stroke[]>();
+    for (let frame = startFrame; frame <= endFrame; frame++) {
+      for (const entry of drawnStack(layers, frame)) {
+        for (const layer of entry.maskSource ? [entry.layer, entry.maskSource] : [entry.layer]) {
+          const strokes = getEffectiveFrameStrokes(layer, frame);
+          if (seen.has(strokes)) continue;
+          seen.add(strokes);
+          collectImageUrls(strokes, urls);
+        }
+      }
+    }
+    await loadImages(urls, held);
+    return;
+  }
   for (const layer of layers) {
     if (layer.type === 'folder') continue;
     for (const [fKey, strokes] of Object.entries(layer.frames || {})) {
@@ -173,13 +201,37 @@ export async function preloadFrameImages(
   await loadImages(urls, held);
 }
 
-function collectImageUrls(strokes: Stroke[], urls: Set<string>) {
-  for (const stroke of strokes) {
-    const stamp = stroke.pressureMapping?.stamp;
-    stamp?.frames.forEach(url => urls.add(url));
-    stamp?.overlays?.forEach(layer => layer.frames.forEach(url => urls.add(url)));
-    if (stroke.tool === 'image' && stroke.imageDataUrl) urls.add(stroke.imageDataUrl);
+// A cel's asset URLs are fixed by its identity (immutable document), so a
+// dense brush cel is walked once, not once per exported/preloaded frame.
+const celUrls = new WeakMap<Stroke[], readonly string[]>();
+export function strokeImageUrls(strokes: Stroke[]): readonly string[] {
+  let urls = celUrls.get(strokes);
+  if (!urls) {
+    const found = new Set<string>();
+    for (const stroke of strokes) {
+      const stamp = stroke.pressureMapping?.stamp;
+      stamp?.frames.forEach(url => found.add(url));
+      stamp?.overlays?.forEach(layer => layer.frames.forEach(url => found.add(url)));
+      if (stroke.tool === 'image' && stroke.imageDataUrl) found.add(stroke.imageDataUrl);
+    }
+    urls = [...found];
+    celUrls.set(strokes, urls);
   }
+  return urls;
+}
+
+function collectImageUrls(strokes: Stroke[], urls: Set<string>) {
+  for (const url of strokeImageUrls(strokes)) urls.add(url);
+}
+
+// Settled (loaded or failed) without starting a decode: raster caches must
+// not freeze a still-loading image as missing.
+export function imageReady(url: string): boolean {
+  for (const held of exportsInProgress) {
+    const img = held.get(url);
+    if (img) return img.complete;
+  }
+  return imageCache.get(url)?.img.complete ?? false;
 }
 
 // Keep shared assets resident. Exports pin their own references independently.

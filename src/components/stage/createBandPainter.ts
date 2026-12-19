@@ -53,8 +53,12 @@ export function createBandPainter(
   const { layers, currentFrame, onionSkin, isPlaying, onionPrev, onionNext } = scene;
   const { clipGroupCanvasRef, clipBlendScratchRef } = surfaces;
 
-  const renderLayerInto = withLayerMasks(ordered, canvasWidth, canvasHeight, drawRawLayer);
-  const paintRange = (stageCtx: CanvasRenderingContext2D, start: number, end: number) => {
+  type Region = { x: number; y: number; width: number; height: number };
+  const paintRange = (stageCtx: CanvasRenderingContext2D, start: number, end: number, region?: Region) => {
+    // Live segment region: mask/clip scratch surfaces work only inside it.
+    // Band-cache paints pass no region, so cached bands stay complete.
+    const r = region && region.width > 0 && region.height > 0 ? region : undefined;
+    const renderLayerInto = withLayerMasks(ordered, canvasWidth, canvasHeight, drawRawLayer, r);
     let idx = start;
     while (idx < end) {
       const layer = ordered[idx];
@@ -73,7 +77,7 @@ export function createBandPainter(
       }
 
       if (layer.adjustment) {
-        if (!deferPost || !layer.postProcess) applyAdjustment(stageCtx, layer, layers, currentFrame, drawRawLayer, 1, scene.transparentPaper ? null : '#fff');
+        if (!deferPost || !layer.postProcess) applyAdjustment(stageCtx, layer, layers, currentFrame, drawRawLayer, 1, scene.transparentPaper ? null : '#fff', r);
         idx = look;
         continue;
       }
@@ -144,19 +148,30 @@ export function createBandPainter(
         }
         let gctx = gCanvas.getContext('2d');
         if (gctx) {
-          gctx.clearRect(0, 0, canvasWidth, canvasHeight);
-          renderLayerInto(gctx, layer, 'source-over');
+          const intoGroup = (ctx: CanvasRenderingContext2D, target: DrawingLayer, op: GlobalCompositeOperation) => {
+            if (!r) return renderLayerInto(ctx, target, op);
+            ctx.save();
+            ctx.beginPath();
+            ctx.rect(r.x, r.y, r.width, r.height);
+            ctx.clip();
+            const result = renderLayerInto(ctx, target, op);
+            ctx.restore();
+            return result;
+          };
+          if (r) gctx.clearRect(r.x, r.y, r.width, r.height);
+          else gctx.clearRect(0, 0, canvasWidth, canvasHeight);
+          intoGroup(gctx, layer, 'source-over');
           const firstVisible = childIndex;
           for (; childIndex < look; childIndex++) {
             const clipChild = ordered[childIndex];
             if (childIndex !== firstVisible && !isLayerEffectivelyVisible(clipChild, layers, soloActive)) continue;
             if (clipChild.adjustment) {
-              if (!deferPost || !clipChild.postProcess) applyAdjustment(gctx, clipChild, layers, currentFrame, drawRawLayer);
+              if (!deferPost || !clipChild.postProcess) applyAdjustment(gctx, clipChild, layers, currentFrame, drawRawLayer, 1, null, r);
               continue;
             }
             const childBlend = clipChild.blendMode || 'source-over';
             if (childBlend === 'source-over') {
-              renderLayerInto(gctx, clipChild, 'source-atop');
+              intoGroup(gctx, clipChild, 'source-atop');
             } else {
               // Preserve Multiply/Screen/Overlay blend modes clipped strictly to base alpha (reusing persistent scratch canvas!)
               if (!clipBlendScratchRef.current) {
@@ -169,12 +184,19 @@ export function createBandPainter(
               }
               const bctx = blendScratch.getContext('2d');
               if (bctx) {
-                bctx.globalCompositeOperation = 'copy';
-                bctx.drawImage(gCanvas, 0, 0);
-                bctx.globalCompositeOperation = 'source-over';
-                renderLayerInto(bctx, clipChild, childBlend);
+                if (r) {
+                  bctx.globalCompositeOperation = 'source-over';
+                  bctx.clearRect(r.x, r.y, r.width, r.height);
+                  bctx.drawImage(gCanvas, r.x, r.y, r.width, r.height, r.x, r.y, r.width, r.height);
+                } else {
+                  bctx.globalCompositeOperation = 'copy';
+                  bctx.drawImage(gCanvas, 0, 0);
+                  bctx.globalCompositeOperation = 'source-over';
+                }
+                intoGroup(bctx, clipChild, childBlend);
                 bctx.globalCompositeOperation = 'destination-in';
-                bctx.drawImage(gCanvas, 0, 0);
+                if (r) bctx.drawImage(gCanvas, r.x, r.y, r.width, r.height, r.x, r.y, r.width, r.height);
+                else bctx.drawImage(gCanvas, 0, 0);
                 bctx.globalCompositeOperation = 'source-over';
                 // Continue on the masked result instead of copying it back to the group.
                 clipBlendScratchRef.current = gCanvas;
@@ -182,13 +204,14 @@ export function createBandPainter(
                 gCanvas = blendScratch;
                 gctx = bctx;
               } else {
-                renderLayerInto(gctx, clipChild, 'source-atop');
+                intoGroup(gctx, clipChild, 'source-atop');
               }
             }
           }
           stageCtx.save();
           stageCtx.globalCompositeOperation = layer.blendMode || 'source-over';
-          stageCtx.drawImage(gCanvas, 0, 0);
+          if (r) stageCtx.drawImage(gCanvas, r.x, r.y, r.width, r.height, r.x, r.y, r.width, r.height);
+          else stageCtx.drawImage(gCanvas, 0, 0);
           stageCtx.restore();
         }
         idx = look;

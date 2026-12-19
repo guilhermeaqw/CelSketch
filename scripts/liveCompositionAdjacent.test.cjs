@@ -150,3 +150,17 @@ test('forward jumps reject changed dependencies, restored buffers and non-flat s
     assert.equal(draw(14,2,stack)[0][0], 0);
   }
 });
+
+test('Ctrl+E merge reuses the untouched side band despite the index shift', t => {
+  const { draw, layers } = stage(t, 300);
+  draw(150);
+  assert.deepEqual(draw(150), [[150, 151]]);
+  // Merge active 150 into the layer below: merged cel at 149, every index
+  // above shifts down by one, upper band sequence is unchanged.
+  const merged = { id: '149', type: 'drawing' };
+  const next = [...layers.slice(0, 149), merged, ...layers.slice(151)];
+  const ranges = draw(149, 1, next);
+  const painted = ranges.reduce((sum, [start, end]) => sum + end - start, 0);
+  assert.ok(painted <= 8, `merge repainted ${painted} layers: ${JSON.stringify(ranges)}`);
+  assert.deepEqual(draw(149, 1, next), [[149, 150]]);
+});

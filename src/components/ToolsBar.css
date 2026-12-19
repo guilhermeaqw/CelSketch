@@ -47,7 +47,12 @@
   position: fixed;
   z-index: 9999;
   box-sizing: border-box;
-  width: min(304px, 100vw - 16px);
+  /* Fully open at its content width; when it is taller than the window,
+     useMenuBounds spreads it into side columns instead of scrolling. */
+  width: max-content;
+  max-width: calc(100vw - 16px);
+  max-height: none;
+  overflow: visible;
   padding: 5px;
   border: 1px solid var(--border-light);
   border-radius: 12px;
@@ -58,6 +63,7 @@
 .tools-flyout-title {
   margin-bottom: 4px;
   padding: 5px 9px 8px;
+  white-space: nowrap;
   border-bottom: 1px solid var(--studio-line);
   font-size: 10px;
   font-weight: 650;
@@ -73,6 +79,7 @@
   min-height: 32px;
   gap: 9px;
   padding: 5px 9px;
+  white-space: nowrap;
   border: 0;
   border-radius: 7px;
   background: transparent;

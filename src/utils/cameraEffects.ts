@@ -1,4 +1,4 @@
-import { CameraEffect, CameraEffectType } from '../types/harmony';
+import type { CameraEffect, CameraEffectType } from '../types/harmony';
 
 export interface CameraEffectPresetMeta {
   type: CameraEffectType;

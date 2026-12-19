@@ -8,7 +8,7 @@ function exercise(LiveComposition) {
   const paper = {width:512,height:256,share:{layers,frame:1,ready:()=>true}};
   const baseline = new LiveComposition();
   // Never reduce the oracle, even when the editor enables automatic zoom reuse.
-  baseline.distant = {clear(){}, draw(){return false;}};
+  baseline.distant = {clear(){}, draw(){return false;}, bytes(){return 0;}};
   const trial = new LiveComposition({experimentalDistantBand:true});
   let tick = 1, checks = 0, hits = 0, last;
   const make = () => {

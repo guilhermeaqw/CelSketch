@@ -1,6 +1,8 @@
+import { useState } from 'react';
 import { Expand, PaintBucket, Shrink, Trash2, X } from 'lucide-react';
 import { useHarmonyStore } from '../../store/useHarmonyStore';
-import { selectPixels, useLayerSelectionReady } from '../useLayerSelection';
+import { useLayerSelectionReady } from '../useLayerSelection';
+import { SelectionResizeDialog } from '../SelectionResizeDialog';
 import './SelectionBar.css';
 
 export interface SelectionActions {
@@ -18,8 +20,10 @@ export function SelectionBar({
 }: SelectionBarProps) {
   const ready = useLayerSelectionReady();
   const canResize = useHarmonyStore(s => !s.isPlaying && !!s.activeSelectionPolys?.length);
+  const [resizing, setResizing] = useState<boolean | null>(null);
 
-  return (
+  return (<>
+    {resizing !== null && <SelectionResizeDialog expand={resizing} close={() => setResizing(null)} />}
     <div
       className="selection-bar"
       data-below-camera={belowCamera}
@@ -56,19 +60,21 @@ export function SelectionBar({
       <span aria-hidden="true" />
       <button
         type="button"
-        aria-label="Expandir seleção em 1 px"
-        title="Expandir seleção em 1 px"
+        aria-label="Expandir seleção…"
+        aria-haspopup="dialog"
+        title="Expandir seleção…"
         disabled={!ready || !canResize}
-        onClick={() => void selectPixels({ expand: true })}
+        onClick={() => setResizing(true)}
       >
         <Expand aria-hidden="true" />
       </button>
       <button
         type="button"
-        aria-label="Contrair seleção em 1 px"
-        title="Contrair seleção em 1 px"
+        aria-label="Contrair seleção…"
+        aria-haspopup="dialog"
+        title="Contrair seleção…"
         disabled={!ready || !canResize}
-        onClick={() => void selectPixels({ expand: false })}
+        onClick={() => setResizing(false)}
       >
         <Shrink aria-hidden="true" />
       </button>
@@ -83,5 +89,5 @@ export function SelectionBar({
         <X aria-hidden="true" />
       </button>
     </div>
-  );
+  </>);
 }

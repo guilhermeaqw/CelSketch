@@ -1,31 +1,23 @@
 import type { Inputs } from './layerPainterInputs';
-import { clipDabAppend } from '../../tiles/dabAppend';
-import { layerCacheCapacity } from '../../utils/bitmapBudget';
-import { invalidateDraft, restoreDraft } from '../../tiles/draftRestore';
+import { invalidateDraft } from '../../tiles/draftRestore';
 import type { useStageScene } from './useStageScene';
 import type { useStageBucket } from './useStageBucket';
 import type { useStrokeSession } from './useStrokeSession';
 import type { useStageTransform } from './useStageTransform';
 import type { useStageSurfaces } from './useStageSurfaces';
 import type { useStageSelection } from './useStageSelection';
-import { paintSymmetricDabs } from '../../utils/liveSymmetry';
-import { previewRoundEraser, compositeScratchSymmetry } from '../canvas/strokePreview';
 import { viewportLayer } from '../canvas/infiniteView';
 import { layerPresentation } from './layerPresentation';
-import { symmetryCopies } from '../../utils/symmetry';
 import { Stroke, type DrawingLayer } from '../../types/harmony';
 import {
   renderStroke,
-  canRenderLiveIncremental,
-  liveIncrementalUsesScratch,
-  createLiveDabState,
-  renderLiveStrokeIncremental,
   getEffectiveCelSourceFrame,
   getEffectiveFrameStrokes,
   getInterpolatedLayerTransform
 } from '../../utils/canvasRenderer';
 import { traceSelectionPath } from '../../utils/selectionUtils';
-import { invalidateRibbonAppend, paintRibbonAppend } from '../../utils/ribbonAppend';
+import { clearLiveAdoption, offerLiveAdoption } from '../../utils/layerHistoryCache';
+import { paintLiveDraft } from './paintLiveDraft';
 export function createLayerPainter(
   { scene, bucket, gesture, transformState, surfaces, selection }: Inputs,
   {
@@ -79,16 +71,41 @@ export function createLayerPainter(
     mapStrokesToQuad,
     transformOrigStrokes
   } = transformState;
-  const {
-    liveGeometry,
-    liveStrokeIdRef,
-    liveStrokeRenderedCountRef,
-    liveStrokeCanvasRef,
-    liveDabStateRef,
-    symmetryDabs,
-    imageTick
-  } = surfaces;
+  const { imageTick, layerBitmapCacheRef, liveAdoptionRef, adoptLiveBuffer } = surfaces;
   const present = layerPresentation(scene, surfaces, selection, canvasWidth, canvasHeight, layerBuffer, viewport, !!snapshot);
+
+  // Seal the incremental pixels for pen-up adoption: layerBuffer already
+  // holds base + draft, so the committed bitmap can adopt it instead of
+  // replaying the whole stroke. Only paths whose live pixels match the
+  // committed render (dab incremental, ribbon append) offer; everything
+  // that overwrites layerBuffer drops the offer.
+  const recordAdoption = (
+    kind: 'ribbon' | 'dab' | 'scratch',
+    draft: Stroke, baseKey: string, baseStrokes: Stroke[], alphaLock: boolean
+  ) => {
+    if (snapshot || viewport || symmetryMode !== 'none' || shiftLineAxisRef.current) {
+      dropAdoption(draft.id);
+      return;
+    }
+    liveAdoptionRef.current = {
+      kind, strokeId: draft.id, cacheKey: baseKey,
+      ribbonBaseKey: `${baseKey}:${baseStrokes.length}:${imageTick}`,
+      baseCount: baseStrokes.length, pointsLength: draft.points.length,
+      alphaLock, eco: scene.isEcoMode, width: canvasWidth, height: canvasHeight
+    };
+    offerLiveAdoption(layerBitmapCacheRef.current, {
+      key: baseKey, strokeId: draft.id, baseCount: baseStrokes.length,
+      baseLastPoints: baseStrokes[baseStrokes.length - 1]?.points,
+      canvas: layerBuffer, width: canvasWidth, height: canvasHeight,
+      imgTick: imageTick, ready: false, swap: adoptLiveBuffer
+    });
+  };
+  const dropAdoption = (strokeId?: string) => {
+    if (strokeId === undefined || liveAdoptionRef.current?.strokeId === strokeId) {
+      liveAdoptionRef.current = null;
+    }
+    clearLiveAdoption(layerBitmapCacheRef.current, strokeId);
+  };
 
   let sharedCutPath: Path2D | undefined;
   const drawRawLayer = (
@@ -114,6 +131,7 @@ export function createLayerPainter(
     if (isCurrent && liquifySessionRef.current) {
       sourceCanvas = liquifySessionRef.current.canvas;
     } else if (transformActive && (cut || originals)) {
+      dropAdoption();
       lctx.clearRect(0, 0, canvasWidth, canvasHeight);
       invalidateDraft(layerBuffer);
       // Selection transforms float a new image over the unchanged cel.
@@ -157,123 +175,14 @@ export function createLayerPainter(
       }
       sourceCanvas = layerBuffer;
     } else if (isCurrent && draftStroke) {
-      const effectiveDraft =
-        layer.alphaLock && draftStroke.tool !== 'eraser' && draftStroke.tool !== 'erase_poly'
-          ? { ...draftStroke, alphaLock: true }
-          : draftStroke;
-      const canIncremental = !viewport && canRenderLiveIncremental(effectiveDraft) && !shiftLineAxisRef.current;
-
-      if (canIncremental) {
-        invalidateDraft(layerBuffer);
-        const usesScratch = liveIncrementalUsesScratch(effectiveDraft);
-        const geometry = liveGeometry.current;
-        const isNewStroke =
-          !geometry ||
-          geometry.settings !== symmetrySettings ||
-          geometry.mode !== symmetryMode ||
-          geometry.width !== worldWidth ||
-          geometry.height !== worldHeight ||
-          liveStrokeIdRef.current !== effectiveDraft.id ||
-          liveStrokeRenderedCountRef.current > effectiveDraft.points.length;
-
-        if (isNewStroke)
-          liveGeometry.current = {
-            settings: symmetrySettings,
-            mode: symmetryMode,
-            width: worldWidth,
-            height: worldHeight
-          };
-        if (usesScratch) {
-          // Non-compounding incremental brushes (Line.sut / Binary with opacity < 1):
-          // stamp incrementally at alpha=1 on liveStrokeCanvas, then composite ONCE at stroke.opacity!
-          if (!liveStrokeCanvasRef.current) {
-            liveStrokeCanvasRef.current = document.createElement('canvas');
-          }
-          const lsCanvas = liveStrokeCanvasRef.current;
-          if (lsCanvas.width !== canvasWidth || lsCanvas.height !== canvasHeight) {
-            lsCanvas.width = canvasWidth;
-            lsCanvas.height = canvasHeight;
-            liveStrokeIdRef.current = null;
-            liveStrokeRenderedCountRef.current = 0;
-          }
-          const previous = liveStrokeRenderedCountRef.current;
-          const lsCtx = lsCanvas.getContext('2d');
-          if (lsCtx) {
-            if (isNewStroke || liveStrokeIdRef.current !== effectiveDraft.id) {
-              lsCtx.clearRect(0, 0, canvasWidth, canvasHeight);
-              liveStrokeIdRef.current = effectiveDraft.id;
-              liveDabStateRef.current = createLiveDabState();
-              symmetryDabs.current = [];
-              liveStrokeRenderedCountRef.current = 0;
-            }
-            if (effectiveDraft.points.length > liveStrokeRenderedCountRef.current) {
-              renderLiveStrokeIncremental(lsCtx, effectiveDraft, liveDabStateRef.current, true);
-              liveStrokeRenderedCountRef.current = effectiveDraft.points.length;
-            }
-          }
-
-          const clipped = !isNewStroke && lsCtx && symmetryMode === 'none' &&
-            clipDabAppend(lctx, effectiveDraft, previous);
-          try {
-            lctx.clearRect(0, 0, canvasWidth, canvasHeight);
-            if (strokes.length) lctx.drawImage(base(), 0, 0);
-            compositeScratchSymmetry(lctx, lsCanvas, effectiveDraft,
-              symmetryMode === 'none' ? null : symmetrySettings,
-              worldWidth, worldHeight, layer.alphaLock);
-          } finally {
-            if (clipped) lctx.restore();
-          }
-        } else {
-          // Direct O(1) incremental stamping onto layerBuffer (ZERO per-frame clear/base-copy, 100% pixel-identical!)
-          if (isNewStroke) {
-            lctx.clearRect(0, 0, canvasWidth, canvasHeight);
-            if (strokes.length > 0) {
-              const baseBmp = base();
-              lctx.drawImage(baseBmp, 0, 0);
-            }
-            liveStrokeIdRef.current = effectiveDraft.id;
-            liveDabStateRef.current = createLiveDabState();
-            symmetryDabs.current = [];
-            liveStrokeRenderedCountRef.current = 0;
-          }
-          if (effectiveDraft.points.length > liveStrokeRenderedCountRef.current) {
-            renderLiveStrokeIncremental(lctx, effectiveDraft, liveDabStateRef.current, false);
-            if (symmetryMode !== 'none') {
-              paintSymmetricDabs(lctx, effectiveDraft, symmetrySettings, worldWidth, worldHeight, symmetryDabs.current);
-            }
-            liveStrokeRenderedCountRef.current = effectiveDraft.points.length;
-          }
-        }
-        sourceCanvas = layerBuffer;
-      } else if (!view && !snapshot && symmetryMode === 'none' && !shiftLineAxisRef.current &&
-          paintRibbonAppend(lctx, effectiveDraft, () => strokes.length ? base() : null,
-            `${baseCacheKey}:${strokes.length}:${imageTick}`)) {
-        // Append-only ribbon: only the new segment was repainted/recomposited.
-        invalidateDraft(layerBuffer);
-        liveStrokeIdRef.current = null;
-        liveStrokeRenderedCountRef.current = 0;
-        sourceCanvas = layerBuffer;
-      } else {
-        // Exact 100% WYSIWYG rendering via renderStroke for Sketch.sut, Opacity Pen, Blur/Smudge, Shapes,
-        // plus ribbon strokes under symmetry, viewport transforms or selection clips!
-        invalidateRibbonAppend(layerBuffer);
-        liveStrokeIdRef.current = null;
-        liveStrokeRenderedCountRef.current = 0;
-        // With one cache slot, another layer can evict the active cel between samples.
-        const retainPatch = !snapshot && ordered.length > 1 &&
-          layerCacheCapacity(canvasWidth, canvasHeight, scene.isEcoMode) === 1;
-        restoreDraft(lctx, effectiveDraft, strokes, imageTick, base, symmetryMode === 'none', retainPatch, view);
-        if (view || symmetryMode !== 'none' || !previewRoundEraser(lctx, effectiveDraft)) {
-          if (view) view.paintLive(lctx, effectiveDraft);
-          else renderStroke(lctx, effectiveDraft, undefined, 1, true);
-        }
-        if (symmetryMode !== 'none') {
-          for (const copy of symmetryCopies(effectiveDraft, symmetrySettings, worldWidth, worldHeight))
-            paint(lctx, copy);
-        }
-        sourceCanvas = layerBuffer;
-      }
+      sourceCanvas = paintLiveDraft({
+        draftStroke, layer, strokes, ordered, base, baseCacheKey, snapshot, viewport, view, paint,
+        lctx, layerBuffer, canvasWidth, canvasHeight, worldWidth, worldHeight,
+        symmetryMode, symmetrySettings, isEcoMode: scene.isEcoMode, imageTick,
+        shiftLineAxisRef, surfaces, recordAdoption, dropAdoption
+      });
     } else if (preview) {
+      dropAdoption();
       invalidateDraft(layerBuffer);
       lctx.clearRect(0, 0, canvasWidth, canvasHeight);
       lctx.drawImage(base(), 0, 0);

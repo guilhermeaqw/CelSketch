@@ -54,9 +54,10 @@ test('bottom-right corner at zoom 0.55 repaints a small anchored rect', () => {
   const rects = clipRects(runs);
   assert.equal(rects.length, 1);
   const [rect] = rects;
-  // Left edge anchored at the origin for Skia sampling phase; the
-  // vertical span stays local to the touched rows.
-  assert.equal(rect.x, 0);
+  // Left edge anchored at the nearest tile boundary, not the origin:
+  // a corner segment repaints its own tiles, not a band across the screen.
+  assert.equal(rect.x % 64, 0);
+  assert.ok(rect.x > CANVAS.width / 2, `rect anchored at ${rect.x},${rect.y}`);
   assert.equal(rect.y % 64, 0);
   assert.ok(rect.y > CANVAS.height / 2,
     `rect anchored at ${rect.x},${rect.y}`);
@@ -64,7 +65,7 @@ test('bottom-right corner at zoom 0.55 repaints a small anchored rect', () => {
   assert.ok(rect.x + rect.w >= 1880 && rect.y + rect.h >= 1030,
     'rect covers the segment end');
   const pct = 100 * areaPx(rects) / (CANVAS.width * CANVAS.height);
-  assert.ok(pct < 15, `repainted ${pct.toFixed(2)}% of the canvas`);
+  assert.ok(pct < 2, `repainted ${pct.toFixed(2)}% of the canvas`);
   // used must agree with the rows paintStats will count.
   const counted = [...runs.rows.values()]
     .reduce((sum, row) => sum + row.right - row.left, 0);
@@ -102,7 +103,7 @@ test('fractional zoom fills one contiguous rectangle of rows', () => {
     if (i) assert.equal(y, rows[i - 1][0] + 1, 'rows are contiguous');
     assert.deepEqual(row, rows[0][1], 'every row spans the same columns');
   });
-  assert.ok(rows[0][0] > 0 && rows[0][1].left === 0, 'left anchored, rows local');
+  assert.ok(rows[0][0] > 0 && rows[0][1].left > 0, 'tile anchored, rows local');
   assert.equal(clipRects(runs).length, 1);
 });
 
@@ -114,7 +115,8 @@ test('coverage at or past 70% still falls back to a full pass', () => {
   };
   const runs = new TileRuns(false);
   assert.equal(runs.include(stroke, null, matrix(zoom), CANVAS), false);
-  assert.ok(runs.used >= TOTAL_TILES * 0.7);
+  // Rows reset on refusal so the next frame can clip again.
+  assert.equal(runs.used, 0);
 });
 
 test('growing stroke in the corner stays partial and keeps old coverage', () => {
@@ -145,7 +147,7 @@ test('appendOnly runs also stay local at fractional zoom', () => {
   stroke.points.push({ x: 1900 / zoom, y: 1040 / zoom });
   assert.equal(runs.include(stroke, null, matrix(zoom), CANVAS), true);
   const pct = 100 * areaPx(clipRects(runs)) / (CANVAS.width * CANVAS.height);
-  assert.ok(pct < 15, `repainted ${pct.toFixed(2)}% of the canvas`);
+  assert.ok(pct < 2, `repainted ${pct.toFixed(2)}% of the canvas`);
 });
 
 test('documentClip projects the local rows, not the whole document', () => {
@@ -160,7 +162,7 @@ test('documentClip projects the local rows, not the whole document', () => {
     assert.ok(rect.x <= point.x && point.x <= rect.x + rect.w);
     assert.ok(rect.y <= point.y && point.y <= rect.y + rect.h);
   }
-  assert.ok(rect.x <= 0 && rect.y > 0, 'projection anchored left, local vertically');
+  assert.ok(rect.x > 0 && rect.y > 0, 'projection local on both axes');
 });
 
 test('integer zoom keeps the staircase rows and covers the segment', () => {
@@ -176,4 +178,53 @@ test('integer zoom keeps the staircase rows and covers the segment', () => {
   assert.ok(lefts.size > 1, 'rows follow the diagonal instead of one rect');
   const pct = 100 * areaPx(clipRects(runs)) / (CANVAS.width * CANVAS.height);
   assert.ok(pct < 10, `repainted ${pct.toFixed(2)}% of the canvas`);
+});
+
+test('includeRect clips one segment rect and rebuilds rows every frame', () => {
+  const zoom = 0.55;
+  const runs = new TileRuns(true);
+  // Bottom-right segment: left anchored at the nearest tile, rows local.
+  const rect = { left: 3300, top: 1800, right: 3400, bottom: 1860 };
+  assert.equal(runs.includeRect(rect, 12, matrix(zoom), CANVAS), true);
+  const [anchored] = clipRects(runs);
+  assert.equal(anchored.x % 64, 0);
+  assert.ok(anchored.x > CANVAS.width / 2);
+  assert.ok(anchored.y > CANVAS.height / 2);
+  assert.ok(anchored.x + anchored.w >= rect.right * zoom);
+  const counted = [...runs.rows.values()]
+    .reduce((sum, row) => sum + row.right - row.left, 0);
+  assert.equal(runs.used, counted);
+  // Next segment elsewhere replaces the rows instead of accumulating.
+  assert.equal(runs.includeRect(
+    { left: 100, top: 100, right: 180, bottom: 140 }, 12, matrix(zoom), CANVAS), true);
+  const [moved] = clipRects(runs);
+  assert.ok(moved.y + moved.h < CANVAS.height / 2, 'old rows are gone');
+  // A rect covering most of the canvas refuses, as does a non-finite one.
+  assert.equal(runs.includeRect(
+    { left: 0, top: 0, right: CANVAS.width / zoom, bottom: CANVAS.height / zoom },
+    12, matrix(zoom), CANVAS), false);
+  assert.equal(runs.includeRect(
+    { left: NaN, top: 0, right: 10, bottom: 10 }, 12, matrix(zoom), CANVAS), false);
+  // Integer zoom keeps the rect local on both axes.
+  assert.equal(runs.includeRect(
+    { left: 1500, top: 800, right: 1580, bottom: 850 }, 12, matrix(1), CANVAS), true);
+  const [local] = clipRects(runs);
+  assert.ok(local.x > CANVAS.width / 2 && local.y > CANVAS.height / 2);
+});
+
+test('cumulative runs recover after a refused clip instead of staying full', () => {
+  const runs = new TileRuns(false);
+  const points = [];
+  let refused = 0;
+  for (let i = 0; i < 60; i++) {
+    points.push({ x: 100 + (i % 10) * 180, y: 100 + Math.floor(i / 10) * 160, pressure: .7 });
+    if (!runs.include({ size: 30, points }, null, matrix(1), CANVAS)) refused++;
+  }
+  assert.ok(refused >= 1 && refused <= 3, `refused ${refused} of 60 frames`);
+  let recovered = 0;
+  for (let i = 0; i < 10; i++) {
+    points.push({ x: 500 + i * 5, y: 500, pressure: .7 });
+    if (runs.include({ size: 30, points }, null, matrix(1), CANVAS)) recovered++;
+  }
+  assert.equal(recovered, 10);
 });

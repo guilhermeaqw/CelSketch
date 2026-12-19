@@ -59,7 +59,7 @@ export function editorCommands({wheel,focus}:SearchProps):Command[]{
   add('Arquivo','saveAs',undefined,'Ctrl+Shift+S');
   add('Arquivo','artwork','Importar imagem ou ilustração');
   add('Arquivo','audio');
-  add('Arquivo','export','Exportar animação ou imagem');
+  add('Arquivo','export','Exportar animação');
   add('Arquivo','exportView');
   add('Editar','undo',undefined,'Ctrl+Z');
   add('Editar','redo',undefined,'Ctrl+Shift+Z');

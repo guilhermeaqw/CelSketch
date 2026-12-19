@@ -1,6 +1,6 @@
 import { evaluate } from './brushProgram';
 import { sizePressure, inkPressure } from './pressureInk';
-import { Stroke } from '../types/harmony';
+import { type Stroke } from '../types/harmony';
 import { getBinaryCircleStamp, getProceduralTip, hash2d, trimEndpointHooks } from './brushGeometry';
 import { getTintedSutTip } from './brushSurfaces';
 import { globalEcoMode } from './renderQuality';

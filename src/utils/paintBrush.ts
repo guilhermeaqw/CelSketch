@@ -2,7 +2,7 @@ import { visitStamp } from './stampGeometry';
 import { isSmudge } from './brushCatalog';
 import { sizePressure, inkPressure, ribbonInk } from './pressureInk';
 import { smudgeRegion } from './smudgeRegion';
-import { Stroke } from '../types/harmony';
+import { type Stroke } from '../types/harmony';
 import { getBinaryCircleStamp, getProceduralTip, hash2d, renderVariableWidthRibbon, resampleByDistance } from './brushGeometry';
 import { sketchPaperImg, getSketchScratch, getTintedSutTip } from './brushSurfaces';
 import { globalEcoMode } from './renderQuality';

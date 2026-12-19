@@ -78,9 +78,17 @@ export function useCommandShortcuts(){
       const shortcuts=state.customShortcuts;
       // Resolve direct selections before App's legacy group shortcuts.
       const shape=shapeByKey.get(key);
-      const selection=key==='m'?'rectselect':key==='shift+m'?'ellipseselect':undefined;
+      // M returns to the last selection tool used (e.g. lasso), never
+      // forces the basic rectangle; Shift+M cycles the selection group.
+      const selection=key==='m'?state.lastSelectionTool:undefined;
       const direct=key===shortcuts.tool_rectangle?'rectangle':
         (shape||selection)&&!Object.values(shortcuts).includes(key)?shape||selection:undefined;
+      if(key==='shift+m'&&!id&&!blocked()&&!Object.values(shortcuts).includes(key)){
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        if(!e.repeat)state.activateSelectionGroup(true);
+        return;
+      }
       if(direct&&!id&&!blocked()){
         e.preventDefault();
         e.stopImmediatePropagation();

@@ -1,4 +1,4 @@
-import { Point } from '../types/harmony';
+import { type Point } from '../types/harmony';
 import { smoothPoints, subdivideCurve } from './brushGeometry';
 
 // Reuse geometry across repaints. Live strokes can edit samples in place,

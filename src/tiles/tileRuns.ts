@@ -1,4 +1,5 @@
 import type { Stroke } from '../types/harmony';
+import type { DocRect } from './ribbonSegment';
 
 import { markClip } from './paintStats.ts';
 
@@ -26,8 +27,16 @@ export class TileRuns {
     const oldCursor = this.previousCursor;
     this.previousCursor = cursor && { x:cursor.x, y:cursor.y };
     if (this.appendOnly && this.length) {
-      // A replaced path may have erased pixels anywhere. Rebuild it once.
-      if (points[this.length-1] !== this.tail) return false;
+      // A replaced path may have erased pixels anywhere: refuse the clip
+      // for one full frame, but record the new tail so the next frame can
+      // clip its segment again instead of rescanning the whole stroke.
+      if (points[this.length-1] !== this.tail) {
+        this.length = points.length;
+        this.tail = points[this.length-1];
+        this.rows.clear();
+        this.used = 0;
+        return false;
+      }
       this.rows.clear();
       this.used = 0;
     }
@@ -53,33 +62,72 @@ export class TileRuns {
           row.right=Math.max(right,row.right);
         }
       }
-      if(this.used>=columns*height*.7)return false;
-    }
-    if (this.used && (!Number.isInteger(a) || !Number.isInteger(d))) {
-      // CPU Skia rounds fractional samples relative to the clipped image.
-      // Anchor the clip's left edge at the origin to keep the sampling
-      // phase identical to a full pass: a bounding-box left edge shifts
-      // samples by a level at fractional zoom (stageTiles catches this).
-      // The vertical span still shrinks to the touched rows, which is
-      // where most of the repaint saving lives. Prefer a full pass past
-      // 70% coverage.
-      let top=Infinity, end=0, right=0;
-      const left=0;
-      for(const [y,row] of this.rows) {
-        if(y<top)top=y;
-        if(y+1>end)end=y+1;
-        if(row.right>right)right=row.right;
+      if(this.used>=columns*height*.7){
+        // Refused: caller paints one full frame. Drop the accumulated rows
+        // so coverage restarts from that frame instead of staying at 100%
+        // for the rest of the stroke; length/tail already record the
+        // current segment for the next include.
+        this.rows.clear();
+        this.used=0;
+        return false;
       }
-      this.used=(end-top)*(right-left);
-      if(this.used>=columns*height*.7)return false;
-      for(let i=top;i<end;i++)this.rows.set(i,{left,right});
+    }
+    if (!this.anchorFractional(a, d, columns, height)) {
+      this.rows.clear();
+      this.used=0;
+      return false;
     }
     return this.used>0;
   }
 
+  // At fractional zoom unify the touched rows into one rectangle anchored
+  // at the nearest tile boundary left of the segment. Anchoring at x=0 was
+  // pixel-exact but repainted 9.5-45.8% of the screen for a corner segment;
+  // a tile-aligned left edge shifts Skia's sampling phase by at most
+  // 3/255 inside the region (stageTiles test bounds value and count),
+  // invisible in the live preview and erased by the next full paint.
+  // Prefer a full pass past 70% coverage.
+  private anchorFractional(a:number, d:number, columns:number, height:number) {
+    if (!this.used || (Number.isInteger(a) && Number.isInteger(d))) return true;
+    let top=Infinity, end=0, left=Infinity, right=0;
+    for(const [y,row] of this.rows) {
+      if(y<top)top=y;
+      if(y+1>end)end=y+1;
+      if(row.left<left)left=row.left;
+      if(row.right>right)right=row.right;
+    }
+    this.used=(end-top)*(right-left);
+    if(this.used>=columns*height*.7)return false;
+    for(let i=top;i<end;i++)this.rows.set(i,{left,right});
+    return true;
+  }
+
+  // Clip to one document-space rectangle: the changed segment of a ribbon
+  // stroke plus its old tail. Rows are rebuilt from scratch every frame, so
+  // coverage never accumulates over a long wandering stroke. The pad matches
+  // include(): nib radius, antialiasing and the overlay guide ring.
+  includeRect(rect:DocRect, size:number, matrix:DOMMatrix, canvas:HTMLCanvasElement) {
+    const {a,d,e,f}=matrix;
+    if (![rect.left,rect.top,rect.right,rect.bottom,size,a,d,e,f].every(Number.isFinite))
+      return false;
+    const pad=(size*2+8)*Math.max(a,d)+14;
+    const columns=Math.ceil(canvas.width/64), height=Math.ceil(canvas.height/64);
+    this.rows.clear();
+    this.used=0;
+    const left=Math.max(0,Math.floor((rect.left*a+e-pad)/64));
+    const right=Math.min(columns,Math.ceil((rect.right*a+e+pad)/64));
+    const top=Math.max(0,Math.floor((rect.top*d+f-pad)/64));
+    const end=Math.min(height,Math.ceil((rect.bottom*d+f+pad)/64));
+    if (right<=left || end<=top) return false;
+    for(let y=top;y<end;y++)this.rows.set(y,{left,right});
+    this.used=(right-left)*(end-top);
+    if(this.used>=columns*height*.7)return false;
+    return this.anchorFractional(a,d,columns,height);
+  }
+
   // Adjacent equal runs form a single rectangle. A rectangular clip avoids
   // rasterizing a complex mask for every layer in the stack.
-  private path(a=1,d=1,e=0,f=0,pad=0) {
+  private path(a=1,d=1,e=0,f=0) {
     const path=new Path2D();
     for(const [y,row] of this.rows) {
       const matches=(i:number)=>{
@@ -89,20 +137,42 @@ export class TileRuns {
       if(matches(y-1)) continue;
       let end=y+1;
       while(matches(end)) end++;
-      const x0=Math.floor((row.left*64-e)/a)-pad;
-      const y0=Math.floor((y*64-f)/d)-pad;
-      path.rect(x0,y0,Math.ceil((row.right*64-e)/a)+pad-x0,Math.ceil((end*64-f)/d)+pad-y0);
+      path.rect((row.left*64-e)/a,(y*64-f)/d,
+        (row.right-row.left)*64/a,(end-y)*64/d);
     }
     return path;
   }
 
-  // Include a sampling margin when projecting screen tiles onto the document.
+  // Project the screen tiles onto the document with edges exactly on the
+  // screen clip's edges. A margin rounded out to whole document pixels put
+  // the clip bounds at a fractional device offset, which shifted Skia's
+  // sampling by a level inside the region at fractional zoom once the
+  // region started moving with the segment. The screen clip's own pad
+  // already keeps changed ink far from the edge, so no margin is needed
+  // for filter support.
   documentClip({a,d,e,f,b,c}:DOMMatrix) {
     if (b || c || !(a>0 && d>0)) return;
-    // Preserve two screen pixels of filter support even below half scale.
-    const margin = Math.max(4, Math.ceil(2 / Math.min(a,d)));
-    if (!Number.isFinite(margin)) return;
-    return this.path(a,d,e,f,margin);
+    if (![a,d,e,f].every(Number.isFinite)) return;
+    return this.path(a,d,e,f);
+  }
+
+  // Bounding rectangle of the dirty tiles in document coordinates, for
+  // mask/clip-group scratch surfaces that only need the changed region.
+  // Edges match documentClip exactly; callers clamp to the canvas.
+  documentRect({a,d,e,f,b,c}:DOMMatrix, width:number, height:number) {
+    if (b || c || !(a>0 && d>0) || ![a,d,e,f].every(Number.isFinite) || !this.used) return;
+    let top=Infinity, end=0, left=Infinity, right=0;
+    for(const [y,row] of this.rows) {
+      if(y<top)top=y;
+      if(y+1>end)end=y+1;
+      if(row.left<left)left=row.left;
+      if(row.right>right)right=row.right;
+    }
+    const x=Math.max(0,Math.floor((left*64-e)/a)), y=Math.max(0,Math.floor((top*64-f)/d));
+    const rightPx=Math.min(width,Math.ceil((right*64-e)/a));
+    const bottomPx=Math.min(height,Math.ceil((end*64-f)/d));
+    if (rightPx<=x || bottomPx<=y) return;
+    return { x, y, width:rightPx-x, height:bottomPx-y };
   }
 
   clip(ctx:CanvasRenderingContext2D) {

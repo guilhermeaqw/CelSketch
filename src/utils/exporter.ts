@@ -2,7 +2,7 @@ import { sanitizeExportName } from './exportName';
 import { withPngDensity } from './pngDensity';
 import { exportImages } from './layerResolver';
 import { DrawingLayer, PostProcessSettings } from '../types/harmony';
-import { renderFrameToCanvas } from './canvasRenderer';
+import { createExportFrameCache, renderFrameToCanvas } from './canvasRenderer';
 export { type GifExportProfile, computeGifExportProfile, computeGifDimensions, exportGifAnimation } from './gifExport';
 export { pickSupportedVideoCodec, exportVideoAnimation } from './videoExport';
 
@@ -33,24 +33,34 @@ export async function exportPngSequence(
   let count = 0;
 
   const images=exportImages();
+  // Hold frames reuse the encoded PNG byte for byte; a moving character over
+  // a static background reuses the background raster (see exportFrameCache).
+  const cache = createExportFrameCache();
+  let dataUrl = '';
   try {
     for (let f = sFrame; f <= eFrame; f++) {
-      await images.prepareFrame(layers, f);
       onProgress?.(`Exportando PNG ${f}/${eFrame}...`);
-      renderFrameToCanvas(offscreen, layers, f, width, height, typeof transparentBg==='function' ? transparentBg(f) : transparentBg ? null : '#ffffff', true, postProcess);
-      const dataUrl = withPngDensity(offscreen.toDataURL('image/png'), dpi);
+      const bg = typeof transparentBg==='function' ? transparentBg(f) : transparentBg ? null : '#ffffff';
+      const rendered = !cache.claimFrame(offscreen, layers, f, width, height, bg, true, postProcess);
+      if (rendered) {
+        await images.prepareFrame(layers, f, true);
+        renderFrameToCanvas(offscreen, layers, f, width, height, bg, true, postProcess, undefined, undefined, false, cache);
+        dataUrl = withPngDensity(offscreen.toDataURL('image/png'), dpi);
+      }
       const pad = String(f).padStart(4, '0');
       const writeRes = await window.harmonyAPI.writeFrameToDir(pick.dirPath, `${safeName}_${pad}.png`, dataUrl);
       if (!writeRes?.ok) {
         return { canceled: false, error: writeRes?.error || 'Falha ao gravar PNG' };
       }
       count++;
-      await new Promise((r) => setTimeout(r, 0));
+      // The write already yielded; only a fresh render needs a UI breath.
+      if (rendered) await new Promise((r) => setTimeout(r, 0));
     }
 
     await window.harmonyAPI.openPath(pick.dirPath);
     return { canceled: false, dirPath: pick.dirPath, count };
   } finally {
+    cache.release();
     images.release();
     onProgress?.('');
   }

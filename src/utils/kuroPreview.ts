@@ -22,6 +22,9 @@ type Preview = {
   rawRef: Point[];
   rawCount: number;
   resume?: Resume;
+  stable: number;
+  appendFrom?: number;
+  cacheRadius: (calculate: Radius) => Radius;
 };
 
 // One bounded preview, independent of the layer, canvas and committed stroke cache.
@@ -64,12 +67,26 @@ function trimRange(pts: Point[]): [number, number] {
 export function liveBrushPreview(stroke: Stroke, smoothing: number, appendFrom?: number) {
   const preview = kuroPreview(stroke, smoothing, appendFrom);
   return stroke.pressureMapping?.sizeCode
-    ? preview : { points: preview.points, cacheRadius: undefined, stable: preview.stable };
+    ? preview : { points: preview.points, cacheRadius: undefined, stable: preview.stable, resumed: preview.resumed };
 }
 
 export function kuroPreview(stroke: Stroke, smoothing: number, appendFrom?: number) {
   const pts = stroke.points;
   const old = previous;
+  // The stage clip and the ribbon painter ask for the same frame's preview
+  // in turn. Hand back the identical stable prefix instead of rescanning:
+  // recomputing against the just-built cache would report nearly the whole
+  // curve as stable and the painter would skip capsules it never painted.
+  // Only a caller whose append point is at or after the one this preview
+  // was built from may reuse it; an earlier append point repaints more.
+  if (old && appendFrom !== undefined && old.appendFrom !== undefined &&
+      appendFrom >= old.appendFrom && appendFrom < old.rawCount &&
+      old.rawRef === pts && old.rawCount === pts.length &&
+      old.smoothing === smoothing && old.preset === stroke.preset &&
+      old.size === stroke.size && old.minimum === stroke.minSizeRatio &&
+      old.code === stroke.pressureMapping?.sizeCode &&
+      old.seed === stroke.pressureMapping?.seed)
+    return { points: old.points, cacheRadius: old.cacheRadius, stable: old.stable, resumed: true };
   previous = undefined;
   const [start, end] = trimRange(pts);
   const spacing = smoothing > 0 && end - start >= 3;
@@ -147,7 +164,7 @@ export function kuroPreview(stroke: Stroke, smoothing: number, appendFrom?: numb
 
   if (samples.length < 3) {
     const controls = smoothSpaced(samples, smoothing);
-    return { points: subdivideCurve(controls), cacheRadius: (calculate: Radius) => calculate, stable: 0 };
+    return { points: subdivideCurve(controls), cacheRadius: (calculate: Radius) => calculate, stable: 0, resumed: false };
   }
 
   // Recompute affected outputs with enough left neighbours for every pass.
@@ -204,12 +221,6 @@ export function kuroPreview(stroke: Stroke, smoothing: number, appendFrom?: numb
     radii.length = Math.min(prefix, radii.length);
     pressures.length = Math.min(prefix, pressures.length);
   }
-  previous = {
-    samples, smoothing, controls,
-    points, ends, preset: stroke.preset, code, seed, size, minimum, pressures, radii,
-    rawRef: pts, rawCount: pts.length, resume
-  };
-
   function cacheRadius(calculate: Radius): Radius {
     if (!code) return calculate;
     // Ribbon deduplication can change the pressure at a given curve index.
@@ -222,7 +233,16 @@ export function kuroPreview(stroke: Stroke, smoothing: number, appendFrom?: numb
       return radius;
     };
   }
+  previous = {
+    samples, smoothing, controls,
+    points, ends, preset: stroke.preset, code, seed, size, minimum, pressures, radii,
+    rawRef: pts, rawCount: pts.length, resume,
+    stable: prefix, appendFrom, cacheRadius
+  };
   // Points before `stable` are identical to the previous preview, so an
   // append-only painter only has to repaint capsules from there on.
-  return { points, cacheRadius, stable: prefix };
+  // `resumed` says stable is relative to the caller's appendFrom frame;
+  // without it, stable is only relative to whatever preview ran last,
+  // which may be a paint the screen never presented.
+  return { points, cacheRadius, stable: prefix, resumed: !!canResume };
 }

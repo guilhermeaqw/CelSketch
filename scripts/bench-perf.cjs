@@ -16,15 +16,16 @@ const bundle = require('esbuild').buildSync({
     resolveDir: __dirname,
     contents: [
       "import { TileRuns } from '../src/tiles/tileRuns.ts';",
+      "import { StageTiles } from '../src/tiles/stageTiles.ts';",
       "import { appendSamples } from '../src/components/canvas/pointerInput.ts';",
-      'export { TileRuns, appendSamples };'
+      'export { TileRuns, StageTiles, appendSamples };'
     ].join('\n')
   },
   bundle: true, write: false, format: 'cjs', platform: 'node'
 }).outputFiles[0].text;
 const loaded = { exports: {} };
 new Function('module', 'exports', bundle)(loaded, loaded.exports);
-const { TileRuns, appendSamples } = loaded.exports;
+const { TileRuns, StageTiles, appendSamples } = loaded.exports;
 
 const CANVAS = { width: 1920, height: 1080 };
 const matrix = zoom => ({ a: zoom, d: zoom, e: 0, f: 0, b: 0, c: 0 });
@@ -121,10 +122,30 @@ function longStrokeSamples(count) {
 const BUCKETS = [[0, 1000], [1000, 2000], [2000, 5000],
   [5000, 10000], [10000, 15000], [15000, Infinity]];
 
-// 3. One continuous 20k-point stroke, 10 samples per frame. Each frame runs
-// appendSamples + TileRuns.include + clip, mirroring StageTiles: when
-// include() refuses (full pass), the runs are dropped and the next frame
-// rescans the whole stroke with a fresh TileRuns.
+// 3. One continuous 20k-point stroke, 10 samples per frame, wandering most
+// of the canvas at 55% zoom. Three presentation clips over the same input:
+// cumulative TileRuns (ribbon strokes the append painter cannot take),
+// append-only TileRuns (dab brushes) and the real StageTiles segment clip
+// (ribbon brushes: new segment plus old tail). A refused clip counts as a
+// full-canvas repaint for that frame.
+function bucketize(frames) {
+  return BUCKETS.map(([from, to]) => {
+    const inBucket = frames.filter(f => f.points > from && f.points <= to);
+    if (!inBucket.length) return null;
+    const times = inBucket.map(f => f.ms);
+    return {
+      points: `${from}-${to === Infinity ? '20k' : to}`,
+      frames: inBucket.length,
+      avgMs: round(times.reduce((s, v) => s + v, 0) / times.length),
+      p95Ms: round(percentile(times, 0.95)),
+      maxMs: round(Math.max(...times)),
+      avgRepaintPct: round(
+        inBucket.reduce((s, f) => s + f.repaintPct, 0) / inBucket.length, 2),
+      fullFrames: inBucket.filter(f => !f.partial).length
+    };
+  }).filter(Boolean);
+}
+
 function benchLongStroke(appendOnly) {
   const zoom = 0.55, smoothing = 25, perFrame = 10;
   const samples = longStrokeSamples(24000);
@@ -144,30 +165,50 @@ function benchLongStroke(appendOnly) {
       repaintPct: 100 * area / (CANVAS.width * CANVAS.height)
     });
   }
-  const buckets = BUCKETS.map(([from, to]) => {
-    const inBucket = frames.filter(f => f.points > from && f.points <= to);
-    if (!inBucket.length) return null;
-    const times = inBucket.map(f => f.ms);
-    return {
-      points: `${from}-${to === Infinity ? '20k' : to}`,
-      frames: inBucket.length,
-      avgMs: round(times.reduce((s, v) => s + v, 0) / times.length),
-      p95Ms: round(percentile(times, 0.95)),
-      maxMs: round(Math.max(...times)),
-      avgRepaintPct: round(
-        inBucket.reduce((s, f) => s + f.repaintPct, 0) / inBucket.length, 2),
-      fullFrames: inBucket.filter(f => !f.partial).length
-    };
-  }).filter(Boolean);
   return { appendOnly, totalPoints: points.length,
-    totalFrames: frames.length, buckets };
+    totalFrames: frames.length, buckets: bucketize(frames) };
+}
+
+function benchLongRibbonSegment() {
+  const zoom = 0.55, smoothing = 25, perFrame = 10;
+  const samples = longStrokeSamples(24000);
+  const points = [];
+  const stroke = {
+    tool: 'brush', preset: 'sai_pen', size: 12, opacity: 1,
+    smoothEdges: true, smoothing, color: '#000000', points
+  };
+  const tiles = new StageTiles();
+  const view = matrix(zoom);
+  let tip = null;
+  const frames = [];
+  for (let i = 0; i < samples.length && points.length < 20000; i += perFrame) {
+    const start = performance.now();
+    tip = appendSamples(points, samples.slice(i, i + perFrame),
+      smoothing, tip, zoom);
+    let area = CANVAS.width * CANVAS.height, partial = false;
+    const ctx = {
+      canvas: CANVAS, resetTransform() {},
+      clip(path) {
+        area = path.rects.reduce((sum, r) => sum + r.w * r.h, 0);
+        partial = true;
+      }
+    };
+    const finish = tiles.begin(ctx, stroke, null, 'bench', view);
+    if (finish) finish(view);
+    frames.push({
+      points: points.length, ms: performance.now() - start, partial,
+      repaintPct: 100 * area / (CANVAS.width * CANVAS.height)
+    });
+  }
+  return { appendOnly: 'ribbon-segment', totalPoints: points.length,
+    totalFrames: frames.length, buckets: bucketize(frames) };
 }
 
 const report = {
   canvas: CANVAS, node: process.version,
   repaint: benchRepaint(),
   appendSamples: benchAppendSamples(),
-  longStroke: [benchLongStroke(false), benchLongStroke(true)]
+  longStroke: [benchLongStroke(false), benchLongStroke(true), benchLongRibbonSegment()]
 };
 
 if (!process.argv.includes('--json')) {

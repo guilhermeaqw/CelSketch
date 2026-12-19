@@ -78,21 +78,18 @@ export function renderProjectMenus(
           <button role="menuitem" className="dropdown-item" {...bindCommand('menu:save', 'Salvar', () => handleSave('save'))}>
             <span>Salvar</span><span style={{ color: '#888' }}>Ctrl+S</span>
           </button>
-          <button role="menuitem" className="dropdown-item" {...bindCommand('menu:saveAs', 'Salvar como…', () => handleSave('saveAs'))}>
+          <button role="menuitem" className="dropdown-item" {...bindCommand('menu:saveAs', 'Salvar como projeto, PNG, JPEG ou PSD…', () => handleSave('saveAs'))}>
             <span>Salvar como…</span><span style={{ color: '#888' }}>Ctrl+Shift+S</span>
-          </button>
-          <button role="menuitem" className="dropdown-item" {...bindCommand('menu:saveCopy', 'Salvar cópia do quadro em PNG ou JPEG', () => handleSave('copy'))}>
-            <span>Salvar cópia PNG ou JPEG…</span>
           </button>
           <div className="dropdown-sep" />
           <button role="menuitem"
             className="dropdown-item"
-            {...bindCommand('menu:export', 'Exportar…', () => {
+            {...bindCommand('menu:export', 'Exportar animação…', () => {
               setOpenMenu(null);
               setExportModalOpen(true);
             })}
           >
-            <span>Exportar…</span>
+            <span>Exportar animação…</span>
           </button>
           {infiniteCanvas && (
             <button role="menuitem" className="dropdown-item"

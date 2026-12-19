@@ -14,6 +14,11 @@ type Draft = {
   height: number;
   dirty: Rect;
   patch?: HTMLCanvasElement;
+  draftPoints?: Stroke['points'];
+  draftCount?: number;
+  draftTail?: Stroke['points'][number];
+  draftSmoothing?: number;
+  draftSize?: number;
 };
 
 // At most one small background patch per stage scratch surface.
@@ -77,7 +82,10 @@ export function restoreDraft(
 ) {
   const canvas = ctx.canvas;
   const {width, height} = canvas;
-  const dirty = eligible && width*height >= 1024*1024 && draftTiles(stroke,width,height,128,view);
+  // Fallback brushes have no liveBounds; track the full footprint so a
+  // later segment restore can still fall back to restoring everything.
+  const dirty = eligible && width*height >= 1024*1024 &&
+    (draftTiles(stroke,width,height,128,view) || (!view && {x:0,y:0,width,height}));
   const last = dirty && generation.get(canvas);
   invalidateDraft(canvas);
   const sameView = last && last.viewKey === view?.key && last.tick === tick && last.width === width && last.height === height;
@@ -127,7 +135,68 @@ export function restoreDraft(
       } else patch = undefined;
     }
     generation.set(canvas, {
-      viewKey:view?.key, token:strokeIdentity(marks), count:marks.length, tick,width,height,dirty,patch
+      viewKey:view?.key, token:strokeIdentity(marks), count:marks.length, tick,width,height,dirty,patch,
+      draftPoints:stroke.points, draftCount:stroke.points.length,
+      draftTail:stroke.points[stroke.points.length-1],
+      draftSmoothing:stroke.smoothing, draftSize:stroke.size
     });
   }
+}
+
+// Fallback-brush segment restore: the layer buffer already holds base +
+// draft from the previous frame and dab placement is anchored at the
+// stroke start, so only the new segment rectangle needs the base back
+// before the caller re-renders the draft clipped to it. Returns the
+// rectangle, or undefined when anything but an append happened (caller
+// then does the full restoreDraft path).
+export function segmentDraft(
+  ctx: CanvasRenderingContext2D, stroke: Stroke, marks: Stroke[], tick: number,
+  base: () => HTMLCanvasElement
+): Rect | undefined {
+  const canvas = ctx.canvas;
+  const {width, height} = canvas;
+  const last = generation.get(canvas);
+  // Smudge/blur reads the buffer it paints and modulated stamps offset
+  // dabs beyond the pad; ribbon presets keep their cumulative path.
+  const preset = stroke.preset;
+  if (!last || last.viewKey || last.tick !== tick || last.width !== width || last.height !== height ||
+      !preset || preset === 'sai_pen' || preset === 'sai_inkpen' ||
+      preset === 'node_sumi' || preset === 'node_kuro' ||
+      preset === 'blur_smudge' || preset.startsWith('smudge:') ||
+      (preset === 'blur_soft' && stroke.tool !== 'eraser') ||
+      stroke.mirroredStampWidth || stroke.extraPolys?.length ||
+      stroke.pressureMapping?.shapeCode || stroke.pressureMapping?.stamp?.modulation)
+    return;
+  const sameBase = last.token === strokeIdentity(marks) || (!last.count && !marks.length);
+  const points = stroke.points;
+  if (!sameBase || last.draftPoints !== points || !last.draftCount ||
+      last.draftCount > points.length || points[last.draftCount-1] !== last.draftTail ||
+      last.draftSmoothing !== stroke.smoothing || last.draftSize !== stroke.size)
+    return;
+  let minX=Infinity, minY=Infinity, maxX=-Infinity, maxY=-Infinity;
+  for (let i=Math.max(0,last.draftCount-2); i<points.length; i++) {
+    const p=points[i];
+    if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.y)) return;
+    if (p.x<minX)minX=p.x;
+    if (p.y<minY)minY=p.y;
+    if (p.x>maxX)maxX=p.x;
+    if (p.y>maxY)maxY=p.y;
+  }
+  if (minX===Infinity) return;
+  const pad = stroke.size*2+16;
+  const rect = tileRect(
+    {x:minX-pad,y:minY-pad,width:maxX-minX+pad*2,height:maxY-minY+pad*2},
+    width,height,128);
+  if (!rect || rect.width*rect.height > width*height/2) return;
+  restoreDraftRect(ctx, rect, marks.length ? base() : null);
+  const dirty = {
+    x:Math.min(last.dirty.x,rect.x), y:Math.min(last.dirty.y,rect.y),
+    width:Math.max(last.dirty.x+last.dirty.width,rect.x+rect.width)-Math.min(last.dirty.x,rect.x),
+    height:Math.max(last.dirty.y+last.dirty.height,rect.y+rect.height)-Math.min(last.dirty.y,rect.y)
+  };
+  generation.set(canvas, {
+    ...last, dirty, patch:undefined,
+    draftCount:points.length, draftTail:points[points.length-1]
+  });
+  return rect;
 }

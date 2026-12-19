@@ -137,3 +137,17 @@ test('stage owns a fresh raster for each source revision and releases it outside
   scene.isPlaying = true;
   assert.equal(probe(), undefined);
 });
+
+test('alpha plane serves transparent seeds on canvases too large for the RGBA cache', () => {
+  const { fill, reads } = setup();
+  // Barrier alpha at x=2, transparent elsewhere: 1 byte/pixel, no source read.
+  const cache = { eco: false, alpha: new Uint8Array([0, 0, 255, 0, 0]) };
+  assert.deepEqual(fill(cache, 0, '#ff0000'),
+    [0, 0, 2, 1, [255, 0, 0, 255, 255, 0, 0, 255]]);
+  assert.deepEqual(fill(cache, 4, '#00ff00'),
+    [3, 0, 2, 1, [0, 255, 0, 255, 0, 255, 0, 255]]);
+  assert.equal(reads.length, 0);
+  // An opaque seed cannot be answered from alpha alone: fresh source read.
+  fill(cache, 2, '#0000ff');
+  assert.equal(reads.length, 1);
+});

@@ -7,15 +7,15 @@ import { bandAssetsReady } from '../../utils/layerResolver';
 import type { SceneInputs } from './sceneInputs';
 import { createLayerPainter } from './createLayerPainter';
 import { createBandPainter } from './createBandPainter';
-import { viewportLayer } from '../canvas/infiniteView';
-import { beginAdjustmentStack } from '../../utils/adjustmentStack';
-import { bitmapAccessTick, trimComposedBases, cachedLayer } from '../../utils/layerHistoryCache';
-import { layerCacheCapacity, playbackCacheLayout } from '../../utils/bitmapBudget';
+import { applyScaledPost, beginAdjustmentStack } from '../../utils/adjustmentStack';
+import { bitmapAccessTick, trimComposedBases } from '../../utils/layerHistoryCache';
+import { playbackCacheLayout } from '../../utils/bitmapBudget';
 import type { Stroke, DrawingLayer } from '../../types/harmony';
-import { renderStroke } from '../../utils/canvasRenderer';
 import { applyPostProcessToCanvas, hasActivePostProcess } from '../../utils/postProcessUtils';
 import { applyCameraTransformToCtx, getInterpolatedCamera } from '../../utils/cameraUtils';
-import { activeBitmapKey, canClipPost, stageFeatures } from './stageFeatures';
+import { canClipPost, stageFeatures } from './stageFeatures';
+import { createLayerBitmapLookup } from './layerBitmapLookup';
+import { playbackStageHit } from './playbackStage';
 // Paint the artwork only. The caller owns paper, overlays and presentation.
 export function paintStageScene(
   inputs: SceneInputs,
@@ -23,7 +23,8 @@ export function paintStageScene(
   ordered: DrawingLayer[],
   soloActive: boolean,
   draftStroke: Stroke | null,
-  snapshot?: (canvas: HTMLCanvasElement) => void, hasOnion = true, adjustmentClip?: Path2D, paperPreview?: (target:CanvasRenderingContext2D)=>void, seeded = false
+  snapshot?: (canvas: HTMLCanvasElement) => void, hasOnion = true, adjustmentClip?: Path2D, paperPreview?: (target:CanvasRenderingContext2D)=>void, seeded = false,
+  dirtyRect?: { x: number; y: number; width: number; height: number }
 ) {
   const { scene, bucket, gesture, transformState, surfaces, selection, studyView } = inputs;
   const { width: targetW, height: targetH } = ctx.canvas;
@@ -54,60 +55,36 @@ export function paintStageScene(
     layerBuffer.height = canvasHeight;
   }
   const lctx = layerBuffer.getContext('2d');
-  const capacity = layerCacheCapacity(canvasWidth, canvasHeight, scene.isEcoMode);
-  const protectedKey = capacity > 1 && ordered.length > capacity && !gesture.isPanning
-    ? activeBitmapKey(scene.layers, scene.activeLayerId, scene.currentFrame, viewport, worldWidth, worldHeight) : undefined;
-  const getCachedLayerBitmap = (
-    key: string,
-    strokes: Stroke[],
-    tint?: string,
-    view?: ReturnType<typeof viewportLayer>
-  ) =>
-    cachedLayer(
-      surfaces.layerBitmapCacheRef.current,
-      view ? key + view.key : key,
-      strokes,
-      canvasWidth,
-      canvasHeight,
-      surfaces.imageTick,
-      capacity,
-      !scene.isPlaying &&
-        !(viewport && gesture.isPanning) &&
-        !tint &&
-        key.startsWith(scene.activeLayerId + ':'),
-      (target, stroke) =>
-        view ? view.paintCommitted(target, stroke, tint) : renderStroke(target, stroke, tint, 1),
-      protectedKey
-    );
+  const { capacity, getCachedLayerBitmap } = createLayerBitmapLookup({
+    scene, surfaces, gesture, ordered, viewport, canvasWidth, canvasHeight, worldWidth, worldHeight
+  });
   const globalPost = !scene.comparingPost && hasActivePostProcess(scene.postProcess);
   const useLivePostProcess =
     globalPost &&
     !draftStroke &&
     !transformState.activeTransformHandle;
-  const canUsePlaybackCache =
-    !viewport &&
-    !scene.transparentPaper &&
-    !scene.comparingPost &&
-    scene.isPlaying &&
-    !draftStroke &&
-    !transformState.transformActive &&
-    !gesture.liquifySessionRef.current &&
-    !scene.hsvPreview &&
-    !scene.levelsPreview &&
-    !scene.blurPreview;
-  if (canUsePlaybackCache) {
-    surfaces.playback.prepare({
-      layersRef: scene.layers,
-      postProcessRef: scene.postProcess,
-      cameraViewMode: scene.cameraViewMode,
-      width: canvasWidth,
-      height: canvasHeight,
-      imageTick: surfaces.imageTick,
-      lightTable: scene.lightTable,
-      activeLayerId: scene.activeLayerId
-    });
-  }
-  const playbackHitCanvas = canUsePlaybackCache ? surfaces.playback.get(scene.currentFrame) : undefined;
+  const { hit: playbackHitCanvas, capture: canUsePlaybackCache } = playbackStageHit({
+    playback: surfaces.playback,
+    layers: scene.layers,
+    postProcess: scene.postProcess,
+    cameraViewMode: scene.cameraViewMode,
+    canvasWidth, canvasHeight,
+    imageTick: surfaces.imageTick,
+    lightTable: scene.lightTable,
+    activeLayerId: scene.activeLayerId,
+    currentFrame: scene.currentFrame,
+    isPlaying: scene.isPlaying,
+    snapshot: !!snapshot,
+    viewport: !!viewport,
+    transparentPaper: scene.transparentPaper,
+    comparingPost: scene.comparingPost,
+    draftStroke: !!draftStroke,
+    transformActive: transformState.transformActive,
+    liquifyActive: !!gesture.liquifySessionRef.current,
+    previewActive: !!(scene.hsvPreview || scene.levelsPreview || scene.blurPreview),
+    hasOnion,
+    studyActive: !!studyView.study
+  });
   if (playbackHitCanvas) {
     ctx.save();
     ctx.beginPath();
@@ -216,8 +193,12 @@ export function paintStageScene(
       const targets = transformState.transformOrigStrokes?.items;
       const repaintAll = transformState.transformActive && (transformState.transformCuts ||
         (targets && (targets.size > 1 || !targets.has(scene.activeLayerId))));
+      // Mask/clip scratch work only inside the changed segment; never for
+      // band-cache paints or viewport/reduced previews (screen coords).
+      const segmentRegion = draftStroke && !viewport && !reduced && !snapshot &&
+        !scene.isPlaying && !transformState.transformActive ? dirtyRect : undefined;
       if (repaintAll || snapshot || scene.isPlaying || (!nativePost && (destination !== ctx || useOffscreenStage))) {
-        paintRange(stageCtx, 0, ordered.length);
+        paintRange(stageCtx, 0, ordered.length, segmentRegion);
       } else {
         const nativeBands = !viewport && !isThroughCamera && stageCtx === destination && ordered.length >= 3;
         const backdrop = (nativeBands || reduced) && paperPreview && !adjustments && !studyView.study && !hasOnion &&
@@ -226,7 +207,7 @@ export function paintStageScene(
         const paintBand: typeof paintRange = (target, start, end) => {
           if (backdrop && target !== stageCtx && start === 0) { target.save(); paperPreview(target); target.restore(); }
           if (target === stageCtx || viewport || end - start <= capacity || hasOnion || scene.lightTable) {
-            return paintRange(target, start, end);
+            return paintRange(target, start, end, target === stageCtx ? segmentRegion : undefined);
           }
           const cache = surfaces.layerBitmapCacheRef.current;
           const before = bitmapAccessTick(cache);
@@ -268,7 +249,9 @@ export function paintStageScene(
     if (useOffscreenStage && surfaces.postProcessCanvasRef.current) {
       if (useLivePostProcess) {
         const target = surfaces.postProcessCanvasRef.current;
-        applyPostProcessToCanvas(target, scene.postProcess, stagePostUpdate(target,inputs,!snapshot && !hasOnion));
+        // Reduced preview: post at screen resolution, parameters scaled.
+        if (reduced) applyScaledPost(target, scene.postProcess, Math.hypot(worldTransform.a, worldTransform.b));
+        else applyPostProcessToCanvas(target, scene.postProcess, stagePostUpdate(target,inputs,!snapshot && !hasOnion));
       }
       ctx.save();
       ctx.beginPath();

@@ -15,7 +15,7 @@ const labels:Record<string,string>={
   'layers:countChanged':'Quantidade de camadas alterada',
   'timeline:play':'Reprodução iniciada', 'timeline:stop':'Reprodução parada',
   'file:getLaunchFile':'Verificar arquivo inicial','file:pickSaveTarget':'Escolher destino',
-  'file:saveImageCopy':'Salvar cópia da imagem','file:saveProjectAs':'Salvar projeto como',
+  'file:saveImageCopy':'Salvar cópia da imagem','file:saveBinaryCopy':'Salvar cópia PSD','file:saveProjectAs':'Salvar projeto como',
   'file:autoSave':'Salvamento automático','file:listRecoveries':'Listar cópias de recuperação',
   'file:checkRecovery':'Verificar recuperação','file:clearRecovery':'Limpar cópia de recuperação',
   'file:openProjectByPath':'Abrir arquivo de projeto','file:importExternal':'Importar arquivo',

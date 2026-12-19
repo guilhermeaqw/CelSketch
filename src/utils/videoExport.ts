@@ -1,6 +1,6 @@
 import { exportImages } from './layerResolver';
 import { DrawingLayer, PostProcessSettings } from '../types/harmony';
-import { renderFrameToCanvas } from './canvasRenderer';
+import { createExportFrameCache, renderFrameToCanvas } from './canvasRenderer';
 import { sanitizeExportName } from './exportName';
 
 export function pickSupportedVideoCodec(webmOnly=false): { mimeType: string; ext: 'mp4' | 'webm'; label: string } {
@@ -42,23 +42,27 @@ export async function exportVideoAnimation(
   const canvas = document.createElement('canvas');
   const srcCanvas = videoW !== width || videoH !== height ? document.createElement('canvas') : null;
   const images=exportImages();
+  const cache = createExportFrameCache();
 
   try {
     onProgress?.('Preparando imagens...');
-    await images.preload(layers, sFrame, eFrame);
+    await images.preload(layers, sFrame, eFrame, false, true);
 
     canvas.width = videoW;
     canvas.height = videoH;
     const outCtx = srcCanvas ? canvas.getContext('2d') : null;
 
+    // Holds skip rendering entirely; the recorder still gets its frame via
+    // requestFrame at the same pacing, so duration/timing are unchanged.
     const drawVideoFrame = (f: number) => {
+      if (cache.claimFrame(canvas, layers, f, width, height, '#ffffff', true, postProcess)) return;
       if (srcCanvas && outCtx) {
-        renderFrameToCanvas(srcCanvas, layers, f, width, height, '#ffffff', true, postProcess);
+        renderFrameToCanvas(srcCanvas, layers, f, width, height, '#ffffff', true, postProcess, undefined, undefined, false, cache);
         outCtx.fillStyle = '#ffffff';
         outCtx.fillRect(0, 0, videoW, videoH);
         outCtx.drawImage(srcCanvas, 0, 0);
       } else {
-        renderFrameToCanvas(canvas, layers, f, width, height, '#ffffff', true, postProcess);
+        renderFrameToCanvas(canvas, layers, f, width, height, '#ffffff', true, postProcess, undefined, undefined, false, cache);
       }
     };
 
@@ -149,6 +153,7 @@ export async function exportVideoAnimation(
     );
     return res;
   } finally {
+    cache.release();
     images.release();
     onProgress?.('');
     canvas.width = 0;

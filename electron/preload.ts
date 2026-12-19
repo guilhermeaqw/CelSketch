@@ -34,10 +34,12 @@ contextBridge.exposeInMainWorld('harmonyAPI', {
     ipcRenderer.on('file:openExternalPath', listener);
     return () => ipcRenderer.removeListener('file:openExternalPath', listener);
   },
-  pickSaveTarget: (name: string, imageOnly: boolean) =>
-    invoke('file:pickSaveTarget', name, imageOnly),
+  pickSaveTarget: (name: string) =>
+    invoke('file:pickSaveTarget', name),
   saveImageCopy: (filePath: string, dataUrl: string) =>
     invoke('file:saveImageCopy', filePath, dataUrl),
+  saveBinaryCopy: (filePath: string, bytes: Uint8Array) =>
+    invoke('file:saveBinaryCopy', filePath, bytes),
   saveProject: (content: string | Uint8Array, currentPath?: string | null, defaultName?: string) =>
     invoke('file:saveProject', { content, currentPath, defaultName }),
   saveProjectAs: (content: string | Uint8Array, defaultName?: string) =>

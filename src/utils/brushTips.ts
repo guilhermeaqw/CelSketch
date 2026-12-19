@@ -1,4 +1,5 @@
-import { hexToRgbTuple } from './brushColor';
+import { hexToRgbTuple } from './brushColor.ts';
+import { BrushTipCache } from './brushTipCache.ts';
 
 /**
  * Deterministic hash for procedural brush grain (zero flicker across re-renders)
@@ -28,17 +29,12 @@ function smoothNoise2d(x: number, y: number): number {
 /**
  * Cached procedural tinted brush tip canvases (Graphite Grain, 2B Pencil, Bristle Tufts, True Gaussian Soft, Organic Watercolor)
  */
-const tipCache = new Map<string, HTMLCanvasElement>();
+const tipCache = new BrushTipCache(180);
 
 export function getProceduralTip(kind: 'graphite' | 'pencil' | 'bristle' | 'soft' | 'water', color: string): HTMLCanvasElement {
   const key = `${kind}:${color}`;
   const cached = tipCache.get(key);
   if (cached) return cached;
-
-  if (tipCache.size > 180) {
-    const firstKey = tipCache.keys().next().value;
-    if (firstKey) tipCache.delete(firstKey);
-  }
 
   const S = kind === 'graphite' || kind === 'pencil' || kind === 'water' ? 96 : 64;
   const c = document.createElement('canvas');
@@ -142,18 +138,13 @@ export function getProceduralTip(kind: 'graphite' | 'pencil' | 'bristle' | 'soft
 /**
  * Cached crisp aliased pixel-circle stamps for Binary Pen (uniform width at all angles, round pixel tips!)
  */
-const binaryCircleCache = new Map<string, HTMLCanvasElement>();
+const binaryCircleCache = new BrushTipCache(200);
 
 export function getBinaryCircleStamp(diameter: number, color: string): HTMLCanvasElement {
   const sz = Math.max(1, Math.min(256, Math.round(diameter)));
   const key = `${sz}:${color}`;
   const hit = binaryCircleCache.get(key);
   if (hit) return hit;
-
-  if (binaryCircleCache.size > 200) {
-    const first = binaryCircleCache.keys().next().value;
-    if (first) binaryCircleCache.delete(first);
-  }
 
   const c = document.createElement('canvas');
   c.width = sz;

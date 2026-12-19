@@ -19,9 +19,10 @@ function validate(space:Workspace,value:Layout) {
   try {
     const ids=value.groups.flatMap(g=>g.tabs);
     if(!ids.includes('brushes')){
-      const inspector=value.groups.find(g=>g.tabs.includes('properties'));
-      if(!inspector)return defaults(space);
-      inspector.tabs.splice(inspector.tabs.indexOf('properties')+1,0,'brushes');
+      const i=value.groups.findIndex(g=>g.tabs.includes('properties'));
+      if(i<0)return defaults(space);
+      // Pincéis is its own panel stacked under Propriedades, not a tab.
+      value.groups.splice(i+1,0,{...group('brushes','left'),h:340});
       if(value.hidden.includes('properties'))value.hidden.push('brushes');
       ids.push('brushes');
     }

@@ -68,7 +68,7 @@ async function run() {
   const stage = 'canvas[data-drawing-canvas]';
   const row = '.panel-layers [data-layer-list] .layer-entry';
   const active = row + '[data-active="true"]';
-  const expand = '.panel-layers button[aria-label="Expandir seleção em 1 px"]';
+  const expand = '.panel-layers button[aria-label="Expandir seleção…"]';
   const imageSize = [128, 96];
 
   // DOM events exercise the editor handlers without Chromium's native copy/paste.
@@ -231,6 +231,8 @@ async function run() {
     assert.deepEqual(await ctrl('c'), imageSize, 'Silhueta da imagem colada');
     await snapshot('silhouette');
     await click(expand);
+    // The button opens the pixel-count window; OK applies it in one go.
+    await click('.selection-resize-dialog button.selection-resize-ok');
     const expected = imageSize.map(n => n + 2);
     await until('expansão de 1 px em cada lado', async () => {
       const crop = await ctrl('c');

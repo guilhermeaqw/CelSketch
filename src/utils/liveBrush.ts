@@ -25,7 +25,8 @@ export function renderLiveStrokeIncremental(
   ctx: CanvasRenderingContext2D,
   stroke: Stroke,
   state: LiveDabState,
-  isScratchAlphaOne: boolean
+  isScratchAlphaOne: boolean,
+  finalize = false
 ): void {
   if (stroke.points.length === 0) return;
   ctx.save();
@@ -44,7 +45,7 @@ export function renderLiveStrokeIncremental(
       : 'source-over';
     ctx.fillStyle = tipColor;
     ctx.strokeStyle = tipColor;
-    renderIncrementalDabsWithState(ctx, stroke, state, tipColor, stroke.opacity, isScratchAlphaOne);
+    renderIncrementalDabsWithState(ctx, stroke, state, tipColor, stroke.opacity, isScratchAlphaOne, finalize);
   } finally {
     ctx.restore();
   }

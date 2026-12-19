@@ -20,6 +20,7 @@ ipcMain.handle('launcher:launchEditor', (_event, opts) => { requestedScene = opt
 ipcMain.handle('launcher:takeAction', () => requestedScene ?? null);
 ipcMain.handle('file:getLaunchFile', () => null);
 ipcMain.handle('ref:listRecentProjects', () => []);
+ipcMain.handle('monitor:sample', () => ({ cpu: 1, gpu: 1, ram: 100, totalRam: 8192, availableRam: 4096, accelerated: true }));
 ipcMain.handle('file:listRecoveries', () => []);
 ipcMain.handle('file:checkRecovery', () => ({ exists: false }));
 let offerUpdate = false;
@@ -50,9 +51,22 @@ ipcMain.handle('system:listFonts', () => ['Segoe UI', 'Arial']);
 let sharedBoard = null;
 let lastSavedPayload = null;
 const copies=[];
-ipcMain.handle('file:pickSaveTarget', (_,name,imageOnly)=>{
-  const format=imageOnly?(copies.length?'jpeg':'png'):'project';
-  return {filePath:'C:/Temp/test_scene.'+(imageOnly?format:'celsketch'),format};
+let projectPicked = false;
+ipcMain.handle('file:pickSaveTarget', () => {
+  // First pick is the Ctrl+S project save; later Salvar como picks walk the
+  // still formats in order so the report can verify each signature.
+  if (!projectPicked) {
+    projectPicked = true;
+    return { filePath: 'C:/Temp/test_scene.celsketch', format: 'project' };
+  }
+  const format = ['png', 'jpeg', 'psd'][copies.length] || 'project';
+  return { filePath: 'C:/Temp/test_scene.' + (format === 'project' ? 'celsketch' : format), format };
+});
+ipcMain.handle('file:saveBinaryCopy', (event, file, bytes) => {
+  const data = Buffer.from(bytes);
+  copies.push(file.endsWith('.psd') && data.toString('ascii', 0, 4) === '8BPS' ? 'psd' : 'invalid');
+  void event.sender.executeJavaScript('window.qaCopiesDone = ' + copies.length);
+  return { ok: true };
 });
 ipcMain.handle('file:saveImageCopy', (event,file,url)=>{
   const bytes=Buffer.from(url.split(',')[1],'base64');

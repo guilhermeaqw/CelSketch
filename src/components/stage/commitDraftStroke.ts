@@ -16,7 +16,10 @@ export function commitDraftStroke(
   { stabilizerCursorRef, shiftLineAxisRef }: Pick<ReturnType<typeof useStrokeSession>,
     'stabilizerCursorRef' | 'shiftLineAxisRef'>,
   { connecting, lineAnchor }: Pick<ReturnType<typeof useStageRulers>, 'connecting' | 'lineAnchor'>,
-  scene: StrokeScene
+  scene: StrokeScene,
+  // Paint the final delta into the sealed live buffer before the store
+  // commit, so pen-up adoption can take the buffer as the bitmap.
+  onFinalize?: (committed: Stroke) => void
 ) {
   const {
     brushSmoothing, usePressure, pushRecentColor, symmetryMode, symmetrySettings,
@@ -25,8 +28,15 @@ export function commitDraftStroke(
   const finalPoints = finishStrokePoints(
     activeDraft, stabilizerCursorRef.current, brushSmoothing, !!shiftLineAxisRef.current, usePressure
   );
-  // Freeze a clean copy before committing to store
-  const committed: Stroke = { ...activeDraft, points: finalPoints };
+  // Keep the draft's points array (appending only the stabilizer tail):
+  // the append painters key their sealed sessions by array identity, so
+  // the final delta stays O(tail) and the buffer can be adopted. The
+  // draft is discarded after commit; the store owns the array now.
+  if (finalPoints.length > activeDraft.points.length) {
+    activeDraft.points.push(...finalPoints.slice(activeDraft.points.length));
+  }
+  const committed: Stroke = { ...activeDraft, points: activeDraft.points };
+  onFinalize?.(committed);
   connecting.current = null;
   lineAnchor.current =
     finalPoints.length && ['brush', 'pencil', 'eraser'].includes(committed.tool)

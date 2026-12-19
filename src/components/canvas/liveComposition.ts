@@ -1,20 +1,45 @@
 import { sameStaticLayers, canReuseNativeBands, independent, longestBand, lowerBand } from './nativeBandRange.ts';
 import { TileBackdrop } from './tileBackdrop.ts';
 import { DistantBand } from './distantBand.ts';
+import { requestMemoryEnforce } from '../../utils/memoryGovernor.ts';
+import {
+  bandSurfaceBytes, borrowBand, clearBandSurfaces, evictBandSurfaces, exposeBandComposition, paintCheckpointPrefix,
+  type Band, type BandRange, type Share
+} from './bandSurfaces.ts';
 import type { DrawingLayer } from '../../types/harmony';
 type PaintRange = (ctx: CanvasRenderingContext2D, start: number, end: number) => void;
-type Share = { layers: DrawingLayer[]; frame: number; ready: (layer: DrawingLayer, frame: number) => boolean };
-type Band = { revision?: object; shareable?: boolean; context: CanvasRenderingContext2D; ready: boolean };
 
 // Fixed documents can reuse static bands at native resolution across view changes.
 // Infinite canvases use screen space. The destination owns the paper and clip.
+// Retained surfaces register in the memory governor via bandSurfaces.
 export class LiveComposition {
-  private tiles = new TileBackdrop();
-  private distant?: DistantBand;
+  tiles = new TileBackdrop();
+  distant?: DistantBand;
+  bands: (Band | undefined)[] = [];
+  private lastBytes = 0;
+  private unexpose: () => void;
   constructor(options?: { experimentalDistantBand?: boolean }) {
     if (options?.experimentalDistantBand) this.distant = new DistantBand();
+    this.unexpose = exposeBandComposition(this);
   }
-  private bands: (Band | undefined)[] = [];
+
+  bytes() { return bandSurfaceBytes(this); }
+
+  dispose() {
+    this.clear();
+    this.unexpose();
+  }
+
+  evict(bytesToFree: number) {
+    const freed = evictBandSurfaces(this, bytesToFree);
+    if (freed > 0) {
+      // Borrowed ranges apontavam para as superfícies despejadas.
+      this.shared = undefined;
+      this.ranges.length = 0;
+      this.lastBytes = this.bytes();
+    }
+    return freed;
+  }
   private checkpointEnd = 0;
   private signature: unknown[] = [];
   private activeIndex = -1;
@@ -24,34 +49,20 @@ export class LiveComposition {
   private belowStart=0;
   private previous:DrawingLayer[]=[];
   private shared?: Share;
-  private ranges: { start:number; end:number; band:Band }[] = [];
+  private ranges: BandRange[] = [];
 
-  // Consumers borrow each native band synchronously. A new draw revokes all ranges.
   borrow(layers:DrawingLayer[], frame:number, first:DrawingLayer) {
-    if (!this.shared || this.shared.layers !== layers || this.shared.frame !== frame) return;
-    for (const range of this.ranges) {
-      const {start,end,band} = range;
-      if (!band.ready || !band.shareable || band.context.isContextLost?.()) continue;
-      let from = start;
-      while (from < end && this.previous[from].type === 'folder') from++;
-      if (from < end && this.previous[from] === first) {
-        return {revision:band.revision,canvas:band.context.canvas, ordered:this.previous, from, end};
-      }
-    }
+    return borrowBand(this.shared, this.ranges, this.previous, layers, frame, first);
   }
 
   clear() {
-    this.tiles.clear();
-    this.distant?.clear();
+    clearBandSurfaces(this);
     this.shared = undefined;
     this.ranges.length = 0;
-    for (const band of this.bands) {
-      if (band) band.context.canvas.width = band.context.canvas.height = 0;
-    }
-    this.bands = [];
     this.signature = [];
     this.activeIndex = -1;
     this.previous=[];
+    this.lastBytes = 0;
   }
 
   draw(target: CanvasRenderingContext2D, layers: DrawingLayer[], activeId: string,
@@ -131,10 +142,21 @@ export class LiveComposition {
       // when a solo flag or a mask has just been removed.
       const split = sameView && this.activeId === activeId && previous.length === layers.length &&
         previous[index]?.id === activeId && previous.every(independent) && layers.every(independent);
-      if (lower?.ready && (below.from !== this.belowStart || belowEnd !== this.belowEnd ||
-          !(reuse && lower.shareable || split && sameRange(below.from, belowEnd)))) lower.ready = false;
-      if (upper?.ready && (above.from !== this.above.from || above.length !== this.above.length ||
-          !(reuse && upper.shareable || split && sameRange(above.from, above.from + above.length)))) upper.ready = false;
+      // Ctrl+E merge removes layers and moves the active cel, shifting every
+      // index on one side. A band whose layer sequence is unchanged (same
+      // objects, same order) still holds the exact composite, wherever it
+      // now sits; only the merged layers repaint. Require a fully
+      // independent stack on both sides so no mask/blend reads across.
+      const flat = sameView && previous.every(independent) && layers.every(independent);
+      const sameSequence = (start: number, end: number, prevStart: number, prevEnd: number) =>
+        flat && end - start === prevEnd - prevStart &&
+        layers.slice(start, end).every((layer, i) => layer === previous[prevStart + i]);
+      if (lower?.ready && !sameSequence(below.from, belowEnd, this.belowStart, this.belowEnd) &&
+          (below.from !== this.belowStart || belowEnd !== this.belowEnd ||
+           !(reuse && lower.shareable || split && sameRange(below.from, belowEnd)))) lower.ready = false;
+      if (upper?.ready && !sameSequence(above.from, above.from + above.length, this.above.from, this.above.from + this.above.length) &&
+          (above.from !== this.above.from || above.length !== this.above.length ||
+           !(reuse && upper.shareable || split && sameRange(above.from, above.from + above.length)))) upper.ready = false;
     }
     function sameRange(start: number, end: number) {
       for (let i = start; i < end; i++) if (layers[i] !== previous[i]) return false;
@@ -224,42 +246,10 @@ export class LiveComposition {
         ctx.imageSmoothingEnabled=target.imageSmoothingEnabled;
         // Native bands composite at 1:1. Only the final view scales the result.
         ctx.imageSmoothingQuality = native ? "low" : target.imageSmoothingQuality;
-        // A jump crossing a checkpoint can snapshot the extended prefix for a reverse switch.
         if (slot===0 && checkpoint && offset<=checkpoint) {
-          const cached = this.bands[2];
-          const discardCheckpoint = () => {
-            const old = this.bands[2];
-            if (old) old.context.canvas.width = 0;
-            this.bands[2] = undefined;
+          if (!paintCheckpointPrefix(this, ctx, width, height, start, offset, checkpoint, paint)) {
             band.ready = false;
-          };
-          if (offset===start && cached?.ready && !cached.context.isContextLost?.()) {
-            ctx.drawImage(cached.context.canvas, 0, 0);
-            if (cached.context.isContextLost?.() || ctx.isContextLost?.()) {
-              discardCheckpoint();
-              return paint(target, start, end);
-            }
-          } else {
-            if (offset < checkpoint) paint(ctx, offset, checkpoint);
-            if (ctx.isContextLost?.()) {
-              discardCheckpoint();
-              return paint(target, start, end);
-            }
-            const copy = document.createElement('canvas');
-            copy.width = width;
-            copy.height = height;
-            const context = copy.getContext('2d');
-            if (context && !context.isContextLost?.()) {
-              context.drawImage(canvas, 0, 0);
-              if (ctx.isContextLost?.() || context.isContextLost?.()) {
-                copy.width = 0;
-                discardCheckpoint();
-                return paint(target, start, end);
-              }
-              const entry = { context, ready: true };
-              copy.addEventListener('contextrestored', () => { entry.ready=false; });
-              this.bands[2] = entry;
-            }
+            return paint(target, start, end);
           }
           offset = checkpoint;
         }
@@ -294,5 +284,10 @@ export class LiveComposition {
     drawBand(1, above.from, above.from + above.length);
     if (cursor < layers.length) paint(target, cursor, layers.length);
     if (native && !isolatedStack) this.shared = paper?.share;
+    // Cresceu superfície retida: pede o despejo global para depois da
+    // pintura (microtask), nunca no meio dela.
+    const bytes = this.bytes();
+    if (bytes > this.lastBytes) requestMemoryEnforce();
+    this.lastBytes = bytes;
   }
 }

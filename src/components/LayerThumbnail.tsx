@@ -98,6 +98,7 @@ function DrawingThumbnail({ layer }: { layer: DrawingLayer }) {
     let unsubscribe: (() => void) | undefined;
     let request: number | null = null;
     let deferred: number | undefined;
+    let deferredFor: Stroke[] | undefined;
     const pending = new Set<HTMLImageElement>();
     function detachImages() {
       pending.forEach(img => img.removeEventListener('load', schedule));
@@ -147,6 +148,18 @@ function DrawingThumbnail({ layer }: { layer: DrawingLayer }) {
         ctx.drawImage(source, 0, 0);
         ctx.restore();
         previous = { strokes, width, height, infinite };
+        return;
+      }
+      // Pen-up race: the stage paint adopts the live buffer as the cel
+      // bitmap within a frame. Rendering a long appended stroke here first
+      // would replay it whole into the thumbnail; defer once and take the
+      // resident bitmap instead.
+      if (append && deferredFor !== strokes &&
+          strokes.slice(last.strokes.length).reduce((sum, st) => sum + st.points.length, 0) > 4096) {
+        deferredFor = strokes;
+        previous = last;
+        ctx.restore();
+        deferred = window.setTimeout(() => { deferred = undefined; schedule(); }, 60);
         return;
       }
       const view = infinite ? viewportLayer(ctx.getTransform(),width,height,{x:0,y:0,rotation:0,scale:1}) : null;

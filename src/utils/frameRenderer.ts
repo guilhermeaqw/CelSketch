@@ -8,57 +8,9 @@ import { orderedPaper, onWhite } from './orderedPaper';
 import { renderStroke } from './strokePainter';
 import { lineSutImg, sketchSutImg, sketchPaperImg } from './brushSurfaces';
 import { globalEcoMode } from './renderQuality';
-
-// Module-level reusable scratch canvases for renderFrameToCanvas (eliminates 300-600 VRAM canvas leaks per export!)
-type ScratchSlot = 'layer' | 'group' | 'blend' | 'content' | 'mask';
-const scratchCanvases: Partial<Record<ScratchSlot, HTMLCanvasElement>> = {};
-
-function ensureRfScratch(
-  slot: ScratchSlot,
-  w: number,
-  h: number
-): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } | null {
-  const c = scratchCanvases[slot] ??= document.createElement('canvas');
-  if (c.width !== w || c.height !== h) {
-    c.width = w;
-    c.height = h;
-  }
-  const ctx = c.getContext('2d');
-  return ctx ? { canvas: c, ctx } : null;
-}
-
-// Sample the source directly, independent of visibility, stack order and other masks.
-export function withLayerMasks<T extends DrawingLayer>(
-  layers: T[],
-  width: number,
-  height: number,
-  draw: (ctx: CanvasRenderingContext2D, layer: T, op: GlobalCompositeOperation, asMask: boolean) => boolean | void
-) {
-  return (ctx: CanvasRenderingContext2D, layer: T, op: GlobalCompositeOperation) => {
-    const id = layer.maskLayerId;
-    const source = layer.type === 'drawing' && id && id !== layer.id
-      ? layers.find(l => l.id === id && l.type === 'drawing' && !l.adjustment)
-      : undefined;
-    if (!source) return draw(ctx, layer, op, false);
-
-    const content = ensureRfScratch('content', width, height);
-    const mask = ensureRfScratch('mask', width, height);
-    if (!content || !mask) return false;
-    content.ctx.clearRect(0, 0, width, height);
-    if (draw(content.ctx, layer, 'source-over', false) === false) return false;
-    mask.ctx.clearRect(0, 0, width, height);
-    draw(mask.ctx, source, 'source-over', true);
-    content.ctx.save();
-    content.ctx.globalCompositeOperation = 'destination-in';
-    content.ctx.drawImage(mask.canvas, 0, 0);
-    content.ctx.restore();
-    ctx.save();
-    ctx.globalCompositeOperation = op;
-    ctx.drawImage(content.canvas, 0, 0);
-    ctx.restore();
-    return true;
-  };
-}
+import { celCacheable, type ExportFrameCache } from './exportFrameCache.ts';
+import { ensureRfScratch, scratchCanvases, withLayerMasks } from './frameScratch.ts';
+export { withLayerMasks } from './frameScratch.ts';
 
 // Only the most recent rasterization can own the shared scratch surface.
 // No additional full-resolution bitmap is retained.
@@ -90,7 +42,8 @@ export function* frameSlices(
     share?:(ctx:CanvasRenderingContext2D, stack:DrawingLayer[], start:number, paper:string|null)=>number;
     painter:(layer:DrawingLayer)=>(ctx:CanvasRenderingContext2D,stroke:Stroke)=>void;
   },
-  sliceFrame = false
+  sliceFrame = false,
+  exportCache?: ExportFrameCache
 ) {
   if (canvas.width !== width || canvas.height !== height) {
     canvas.width = width;
@@ -141,21 +94,43 @@ export function* frameSlices(
     ) => {
       const strokes = getEffectiveFrameStrokes(layer, frame);
       if (strokes.length === 0 && layer !== paper) return false;
-      const previous = captureRaster && scratchOwner === captureRaster && captureRaster.eco === globalEcoMode
-        ? captureRaster.strokes : undefined;
-      if (!preview && !privateLayer) scratchOwner = undefined;
-      const append = previous && strokes.length > previous.length &&
-        previous.every((stroke, index) => strokes[index] === stroke);
-      if (!append && prepared !== layer) lctx.clearRect(0, 0, width, height);
-      const paint = prepared === layer ? null : preview?.painter(layer) ?? renderStroke;
-      for (let i = append ? previous.length : 0; paint && i < strokes.length; i++) {
-        paint(lctx, strokes[i]);
-      }
-      if (captureRaster && lineSutImg.complete && sketchSutImg.complete && sketchPaperImg.complete &&
-          strokes.every(st => st.tool === 'brush' || st.tool === 'eraser' || st.tool === 'pencil')) {
-        captureRaster.strokes = strokes;
-        captureRaster.eco = globalEcoMode;
-        scratchOwner = captureRaster;
+      // Export session: reuse the cel raster by identity. The cached canvas
+      // is only read below (tonal/paper copy it), never painted into, and the
+      // shared layer scratch is untouched, so timelapse ownership survives.
+      let sourceCanvas = layerCanvas;
+      const surfacesReady = lineSutImg.complete && sketchSutImg.complete && sketchPaperImg.complete;
+      const cached = exportCache && !preview && !privateLayer && !captureRaster &&
+        strokes.length > 0 && surfacesReady && celCacheable(strokes)
+        ? exportCache.raster(strokes, width, height) ?? null
+        : undefined;
+      if (cached) {
+        sourceCanvas = cached;
+      } else if (cached === null) {
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const cctx = canvas.getContext('2d');
+        if (!cctx) return false;
+        for (const stroke of strokes) renderStroke(cctx, stroke);
+        exportCache!.store(strokes, canvas);
+        sourceCanvas = canvas;
+      } else {
+        const previous = captureRaster && scratchOwner === captureRaster && captureRaster.eco === globalEcoMode
+          ? captureRaster.strokes : undefined;
+        if (!preview && !privateLayer) scratchOwner = undefined;
+        const append = previous && strokes.length > previous.length &&
+          previous.every((stroke, index) => strokes[index] === stroke);
+        if (!append && prepared !== layer) lctx.clearRect(0, 0, width, height);
+        const paint = prepared === layer ? null : preview?.painter(layer) ?? renderStroke;
+        for (let i = append ? previous.length : 0; paint && i < strokes.length; i++) {
+          paint(lctx, strokes[i]);
+        }
+        if (captureRaster && surfacesReady &&
+            strokes.every(st => st.tool === 'brush' || st.tool === 'eraser' || st.tool === 'pencil')) {
+          captureRaster.strokes = strokes;
+          captureRaster.eco = globalEcoMode;
+          scratchOwner = captureRaster;
+        }
       }
       const kf = getInterpolatedLayerTransform(layer, frame);
       targetCtx.save();
@@ -178,7 +153,7 @@ export function* frameSlices(
         targetCtx.rotate((kf.rotation * Math.PI) / 180);
         targetCtx.scale(kf.scale, kf.scale);
       }
-      targetCtx.drawImage(applyTonalCurve(layer === paper ? onWhite(layerCanvas) : layerCanvas,layer.effects?.curveMid,layer.effects?.curvePoints), -width / 2, -height / 2);
+      targetCtx.drawImage(applyTonalCurve(layer === paper ? onWhite(sourceCanvas) : sourceCanvas,layer.effects?.curveMid,layer.effects?.curvePoints), -width / 2, -height / 2);
       targetCtx.restore();
       return true;
     };

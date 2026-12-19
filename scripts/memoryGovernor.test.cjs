@@ -6,15 +6,22 @@ const { exposeStageBitmaps } = require('../src/utils/layerHistoryCache.ts');
 
 const MiB = 1024 * 1024;
 
-test('budgets and slices: eco 320, normal 640, alto 768, slices fit with headroom', () => {
+test('budgets and slices: eco 320, normal 640, alto 768, every cache has a slice', () => {
   assert.deepEqual(gov.MEMORY_BUDGET_MIB, { eco: 320, normal: 640, alto: 768 });
-  for (const profile of ['eco', 'normal', 'alto']) {
-    const slices = Object.values(gov.MEMORY_SLICES_MIB[profile]).reduce((a, b) => a + b, 0);
-    assert.ok(slices < gov.MEMORY_BUDGET_MIB[profile], profile + ' slices ' + slices);
-  }
+  // Fatias são teto por cache, não reserva: normal/alto sobrecomprometem de
+  // propósito (os caches não lotam ao mesmo tempo) e o teto global quem
+  // impõe é o despejo por prioridade. Nenhuma fatia antiga encolheu.
+  assert.deepEqual(gov.MEMORY_SLICES_MIB.normal,
+    { image: 48, filtered: 256, layerBitmaps: 96, playback: 200, preview: 16, bands: 64, brushTips: 16 });
+  assert.deepEqual(gov.MEMORY_SLICES_MIB.eco,
+    { image: 24, filtered: 96, layerBitmaps: 32, playback: 48, preview: 8, bands: 32, brushTips: 8 });
+  const ecoSlices = Object.values(gov.MEMORY_SLICES_MIB.eco).reduce((a, b) => a + b, 0);
+  assert.ok(ecoSlices < gov.MEMORY_BUDGET_MIB.eco, 'eco slices ' + ecoSlices);
   assert.equal(gov.memorySliceBytes('image', 'normal'), 48 * MiB);
   assert.equal(gov.memorySliceBytes('image', 'eco'), 24 * MiB);
   assert.equal(gov.memorySliceBytes('filtered', 'normal'), 256 * MiB);
+  assert.equal(gov.memorySliceBytes('playback', 'normal'), 200 * MiB);
+  assert.equal(gov.memorySliceBytes('bands', 'normal'), 64 * MiB);
 });
 
 function fakeCache(id, priority, mib, options = {}) {

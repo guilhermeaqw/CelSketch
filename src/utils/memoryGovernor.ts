@@ -14,7 +14,7 @@ import { globalEcoMode } from './renderQuality.ts';
  * útil para medir antes de apertar um perfil.
  */
 export type MemoryProfile = 'eco' | 'normal' | 'alto';
-export type MemorySliceId = 'image' | 'filtered' | 'layerBitmaps' | 'playback' | 'preview';
+export type MemorySliceId = 'image' | 'filtered' | 'layerBitmaps' | 'playback' | 'preview' | 'bands' | 'brushTips';
 
 const MIB = 1024 * 1024;
 
@@ -24,14 +24,20 @@ export const MEMORY_BUDGET_MIB: Record<MemoryProfile, number> = {
   alto: 768
 };
 
-// Fatias por cache derivado. Somas: eco 208, normal 616, alto 728 MiB,
-// sempre abaixo do teto do perfil. 'filtered' normal/alto mantém os 256 MiB
-// históricos; 'layerBitmaps'/'playback' eco/normal mantêm os valores que
-// bitmapBudget já usava, então o perfil normal não muda de comportamento.
+// Fatias por cache derivado: teto próprio de cada cache. 'filtered'
+// normal/alto mantém os 256 MiB históricos; 'layerBitmaps'/'playback'
+// eco/normal mantêm os valores que bitmapBudget já usava; 'bands' reflete o
+// orçamento que as bandas de composição já tinham (64 MiB, 32 no eco denso)
+// e 'brushTips' troca os tetos por contagem das pontas de pincel por teto em
+// bytes. Nenhuma fatia existente encolheu. As somas (eco 248, normal 696,
+// alto 808 MiB) passam do teto do perfil no normal/alto de propósito: os
+// caches não atingem o máximo ao mesmo tempo (playback cheio não usa bandas,
+// por exemplo) e quem impõe o teto global é o despejo por prioridade abaixo,
+// não a soma das fatias.
 export const MEMORY_SLICES_MIB: Record<MemoryProfile, Record<MemorySliceId, number>> = {
-  eco: { image: 24, filtered: 96, layerBitmaps: 32, playback: 48, preview: 8 },
-  normal: { image: 48, filtered: 256, layerBitmaps: 96, playback: 200, preview: 16 },
-  alto: { image: 64, filtered: 256, layerBitmaps: 128, playback: 256, preview: 24 }
+  eco: { image: 24, filtered: 96, layerBitmaps: 32, playback: 48, preview: 8, bands: 32, brushTips: 8 },
+  normal: { image: 48, filtered: 256, layerBitmaps: 96, playback: 200, preview: 16, bands: 64, brushTips: 16 },
+  alto: { image: 64, filtered: 256, layerBitmaps: 128, playback: 256, preview: 24, bands: 64, brushTips: 16 }
 };
 
 let explicitProfile: MemoryProfile | null = null;
@@ -176,4 +182,23 @@ export function enforceMemoryBudget(): MemoryEnforceResult {
   result.afterBytes = after.totalBytes;
   result.overBytes = after.overBytes;
   return result;
+}
+
+let enforceScheduled = false;
+
+/**
+ * Pede o despejo ao crescer um cache, sem despejar no meio da pintura:
+ * coalesce pedidos numa microtask, que roda quando a pilha síncrona atual
+ * (pintura do palco, render do traço) termina. Assim nenhum cache é
+ * despejado enquanto o chamador ainda segura a superfície recém-criada.
+ */
+export function requestMemoryEnforce() {
+  if (enforceScheduled) return;
+  enforceScheduled = true;
+  const run = () => {
+    enforceScheduled = false;
+    enforceMemoryBudget();
+  };
+  if (typeof queueMicrotask === 'function') queueMicrotask(run);
+  else setTimeout(run, 0);
 }

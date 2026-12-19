@@ -4,6 +4,7 @@ import { useEffect } from 'react';
 import { useHarmonyStore } from '../../store/useHarmonyStore';
 import { hasAnyBlockingModal } from '../../store/storeHelpers';
 import { altHeldFromSignal, reconcileAltHeld, type AltSignal } from './altPickState';
+import { createHeldKey } from './heldKey';
 
 export function isTextEditingTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
@@ -38,6 +39,7 @@ export function useStageHeldKeys({ gesture, feedback }: Inputs) {
       if (proven === null) return;
       reconcileAltHeld(!proven, signal, setAltHeld, () => setEyedropperPreviewHex(null));
     };
+    const dKey = createHeldKey(setDHeld);
     const onKeyDown = (e: KeyboardEvent) => {
       applyAlt({ type: 'keydown', key: e.key, altKey: e.altKey });
       if (e.target instanceof Element && e.target.closest('.wheel-dialog')) return;
@@ -50,7 +52,7 @@ export function useStageHeldKeys({ gesture, feedback }: Inputs) {
         e.preventDefault();
         setRHeld(true);
       } else if (e.key.toLowerCase() === 'd' && !e.ctrlKey && !e.metaKey && !e.altKey) {
-        setDHeld(true);
+        dKey.down(e.repeat);
       }
     };
     const onKeyUp = (e: KeyboardEvent) => {
@@ -62,7 +64,7 @@ export function useStageHeldKeys({ gesture, feedback }: Inputs) {
         setRHeld(false);
         setIsRotating(false);
       } else if (e.key.toLowerCase() === 'd') {
-        setDHeld(false);
+        dKey.up();
       }
     };
     const releaseAll = (signal: AltSignal) => {
@@ -70,7 +72,7 @@ export function useStageHeldKeys({ gesture, feedback }: Inputs) {
       setIsPanning(false);
       setRHeld(false);
       setIsRotating(false);
-      setDHeld(false);
+      dKey.release();
       applyAlt(signal);
     };
     const onBlur = () => releaseAll({ type: 'blur' });
@@ -89,6 +91,7 @@ export function useStageHeldKeys({ gesture, feedback }: Inputs) {
       window.removeEventListener('blur', onBlur);
       window.removeEventListener('pagehide', onPageHide);
       document.removeEventListener('visibilitychange', onVisibility);
+      dKey.dispose();
     };
   }, []);
 }

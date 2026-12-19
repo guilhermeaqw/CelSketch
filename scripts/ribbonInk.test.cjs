@@ -11,7 +11,9 @@ process.chdir(path.resolve(__dirname,'..'));
 const base=process.argv[2]?require('node:child_process').execFileSync('git',['show',process.argv[2]+':'+file],{encoding:'utf8'}):fs.readFileSync('scripts/fixtures/ribbon-baseline.ts.txt','utf8');
 const current=fs.readFileSync(file,'utf8');
 const sources={};
-for(const name of ['brushColor','brushTips','variableRibbon','brushGeometry','responseCurve','brushProgram']){
+// Topological order: each module's imports must already be loaded below.
+// brushTips -> brushTipCache -> memoryGovernor -> renderQuality.
+for(const name of ['brushColor','renderQuality','memoryGovernor','brushTipCache','brushTips','variableRibbon','brushGeometry','responseCurve','brushProgram']){
   sources[name]=fs.readFileSync('src/utils/'+name+'.ts','utf8');
 }
 sources.base=base;
@@ -21,7 +23,7 @@ function compare(sources){
   const modules={};
   for(const name in sources){
     modules[name]={};
-    new Function('exports','require',sources[name])(modules[name],id=>modules[id.slice(2)]);
+    new Function('exports','require',sources[name])(modules[name],id=>modules[id.slice(2).replace(/\.ts$/,'')]);
   }
   const {renderVariableWidthRibbon}=modules.brushGeometry;
   const canvas=document.createElement('canvas');

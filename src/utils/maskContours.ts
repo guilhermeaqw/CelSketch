@@ -1,4 +1,4 @@
-import { Point } from '../types/harmony';
+import type { Point } from '../types/harmony';
 
 function simplifyLoopRDP(pts: Point[], eps: number): Point[] {
   const n = pts.length;

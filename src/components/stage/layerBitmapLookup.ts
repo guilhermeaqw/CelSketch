@@ -1,0 +1,52 @@
+import type { SceneInputs } from './sceneInputs';
+import type { DrawingLayer, Stroke } from '../../types/harmony';
+import type { viewportLayer } from '../canvas/infiniteView';
+import { renderStroke } from '../../utils/canvasRenderer';
+import { cachedLayer } from '../../utils/layerHistoryCache';
+import { layerCacheCapacity } from '../../utils/bitmapBudget';
+import { activeBitmapKey } from './stageFeatures';
+
+type LookupInputs = {
+  scene: SceneInputs['scene'];
+  surfaces: SceneInputs['surfaces'];
+  gesture: SceneInputs['gesture'];
+  ordered: DrawingLayer[];
+  viewport: DOMMatrix | null;
+  canvasWidth: number;
+  canvasHeight: number;
+  worldWidth: number;
+  worldHeight: number;
+};
+
+// Capacity-bounded committed-bitmap lookup for one paint: the active cel
+// gets checkpoint protection, viewport paints key by their transform.
+export function createLayerBitmapLookup({
+  scene, surfaces, gesture, ordered, viewport, canvasWidth, canvasHeight, worldWidth, worldHeight
+}: LookupInputs) {
+const capacity = layerCacheCapacity(canvasWidth, canvasHeight, scene.isEcoMode);
+const protectedKey = capacity > 1 && ordered.length > capacity && !gesture.isPanning
+  ? activeBitmapKey(scene.layers, scene.activeLayerId, scene.currentFrame, viewport, worldWidth, worldHeight) : undefined;
+const getCachedLayerBitmap = (
+  key: string,
+  strokes: Stroke[],
+  tint?: string,
+  view?: ReturnType<typeof viewportLayer>
+) =>
+  cachedLayer(
+    surfaces.layerBitmapCacheRef.current,
+    view ? key + view.key : key,
+    strokes,
+    canvasWidth,
+    canvasHeight,
+    surfaces.imageTick,
+    capacity,
+    !scene.isPlaying &&
+      !(viewport && gesture.isPanning) &&
+      !tint &&
+      key.startsWith(scene.activeLayerId + ':'),
+    (target, stroke) =>
+      view ? view.paintCommitted(target, stroke, tint) : renderStroke(target, stroke, tint, 1),
+    protectedKey
+  );
+  return { capacity, getCachedLayerBitmap };
+}

@@ -5,17 +5,19 @@
   left: 50%;
   transform: translateX(-50%);
   display: flex;
+  flex-wrap: nowrap;
   align-items: center;
   gap: 2px;
+  /* Fully open, sized by its content and growing to both sides from the
+     centre: never a scrollable strip hiding actions. */
   width: max-content;
-  max-width: calc(100% - 12px);
   padding: 4px;
   background: var(--bg-panel);
   color: var(--text-main);
   border: 1px solid var(--border-light);
   border-radius: 10px;
   box-shadow: 0 2px 5px #0003, 0 6px 18px #0003;
-  overflow-x: auto;
+  overflow: visible;
 }
 
 .selection-bar[data-below-camera="true"] {

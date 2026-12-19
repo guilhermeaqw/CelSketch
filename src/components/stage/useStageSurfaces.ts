@@ -7,7 +7,27 @@ import type { useStageScene } from './useStageScene';
 import { createPlaybackCache } from '../canvas/playbackCache';
 import { createLivePaint } from '../canvas/livePaint';
 import { LiveComposition } from '../canvas/liveComposition';
-import { exposeStageBitmaps, type LayerBitmapCache } from '../../utils/layerHistoryCache';
+import { clearLiveAdoption, exposeStageBitmaps, type LayerBitmapCache } from '../../utils/layerHistoryCache';
+import { transferRibbonAppend } from '../../utils/ribbonAppend';
+import { invalidateDraft } from '../../tiles/draftRestore';
+
+// What the layer painter sealed into the live buffer during a draft, so
+// pen-up can paint only the final delta and adopt the buffer as the
+// committed bitmap (see LiveAdoption in layerHistoryCache).
+export interface LiveAdoptionCandidate {
+  kind: 'ribbon' | 'dab' | 'scratch';
+  strokeId: string;
+  cacheKey: string;
+  ribbonBaseKey: string;
+  baseCount: number;
+  pointsLength: number;
+  alphaLock: boolean;
+  eco: boolean;
+  width: number;
+  height: number;
+}
+
+const draftWatched = new WeakSet<HTMLCanvasElement>();
 import { useRef, useEffect, useState, useCallback } from 'react';
 import { Stroke } from '../../types/harmony';
 import { createLiveDabState, type LiveDabState } from '../../utils/canvasRenderer';
@@ -46,6 +66,23 @@ export function useStageSurfaces({ scene }: Inputs) {
     height: number;
   } | null>(null);
   const liveStrokeRenderedCountRef = useRef<number>(0);
+  const liveAdoptionRef = useRef<LiveAdoptionCandidate | null>(null);
+  // Adoption swap: the old live buffer becomes the committed bitmap; the
+  // replacement takes over as live buffer with the ribbon scratch moved
+  // across, so no surface is allocated or retained twice.
+  const adoptLiveBuffer = useCallback((replacement: HTMLCanvasElement) => {
+    const old = layerBufferRef.current;
+    if (old && old !== replacement) {
+      transferRibbonAppend(old, replacement);
+      invalidateDraft(old);
+    }
+    invalidateDraft(replacement);
+    if (!draftWatched.has(replacement)) {
+      draftWatched.add(replacement);
+      replacement.addEventListener('contextrestored', () => invalidateDraft(replacement));
+    }
+    layerBufferRef.current = replacement;
+  }, []);
   const [liveComposition] = useState(() => new LiveComposition());
   const layerBitmapCacheRef = useRef<LayerBitmapCache>(new Map());
   useEffect(() => exposeComposition(liveComposition), [liveComposition]);
@@ -83,6 +120,8 @@ export function useStageSurfaces({ scene }: Inputs) {
   const hsvPreviewStrokesRef = useRef<Stroke[] | null>(null);
 
   const clearLayers = useCallback(() => {
+    clearLiveAdoption(layerBitmapCacheRef.current);
+    liveAdoptionRef.current = null;
     for (const { canvas } of layerBitmapCacheRef.current.values()) {
       canvas.width = canvas.height = 0;
     }
@@ -116,9 +155,12 @@ export function useStageSurfaces({ scene }: Inputs) {
   useEffect(
     () => () => {
       releaseBuffers();
+      // Sai do governador: instância morta não pode reter camadas nem somar bytes.
+      playback.dispose();
+      liveComposition.dispose();
       drawStageRef.current = null;
     },
-    [releaseBuffers, drawStageRef]
+    [releaseBuffers, drawStageRef, playback, liveComposition]
   );
 
   // Identity-only cache keys must not pin an obsolete project or undo branch.
@@ -142,6 +184,8 @@ export function useStageSurfaces({ scene }: Inputs) {
     eyedropperCanvasRef,
     liveStrokeIdRef,
     liveStrokeRenderedCountRef,
+    liveAdoptionRef,
+    adoptLiveBuffer,
     setViewportTick,
     canvasRef,
     scheduleLivePaint,

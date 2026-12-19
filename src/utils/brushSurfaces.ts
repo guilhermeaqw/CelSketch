@@ -1,4 +1,5 @@
 import { LINE_SUT_TIP_URL, SKETCH_SUT_TIP_URL, SKETCH_SUT_PAPER_URL } from './customBrushAssets';
+import { BrushTipCache } from './brushTipCache.ts';
 
 // Preload extracted .sut brush tip & paper texture images
 function preloadBrushImg(url: string): HTMLImageElement {
@@ -14,7 +15,7 @@ export const lineSutImg = preloadBrushImg(LINE_SUT_TIP_URL);
 export const sketchSutImg = preloadBrushImg(SKETCH_SUT_TIP_URL);
 export const sketchPaperImg = preloadBrushImg(SKETCH_SUT_PAPER_URL);
 
-const tintedSutCache = new Map<string, HTMLCanvasElement>();
+const tintedSutCache = new BrushTipCache(120);
 
 export function hexToRgbaZero(hex: string): string {
   const clean = hex.replace('#', '');
@@ -114,10 +115,6 @@ export function getTintedSutTip(kind: 'line' | 'sketch', color: string): HTMLCan
   const key = `sut:${kind}:${color}`;
   const cached = tintedSutCache.get(key);
   if (cached) return cached;
-  if (tintedSutCache.size > 120) {
-    const first = tintedSutCache.keys().next().value;
-    if (first) tintedSutCache.delete(first);
-  }
   const c = document.createElement('canvas');
   c.width = src.naturalWidth;
   c.height = src.naturalHeight;

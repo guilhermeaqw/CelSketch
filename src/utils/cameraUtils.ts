@@ -1,6 +1,6 @@
-import { CameraKeyframe, DrawingLayer, KeyframeEasing } from '../types/harmony';
-import { evaluateCameraEffects } from './cameraEffects';
-export { type CameraEffectPresetMeta, CAMERA_EFFECT_PRESETS, evaluateCameraEffects } from './cameraEffects';
+import type { CameraKeyframe, DrawingLayer, KeyframeEasing } from '../types/harmony';
+import { evaluateCameraEffects } from './cameraEffects.ts';
+export { type CameraEffectPresetMeta, CAMERA_EFFECT_PRESETS, evaluateCameraEffects } from './cameraEffects.ts';
 
 export interface ResolvedCamera {
   x: number;

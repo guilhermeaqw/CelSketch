@@ -25,7 +25,7 @@ function completeReport(report, { lastSavedPayload, lastExportedGifBytes, copies
 
   report.copies=copies;
   const checks = {
-    copies: copies.join(',')==='png,jpeg', errors: report.errors.length === 0,
+    copies: copies.join(',')==='png,jpeg,psd', errors: report.errors.length === 0,
     ...Object.fromEntries(Object.entries(report.launcher).map(([k, v]) => ['launcher.' + k, Boolean(v)])),
     ...Object.fromEntries(Object.entries(report.editor).map(([k, v]) => ['editor.' + k, Boolean(v)])),
     gif: report.gifExport.isValidGif89a, zip: report.zipCodec.isValidZipHeader,
@@ -34,7 +34,7 @@ function completeReport(report, { lastSavedPayload, lastExportedGifBytes, copies
   };
   report.failed = Object.keys(checks).filter(k => !checks[k]);
   report.ok =
-    copies.join(',')==='png,jpeg' &&
+    copies.join(',')==='png,jpeg,psd' &&
     report.errors.length === 0 &&
     report.launcher.hasTitle &&
     report.launcher.hasOpenBtn &&

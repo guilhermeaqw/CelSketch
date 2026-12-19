@@ -55,7 +55,10 @@ function sample(x:number,y:number,seed:number,continuous:boolean){
 }
 // Programs are immutable stroke data. Resolve the operation names once, including
 // for programs restored from JSON. Keep execution details out of project files.
-const enum Op { Curve, Time, Noise, Random, Mix, Add, Subtract, Difference, Min, Max, Multiply }
+// Plain const object, not a TS enum: unit tests import the stage handlers
+// through Node type-stripping, which cannot parse enum syntax. Same values.
+const Op = { Curve: 0, Time: 1, Noise: 2, Random: 3, Mix: 4, Add: 5, Subtract: 6, Difference: 7, Min: 8, Max: 9, Multiply: 10 } as const;
+type Op = typeof Op[keyof typeof Op];
 const mathOps:Record<Operation,Op>={
   add:Op.Add,subtract:Op.Subtract,difference:Op.Difference,min:Op.Min,max:Op.Max,multiply:Op.Multiply
 };

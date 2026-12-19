@@ -51,7 +51,7 @@ export function useLayerSelectionReady() {
   return useSyncExternalStore(subscribe, () => !!receive);
 }
 
-export async function selectPixels(action: {layerId: string} | {expand: boolean}) {
+export async function selectPixels(action: {layerId: string} | {expand: boolean; pixels?: number}) {
   const id = ++request;
   const s = useHarmonyStore.getState();
   if (!receive || s.isPlaying || s.cropMode) return;
@@ -91,7 +91,7 @@ export async function selectPixels(action: {layerId: string} | {expand: boolean}
     const mask = new Uint8Array(w*h);
     const threshold = 'expand' in action ? 128 : 1;
     for (let i=0; i<mask.length; i++) mask[i] = Number(pixels[4*i+3] >= threshold);
-    const result = 'expand' in action ? resizeMask(mask,w,h,action.expand) : mask;
+    const result = 'expand' in action ? resizeMask(mask,w,h,action.expand,action.pixels) : mask;
     receive(maskContours(result,w,h));
   } catch (error) {
     if (id === request) window.alert(error instanceof Error ? error.message : 'Falha ao selecionar pixels.');

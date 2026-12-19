@@ -164,3 +164,25 @@ test('live brushes share stable geometry without sharing cached widths between p
   points.splice(-8);
   assert.deepEqual(liveBrushPreview(stroke, 75).points, subdivideCurve(smoothPoints(points, 75)));
 });
+
+test('same-frame preview repeat returns the identical stable prefix', () => {
+  const points = Array.from({ length: 400 }, (_, i) => point(i));
+  const stroke = { points, size: 12, preset: 'sai_pen' };
+  kuroPreview(stroke, 35);
+  const rawCount = points.length;
+  for (let i = 0; i < 6; i++) points.push(point(points.length));
+  // The stage clip asks first, the ribbon painter second, same append point.
+  const clip = liveBrushPreview(stroke, 35, rawCount);
+  const paint = liveBrushPreview(stroke, 35, rawCount);
+  assert.equal(paint.points, clip.points);
+  assert.equal(paint.stable, clip.stable);
+  assert.ok(clip.stable < clip.points.length - 4,
+    `stable ${clip.stable} of ${clip.points.length} leaves a real tail`);
+  assert.deepEqual(clip.points, subdivideCurve(smoothPoints(points, 35)));
+  // Appending more recomputes and advances the stable prefix.
+  const nextRaw = points.length;
+  for (let i = 0; i < 6; i++) points.push(point(points.length));
+  const next = liveBrushPreview(stroke, 35, nextRaw);
+  assert.ok(next.stable > clip.stable);
+  assert.deepEqual(next.points, subdivideCurve(smoothPoints(points, 35)));
+});

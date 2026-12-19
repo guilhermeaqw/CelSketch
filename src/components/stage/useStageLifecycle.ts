@@ -7,6 +7,7 @@ import type { useStageTransform } from './useStageTransform';
 import type { useStageScene } from './useStageScene';
 import { useEffect } from 'react';
 import { setGlobalEcoMode } from '../../utils/canvasRenderer';
+import { requestMemoryEnforce } from '../../utils/memoryGovernor';
 type Inputs = {
   surfaces: ReturnType<typeof useStageSurfaces>;
   feedback: Pick<
@@ -122,6 +123,9 @@ export function useStageLifecycle({ surfaces, feedback, gesture, selection, rule
     }
     setTextDraft(null);
     setViewportTick((t) => t + 1);
+    // Troca de cena: superfícies da cena anterior saíram; se o total global
+    // ainda passa do teto (outras abas/caches), despeja agora.
+    requestMemoryEnforce();
   }, [activeSceneId, releaseBuffers]);
 
   // Recover automatically if Chromium GPU 2D canvas context is ever lost

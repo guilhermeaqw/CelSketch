@@ -6,9 +6,12 @@ import { buildWandMask } from './magicWandMask';
 import { traceWandContour } from './magicWandContour';
 import { buildBucketMask } from './bucketMask';
 
-// Owned by one stage for one immutable reference revision. Larger frames use the uncached path.
+// Owned by one stage for one immutable reference revision. The RGBA source
+// is cached only while it fits; larger frames keep a 1 byte/pixel alpha
+// plane instead, which still serves transparent-seed fills (the common
+// lineart case) without re-rendering the reference on every hover.
 const MIB = 1024 * 1024;
-export type BucketRaster = { eco: boolean; pixels?: Uint8ClampedArray };
+export type BucketRaster = { eco: boolean; pixels?: Uint8ClampedArray; alpha?: Uint8Array };
 
 /**
  * Fast pixel-accurate Scanline Flood Fill (Paint Bucket)
@@ -62,7 +65,10 @@ export function performFloodFill(
   if (clipMask && !clipMask[sy * width + sx]) return null;
 
   let srcData = raster?.pixels;
-  if (!srcData) {
+  // Alpha-plane hit: only a transparent seed can be answered from it.
+  const alphaPlane = !srcData && raster?.alpha?.length === width * height &&
+    raster.alpha[sy * width + sx] < 20 ? raster.alpha : undefined;
+  if (!srcData && !alphaPlane) {
     const srcCanvas = document.createElement('canvas');
     srcCanvas.width = width;
     srcCanvas.height = height;
@@ -76,18 +82,25 @@ export function performFloodFill(
         renderFrameToCanvas(srcCanvas, target, frame, width, height, null, false);
       }
       srcData = sctx.getImageData(0, 0, width, height).data;
-      if (raster && document.fonts?.status !== 'loading' && srcData.byteLength <= (raster.eco ? 8 : 32) * MIB) {
-        raster.pixels = srcData;
+      if (raster && document.fonts?.status !== 'loading') {
+        const budget = (raster.eco ? 8 : 32) * MIB;
+        if (srcData.byteLength <= budget) {
+          raster.pixels = srcData;
+        } else if (width * height <= budget && !raster.alpha) {
+          const alpha = new Uint8Array(width * height);
+          for (let i = 0, p = 3; i < alpha.length; i++, p += 4) alpha[i] = srcData[p];
+          raster.alpha = alpha;
+        }
       }
     } finally {
       srcCanvas.width = srcCanvas.height = 0;
     }
   }
   const startIdx = (sy * width + sx) * 4;
-  const sr = srcData[startIdx];
-  const sg = srcData[startIdx + 1];
-  const sb = srcData[startIdx + 2];
-  const sa = srcData[startIdx + 3];
+  const sr = srcData?.[startIdx] ?? 0;
+  const sg = srcData?.[startIdx + 1] ?? 0;
+  const sb = srcData?.[startIdx + 2] ?? 0;
+  const sa = srcData ? srcData[startIdx + 3] : alphaPlane![sy * width + sx];
 
   const clean = fillHex.replace('#', '');
   const fr = parseInt(clean.substring(0, 2) || '00', 16);
@@ -106,7 +119,8 @@ export function performFloodFill(
   }
 
   const region = buildBucketMask(
-    srcData, width, height, sx, sy, { sr, sg, sb, sa }, tolerance, expandPx, closeGapPx, clipMask
+    srcData ?? new Uint8ClampedArray(0), width, height, sx, sy,
+    { sr, sg, sb, sa }, tolerance, expandPx, closeGapPx, clipMask, alphaPlane
   );
   if (!region) return null;
   const { visited, filledCount, exMinX, exMinY, bw, bh } = region;

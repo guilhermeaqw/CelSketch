@@ -14,6 +14,9 @@ import { cloneQuad } from '../canvas/transformHelpers';
 import React, { useEffect, useCallback } from 'react';
 import { finishStageFill } from './finishStageFill';
 import { reconcileAltHeld } from './altPickState';
+import type { Stroke } from '../../types/harmony';
+import { clearLiveAdoption } from '../../utils/layerHistoryCache';
+import { finalizeLiveAdoption } from './finalizeLiveAdoption';
 type Inputs = {
   gesture: ReturnType<typeof useStrokeSession>;
   transformState: ReturnType<typeof useStageTransform>;
@@ -22,7 +25,8 @@ type Inputs = {
   selection: ReturnType<typeof useStageSelection>;
   surfaces: Pick<
     ReturnType<typeof useStageSurfaces>,
-    'layerBitmapCacheRef' | 'scheduleLivePaint' | 'liveStrokeIdRef' | 'liveStrokeRenderedCountRef'
+    'layerBitmapCacheRef' | 'scheduleLivePaint' | 'liveStrokeIdRef' | 'liveStrokeRenderedCountRef' |
+    'layerBufferRef' | 'liveStrokeCanvasRef' | 'liveDabStateRef' | 'liveAdoptionRef' | 'imageTick'
   >;
   feedback: Pick<ReturnType<typeof useStageFeedback>, 'showFillToast' | 'setEyedropperPreviewHex'>;
   ruler: Pick<ReturnType<typeof useStageRulers>, 'connecting' | 'lineAnchor' | 'ellipseRuler'>;
@@ -55,6 +59,7 @@ export function usePointerRelease({
     enclosePointsRef,
     draftStrokeRef,
     stabilizerCursorRef,
+    shiftLineAxisRef,
     altHeld,
     setAltHeld
   } = gesture;
@@ -73,7 +78,8 @@ export function usePointerRelease({
     cropMode,
     activeTool,
     setFrameStrokes,
-    captureTimelapseStep
+    captureTimelapseStep,
+    isEcoMode
   } = scene;
   const { setActiveCropHandle, setCropDragStart } = crop;
   const {
@@ -91,6 +97,9 @@ export function usePointerRelease({
   } = selection;
   const { scheduleLivePaint, liveStrokeIdRef, liveStrokeRenderedCountRef } = surfaces;
   const { ellipseRuler } = ruler;
+
+  const finalizeAdoption = (committed: Stroke) =>
+    finalizeLiveAdoption(surfaces, shiftLineAxisRef, isEcoMode, committed);
 
   const handlePointerUp = (event: React.PointerEvent<HTMLCanvasElement>) => {
     if (!ownsPointer(activePointer.current, event)) return;
@@ -170,7 +179,7 @@ export function usePointerRelease({
     const activeDraft = draftStrokeRef.current;
     // A short pen gesture may end before React commits the drawing flag.
     if (activeDraft) {
-      commitDraftStroke(activeDraft, gesture, ruler, scene);
+      commitDraftStroke(activeDraft, gesture, ruler, scene, finalizeAdoption);
       ellipseRuler.append.current = null;
       draftStrokeRef.current = null;
       stabilizerCursorRef.current = null;
@@ -222,6 +231,8 @@ export function usePointerRelease({
     stabilizerCursorRef.current = null;
     liveStrokeIdRef.current = null;
     liveStrokeRenderedCountRef.current = 0;
+    surfaces.liveAdoptionRef.current = null;
+    clearLiveAdoption(surfaces.layerBitmapCacheRef.current);
     setIsDrawing(false);
     scheduleLivePaint();
   }, [scheduleLivePaint, transformDragStart]);

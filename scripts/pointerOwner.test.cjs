@@ -10,7 +10,10 @@ const stubs = {
   '../canvas/perspectiveTransform': 'export const sameQuad=null',
   '../../utils/liquifyUtils': 'export const commitLiquifySessionToStroke=null',
   './commitDraftStroke': 'export const commitDraftStroke=draft=>draft.commits++',
-  './finishStageFill': 'export const finishStageFill=null'
+  './finishStageFill': 'export const finishStageFill=null',
+  // Preloads brush tip Images at module load; no DOM in this test.
+  './brushSurfaces': 'export const lineSutImg=null, sketchSutImg=null, sketchPaperImg=null, ' +
+    'getOnionTintCanvas=null, getReusableCanvas=null, getSketchScratch=null, getTintedSutTip=null, hexToRgbaZero=null'
 };
 const hook = registerHooks({
   resolve(spec, context, next) {

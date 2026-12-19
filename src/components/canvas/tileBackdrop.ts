@@ -31,6 +31,11 @@ export class TileBackdrop {
     return this.borrowed === ctx;
   }
 
+  /** Bytes dos tiles retidos (a saída emprestada é a própria banda, já contada nela). */
+  bytes() {
+    return this.projection?.diagnostics()?.bytes ?? 0;
+  }
+
   clear() {
     this.borrowed = undefined;
     this.projection?.dispose();

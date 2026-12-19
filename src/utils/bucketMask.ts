@@ -9,16 +9,21 @@ export function buildBucketMask(
   tolerance: number,
   expandPx: number,
   closeGapPx: number,
-  clipMask: Uint8Array | null
+  clipMask: Uint8Array | null,
+  // 1 byte/pixel alpha plane cached for large canvases where the RGBA
+  // source does not fit the bucket cache. Only transparent seeds use it;
+  // srcData may be empty then.
+  alphaPlane?: Uint8Array
 ) {
   const { sr, sg, sb, sa } = seed;
   const totalPixels = width * height;
+  const alphaAt = (idx: number) => alphaPlane ? alphaPlane[idx] : srcData[idx * 4 + 3];
   const rawMatches = (idx: number) => {
     if (clipMask && !clipMask[idx]) return false;
     const p = idx * 4;
     if (sa < 20) {
       // Filling transparent region: stop at any opaque stroke (including pure white lineart!)
-      return srcData[p + 3] <= tolerance;
+      return alphaAt(idx) <= tolerance;
     }
     return (
       Math.abs(srcData[p] - sr) <= tolerance &&
@@ -98,9 +103,9 @@ export function buildBucketMask(
       // A previously discovered run is maximal. There cannot be a visited
       // pixel in this run once its first unvisited seed has matched.
       if (alphaOnly) {
-        if (srcData[(row + x) * 4 + 3] > tolerance) continue;
-        while (left > 0 && srcData[(row + left) * 4 - 1] <= tolerance) left--;
-        while (x + 1 < width && srcData[(row + x) * 4 + 7] <= tolerance) x++;
+        if (alphaAt(row + x) > tolerance) continue;
+        while (left > 0 && alphaAt(row + left - 1) <= tolerance) left--;
+        while (x + 1 < width && alphaAt(row + x + 1) <= tolerance) x++;
       } else {
         if (!matches(row + x)) continue;
         while (left > 0 && matches(row + left - 1)) left--;

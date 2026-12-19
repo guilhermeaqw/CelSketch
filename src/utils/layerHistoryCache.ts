@@ -2,7 +2,10 @@ import { heldOrigin } from '../store/heldCel.ts';
 import { isDirectStrokeAppend } from '../store/historyBudget.ts';
 import type { Stroke } from '../types/harmony';
 import { strokeBounds } from '../tiles/eligibility.ts';
-import { registerGovernedCache } from './memoryGovernor.ts';
+import { clearLiveAdoption, pendingLiveAdoption, watchAdoptedCanvas } from './liveAdoption.ts';
+import { nextBitmapAccessTick, noteCacheGrowth } from './layerBitmapGovernor.ts';
+export { clearLiveAdoption, offerLiveAdoption, pendingLiveAdoption, type LiveAdoption } from './liveAdoption.ts';
+export { bitmapAccessTick, exposeStageBitmaps, thumbnailSource, trimComposedBases } from './layerBitmapGovernor.ts';
 
 interface Bitmap {
   strokesRef: Stroke[];
@@ -28,72 +31,6 @@ function createBitmapCanvas(cache: LayerBitmapCache) {
     }
   });
   return canvas;
-}
-
-// Borrow the current bitmap synchronously. Never retain an evictable surface.
-const mounted = new Set<LayerBitmapCache>();
-export function exposeStageBitmaps(cache: LayerBitmapCache) {
-  mounted.add(cache);
-  return () => { mounted.delete(cache); };
-}
-
-export function thumbnailSource(id: string, frame: number, strokes: Stroke[], width: number, height: number) {
-  for (const cache of mounted) {
-    const entry = cache.get(id + ':' + frame + ':base');
-    if (entry?.strokesRef === strokes && entry.width === width && entry.height === height &&
-        entry.canvas.width === width && entry.canvas.height === height &&
-        !entry.canvas.getContext('2d')?.isContextLost?.() && !strokes.some(s => s.tool === 'image' || s.pressureMapping?.stamp)) {
-      return entry.canvas;
-    }
-  }
-}
-
-// Governador: estima os bitmaps montados e, sob pressão, despeja apenas
-// checkpoints de histórico (derivados; o replay os reconstrói). Bitmaps
-// base visíveis nunca são despejados por aqui.
-registerGovernedCache({
-  id: 'layerHistory',
-  priority: 40,
-  estimateBytes: () => {
-    let bytes = 0;
-    for (const cache of mounted) {
-      for (const entry of cache.values()) bytes += entry.canvas.width * entry.canvas.height * 4;
-    }
-    return bytes;
-  },
-  evict: (bytesToFree) => {
-    let freed = 0;
-    for (const cache of mounted) {
-      for (const [key, entry] of cache) {
-        if (freed >= bytesToFree) return freed;
-        if (!entry.checkpoint) continue;
-        freed += entry.canvas.width * entry.canvas.height * 4;
-        cache.delete(key);
-        entry.canvas.width = entry.canvas.height = 0;
-      }
-    }
-    return freed;
-  }
-});
-
-const accesses = new WeakMap<LayerBitmapCache, number>();
-
-export function bitmapAccessTick(cache: LayerBitmapCache) {
-  return accesses.get(cache) ?? 0;
-}
-
-// The compositor already owns these pixels. Keep checkpoints, active cels
-// and cache hits. A lookup after composition protects the new owner.
-export function trimComposedBases(cache: LayerBitmapCache, fromTick: number, throughTick: number, capacity: number) {
-  // Rows include folders, hidden cels and empty layers. Only bitmap requests
-  // consume slots. Discarding a fitting band forces full replay on the next pick.
-  if (throughTick - fromTick <= capacity) return;
-  for (const [key, entry] of cache) {
-    if (!key.endsWith(':base') || entry.checkpoint || entry.costly || entry.reused !== false ||
-        entry.lastUse === undefined || entry.lastUse <= fromTick || entry.lastUse > throughTick) continue;
-    cache.delete(key);
-    entry.canvas.width = entry.canvas.height = 0;
-  }
 }
 
 function matchesPrefix(prefix: Stroke[], strokes: Stroke[]) {
@@ -145,8 +82,7 @@ export function cachedLayer(
   paint: (ctx: CanvasRenderingContext2D, stroke: Stroke) => void,
   protectedKey?: string
 ): HTMLCanvasElement {
-  const tick=bitmapAccessTick(cache)+1;
-  accesses.set(cache,tick);
+  const tick=nextBitmapAccessTick(cache);
   let current = cache.get(key);
   const valid = (entry: Bitmap | undefined): entry is Bitmap =>
     !!entry && entry.width === width && entry.height === height && entry.imgTick === imgTick;
@@ -209,6 +145,40 @@ export function cachedLayer(
     if (canvas.width !== width) canvas.width = width;
     if (canvas.height !== height) canvas.height = height;
     return canvas;
+  }
+
+  const adoption = pendingLiveAdoption(cache);
+  if (adoption?.ready && adoption.key === key && adoption.width === width &&
+      adoption.height === height && adoption.imgTick === imgTick &&
+      adoption.canvas.width === width && adoption.canvas.height === height &&
+      adoption.canvas !== current?.canvas &&
+      !adoption.canvas.getContext('2d')?.isContextLost?.() &&
+      strokes.length === adoption.baseCount + 1 &&
+      strokes[adoption.baseCount]?.id === adoption.strokeId &&
+      (adoption.baseCount === 0 ||
+        strokes[adoption.baseCount - 1]?.points === adoption.baseLastPoints)) {
+    clearLiveAdoption(cache);
+    let replacement = current?.canvas;
+    while (!replacement && cache.size >= capacity) replacement = takeSpare(false);
+    // Keep a checkpoint that is still a prefix; the adopted append grows the
+    // replay tail by one instead of copying a full canvas on pen-up.
+    const checkpoint = cache.get(key + ':history');
+    if (checkpoint && (!valid(checkpoint) || !matchesPrefix(checkpoint.strokesRef, strokes))) {
+      cache.delete(key + ':history');
+      checkpoint.canvas.width = checkpoint.canvas.height = 0;
+    }
+    watchAdoptedCanvas(cache, adoption.canvas);
+    adoption.swap(replacement ?? createBitmapCanvas(cache));
+    const costly = strokes.length > 1 || (strokes[0]?.points?.length ?? 0) > 128;
+    cache.set(key, { canvas: adoption.canvas, strokesRef: strokes, width, height, imgTick,
+      lastUse: tick, reused: allowCheckpoint || !!current, costly });
+    noteCacheGrowth(cache);
+    return adoption.canvas;
+  }
+  if (adoption && adoption.key === key && strokes.length > adoption.baseCount &&
+      strokes[adoption.baseCount]?.id !== adoption.strokeId) {
+    // A different stroke landed on this cel; the offered buffer is stale.
+    clearLiveAdoption(cache);
   }
 
   let surface = current?.canvas;
@@ -274,5 +244,6 @@ export function cachedLayer(
   const costly = strokes.length > 1 || (strokes[0]?.points?.length ?? 0) > 128;
   cache.set(key, { canvas, strokesRef: strokes, width, height, imgTick, lastUse:tick,
     reused:allowCheckpoint || !!current, costly });
+  noteCacheGrowth(cache);
   return canvas;
 }

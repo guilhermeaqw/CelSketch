@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { Program } from './brushProgram';
+import { registerGovernedCache } from './memoryGovernor.ts';
 export const stampChannels=['x','y','rotation','aspect'] as const;
 export type StampModulation<T>=Partial<Record<typeof stampChannels[number],T>>;
 export type StampMedia={frames:string[];durations:number[]};
@@ -13,6 +14,18 @@ export type Stamp=StampMedia&{
 };
 const cache=new Map<string,StampMedia>();
 const pending=new Map<string,Promise<StampMedia>>();
+// Governador: só observação. A mídia retida (frames em base64, até 7
+// carimbos) conta no teto global e o despejo compensa nos caches derivados;
+// despejar aqui deixaria o carimbo em uso sem mídia até remontar o hook.
+registerGovernedCache({
+  id: 'stampLibrary', priority: 5, observeOnly: true,
+  estimateBytes: () => {
+    let bytes = 0;
+    for (const media of cache.values())
+      for (const frame of media.frames) bytes += frame.length;
+    return bytes;
+  }
+});
 function access(id:string,value?:StampMedia){
   return new Promise<StampMedia>((resolve,reject)=>{
     const req=indexedDB.open('celsketch-stamp-library',1);

@@ -18,7 +18,7 @@ export function useTitleProjectFiles(openMenu: string | null, closeMenu: () => v
     }
   }, [openMenu]);
 
-  const handleSave = async (mode: 'save' | 'saveAs' | 'copy') => {
+  const handleSave = async (mode: 'save' | 'saveAs') => {
     closeMenu();
     if (!window.harmonyAPI || savingRef.current) return;
     savingRef.current = true;

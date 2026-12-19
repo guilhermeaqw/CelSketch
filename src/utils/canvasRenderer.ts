@@ -4,3 +4,4 @@ export { canRenderLiveIncremental, liveIncrementalUsesScratch, renderLiveStrokeI
 export { withLayerMasks, type CaptureRaster, renderFrameToCanvas } from './frameRenderer';
 export { getEffectiveCelSourceFrame, getEffectiveFrameStrokes, getInterpolatedLayerTransform, getLayerEffectiveOpacity, isLayerEffectivelyVisible, preloadFrameImages } from './layerResolver';
 export { renderStroke } from './strokePainter';
+export { createExportFrameCache, type ExportFrameCache } from './exportFrameCache.ts';

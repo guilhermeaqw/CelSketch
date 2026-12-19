@@ -1,3 +1,14 @@
+// Reusable per-export buffers. The caller owns the lifetime: `out` may be
+// reused only after the previous index frame was consumed (gifenc writes it
+// synchronously), which the export loop guarantees by flushing first.
+export interface GifPaletteScratch {
+  out?: Uint8Array;
+  lut?: Int16Array;
+  usedKeys?: number[];
+  errCurr?: Float32Array;
+  errNext?: Float32Array;
+}
+
 export function mapFrameToPalette(
   rgba: Uint8ClampedArray,
   w: number,
@@ -6,12 +17,28 @@ export function mapFrameToPalette(
   ditherStrength: number,
   transparentIndex: number,
   unchangedMask: Uint8Array | null,
-  renderedOut: Uint8ClampedArray
+  renderedOut: Uint8ClampedArray,
+  scratch?: GifPaletteScratch
 ): Uint8Array {
   const totalPixels = w * h;
-  const out = new Uint8Array(totalPixels);
-  const lut = new Int16Array(65536);
-  lut.fill(-1);
+  const out = scratch?.out?.length === totalPixels ? scratch.out : new Uint8Array(totalPixels);
+  if (scratch) scratch.out = out;
+  let lut = scratch?.lut;
+  if (!lut || lut.length !== 65536) {
+    lut = new Int16Array(65536);
+    lut.fill(-1);
+    if (scratch) scratch.lut = lut;
+  }
+  // Reset only the keys this frame touched instead of filling 64K entries;
+  // past a few thousand distinct colors a plain fill is cheaper than tracking.
+  const usedKeys = scratch ? (scratch.usedKeys ??= []) : null;
+  if (usedKeys) usedKeys.length = 0;
+  let lutOverflow = false;
+  const resetLut = () => {
+    if (!usedKeys) return;
+    if (lutOverflow) lut.fill(-1);
+    else for (const key of usedKeys) lut[key] = -1;
+  };
   const palLen = palette.length;
 
   const findNearest = (r: number, g: number, b: number): number => {
@@ -35,6 +62,10 @@ export function mapFrameToPalette(
       }
     }
     lut[key] = bestIdx;
+    if (usedKeys && !lutOverflow) {
+      if (usedKeys.length < 8192) usedKeys.push(key);
+      else lutOverflow = true;
+    }
     return bestIdx;
   };
 
@@ -53,12 +84,16 @@ export function mapFrameToPalette(
       renderedOut[p + 2] = c[2];
       renderedOut[p + 3] = 255;
     }
+    resetLut();
     return out;
   }
 
   // Serpentine Floyd-Steinberg error diffusion with flat-color exact-match guard (zero speckles on white/flat fills!)
-  let errCurr = new Float32Array((w + 2) * 3);
-  let errNext = new Float32Array((w + 2) * 3);
+  const errSize = (w + 2) * 3;
+  let errCurr = scratch?.errCurr?.length === errSize ? scratch.errCurr : new Float32Array(errSize);
+  let errNext = scratch?.errNext?.length === errSize ? scratch.errNext : new Float32Array(errSize);
+  errCurr.fill(0);
+  errNext.fill(0);
   const clampByte = (v: number) => (v < 0 ? 0 : v > 255 ? 255 : v | 0);
   const clampErr = (v: number) => (v < -48 ? -48 : v > 48 ? 48 : v);
 
@@ -131,5 +166,10 @@ export function mapFrameToPalette(
     errNext.fill(0);
   }
 
+  if (scratch) {
+    scratch.errCurr = errCurr;
+    scratch.errNext = errNext;
+  }
+  resetLut();
   return out;
 }

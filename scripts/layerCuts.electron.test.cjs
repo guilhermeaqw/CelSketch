@@ -31,7 +31,13 @@ function compare({ createLayerPainter, cutTransformSelection, renderStroke, trac
     const x = bx + 5.25, y = by - 3.5;
     const transformQuad = { tl: { x, y }, tr: { x: x + bw, y }, bl: { x, y: y + bh }, br: { x: x + bw, y: y + bh } };
     const draw = createLayerPainter({
-      scene: { layers, currentFrame: 1 }, bucket: {}, gesture: {}, surfaces: {}, selection: {},
+      scene: { layers, currentFrame: 1 }, bucket: {}, gesture: {}, selection: {},
+      surfaces: {
+        imageTick: 0,
+        layerBitmapCacheRef: { current: new Map() },
+        liveAdoptionRef: { current: null },
+        adoptLiveBuffer: () => {}
+      },
       transformState: { transformActive: true, transformCuts: { items, polygons, inverted }, transformQuad, transformOrigBounds: {} }
     }, {
       ordered: layers, canvasWidth: width, canvasHeight: height, layerBuffer: buffer.canvas,
