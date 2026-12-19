@@ -79,19 +79,27 @@ function matchesPrefix(prefix: Stroke[], strokes: Stroke[]) {
 // Only restore tiles whose retained pixels already match the checkpoint.
 function undoRegion(current: Bitmap, strokes: Stroke[], start: number) {
   const { strokesRef, width, height } = current;
-  if (strokesRef.length !== strokes.length + 1 || strokes.length - start > 16 ||
+  if (strokesRef.length <= strokes.length || strokesRef.length - start > 17 ||
       !matchesPrefix(strokes, strokesRef)) return;
   const bounds = (s: Stroke) => {
     const ratio = s.minSizeRatio ?? 0;
     return ratio >= 0 && ratio <= 1 ? strokeBounds(s) : null;
   };
-  const box = bounds(strokesRef[strokes.length]);
-  if (!box) return;
+  // Several undos can land before the next paint. Cover every removed mark.
+  let left = width, top = height, maxX = 0, maxY = 0;
+  for (let i = strokes.length; i < strokesRef.length; i++) {
+    const box = bounds(strokesRef[i]);
+    if (!box) return;
+    left = Math.min(left, box.x);
+    top = Math.min(top, box.y);
+    maxX = Math.max(maxX, box.x + box.width);
+    maxY = Math.max(maxY, box.y + box.height);
+  }
   const tile = 128;
-  const x = Math.max(0, Math.floor(box.x / tile) * tile);
-  const y = Math.max(0, Math.floor(box.y / tile) * tile);
-  const right = Math.min(width, Math.ceil((box.x + box.width) / tile) * tile);
-  const bottom = Math.min(height, Math.ceil((box.y + box.height) / tile) * tile);
+  const x = Math.max(0, Math.floor(left / tile) * tile);
+  const y = Math.max(0, Math.floor(top / tile) * tile);
+  const right = Math.min(width, Math.ceil(maxX / tile) * tile);
+  const bottom = Math.min(height, Math.ceil(maxY / tile) * tile);
   if (right <= x || bottom <= y || (right-x)*(bottom-y) > width*height/2) return;
   for (let i = start; i < strokes.length; i++) {
     const b = bounds(strokes[i]);

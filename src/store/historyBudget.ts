@@ -42,7 +42,10 @@ export function appendHistoryStrokes(base: Stroke[], added: Stroke[]): Stroke[] 
   for (const stroke of added) {
     addedBytes += estimate(stroke);
   }
-  sizes.set(result, estimate(base) + added.length * 8 + addedBytes);
+  // Adjacent snapshots only need the delta. Defer scanning an uncached
+  // base until a comparison actually needs the full array size.
+  const baseBytes = sizes.get(base);
+  if (baseBytes !== undefined) sizes.set(result, baseBytes + added.length * 8 + addedBytes);
   const keys = new WeakMap<object,number>([[base,addedBytes]]);
   const token = tokens.get(base);
   if (token) keys.set(token,addedBytes);

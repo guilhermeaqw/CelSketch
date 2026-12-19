@@ -204,6 +204,24 @@ test('stroke batches preserve earlier frames and duration metadata across edits'
   assert.equal(layer().frames[1].length,3);
 });
 
+test('direct appends defer reading old strokes until full accounting is needed', () => {
+  const { appendHistoryStrokes } = require('../src/store/historyBudget.ts');
+  const points = [{ x: 0, y: 0 }];
+  points.length = 1500000;
+  let reads = 0;
+  const base = [{ get points() { reads++; return points; } }];
+  const before = frame(base);
+  const after = frame(appendHistoryStrokes(base, [{ id: 'new' }]));
+
+  assert.equal(pushHistory([before], after).length, 2);
+  assert.equal(pushHistory([after], before).length, 2);
+  assert.equal(reads, 0);
+
+  const empty = { layers: [] };
+  assert.deepEqual(pushHistory([after], empty), [empty]);
+  assert.equal(reads, 1);
+});
+
 test('incremental accounting matches ordinary arrays for appended images and branches', () => {
   const { appendHistoryStrokes } = require('../src/store/historyBudget.ts');
   let fast=[], plain=[], strokes=[];

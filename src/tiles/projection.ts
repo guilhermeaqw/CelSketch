@@ -1,3 +1,4 @@
+import { shrinkIndex } from './shrinkIndex';
 import { costlyReplay } from './replay';
 import { needsNativeBlend, overlapsTranslucentTop } from './nativeBlend';
 import type { DrawingLayer, Stroke } from '../types/harmony';
@@ -89,6 +90,8 @@ export class TileProjection {
   private index(layer: DrawingLayer, frame: number, remaining: number, old?: Row): Row | null {
     if (!supportsLayer(layer)) return null;
     const strokes = getEffectiveFrameStrokes(layer, frame);
+    const reduced = old && shrinkIndex(old, strokes, this.grid);
+    if (reduced) return reduced.references <= remaining ? { layer, ...reduced } : null;
     // Immutable prefix: share unchanged bins, copy only on the first write.
     const prefix = old && old.strokes.length <= strokes.length &&
       old.strokes.every((s,i) => s === strokes[i]) ? old : undefined;

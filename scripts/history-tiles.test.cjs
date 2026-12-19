@@ -32,6 +32,25 @@ test('undo copies only edge tiles from checkpoint and redo paints only the tail'
   assert.deepEqual(draw(base), [rect, [...rect, ...rect]]);
 });
 
+test('batched undo clears both tiles and redo paints both marks', t => {
+  const draw = fixture(t);
+  const base = [pen(400)];
+  const removed = [pen(180), pen(30)];
+  const full = [...base, ...removed];
+  draw(full);
+  assert.deepEqual(draw(base), [[0, 0, 256, 128]]);
+  assert.deepEqual(draw(full), removed);
+});
+
+test('batched undo replays if the second removed mark overlaps or lacks bounds', t => {
+  const draw = fixture(t);
+  const base = [pen(400)];
+  for (const last of [pen(400), { tool: 'image' }]) {
+    draw([...base, pen(30), last]);
+    assert.deepEqual(draw(base), [[0, 0, 600, 512], ...base]);
+  }
+});
+
 test('undo without checkpoint clears only the removed tile', t => {
   const draw = fixture(t);
   const base = [pen(300)];

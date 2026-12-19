@@ -32,9 +32,14 @@ function exercise({ TileProjection, renderFrameToCanvas, fixture }) {
     const read = c => c.getContext('2d').getImageData(0, 0, size, size).data;
     let peak = 0;
     const solid = { ...top, opacity: 1 }, short = { ...small, opacity: 1 };
-    for (const upper of [solid, short, solid, top, small, top, { ...top, opacity: .75 }]) {
+    const partial = { ...solid, frames: { 1: solid.frames[1].slice(0, 4) } };
+    let retained;
+    for (const upper of [solid, partial, solid, short, solid, top, small, top, { ...top, opacity: .75 }]) {
       const layers = [upper, back];
       const actual = engine.update(layers, 1);
+      if (upper === partial && (!retained || engine.rows[0].bins.get(0) !== retained))
+        throw Error('Undo rebuilt an unaffected tile');
+      if (upper === solid) retained = engine.rows[0].bins.get(0);
       renderFrameToCanvas(oracle, layers, 1, size, size, null, false);
       const expected = read(oracle);
       const mismatch = read(actual).findIndex((v, i) => v !== expected[i]);
