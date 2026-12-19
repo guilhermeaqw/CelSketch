@@ -85,7 +85,9 @@ export function finishDraftRegion(canvas: HTMLCanvasElement | null, input: Input
   }
   if (draft) {
     drafts.set(canvas,{layers:new WeakRef(s.layers),key,area});
-    return;
+    // The screen clip is anchored at zero at fractional zoom. The owned
+    // projection is already in document pixels, so only repaint the ink.
+    if (!clipped) return;
   }
   const path = new Path2D();
   path.rect(area.x,area.y,area.width,area.height);

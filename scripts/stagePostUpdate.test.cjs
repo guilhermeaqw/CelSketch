@@ -69,7 +69,10 @@ test('local post commit covers the old preview and final tip; mask edits force f
   const surface={width:scene.canvasWidth=1920,height:scene.canvasHeight=1080};
   const draft={tool:'brush',preset:'sai_pen',size:5,points:[{x:140,y:250,pressure:.7}]};
   const render=(stroke,seed=false)=>api.exports.finishDraftRegion(surface,input,stroke,true,!!stroke,seed);
-  render(draft,true);
+  assert.deepEqual(render(draft,true).bounds,[0,128,256,256]);
+  const next={...draft,points:[{x:420,y:250,pressure:.7}]};
+  assert.deepEqual(render(next).bounds,[0,128,512,256]);
+  assert.deepEqual(render(draft).bounds,[0,128,512,256]);
   append();
   // The nib rounds left to 136. With the 9px safety margin, x=127 belongs to tile zero.
   assert.deepEqual(render(null).bounds,[0,128,640,256]);

@@ -160,10 +160,10 @@ export function paintStageScene(
       stageCtx.restore();
     }
     const destination = stageCtx;
-    const commit = finishDraftRegion(surfaces.postProcessCanvasRef.current, inputs, draftStroke,
+    const inkRegion = finishDraftRegion(surfaces.postProcessCanvasRef.current, inputs, draftStroke,
       adjustments && !snapshot && !hasOnion && !globalPost && !viewport && !useOffscreenStage &&
       hasPostLayer(scene.layers) && canClipPost(scene.layers), !!adjustmentClip, seeded);
-    const region = draftStroke && !useOffscreenStage && !viewport ? adjustmentClip : commit;
+    const region = inkRegion ?? (draftStroke && !useOffscreenStage && !viewport ? adjustmentClip : undefined);
     if (adjustments) {
       const owned = !useOffscreenStage && !viewport && !scene.cameraViewMode &&
         !hasActivePostProcess(scene.postProcess) && hasPostLayer(scene.layers);
