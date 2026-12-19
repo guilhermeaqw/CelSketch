@@ -72,7 +72,7 @@ if (enabled('integration')) {
   const integrations = tests.filter(requiresElectron);
   if (!integrations.length) throw Error('No integration tests found');
   for (const name of integrations) {
-    console.log('::notice title=Integration::' + name);
+    console.log('Integration: ' + name);
     try { runElectron(name, false); }
     catch (error) {
       console.log('::error title=Integration failed::' + name + ' ' + error.message);

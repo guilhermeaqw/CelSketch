@@ -224,7 +224,7 @@ module.exports = async function checkDrawing(sleep) {
     await sleep(90);
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'l', bubbles: true }));
     await sleep(60);
-    const ox = cx + 135;
+    const ox = Math.min(cx + 135, rect.right - 80);
     const oy = cy;
     await dragPath([[ox - 32, oy - 32], [ox + 32, oy - 32]], 5);
     await dragPath([[ox - 32, oy - 32], [ox - 32, oy + 32]], 6);
@@ -244,8 +244,11 @@ module.exports = async function checkDrawing(sleep) {
       [ox + 55, oy + 55],
       [ox - 55, oy + 55]
     ], 10);
-    await sleep(260);
-    const gapCenterAfter = sampleStagePixel(ox, oy);
+    let gapCenterAfter = sampleStagePixel(ox, oy);
+    for (let attempt = 0; attempt < 12 && gapCenterAfter[0] >= 80; attempt++) {
+      await sleep(160);
+      gapCenterAfter = sampleStagePixel(ox, oy);
+    }
     const gapOutsideAfter = sampleStagePixel(ox + 70, oy);
     encloseFillOpenGapWorked =
       gapCenterBefore[0] > 200 && gapCenterAfter[0] < 80 && gapOutsideAfter[0] > 200;
