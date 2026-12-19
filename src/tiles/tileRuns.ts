@@ -56,16 +56,18 @@ export class TileRuns {
       if(this.used>=columns*height*.7)return false;
     }
     if (this.used && (!Number.isInteger(a) || !Number.isInteger(d))) {
-      // CPU Skia rounds fractional samples relative to the clipped image, so
-      // the clip must be one rectangle anchored on 64px tile edges. The
-      // bounding box of the existing rows already sits on those edges in
-      // both axes, which keeps the sampling phase without expanding the
-      // repaint back to the origin. Prefer a full pass past 70% coverage.
-      let top=Infinity, end=0, left=Infinity, right=0;
+      // CPU Skia rounds fractional samples relative to the clipped image.
+      // Anchor the clip's left edge at the origin to keep the sampling
+      // phase identical to a full pass: a bounding-box left edge shifts
+      // samples by a level at fractional zoom (stageTiles catches this).
+      // The vertical span still shrinks to the touched rows, which is
+      // where most of the repaint saving lives. Prefer a full pass past
+      // 70% coverage.
+      let top=Infinity, end=0, right=0;
+      const left=0;
       for(const [y,row] of this.rows) {
         if(y<top)top=y;
         if(y+1>end)end=y+1;
-        if(row.left<left)left=row.left;
         if(row.right>right)right=row.right;
       }
       this.used=(end-top)*(right-left);
