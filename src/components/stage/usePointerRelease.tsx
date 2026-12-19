@@ -46,7 +46,7 @@ export function usePointerRelease({
     setIsRotating,
     isPanning,
     setIsPanning,
-    isDrawing,
+    drawingRef,
     liquifySessionRef,
     liquifyLastPtRef,
     setIsDrawing,
@@ -147,7 +147,7 @@ export function usePointerRelease({
     if ((activeTool === 'enclosefill' && encloseActiveRef.current) || (activeTool === 'lassofill' && freeLasso.current)) {
       return finishStageFill(scene, gesture, selection, surfaces, feedback.showFillToast, activeTool);
     }
-    if ((activeTool === 'lasso' && freeLasso.current) || ((activeTool === 'rectselect' || activeTool === 'ellipseselect') && isDrawing)) {
+    if ((activeTool === 'lasso' && freeLasso.current) || ((activeTool === 'rectselect' || activeTool === 'ellipseselect') && drawingRef.current)) {
       setIsDrawing(false);
       setSelectShapeStart(null);
       const opMode = selectionOpModeRef.current;

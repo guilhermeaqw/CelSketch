@@ -32,7 +32,7 @@ const noop = () => {};
 function stage() {
   const moves = [], captures = [], draft = {commits:0};
   const gesture = {
-    activePointer:ref(), cameraDragRef:ref(), draggingVpIndex:null, isDrawing:true,
+    activePointer:ref(), cameraDragRef:ref(), draggingVpIndex:null, isDrawing:true, drawingRef:ref(true),
     draftStrokeRef:ref(draft), stabilizerCursorRef:ref(), setIsDrawing:noop
   };
   const args = {
