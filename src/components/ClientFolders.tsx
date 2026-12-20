@@ -150,7 +150,7 @@ export function useClientFolders(recents: string[], search: string) {
           ancestors(parentId).forEach(p=>next.delete(p));
           setClosed(next);
           setExpanded(true);
-          setFilter(id);
+          if (edit!=='create') setFilter(id);
         }
         setEdit(undefined);
       }}>
