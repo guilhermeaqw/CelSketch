@@ -284,8 +284,8 @@ export class LiveComposition {
     drawBand(1, above.from, above.from + above.length);
     if (cursor < layers.length) paint(target, cursor, layers.length);
     if (native && !isolatedStack) this.shared = paper?.share;
-    // Cresceu superfície retida: pede o despejo global para depois da
-    // pintura (microtask), nunca no meio dela.
+    // Cresceu superfície retida: pede o despejo global em idle (após um
+    // silêncio sem pintura), nunca no meio dela nem logo após o pen-up.
     const bytes = this.bytes();
     if (bytes > this.lastBytes) requestMemoryEnforce();
     this.lastBytes = bytes;

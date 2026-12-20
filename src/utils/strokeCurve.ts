@@ -5,7 +5,10 @@ import { smoothPoints, subdivideCurve } from './brushGeometry';
 // so array identity and length alone cannot validate a cached curve.
 type CurveEntry = { smoothing: number; samples: Point[]; curve: Point[] };
 const curveCache = new Map<Point[], CurveEntry>();
-const curveBudget = 32768;
+// A long held stroke must stay cacheable: at 32768 a >16k-point stroke
+// never cached and repaid smooth+subdivide (plus allocations) on every
+// repaint, which is exactly the progressive freeze while holding the pen.
+const curveBudget = 262144;
 let cachedPoints = 0;
 
 export function strokeCurve(points: Point[], smoothing: number): Point[] {

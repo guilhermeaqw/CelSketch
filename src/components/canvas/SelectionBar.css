@@ -2,8 +2,13 @@
   position: absolute;
   z-index: 40;
   top: 10px;
-  left: 50%;
-  transform: translateX(-50%);
+  /* Centre with both insets and auto margins. Offsetting by half the
+     stage width caps the shrink-to-fit width at the remaining half of the
+     stage, so the fixed-size buttons overflowed past the background and
+     the last ones (shrink, X) sat outside the pill. With both insets the
+     full stage width is available and the background covers every button. */
+  inset-inline: 0;
+  margin-inline: auto;
   display: flex;
   flex-wrap: nowrap;
   align-items: center;
@@ -11,6 +16,7 @@
   /* Fully open, sized by its content and growing to both sides from the
      centre: never a scrollable strip hiding actions. */
   width: max-content;
+  max-width: none;
   padding: 4px;
   background: var(--bg-panel);
   color: var(--text-main);

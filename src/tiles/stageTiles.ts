@@ -1,5 +1,6 @@
 import { canRenderLiveIncremental } from '../utils/dabEligibility';
 import { TileRuns } from './tileRuns';
+import { SparseDirty, PEN_UP_MAX_COVERAGE } from './sparseDirty';
 import type { DrawingLayer, Stroke } from '../types/harmony';
 import { canAppendRibbon, liveBounds } from './eligibility';
 import { ribbonSegment, type DocRect, type SegmentFrame } from './ribbonSegment';
@@ -12,6 +13,13 @@ export function localStack(layers: DrawingLayer[], live = false) {
     (!l.keyframes || !Object.keys(l.keyframes).length));
 }
 
+// Explicit pen-up pad, in stroke-size units added to the nib size before
+// the tile pad formula: covers the stabilizer tail (<=117 doc px) plus
+// antialiasing, so the release recompose never clips ink the draft
+// preview showed. A spatial post/adjustment stack adds its halo on top
+// (beginPenUp), it does not replace this pad.
+export const PEN_UP_PAD = 100;
+
 type Cursor = { x:number; y:number } | null;
 type Frame = {
   stroke:Stroke; runs:TileRuns; matrix:DOMMatrix; canvas:HTMLCanvasElement;
@@ -19,6 +27,11 @@ type Frame = {
   // Whole draft footprint in document space, grown segment by segment, so
   // the pen-up frame can clip to it instead of recomposing the full canvas.
   footprint?: DocRect; size:number; rawCount:number;
+  // Sparse tile union of the same footprint (screen tiles, pen-up pad):
+  // a diagonal or L-shaped stroke clips to its staircase at pen-up
+  // instead of its bounding box, which is the full canvas. Saturated
+  // unions fall back to the footprint rectangle, then to a full paint.
+  sparse?: SparseDirty;
 };
 
 // Reuse the displayed framebuffer and recompose the entire stack only where
@@ -30,6 +43,9 @@ type Frame = {
 // object lives for one immutable view revision and one editing target.
 export class StageTiles {
   dirty?: TileRuns;
+  // Why the last beginPenUp refused the local clip ('' when it clipped).
+  // Instrumentation only; the clip decision itself is unchanged.
+  penUpRefusal = '';
   private previous?: Frame;
 
   begin(ctx: CanvasRenderingContext2D, stroke: Stroke | null, cursor: Cursor, view: string, seed?: DOMMatrix) {
@@ -109,8 +125,21 @@ export class StageTiles {
         right = Math.max(right, cursor.x); bottom = Math.max(bottom, cursor.y);
       }
       if (left <= right) grow({ left, top, right, bottom });
+      // Sparse union with the exact pen-up pad (size + PEN_UP_PAD, as
+      // in beginPenUp): every pixel the bounding-box clip could repaint
+      // near ink stays covered; only the empty corners drop out. Rows
+      // are screen tiles, so a matrix change mid-stroke invalidates the
+      // union and pen-up falls back to the document-space footprint.
+      let sparse = prior?.sparse;
+      if (sparse && prior && (prior.matrix.a !== matrix.a || prior.matrix.d !== matrix.d ||
+          prior.matrix.e !== matrix.e || prior.matrix.f !== matrix.f)) sparse.invalidate();
+      if (!sparse) sparse = new SparseDirty();
+      if (!sparse.saturated) {
+        sparse.accumulateStroke({ ...stroke, size: stroke.size + PEN_UP_PAD }, cursor, matrix, canvas);
+        if (seg?.rect) sparse.accumulateRect(seg.rect, stroke.size + PEN_UP_PAD, matrix, canvas);
+      }
       this.previous = { canvas, stroke, runs, matrix, view, segment: seg?.frame, cursor,
-        footprint, size: stroke.size, rawCount: stroke.points.length };
+        footprint, size: stroke.size, rawCount: stroke.points.length, sparse };
     };
   }
 
@@ -121,16 +150,38 @@ export class StageTiles {
 
   // Pen-up frame: the framebuffer already shows base + draft, and the
   // committed stroke differs only inside the draft footprint (plus the
-  // stabilizer tail, covered by the extra pad). Clip the recompose to it
-  // instead of dropping to a full-canvas paint on release.
-  beginPenUp(ctx: CanvasRenderingContext2D, view: string) {
+  // stabilizer tail, covered by PEN_UP_PAD). Clip the recompose to it
+  // instead of dropping to a full-canvas paint on release. `halo` is
+  // the document-space reach of the deferred spatial passes (global
+  // post + adjustments): their output can change that far beyond the
+  // ink, so the clip grows by it instead of vetoing the local frame.
+  beginPenUp(ctx: CanvasRenderingContext2D, view: string, halo = 0) {
     this.dirty = undefined;
+    this.penUpRefusal = '';
     const last = this.previous;
     this.previous = undefined;
-    if (!last?.footprint || last.canvas !== ctx.canvas || last.view !== view) return;
+    if (!last?.footprint) { this.penUpRefusal = 'sem-footprint'; return; }
+    if (last.canvas !== ctx.canvas) { this.penUpRefusal = 'canvas-trocado'; return; }
+    if (last.view !== view) { this.penUpRefusal = 'view-mudou'; return; }
+    // Sparse union first: same pad as the bounding rectangle below, but
+    // only the tiles near ink, dilated by the halo when a spatial pass
+    // repaints around it. Saturated/empty unions fall through.
+    const sparse = last.sparse;
+    if (sparse && (!halo || sparse.dilateTiles(
+        Math.ceil(halo * Math.max(last.matrix.a, last.matrix.d) / 64), ctx.canvas)) &&
+        sparse.clipSparse(ctx, ctx.canvas)) {
+      this.dirty = sparse;
+      return () => { this.dirty = undefined; };
+    }
     const runs = new TileRuns(true);
-    // +100 size units of pad cover the stabilizer tail (<=117 doc px).
-    if (!runs.includeRect(last.footprint, last.size + 100, last.matrix, ctx.canvas)) return;
+    // The size term enters the pad formula doubled, so +halo here grows
+    // the document pad by 2*halo: the regional output rect (dirty+halo,
+    // itself tile-rounded past the ink) stays inside the clip.
+    if (!runs.includeRect(last.footprint, last.size + PEN_UP_PAD + halo,
+        last.matrix, ctx.canvas, PEN_UP_MAX_COVERAGE)) {
+      this.penUpRefusal = 'clip-recusado';
+      return;
+    }
     runs.clip(ctx);
     this.dirty = runs;
     return () => { this.dirty = undefined; };

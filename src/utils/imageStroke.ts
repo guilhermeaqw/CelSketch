@@ -1,5 +1,5 @@
 import { paintPerspectiveImage } from './perspectiveImage';
-import { Stroke } from '../types/harmony';
+import { type Stroke } from '../types/harmony';
 import { getCachedImage, pendingCrop } from './layerResolver';
 import { getFilteredImage } from './filteredImageCache';
 import { getOnionTintCanvas } from './brushSurfaces';

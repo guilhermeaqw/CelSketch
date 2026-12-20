@@ -1,5 +1,5 @@
 import { W } from './warmupSize';
-import { DrawingLayer, Stroke } from '../types/harmony';
+import { type DrawingLayer, type Stroke } from '../types/harmony';
 import { drawHeader, drawPanelFrame, drawStraightLinesBlock, drawConnectDotsBlock, drawEllipsesBlock, drawCurvesBlock } from './warmupExercises';
 
 

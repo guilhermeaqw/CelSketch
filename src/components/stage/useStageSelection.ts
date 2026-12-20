@@ -2,7 +2,7 @@ import { selectionTest } from '../../utils/selectionTest';
 import { commitLassoFill } from './fillSymmetry';
 import type { useStageScene } from './useStageScene';
 import { useRef, useEffect, useState, useCallback } from 'react';
-import { Point, Stroke } from '../../types/harmony';
+import { type Point, type Stroke } from '../../types/harmony';
 import { getEffectiveFrameStrokes } from '../../utils/canvasRenderer';
 import { combineSelections, selectionIntersectsImage } from '../../utils/selectionUtils';
 type Inputs = { scene: ReturnType<typeof useStageScene> };

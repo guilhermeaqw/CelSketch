@@ -1,5 +1,6 @@
 import type { PlaybackCache } from '../canvas/playbackCache';
 import type { DrawingLayer, PostProcessSettings } from '../../types/harmony';
+import { playbackCacheLayout } from '../../utils/bitmapBudget';
 
 export interface PlaybackStageInputs {
   playback: PlaybackCache;
@@ -65,4 +66,13 @@ export function playbackStageHit(inputs: PlaybackStageInputs) {
     return { hit: inputs.playback.get(inputs.currentFrame), capture: true };
   }
   return { hit: inputs.playback.peek(key, inputs.currentFrame), capture: false };
+}
+
+// Capture the composed frame into the playback cache at its layout size.
+export function capturePlaybackFrame(
+  playback: PlaybackCache, frame: number, canvas: HTMLCanvasElement,
+  width: number, height: number, eco: boolean
+) {
+  const { cw, ch, maxPlaybackFrames } = playbackCacheLayout(width, height, eco);
+  playback.capture(frame, canvas, cw, ch, maxPlaybackFrames);
 }

@@ -1,7 +1,7 @@
 import { sanitizeExportName } from './exportName';
 import { withPngDensity } from './pngDensity';
 import { exportImages } from './layerResolver';
-import { DrawingLayer, PostProcessSettings } from '../types/harmony';
+import { type DrawingLayer, type PostProcessSettings } from '../types/harmony';
 import { createExportFrameCache, renderFrameToCanvas } from './canvasRenderer';
 export { type GifExportProfile, computeGifExportProfile, computeGifDimensions, exportGifAnimation } from './gifExport';
 export { pickSupportedVideoCodec, exportVideoAnimation } from './videoExport';

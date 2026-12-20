@@ -3,8 +3,9 @@ import type { useStageSurfaces } from './useStageSurfaces';
 import type { createLayerPainter } from './createLayerPainter';
 import { viewportLayer } from '../canvas/infiniteView';
 import { applyAdjustment } from '../../utils/adjustmentStack';
+import { adjustmentHalo, expandRect, type Rect } from '../../tiles/postHalo';
 import { onionFrames } from './onionFrames';
-import { Stroke, type DrawingLayer } from '../../types/harmony';
+import { type Stroke, type DrawingLayer } from '../../types/harmony';
 import {
   isLayerEffectivelyVisible,
   getInterpolatedLayerTransform,
@@ -12,6 +13,12 @@ import {
 } from '../../utils/canvasRenderer';
 type Inputs = {
   deferPost?: boolean;
+  // Pen-up regional pass: ink changed inside dirty, composition is valid
+  // in dirty+2*halo, and each adjustment writes dirty+halo plus the reach
+  // of every spatial pass after it (suffixHalo covers a global post pass
+  // the caller runs afterwards). Without it, region is only a scratch
+  // clip and spatial adjustments keep their full pass.
+  postRegion?: { dirty: Rect; halo: number; suffixHalo?: number };
   scene: Pick<
     ReturnType<typeof useStageScene>,
     'layers' | 'transparentPaper' | 'currentFrame' | 'onionSkin' | 'isPlaying' | 'onionPrev' | 'onionNext'
@@ -20,7 +27,7 @@ type Inputs = {
 };
 
 export function createBandPainter(
-  { scene, surfaces, deferPost }: Inputs,
+  { scene, surfaces, deferPost, postRegion }: Inputs,
   {
     ordered,
     canvasWidth,
@@ -59,6 +66,26 @@ export function createBandPainter(
     // Band-cache paints pass no region, so cached bands stay complete.
     const r = region && region.width > 0 && region.height > 0 ? region : undefined;
     const renderLayerInto = withLayerMasks(ordered, canvasWidth, canvasHeight, drawRawLayer, r);
+    // Write rect for one adjustment in a regional pass: final output is
+    // dirty+halo, and this pass must also cover the sampling ring of
+    // every spatial pass after it.
+    const writeRect = (layer: DrawingLayer): Rect | undefined => {
+      if (!postRegion) return undefined;
+      let suffix = postRegion.suffixHalo ?? 0;
+      let seen = false;
+      for (const other of ordered) {
+        if (other === layer) { seen = true; continue; }
+        if (seen) suffix += adjustmentHalo(other);
+      }
+      return expandRect(postRegion.dirty, postRegion.halo + suffix, canvasWidth, canvasHeight);
+    };
+    const spatial = (layer: DrawingLayer) => {
+      const post = layer.postProcess;
+      return !!(layer.effects?.blur || (post?.enabled &&
+        (post.bloomIntensity > 0 || post.motionBlur > 0.5 || post.chromaticAberration > 0)));
+    };
+    const adjustmentRegion = (layer: DrawingLayer) =>
+      postRegion ? writeRect(layer) : spatial(layer) ? undefined : r;
     let idx = start;
     while (idx < end) {
       const layer = ordered[idx];
@@ -77,7 +104,7 @@ export function createBandPainter(
       }
 
       if (layer.adjustment) {
-        if (!deferPost || !layer.postProcess) applyAdjustment(stageCtx, layer, layers, currentFrame, drawRawLayer, 1, scene.transparentPaper ? null : '#fff', r);
+        if (!deferPost || !layer.postProcess) applyAdjustment(stageCtx, layer, layers, currentFrame, drawRawLayer, 1, scene.transparentPaper ? null : '#fff', adjustmentRegion(layer));
         idx = look;
         continue;
       }
@@ -166,7 +193,7 @@ export function createBandPainter(
             const clipChild = ordered[childIndex];
             if (childIndex !== firstVisible && !isLayerEffectivelyVisible(clipChild, layers, soloActive)) continue;
             if (clipChild.adjustment) {
-              if (!deferPost || !clipChild.postProcess) applyAdjustment(gctx, clipChild, layers, currentFrame, drawRawLayer, 1, null, r);
+              if (!deferPost || !clipChild.postProcess) applyAdjustment(gctx, clipChild, layers, currentFrame, drawRawLayer, 1, null, adjustmentRegion(clipChild));
               continue;
             }
             const childBlend = clipChild.blendMode || 'source-over';
@@ -210,7 +237,18 @@ export function createBandPainter(
           }
           stageCtx.save();
           stageCtx.globalCompositeOperation = layer.blendMode || 'source-over';
-          if (r) stageCtx.drawImage(gCanvas, r.x, r.y, r.width, r.height, r.x, r.y, r.width, r.height);
+          // A regional group containing an adjustment only changed inside
+          // that adjustment's write rect; blitting the whole work rect
+          // would erase the adjustment effect in the ring around it.
+          let blit = r;
+          if (postRegion) {
+            for (let i = idx + 1; i < look; i++) {
+              if (ordered[i].adjustment && isLayerEffectivelyVisible(ordered[i], layers, soloActive)) {
+                blit = writeRect(ordered[i]);
+              }
+            }
+          }
+          if (blit) stageCtx.drawImage(gCanvas, blit.x, blit.y, blit.width, blit.height, blit.x, blit.y, blit.width, blit.height);
           else stageCtx.drawImage(gCanvas, 0, 0);
           stageCtx.restore();
         }

@@ -3,6 +3,7 @@ import { renderFrameToCanvas } from '../../utils/canvasRenderer';
 import { playbackCacheLayout } from '../../utils/bitmapBudget';
 import { hasActivePostProcess } from '../../utils/postProcessUtils';
 import type { createPlaybackCache } from './playbackCache';
+import { createDeferredWork } from '../../utils/deferredWork';
 
 interface PlaybackScene {
   layers: DrawingLayer[];
@@ -40,36 +41,31 @@ function renderPreview(scene: PlaybackScene, frame: number, w: number, h: number
 
 export function schedulePlaybackWarmup(cache: ReturnType<typeof createPlaybackCache>, scene: PlaybackScene) {
   const { layers, postProcess, cameraViewMode, width, height, imageTick, activeLayerId, totalFrames, currentFrame } = scene;
-  const idle = typeof window.requestIdleCallback === 'function' && typeof window.cancelIdleCallback === 'function';
+  // Warmup é o trabalho menos urgente pós pen-up: quiet longo, um frame por
+  // fatia de idle e pausa total com a caneta no papel. O efeito que chama
+  // isto cancela e reagenda a cada edição, então rajadas coalescem aqui.
   let disposed = false;
-  let pending: number | undefined;
-  const timer = window.setTimeout(() => {
-    if (disposed) return;
-    cache.prepare({ layersRef: layers, postProcessRef: postProcess, cameraViewMode, width, height,
-      imageTick, lightTable: false, activeLayerId });
+  let prepared = false;
+  let step = 0;
+  const limit = Math.min(6, totalFrames - 1);
+  const deferred = createDeferredWork(() => {
+    if (disposed || step >= limit) return;
+    if (!prepared) {
+      prepared = true;
+      cache.prepare({ layersRef: layers, postProcessRef: postProcess, cameraViewMode, width, height,
+        imageTick, lightTable: false, activeLayerId });
+    }
     const { cw, ch, maxPlaybackFrames } = playbackCacheLayout(width, height, false);
-    const limit = Math.min(6, totalFrames - 1);
-    let step = 0;
-    function enqueue() {
-      pending = idle ? window.requestIdleCallback(warm, { timeout: 600 }) : window.setTimeout(warm, 40);
+    const frame = (currentFrame + step++) % totalFrames + 1;
+    if (cache.canWarm(frame, maxPlaybackFrames)) {
+      const preview = renderPreview(scene, frame, cw, ch);
+      if (preview) cache.storeWarm(frame, preview, maxPlaybackFrames);
     }
-    function warm() {
-      pending = undefined;
-      if (disposed || step >= limit) return;
-      const frame = (currentFrame + step++) % totalFrames + 1;
-      if (cache.canWarm(frame, maxPlaybackFrames)) {
-        const preview = renderPreview(scene, frame, cw, ch);
-        if (preview) cache.storeWarm(frame, preview, maxPlaybackFrames);
-      }
-      if (!disposed && step < limit) enqueue();
-    }
-    enqueue();
-  }, 500);
+    if (!disposed && step < limit) deferred.schedule(0);
+  }, { quietMs: 500, maxWaitMs: 4000, idleTimeoutMs: 600 });
+  deferred.schedule();
   return () => {
     disposed = true;
-    window.clearTimeout(timer);
-    if (pending === undefined) return;
-    if (idle) window.cancelIdleCallback(pending);
-    else window.clearTimeout(pending);
+    deferred.cancel();
   };
 }

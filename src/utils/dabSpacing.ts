@@ -89,6 +89,25 @@ export function createLiveDabState(): LiveDabState {
   return { started: false, carry: 0, dabIndex: 0, lastPtIdx: 0, dirX: 1, dirY: 0, hasDir: false };
 }
 
+/**
+ * Orçamento total de dabs por traço, no mesmo patamar do teto de intervalos
+ * de resampleByDistance (131072). Sem ele, um traço muito longo (rabisco de
+ * minutos, importação gigante) gera milhões de dabs num único replay
+ * síncrono no pen-up/undo/export e congela a UI; o teto por segmento
+ * (MAX_SEGMENT_DABS) não limita o total. Acima do orçamento o espaçamento
+ * dobra a cada faixa de orçamento dabs, então o total cresce só
+ * logaritmicamente com o comprimento do traço. O multiplicador depende só
+ * de dabIndex no início do segmento, logo o caminho live fatiado e o replay
+ * final de uma vez geram exatamente a mesma sequência de dabs.
+ */
+export const STROKE_DAB_BUDGET = 131072;
+
+export function dabBudgetSpacingMultiplier(dabIndex: number): number {
+  if (!(dabIndex >= STROKE_DAB_BUDGET)) return 1;
+  const tier = Math.floor((dabIndex - STROKE_DAB_BUDGET) / STROKE_DAB_BUDGET) + 1;
+  return 2 ** Math.min(20, tier);
+}
+
 interface SteppedDab {
   elapsedMs?:number;
   x: number;
@@ -207,11 +226,16 @@ export function stepDabsIncremental(
 
     const pa = a.pressure ?? 1;
     const pb = b.pressure ?? 1;
+    // Acima do orçamento total, espaça mais e encolhe também o teto por
+    // segmento, senão saltos extremos repetidos furam o orçamento.
+    const budgetMult = dabBudgetSpacingMultiplier(state.dabIndex);
+    const segStep = step * budgetMult;
+    const segCap = Math.max(1, Math.ceil(MAX_SEGMENT_DABS / budgetMult));
     // Spread extreme jumps over the whole segment, including its endpoint.
-    const limited = segLen / step > MAX_SEGMENT_DABS;
-    let d = step - state.carry;
-    for (let n = 1; n <= MAX_SEGMENT_DABS && (limited || d <= segLen); n++) {
-      const f = limited ? n / MAX_SEGMENT_DABS : d / segLen;
+    const limited = segLen / segStep > segCap;
+    let d = segStep - state.carry;
+    for (let n = 1; n <= segCap && (limited || d <= segLen); n++) {
+      const f = limited ? n / segCap : d / segLen;
       emit({
         x: a.x + dx * f,
         y: a.y + dy * f,
@@ -220,9 +244,9 @@ export function stepDabsIncremental(
         angle,
         index: state.dabIndex++
       });
-      d += step;
+      d += segStep;
     }
-    state.carry = limited ? 0 : segLen - (d - step);
+    state.carry = limited ? 0 : segLen - (d - segStep);
   }
 
   if (finalize) {

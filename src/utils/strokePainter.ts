@@ -3,7 +3,7 @@ import { paintText } from './textTransform';
 import { shapePaths } from './shapePaths';
 import { pointRotation } from './symmetry';
 import { isSmudge } from './brushCatalog';
-import { Stroke } from '../types/harmony';
+import { type Stroke } from '../types/harmony';
 import { traceSelectionPath } from './selectionUtils';
 import { hexToRgbaZero } from './brushSurfaces';
 import { paintImageStroke } from './imageStroke';

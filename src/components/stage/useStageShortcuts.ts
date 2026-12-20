@@ -6,7 +6,7 @@ import { cloneQuad } from '../canvas/transformHelpers';
 import { useEffect } from 'react';
 import { useHarmonyStore } from '../../store/useHarmonyStore';
 import { hasAnyBlockingModal } from '../../store/storeHelpers';
-import { Point, Stroke } from '../../types/harmony';
+import { type Point, type Stroke } from '../../types/harmony';
 import { renderStroke, getEffectiveFrameStrokes, getInterpolatedLayerTransform } from '../../utils/canvasRenderer';
 import { getSelectionBounds, traceSelectionPath } from '../../utils/selectionUtils';
 type Inputs = {

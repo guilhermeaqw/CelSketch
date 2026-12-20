@@ -1,7 +1,7 @@
 import { textCorners } from '../../utils/textTransform';
 import { getCachedImage, pendingCrop } from '../../utils/layerResolver';
 import { visitStamp } from '../../utils/stampGeometry';
-import { Point, Stroke } from '../../types/harmony';
+import { type Point, type Stroke } from '../../types/harmony';
 import { renderStroke } from '../../utils/canvasRenderer';
 import { getSelectionBounds, traceSelectionPath } from '../../utils/selectionUtils';
 import type { useStageScene } from './useStageScene';

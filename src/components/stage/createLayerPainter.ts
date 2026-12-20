@@ -8,7 +8,7 @@ import type { useStageSurfaces } from './useStageSurfaces';
 import type { useStageSelection } from './useStageSelection';
 import { viewportLayer } from '../canvas/infiniteView';
 import { layerPresentation } from './layerPresentation';
-import { Stroke, type DrawingLayer } from '../../types/harmony';
+import { type Stroke, type DrawingLayer } from '../../types/harmony';
 import {
   renderStroke,
   getEffectiveCelSourceFrame,
@@ -17,6 +17,7 @@ import {
 } from '../../utils/canvasRenderer';
 import { traceSelectionPath } from '../../utils/selectionUtils';
 import { clearLiveAdoption, offerLiveAdoption } from '../../utils/layerHistoryCache';
+import { adoptionOffer } from '../../utils/adoptionTarget';
 import { paintLiveDraft } from './paintLiveDraft';
 export function createLayerPainter(
   { scene, bucket, gesture, transformState, surfaces, selection }: Inputs,
@@ -81,9 +82,17 @@ export function createLayerPainter(
   // that overwrites layerBuffer drops the offer.
   const recordAdoption = (
     kind: 'ribbon' | 'dab' | 'scratch',
-    draft: Stroke, baseKey: string, baseStrokes: Stroke[], alphaLock: boolean
+    draft: Stroke, baseKey: string, baseStrokes: Stroke[], alphaLock: boolean,
+    offerKey: string, adoptableTarget: boolean
   ) => {
-    if (snapshot || viewport || symmetryMode !== 'none' || shiftLineAxisRef.current) {
+    // Symmetry adopts only on the direct dab path: original and copies are
+    // stamped incrementally into the buffer in the same ink, so order does
+    // not change pixels, and pen-up paints each copy's tail before the
+    // offer is extended to cover the batch. Scratch symmetry recomposites
+    // a rect over the base, which would erase copy pixels inside it, and
+    // ribbon under symmetry never reaches the append painter.
+    if (snapshot || viewport || shiftLineAxisRef.current ||
+        (symmetryMode !== 'none' && kind !== 'dab')) {
       dropAdoption(draft.id);
       return;
     }
@@ -91,10 +100,11 @@ export function createLayerPainter(
       kind, strokeId: draft.id, cacheKey: baseKey,
       ribbonBaseKey: `${baseKey}:${baseStrokes.length}:${imageTick}`,
       baseCount: baseStrokes.length, pointsLength: draft.points.length,
-      alphaLock, eco: scene.isEcoMode, width: canvasWidth, height: canvasHeight
+      alphaLock, eco: scene.isEcoMode, width: canvasWidth, height: canvasHeight,
+      symmetryMode, symmetrySettings, adoptableTarget
     };
     offerLiveAdoption(layerBitmapCacheRef.current, {
-      key: baseKey, strokeId: draft.id, baseCount: baseStrokes.length,
+      key: offerKey, strokeId: draft.id, baseCount: baseStrokes.length,
       baseLastPoints: baseStrokes[baseStrokes.length - 1]?.points,
       canvas: layerBuffer, width: canvasWidth, height: canvasHeight,
       imgTick: imageTick, ready: false, swap: adoptLiveBuffer
@@ -175,11 +185,20 @@ export function createLayerPainter(
       }
       sourceCanvas = layerBuffer;
     } else if (isCurrent && draftStroke) {
+      // Held cel: the base bitmap is keyed by the source frame, but the
+      // commit lands at the current frame. Offer the target key when the
+      // commit materializes the held cel (or the base is empty).
+      const offer = adoptionOffer({
+        layerId: layer.id, currentFrame, celSourceFrame, baseKey: baseCacheKey,
+        tool: draftStroke.tool, holdFrames: layer.holdFrames,
+        alphaLock: layer.alphaLock, baseCount: strokes.length
+      });
       sourceCanvas = paintLiveDraft({
         draftStroke, layer, strokes, ordered, base, baseCacheKey, snapshot, viewport, view, paint,
         lctx, layerBuffer, canvasWidth, canvasHeight, worldWidth, worldHeight,
         symmetryMode, symmetrySettings, isEcoMode: scene.isEcoMode, imageTick,
-        shiftLineAxisRef, surfaces, recordAdoption, dropAdoption
+        shiftLineAxisRef, surfaces, recordAdoption, dropAdoption,
+        offerKey: offer.key, adoptableTarget: offer.adoptableTarget
       });
     } else if (preview) {
       dropAdoption();

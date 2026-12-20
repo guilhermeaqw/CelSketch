@@ -40,3 +40,35 @@ export function finishPaint(canvas:HTMLCanvasElement, id:string, scene:string) {
   }
   pending=undefined;
 }
+
+// Pen-up outcome instrumentation: why the first frame after release fell
+// back to a full recompose instead of the local clip, and why the live
+// buffer was not adopted as the committed bitmap (replay instead).
+// Counters only, no behavior change: one activity-log line per fallback
+// stroke (reason is a kebab code), readable by the F9 monitor and benches.
+export const penUpStats = {
+  local:0, fallback:0, adopted:0, replay:0,
+  lastReason:'', time:0,
+  reasons:{} as Record<string,number>
+};
+function notePenUp(kind:'local'|'fallback'|'adopted'|'replay', reason:string) {
+  penUpStats[kind]++;
+  penUpStats.time=performance.now();
+  if (!reason) return;
+  penUpStats.reasons[reason]=(penUpStats.reasons[reason] ?? 0)+1;
+  penUpStats.lastReason=reason;
+  // The activity log only accepts [a-zA-Z:_-]{1,64} event names.
+  if (typeof window !== 'undefined') window.harmonyAPI?.logEvent?.(reason,0);
+}
+export const notePenUpLocal = () => notePenUp('local','');
+export const notePenUpFallback = (reason:string) => notePenUp('fallback','penup:'+reason);
+export const noteAdoptionTaken = () => notePenUp('adopted','');
+export const noteAdoptionReplay = (reason:string) => notePenUp('replay','adoption:'+reason);
+// A refused adoption stays pending and is rechecked on later paints of the
+// same cel; count each offered buffer once so the log is per stroke.
+const notedReplays = new WeakSet<object>();
+export function noteAdoptionReplayOnce(token:object, reason:string) {
+  if (notedReplays.has(token)) return;
+  notedReplays.add(token);
+  noteAdoptionReplay(reason);
+}

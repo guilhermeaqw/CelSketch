@@ -1,6 +1,6 @@
 import { drawnStack } from './drawnStack.ts';
 import { getEffectiveFrameStrokes } from './frameIndex.ts';
-import { enforceMemoryBudget, memorySliceBytes, registerGovernedCache } from './memoryGovernor.ts';
+import { memorySliceBytes, registerGovernedCache, requestMemoryEnforce } from './memoryGovernor.ts';
 import type { DrawingLayer, Stroke } from '../types/harmony';
 
 // Cache LRU de imagens decodificadas (derivado: a fonte é o dataUrl do
@@ -21,8 +21,10 @@ function decodedBytes(img: HTMLImageElement) {
 
 function account(entry: Entry) {
   const bytes = decodedBytes(entry.img);
-  imageBytes += bytes - entry.bytes;
+  const delta = bytes - entry.bytes;
+  imageBytes += delta;
   entry.bytes = bytes;
+  return delta;
 }
 
 function drop(url: string) {
@@ -122,7 +124,9 @@ export function getCachedImage(dataUrl: string, crop?: HTMLCanvasElement, allowS
     // Refresh LRU order; account now in case it finished decoding meanwhile.
     imageCache.delete(dataUrl);
     imageCache.set(dataUrl, hit);
-    account(hit);
+    // Decode terminou entre visitas: o crescimento entra na contabilidade
+    // e o despejo global é pedido em idle, nunca síncrono na pintura.
+    if (account(hit) > 0) requestMemoryEnforce();
     trimImageCache();
     return hit.img;
   }
@@ -148,14 +152,14 @@ export function getCachedImage(dataUrl: string, crop?: HTMLCanvasElement, allowS
     if (entry?.img !== img) return;
     account(entry);
     trimImageCache();
-    enforceMemoryBudget();
+    requestMemoryEnforce();
   });
   img.src = dataUrl;
   const entry: Entry = { img, bytes: 0 };
   imageCache.set(dataUrl, entry);
   account(entry);
   trimImageCache();
-  enforceMemoryBudget();
+  requestMemoryEnforce();
   return img;
 }
 

@@ -65,6 +65,7 @@ test('bands: governor eviction frees surfaces and the next draw repaints exactly
     estimateBytes: () => gov.memoryBudgetBytes()
   });
   t.after(() => pressure());
+  gov.cancelMemoryEnforce();
   const result = gov.enforceMemoryBudget();
   assert.ok(result.evicted.some(e => e.id === 'bands'));
   assert.equal(composition.bytes(), 0);

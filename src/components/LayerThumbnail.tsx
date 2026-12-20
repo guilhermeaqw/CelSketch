@@ -1,5 +1,6 @@
 import { isDirectStrokeAppend } from '../store/historyBudget';
 import { thumbnailSource } from '../utils/layerHistoryCache';
+import { createDeferredWork, isDrawingNow } from '../utils/deferredWork';
 import { viewportLayer } from './canvas/infiniteView';
 import { SlidersHorizontal } from 'lucide-react';
 import './LayerThumbnail.css';
@@ -96,12 +97,10 @@ function DrawingThumbnail({ layer }: { layer: DrawingLayer }) {
     let previous: { strokes: Stroke[]; width: number; height: number; infinite: boolean } | undefined;
     let partial: (NonNullable<typeof previous> & { next: number }) | undefined;
     let unsubscribe: (() => void) | undefined;
-    let request: number | null = null;
-    let deferred: number | undefined;
     let deferredFor: Stroke[] | undefined;
     const pending = new Set<HTMLImageElement>();
     function detachImages() {
-      pending.forEach(img => img.removeEventListener('load', schedule));
+      pending.forEach(img => img.removeEventListener('load', onImageLoad));
       pending.clear();
     }
     function strokesFor(state: HarmonyState) {
@@ -109,9 +108,8 @@ function DrawingThumbnail({ layer }: { layer: DrawingLayer }) {
       return live?.frames[getEffectiveCelSourceFrame(live, state.currentFrame)];
     }
     const paint = () => {
-      request = null;
-      if ((globalThis as { __celsketchDrawing?: boolean }).__celsketchDrawing) {
-        deferred = window.setTimeout(() => { deferred = undefined; schedule(); }, 100);
+      if (isDrawingNow()) {
+        schedule();
         return;
       }
       const ctx = el.getContext('2d');
@@ -159,7 +157,8 @@ function DrawingThumbnail({ layer }: { layer: DrawingLayer }) {
         deferredFor = strokes;
         previous = last;
         ctx.restore();
-        deferred = window.setTimeout(() => { deferred = undefined; schedule(); }, 60);
+        // Espera o bitmap residente da adoção do pen-up, sem quiet cheio.
+        schedule(60);
         return;
       }
       const view = infinite ? viewportLayer(ctx.getTransform(),width,height,{x:0,y:0,rotation:0,scale:1}) : null;
@@ -171,7 +170,7 @@ function DrawingThumbnail({ layer }: { layer: DrawingLayer }) {
           const img = getCachedImage(st.imageDataUrl);
           if (!img.complete) {
             pending.add(img);
-            img.addEventListener('load', schedule);
+            img.addEventListener('load', onImageLoad);
             continue;
           }
         }
@@ -180,34 +179,39 @@ function DrawingThumbnail({ layer }: { layer: DrawingLayer }) {
         if (i + 1 < strokes.length && !pending.size && performance.now() >= until) {
           partial = { strokes, width, height, infinite, next: i + 1 };
           ctx.restore();
-          schedule();
+          schedule(0);
           return;
         }
       }
       ctx.restore();
       if (!pending.size) previous = { strokes, width, height, infinite };
     };
-    function schedule() {
-      if (deferred !== undefined || request !== null || largeQueue.has(paint)) return;
+    // Pós pen-up fora do caminho crítico: quiet + idle + coalesce das
+    // edições em rajada. Só a primeira pintura (linha que entra na tela)
+    // pula o quiet; continuações parciais também, fatia a fatia no idle.
+    const deferredWork = createDeferredWork(() => {
       const { canvasWidth, canvasHeight } = useHarmonyStore.getState();
       if (Math.max(canvasWidth, canvasHeight) >= 10000) {
         largeQueue.add(paint);
         scheduleLargeFrame();
       } else {
-        request = requestAnimationFrame(paint);
+        paint();
       }
+    }, { quietMs: 90, maxWaitMs: 600, idleTimeoutMs: 250 });
+    function schedule(quietMs?: number) {
+      deferredWork.schedule(quietMs);
+    }
+    function onImageLoad() {
+      schedule(0);
     }
     function stop() {
       unsubscribe?.();
       unsubscribe = undefined;
-      if (deferred !== undefined) window.clearTimeout(deferred);
-      deferred = undefined;
-      if (request !== null) cancelAnimationFrame(request);
+      deferredWork.cancel();
       if (largeQueue.delete(paint) && !largeQueue.size && largeFrame !== null) {
         cancelAnimationFrame(largeFrame);
         largeFrame = null;
       }
-      request = null;
       detachImages();
     }
     const observer = thumbnailObserver ??= new IntersectionObserver(entries => {
@@ -220,13 +224,12 @@ function DrawingThumbnail({ layer }: { layer: DrawingLayer }) {
       }
       if (unsubscribe) return;
       unsubscribe = useHarmonyStore.subscribe((next, prev) => {
-        if (deferred !== undefined || request !== null || largeQueue.has(paint)) return;
         if (next.canvasWidth !== prev.canvasWidth || next.canvasHeight !== prev.canvasHeight ||
             next.infiniteCanvas !== prev.infiniteCanvas ||
             ((next.layers !== prev.layers || next.currentFrame !== prev.currentFrame) &&
               strokesFor(next) !== strokesFor(prev))) schedule();
       });
-      schedule();
+      schedule(0);
     });
     observer.observe(el);
     return () => {

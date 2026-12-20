@@ -54,9 +54,11 @@ if(!pts.length)return;
       return;
     }
 
-    // Unified deterministic path for all 8 incremental dab brushes (100% pixel-identical live & committed!)
+    // Unified deterministic path for all incremental dab brushes (100% pixel-identical live & committed!).
+    // Erasers join only when flagged dabErase at creation; unflagged eraser
+    // strokes from older projects keep the legacy rendering below.
     if (
-      stroke.tool !== 'eraser' &&
+      (stroke.tool !== 'eraser' || stroke.dabErase) &&
       (preset === 'node_trama' || preset === 'node_mina' || preset === 'csp_line' ||
         preset === 'sai_airbrush' ||
         preset === 'sai_water' ||

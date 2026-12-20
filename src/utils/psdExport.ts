@@ -1,4 +1,4 @@
-import { DrawingLayer, PostProcessSettings } from '../types/harmony';
+import { type DrawingLayer, type PostProcessSettings } from '../types/harmony';
 import { createExportFrameCache, renderFrameToCanvas } from './canvasRenderer';
 import {
   assemblePsdChildren,

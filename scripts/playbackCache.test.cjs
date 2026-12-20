@@ -144,6 +144,7 @@ test('governor: playback registers bytes and evicts LRU under global pressure', 
     estimateBytes: () => gov.memoryBudgetBytes()
   });
   t.after(() => pressure());
+  gov.cancelMemoryEnforce();
   const result = gov.enforceMemoryBudget();
   assert.ok(result.evicted.some(e => e.id === 'playback'));
   assert.deepEqual(cache.cachedFrames(), [4]);

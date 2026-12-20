@@ -1,92 +1,9 @@
 import type { PostUpdate } from '../tiles/postRegion';
-import { PostProcessSettings } from '../types/harmony';
+import { expandRect, type Rect } from '../tiles/postHalo';
+import type { PostProcessSettings } from '../types/harmony';
 import { applyPostProcessWebGL } from './webglPostProcess';
 
-export const DEFAULT_POST_PROCESS: PostProcessSettings = {
-  enabled: false,
-  bloomIntensity: 0,
-  bloomRadius: 14,
-  bloomThreshold: 175,
-  chromaticAberration: 0,
-  vignette: 0,
-  motionBlur: 0,
-  motionBlurAngle: 0,
-  filmGrain: 0
-};
-
-export interface PostProcessPreset {
-  id: string;
-  label: string;
-  desc: string;
-  settings: PostProcessSettings;
-}
-
-export const POST_PROCESS_PRESETS: PostProcessPreset[] = [
-  {
-    id: 'anime_bloom',
-    label: 'Anime Bloom (Shinkai)',
-    desc: 'Brilho difuso luminoso nas altas luzes + vinheta leve',
-    settings: {
-      enabled: true,
-      bloomIntensity: 55,
-      bloomRadius: 18,
-      bloomThreshold: 170,
-      chromaticAberration: 1.5,
-      vignette: 22,
-      motionBlur: 0,
-      motionBlurAngle: 0,
-      filmGrain: 6
-    }
-  },
-  {
-    id: 'impact_rgb',
-    label: 'Impacto Cromático',
-    desc: 'Aberração cromática forte + glow intenso para golpes',
-    settings: {
-      enabled: true,
-      bloomIntensity: 45,
-      bloomRadius: 12,
-      bloomThreshold: 165,
-      chromaticAberration: 8,
-      vignette: 32,
-      motionBlur: 0,
-      motionBlurAngle: 0,
-      filmGrain: 8
-    }
-  },
-  {
-    id: 'speed_action',
-    label: 'Ação / Velocidade',
-    desc: 'Motion blur horizontal + leve separação cromática',
-    settings: {
-      enabled: true,
-      bloomIntensity: 25,
-      bloomRadius: 10,
-      bloomThreshold: 185,
-      chromaticAberration: 3,
-      vignette: 20,
-      motionBlur: 10,
-      motionBlurAngle: 0,
-      filmGrain: 4
-    }
-  },
-  {
-    id: 'cinema_90s',
-    label: 'Anime Anos 90 / Filme',
-    desc: 'Glow suave analógico + grão de película + vinheta',
-    settings: {
-      enabled: true,
-      bloomIntensity: 38,
-      bloomRadius: 16,
-      bloomThreshold: 180,
-      chromaticAberration: 2,
-      vignette: 38,
-      motionBlur: 0,
-      motionBlurAngle: 0,
-      filmGrain: 18
-    }
-  }
-];
+export { DEFAULT_POST_PROCESS, POST_PROCESS_PRESETS, type PostProcessPreset } from './postPresets';
 
 export function hasActivePostProcess(pp?: PostProcessSettings | null): boolean {
   if (!pp || !pp.enabled) return false;
@@ -155,6 +72,12 @@ function getGrainTile(): HTMLCanvasElement {
  * 3. Anime Bloom / Highlights Glow (thresholded half-res screen composite)
  * 4. Cinematic Vignette
  * 5. Subtle Analog Film Grain
+ *
+ * With update.write, only that rectangle is written: the source must be
+ * valid one postHalo beyond it, and pixels outside it are untouched.
+ * Each spatial step writes write plus the halo of the steps after it, so
+ * the next step still samples processed neighbours. This is the pen-up
+ * path when the GPU pass is unavailable; no full-canvas scan happens.
  */
 export function applyPostProcessToCanvas(
   canvas: HTMLCanvasElement,
@@ -165,32 +88,56 @@ export function applyPostProcessToCanvas(
   const h = canvas.height;
   if (w <= 0 || h <= 0) return;
 
+  const write = update?.write && update.write.width > 0 && update.write.height > 0
+    ? expandRect(update.write, 0, w, h) : undefined;
+  const regional = write && write.width * write.height < w * h ? write : undefined;
+
   // GPU Fast-Path (WebGL2 multi-pass shaders: < 1ms at 1080p!). Seamlessly falls back to Canvas 2D if unavailable.
-  if (applyPostProcessWebGL(canvas, pp, update)) {
+  if (!update?.cpuOnly && applyPostProcessWebGL(canvas, pp, update)) {
     return;
   }
 
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
   if (!ctx) return;
 
+  // Per-step reach; a step writes the output rect grown by the reach of
+  // every later spatial step. Full-canvas mode is the same code with the
+  // whole canvas as the output rect.
+  const radius = Math.max(2, Math.min(36, (pp.bloomRadius || 14) * 0.5));
+  const bloomHalo = pp.bloomIntensity > 0 ? Math.ceil(6 * radius) + 16 : 0;
+  const chromaHalo = pp.chromaticAberration >= 0.5
+    ? Math.max(1, Math.min(24, Math.round(pp.chromaticAberration))) : 0;
+  const motionHalo = pp.motionBlur > 0.5 ? Math.ceil(Math.min(28, pp.motionBlur)) : 0;
+  const out: Rect = regional ?? { x: 0, y: 0, width: w, height: h };
+  const stepRect = (suffix: number) => regional ? expandRect(out, suffix, w, h) : out;
+  const clipTo = (r: Rect) => {
+    ctx.beginPath();
+    ctx.rect(r.x, r.y, r.width, r.height);
+    ctx.clip();
+  };
+
   // 1. Directional Motion Blur (multi-tap smooth velocity trail)
   if (pp.motionBlur > 0.5) {
-    const copy = ensureScratch('A', w, h);
+    const target = stepRect(chromaHalo + bloomHalo);
+    const source = stepRect(chromaHalo + bloomHalo + motionHalo);
+    const copy = ensureScratch('A', source.width, source.height);
     if (copy) {
-      copy.ctx.drawImage(canvas, 0, 0);
+      copy.ctx.drawImage(canvas, source.x, source.y, source.width, source.height,
+        0, 0, source.width, source.height);
       const dist = Math.min(28, pp.motionBlur);
       const rad = ((pp.motionBlurAngle || 0) * Math.PI) / 180;
       const dx = Math.cos(rad);
       const dy = Math.sin(rad);
       const taps = 6;
       ctx.save();
+      if (regional) clipTo(target);
       ctx.globalCompositeOperation = 'source-over';
       for (let i = 1; i <= taps; i++) {
         const frac = i / taps;
         const step = frac * dist;
         ctx.globalAlpha = 0.22 * (1 - frac * 0.65);
-        ctx.drawImage(copy.canvas, dx * step, dy * step);
-        ctx.drawImage(copy.canvas, -dx * step, -dy * step);
+        ctx.drawImage(copy.canvas, source.x + dx * step, source.y + dy * step);
+        ctx.drawImage(copy.canvas, source.x - dx * step, source.y - dy * step);
       }
       ctx.restore();
     }
@@ -198,31 +145,54 @@ export function applyPostProcessToCanvas(
 
   // 2. Chromatic Aberration (crisp horizontal RGB channel split)
   if (pp.chromaticAberration >= 0.5) {
-    const shift = Math.max(1, Math.min(24, Math.round(pp.chromaticAberration)));
-    const img = ctx.getImageData(0, 0, w, h);
-    // Read each channel before overwriting its source, including clamped edges.
+    const shift = chromaHalo;
+    const target = stepRect(bloomHalo);
+    const source = stepRect(bloomHalo + shift);
+    const img = ctx.getImageData(source.x, source.y, source.width, source.height);
     const d = img.data;
-    const delta = shift * 4;
-    for (let start = 0; start < d.length; start += w * 4) {
-      const last = start + (w - 1) * 4;
-      for (let i = last; i > start; i -= 4) {
-        if (d[i + 3]) d[i] = d[Math.max(start, i - delta)];
-      }
-      for (let i = start; i < last; i += 4) {
-        if (d[i + 3]) d[i + 2] = d[Math.min(last, i + delta) + 2];
+    const row = source.width * 4;
+    // Compute into a target-sized image so the ring the next step samples
+    // is written, but nothing beyond it is touched. Channel sources clamp
+    // at the canvas edge exactly like the full pass; interior edges read
+    // the halo ring instead.
+    const result = ctx.getImageData(target.x, target.y, target.width, target.height);
+    const rd = result.data;
+    for (let y = 0; y < target.height; y++) {
+      const sy = target.y + y - source.y;
+      for (let x = 0; x < target.width; x++) {
+        const sx = target.x + x - source.x;
+        const i = sy * row + sx * 4;
+        const j = (y * target.width + x) * 4;
+        if (d[i + 3]) {
+          const left = Math.max(source.x === 0 ? 0 : -Infinity, sx - shift);
+          const right = Math.min(source.x + source.width === w ? source.width - 1 : Infinity, sx + shift);
+          rd[j] = d[sy * row + Math.max(0, Math.min(source.width - 1, left)) * 4];
+          rd[j + 2] = d[sy * row + Math.max(0, Math.min(source.width - 1, right)) * 4 + 2];
+        }
       }
     }
-    ctx.putImageData(img, 0, 0);
+    ctx.putImageData(result, target.x, target.y);
   }
 
   // 3. Anime Bloom / Luminous Highlights Glow (half-res threshold + gaussian blur + 'screen' blend)
   if (pp.bloomIntensity > 0) {
-    const bw = Math.max(2, Math.round(w * 0.5));
-    const bh = Math.max(2, Math.round(h * 0.5));
+    // Even-align the source so the half-resolution sampling phase matches
+    // the full pass; the halo already covers the extra pixel.
+    let source = stepRect(bloomHalo);
+    if (regional) {
+      const x = source.x - (source.x % 2), y = source.y - (source.y % 2);
+      source = {
+        x, y,
+        width: Math.min(w, source.x + source.width + (source.width % 2)) - x,
+        height: Math.min(h, source.y + source.height + (source.height % 2)) - y
+      };
+    }
+    const bw = Math.max(2, Math.round(source.width * 0.5));
+    const bh = Math.max(2, Math.round(source.height * 0.5));
     const hiBuf = ensureScratch('A', bw, bh);
     const blurBuf = ensureScratch('B', bw, bh);
     if (hiBuf && blurBuf) {
-      hiBuf.ctx.drawImage(canvas, 0, 0, bw, bh);
+      hiBuf.ctx.drawImage(canvas, source.x, source.y, source.width, source.height, 0, 0, bw, bh);
       const hiImg = hiBuf.ctx.getImageData(0, 0, bw, bh);
       const d = hiImg.data;
       const thresh = Math.max(60, Math.min(250, pp.bloomThreshold ?? 175));
@@ -244,20 +214,20 @@ export function applyPostProcessToCanvas(
       }
       hiBuf.ctx.putImageData(hiImg, 0, 0);
 
-      const radius = Math.max(2, Math.min(36, (pp.bloomRadius || 14) * 0.5));
       blurBuf.ctx.filter = `blur(${radius.toFixed(1)}px)`;
       blurBuf.ctx.drawImage(hiBuf.canvas, 0, 0);
       blurBuf.ctx.filter = 'none';
 
       ctx.save();
+      if (regional) clipTo(out);
       ctx.globalCompositeOperation = 'screen';
       ctx.globalAlpha = Math.max(0, Math.min(1, pp.bloomIntensity / 100));
-      ctx.drawImage(blurBuf.canvas, 0, 0, bw, bh, 0, 0, w, h);
+      ctx.drawImage(blurBuf.canvas, 0, 0, bw, bh, source.x, source.y, source.width, source.height);
       ctx.restore();
     }
   }
 
-  // 4. Cinematic Vignette
+  // 4. Cinematic Vignette (per-pixel: absolute gradient, regional fill)
   if (pp.vignette > 0) {
     const strength = Math.max(0, Math.min(0.92, (pp.vignette / 100) * 0.85));
     const cx = w / 2;
@@ -271,25 +241,28 @@ export function applyPostProcessToCanvas(
     ctx.save();
     ctx.globalCompositeOperation = 'source-atop';
     ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, w, h);
+    ctx.fillRect(out.x, out.y, out.width, out.height);
     ctx.restore();
   }
 
-  // 5. Analog Film Grain
+  // 5. Analog Film Grain (per-pixel; pattern phase stays absolute)
   if (pp.filmGrain > 0) {
     // Overlay changes coverage. Blend at full strength offscreen, then
     // mix the result into the existing artwork without changing its alpha.
-    const grain = ensureScratch('A', w, h);
+    const grain = ensureScratch('A', out.width, out.height);
     const pat = grain?.ctx.createPattern(getGrainTile(), 'repeat');
     if (grain && pat) {
-      grain.ctx.drawImage(canvas, 0, 0);
+      grain.ctx.drawImage(canvas, out.x, out.y, out.width, out.height, 0, 0, out.width, out.height);
+      grain.ctx.save();
+      grain.ctx.translate(-out.x, -out.y);
       grain.ctx.globalCompositeOperation = 'overlay';
       grain.ctx.fillStyle = pat;
-      grain.ctx.fillRect(0, 0, w, h);
+      grain.ctx.fillRect(out.x, out.y, out.width, out.height);
+      grain.ctx.restore();
       ctx.save();
       ctx.globalCompositeOperation = 'source-atop';
       ctx.globalAlpha = Math.max(0, Math.min(0.45, (pp.filmGrain / 100) * 0.55));
-      ctx.drawImage(grain.canvas, 0, 0);
+      ctx.drawImage(grain.canvas, out.x, out.y);
       ctx.restore();
     }
   }

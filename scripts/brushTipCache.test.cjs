@@ -48,6 +48,7 @@ test('brush tips: governor sees the bytes and evicts under global pressure', t =
     estimateBytes: () => gov.memoryBudgetBytes()
   });
   try {
+    gov.cancelMemoryEnforce();
     const result = gov.enforceMemoryBudget();
     assert.ok(result.evicted.some(e => e.id === 'brushTips'));
     // A ponta mais recente (a do traço atual) nunca sai pelo governador.

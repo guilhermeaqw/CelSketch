@@ -16,7 +16,7 @@ import { finishStageFill } from './finishStageFill';
 import { reconcileAltHeld } from './altPickState';
 import type { Stroke } from '../../types/harmony';
 import { clearLiveAdoption } from '../../utils/layerHistoryCache';
-import { finalizeLiveAdoption } from './finalizeLiveAdoption';
+import { createAdoptionSealer } from './sealLiveAdoption';
 type Inputs = {
   gesture: ReturnType<typeof useStrokeSession>;
   transformState: ReturnType<typeof useStageTransform>;
@@ -26,7 +26,8 @@ type Inputs = {
   surfaces: Pick<
     ReturnType<typeof useStageSurfaces>,
     'layerBitmapCacheRef' | 'scheduleLivePaint' | 'liveStrokeIdRef' | 'liveStrokeRenderedCountRef' |
-    'layerBufferRef' | 'liveStrokeCanvasRef' | 'liveDabStateRef' | 'liveAdoptionRef' | 'imageTick'
+    'layerBufferRef' | 'liveStrokeCanvasRef' | 'liveDabStateRef' | 'liveAdoptionRef' | 'imageTick' |
+    'symmetryDabs'
   >;
   feedback: Pick<ReturnType<typeof useStageFeedback>, 'showFillToast' | 'setEyedropperPreviewHex'>;
   ruler: Pick<ReturnType<typeof useStageRulers>, 'connecting' | 'lineAnchor' | 'ellipseRuler'>;
@@ -97,9 +98,6 @@ export function usePointerRelease({
   } = selection;
   const { scheduleLivePaint, liveStrokeIdRef, liveStrokeRenderedCountRef } = surfaces;
   const { ellipseRuler } = ruler;
-
-  const finalizeAdoption = (committed: Stroke) =>
-    finalizeLiveAdoption(surfaces, shiftLineAxisRef, isEcoMode, committed);
 
   const handlePointerUp = (event: React.PointerEvent<HTMLCanvasElement>) => {
     if (!ownsPointer(activePointer.current, event)) return;
@@ -179,7 +177,9 @@ export function usePointerRelease({
     const activeDraft = draftStrokeRef.current;
     // A short pen gesture may end before React commits the drawing flag.
     if (activeDraft) {
-      commitDraftStroke(activeDraft, gesture, ruler, scene, finalizeAdoption);
+      const { finalizeAdoption, extendOfferToCopies } =
+        createAdoptionSealer(surfaces, scene, shiftLineAxisRef, isEcoMode);
+      commitDraftStroke(activeDraft, gesture, ruler, scene, finalizeAdoption, extendOfferToCopies);
       ellipseRuler.append.current = null;
       draftStrokeRef.current = null;
       stabilizerCursorRef.current = null;

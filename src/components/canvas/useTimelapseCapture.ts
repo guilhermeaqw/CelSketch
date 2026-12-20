@@ -3,10 +3,64 @@ import { useHarmonyStore } from '../../store/useHarmonyStore';
 import { renderFrameToCanvas, type CaptureRaster } from '../../utils/canvasRenderer';
 
 import {appendFrame,currentReel,flushRecording as flushCopies} from '../../store/recordings';
+import {createDeferredWork} from '../../utils/deferredWork';
 
-let queued=Promise.resolve();
-let backlog=0;
-export const flushRecording=async()=>{await queued;await flushCopies();};
+// Cada pen-up enfileira um snapshot imutável (referências, barato), mas a
+// renderização+JPEG de cada quadro é trabalho adiado: o runner só acorda
+// depois de quiet sem traço novo, numa fatia de idle, um quadro por fatia,
+// nunca com a caneta no papel. Nenhum quadro é descartado nem reordenado:
+// coalesce é do despertar, não dos frames do timelapse. flushRecording()
+// (trocar de cena, fechar, exportar) drena a fila já, sem quiet/idle.
+type CaptureJob = { id: string | undefined; run: () => Promise<void>; done: () => void };
+const queue: CaptureJob[] = [];
+let running = false;
+let flushing = false;
+let flushWaiters: Array<() => void> = [];
+
+const gate = createDeferredWork(() => { void pump(); }, {
+  quietMs: 250,
+  maxWaitMs: 2000,
+  idleTimeoutMs: 500
+});
+
+async function pump(): Promise<void> {
+  if (running) return;
+  const job = queue[0];
+  if (!job) return;
+  running = true;
+  try {
+    await job.run();
+  } catch (error) {
+    console.error(error);
+    if (currentReel() === job.id) useHarmonyStore.setState({timelapseRecording:false});
+  } finally {
+    queue.shift();
+    job.done();
+    running = false;
+  }
+  if (queue.length) {
+    if (flushing) void pump();
+    // Próximo quadro na próxima fatia de idle; se um traço novo já
+    // reagendou o quiet, respeita esse adiamento.
+    else if (!gate.pending()) gate.schedule(0);
+  } else if (flushing) {
+    flushing = false;
+    const waiters = flushWaiters;
+    flushWaiters = [];
+    waiters.forEach(resolve => resolve());
+  }
+}
+
+export const flushRecording = async () => {
+  if (queue.length || running) {
+    flushing = true;
+    gate.cancel();
+    const drained = new Promise<void>(resolve => flushWaiters.push(resolve));
+    void pump();
+    await drained;
+  }
+  await flushCopies();
+};
 
 function captureState() {
   const {layers, currentFrame, canvasWidth, canvasHeight, projectName, timelapseRootDir, activeSceneId} = useHarmonyStore.getState();
@@ -40,7 +94,6 @@ function createRecorder() {
       snap: document.createElement('canvas')
     };
     window.clearTimeout(releaseTimer);
-    releaseTimer = window.setTimeout(release, 2000);
     renderFrameToCanvas(src, s.layers, s.currentFrame, s.canvasWidth, s.canvasHeight, '#ffffff', true, null, raster);
     const scale = Math.min(1, 960 / Math.max(s.canvasWidth,s.canvasHeight));
     const width = Math.max(1, Math.round(s.canvasWidth * scale));
@@ -91,28 +144,42 @@ function createRecorder() {
     }
   }
 
+  let ownJobs = 0;
+  let disposed = false;
+
   return {
     schedule() {
-      if(backlog>=90){
-        if(useHarmonyStore.getState().timelapseRecording){
+      if (queue.length + (running ? 1 : 0) >= 90) {
+        if (useHarmonyStore.getState().timelapseRecording) {
           useHarmonyStore.setState({timelapseRecording:false});
           window.alert('Gravação pausada. A fila de captura está cheia. Os quadros anteriores foram mantidos.');
         }
         return;
       }
-      backlog++;
-      const snapshot=captureState();
-      queued=queued.then(async()=>{
-        await new Promise<void>(resolve=>window.setTimeout(resolve,0));
-        await capture(snapshot);
-      }).catch(error=>{
-        console.error(error);
-        if(currentReel()===snapshot.id) useHarmonyStore.setState({timelapseRecording:false});
-      }).finally(()=>{backlog--});
+      const snapshot = captureState();
+      ownJobs++;
+      queue.push({
+        id: snapshot.id,
+        run: async () => {
+          try {
+            await capture(snapshot);
+          } finally {
+            window.clearTimeout(releaseTimer);
+            releaseTimer = window.setTimeout(release, 2000);
+          }
+        },
+        done: () => {
+          ownJobs--;
+          if (disposed && !ownJobs) release();
+        }
+      });
+      if (flushing) void pump();
+      else gate.schedule();
     },
     dispose() {
+      disposed = true;
       window.clearTimeout(releaseTimer);
-      void queued.then(release);
+      if (!ownJobs) release();
     }
   };
 }

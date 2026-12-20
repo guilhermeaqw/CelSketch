@@ -27,3 +27,19 @@ export function softwareVignette(canvas: HTMLCanvasElement, pp: PostProcessSetti
     ctx.restore();
   }
 }
+
+// Per-pixel pass clipped to the output rect, so a regional pen-up does
+// not repaint the full canvas for a vignette.
+export function softwareVignetteRegion(canvas: HTMLCanvasElement, pp: PostProcessSettings,
+  write?: { x: number; y: number; width: number; height: number }) {
+  const ctx = write ? canvas.getContext('2d') : null;
+  if (!write || !ctx) return softwareVignette(canvas, pp);
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.beginPath();
+  ctx.rect(write.x, write.y, write.width, write.height);
+  ctx.clip();
+  const done = softwareVignette(canvas, pp);
+  ctx.restore();
+  return done;
+}

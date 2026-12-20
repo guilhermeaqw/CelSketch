@@ -5,7 +5,7 @@ import React, { useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { Wand } from 'lucide-react';
 import { useHarmonyStore } from '../store/useHarmonyStore';
-import { ToolId } from '../types/harmony';
+import { type ToolId } from '../types/harmony';
 import { formatShortcutLabel, type ShortcutActionId } from '../utils/shortcuts';
 import { type ToolItem, TOOL_SHORTCUT_ACTION } from './toolGroups';
 

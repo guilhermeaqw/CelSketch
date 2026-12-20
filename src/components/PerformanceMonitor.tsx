@@ -1,4 +1,4 @@
-import { liveTiles } from '../tiles/paintStats';
+import { liveTiles, penUpStats } from '../tiles/paintStats';
 import { readBackdropTiles } from './canvas/tileBackdrop';
 import { useHarmonyStore } from '../store/useHarmonyStore';
 import { getPerfSnapshot, setPerfMonitorOpen, startPerfCollector, subscribePerf, type PerfSample as Sample } from './perfCollector';
@@ -139,10 +139,10 @@ function Monitor({ close }: { close:()=>void }) {
 function StrokeCounters() {
   const [,refresh]=useState(0);
   useEffect(()=>{
-    let previous=liveTiles.time;
+    let previous=liveTiles.time+penUpStats.time;
     const timer=setInterval(()=>{
-      if(previous===liveTiles.time)return;
-      previous=liveTiles.time;
+      if(previous===liveTiles.time+penUpStats.time)return;
+      previous=liveTiles.time+penUpStats.time;
       refresh(n=>n+1);
     },100);
     return ()=>clearInterval(timer);
@@ -155,5 +155,10 @@ function StrokeCounters() {
     Tiles únicos no traço: <b data-unique-tiles>{valid ? stats.unique : 0}</b><br/>
     Quadros do traço: <b data-stroke-frames>{valid ? stats.frames : 0}</b>
     {valid && <> · Inteiros: <b>{stats.full}</b></>}<br/>
+    Pen-up local: <b data-penup-local>{penUpStats.local}</b>
+    {' · quadro inteiro: '}<b data-penup-fallback>{penUpStats.fallback}</b><br/>
+    Adoção do buffer: <b data-adoption-taken>{penUpStats.adopted}</b>
+    {' · replay: '}<b data-adoption-replay>{penUpStats.replay}</b>
+    {penUpStats.lastReason && <> · último motivo: <b data-penup-reason>{penUpStats.lastReason}</b></>}<br/>
   </>;
 }

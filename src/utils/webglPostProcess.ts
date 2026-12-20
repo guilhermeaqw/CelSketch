@@ -1,4 +1,5 @@
-import { softwareVignette } from './softwareVignette';
+import { softwareVignetteRegion } from './softwareVignette';
+import { copyBackRegion } from './regionPreserve';
 import { isSoftwareRenderer } from './filterShaders';
 import { uploadSource } from './uploadSource';
 import { PostRegion, type PostUpdate } from '../tiles/postRegion';
@@ -173,7 +174,7 @@ class WebGLPostProcessor {
     const w = targetCanvas.width;
     const h = targetCanvas.height;
     if (w <= 0 || h <= 0) return false;
-    if (this.software && softwareVignette(targetCanvas, pp)) {
+    if (this.software && softwareVignetteRegion(targetCanvas, pp, update?.write)) {
       this.region.reset();
       return true;
     }
@@ -272,15 +273,11 @@ class WebGLPostProcessor {
       gl.uniform2f(this.uniform(this.progComposite!, 'uResolution'), w, h);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       if (gl.getError() !== gl.NO_ERROR || gl.isContextLost()) return false;
-      // Copy GPU result back onto the 2D targetCanvas in one hardware-accelerated blit
-      const ctx = targetCanvas.getContext('2d');
-      if (!ctx) return false;
-      ctx.save();
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.globalAlpha = 1;
-      ctx.globalCompositeOperation = 'copy';
-      ctx.drawImage(this.canvas, 0, 0);
-      ctx.restore();
+      // Regional pass copies only its output rect: inside the scissor
+      // it is the new result, in the ring the preserved framebuffer
+      // still holds the previous processed pixels.
+      if (!copyBackRegion(targetCanvas, this.canvas,
+        this.region.output && update?.write ? update.write : undefined)) return false;
       this.region.commit(update);
       return true;
     } finally { this.region.end(gl); }

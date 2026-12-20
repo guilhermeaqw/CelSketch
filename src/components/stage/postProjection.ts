@@ -84,7 +84,13 @@ export function paintWithPostProjection(paint:typeof paintStageScene, ...args:Pa
   }
   const result=paint(...args);
   const canvas=ref.current;
-  if (key && result.composed && canvas && usable(canvas)) {
+  // A regional adjustment pass leaves the surface exact only inside its
+  // output rect; never serve it later as a full projection.
+  if (result.partialSurface && canvas) {
+    entries.delete(canvas);
+    clean.delete(canvas);
+  }
+  if (key && result.composed && !result.partialSurface && canvas && usable(canvas)) {
     if (!observed.has(canvas)) {
       canvas.addEventListener('contextrestored',()=>entries.delete(canvas));
       observed.add(canvas);

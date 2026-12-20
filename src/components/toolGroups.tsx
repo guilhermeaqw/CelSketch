@@ -1,7 +1,7 @@
 import { shapeKeys } from './toolShortcutConflict';
 import React from 'react';
 import { Lasso, Pentagon, Hexagon, Star, ArrowUpRight, SquareDashed, CircleDashed, Paintbrush, Pencil, Eraser, PaintBucket, Minus, Square, Circle, Pipette, Hand, ZoomIn, Wand2, Waves, Type, Contrast, Sparkles } from 'lucide-react';
-import { ToolId } from '../types/harmony';
+import { type ToolId } from '../types/harmony';
 import { formatShortcutLabel, type ShortcutActionId } from '../utils/shortcuts';
 
 export interface ToolItem {

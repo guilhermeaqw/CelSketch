@@ -114,6 +114,7 @@ export interface Stroke {
   hsvFilters?: Array<{ h: number; s: number; v: number; colorize?: boolean }>;
   levelsFilters?: Array<{ blackPoint: number; gamma: number; whitePoint: number; brightness: number; contrast: number }>;
   alphaLock?: boolean;
+  dabErase?: boolean; // dab-engine eraser; absent = legacy replay (old projects)
 }
 
 export interface ColourSwatch {

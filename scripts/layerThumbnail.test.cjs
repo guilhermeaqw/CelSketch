@@ -1,15 +1,14 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { readFileSync } = require('node:fs');
-const { runInNewContext } = require('node:vm');
-const ts = require('typescript');
+const { harness } = require('./deferredHarness.cjs');
 
 function fixture() {
-  const observers = [], listeners = new Set(), frames = new Map();
-  let seq = 0, effect, canvas;
+  const h = harness();
+  const observers = [], listeners = new Set();
+  let effect, canvas;
   const state = {
     currentFrame: 1, canvasWidth: 120, canvasHeight: 72, infiniteCanvas: false,
-    layers: Array.from({length: 100}, (_, id) => ({id: String(id), frames: {1: [{id}]}}))
+    layers: Array.from({length: 100}, (_, id) => ({id: String(id), frames: {1: [{id, points: []}]}}))
   };
   class Observer {
     targets = new Set();
@@ -19,6 +18,7 @@ function fixture() {
     disconnect() { this.targets.clear(); }
     takeRecords() { return []; }
   }
+  h.sandbox.IntersectionObserver = Observer;
   const mocks = {
     react: {memo: fn => fn, useRef: () => ({current: canvas}), useEffect: fn => { effect = fn; }},
     'react/jsx-runtime': {jsx: (type, props) => typeof type === 'function' && type(props)},
@@ -26,20 +26,12 @@ function fixture() {
       getState: () => state,
       subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); }
     }},
+    '../store/historyBudget': {isDirectStrokeAppend: () => false},
     '../utils/frameIndex': {getEffectiveCelSourceFrame: () => 1},
     '../utils/layerHistoryCache': {thumbnailSource: () => undefined},
     '../utils/canvasRenderer': {renderStroke: (ctx, stroke) => ctx.drawn.push(stroke.id)}
   };
-  const source = readFileSync(require.resolve('../src/components/LayerThumbnail.tsx'), 'utf8');
-  const {outputText} = ts.transpileModule(source, {fileName:'LayerThumbnail.tsx', compilerOptions: {
-    target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX
-  }});
-  const exports = {};
-  runInNewContext(outputText, {
-    exports, require: name => mocks[name] || {}, IntersectionObserver: Observer, performance,
-    requestAnimationFrame(fn) { frames.set(++seq,fn); return seq; },
-    cancelAnimationFrame(id) { frames.delete(id); }
-  });
+  const exports = h.load('../src/components/LayerThumbnail.tsx', mocks);
   function mount(layer) {
     const ctx = {drawn: [], clearRect(){}, save(){}, restore(){}, translate(){}, scale(){},
       beginPath(){}, rect(){}, clip(){}};
@@ -47,33 +39,41 @@ function fixture() {
     exports.LayerThumbnail({layer});
     return {target:canvas, drawn:ctx.drawn, unmount:effect()};
   }
-  function flush() {
-    const callbacks = [...frames.values()];
-    frames.clear();
-    callbacks.forEach(fn => fn());
+  function edit(id, strokeId) {
+    const prev = {...state};
+    state.layers = state.layers.map(l => l.id === id ? {...l, frames:{1:[{id:strokeId, points:[]}]}} : l);
+    listeners.forEach(fn => fn(state, prev));
   }
-  return {observers, listeners, frames, state, mount, flush};
+  // Quiet (90ms) + idle; a primeira pintura pula o quiet mas não o idle.
+  function settle() {
+    h.advance(90);
+    h.idle();
+  }
+  return {h, observers, listeners, state, mount, edit, settle};
 }
 
 test('10K panels share one paint per frame, skip hidden rows and read latest edits', () => {
-  const { observers, frames, state, mount, flush } = fixture();
+  const {h, observers, state, mount, edit, settle} = fixture();
   state.canvasHeight = 10240;
   const rows = state.layers.slice(0, 4).map(mount);
   observers[0].notify(rows.map(row => ({target: row.target, isIntersecting: true})));
-  assert.equal(frames.size, 1);
-  flush();
+  assert.deepEqual(rows.map(row => row.drawn), [[], [], [], []], 'nothing paints synchronously');
+  settle();
+  assert.equal(h.frames.size, 1, 'one large paint queued per frame');
+  h.flushFrames();
   assert.deepEqual(rows.map(row => row.drawn), [[0], [], [], []]);
   observers[0].notify([{target: rows[1].target, isIntersecting: false}]);
-  state.layers = state.layers.map(l => l.id === '2' ? {...l, frames:{1:[{id:'new'}]}} : l);
-  flush();
+  edit('2', 'new');
+  settle();
+  h.flushFrames();
   assert.deepEqual(rows.map(row => row.drawn), [[0], [], ['new'], []]);
-  assert.equal(frames.size, 1);
+  assert.equal(h.frames.size, 1);
   rows.forEach(row => row.unmount());
-  assert.equal(frames.size, 0);
+  assert.equal(h.frames.size, 0);
 });
 
 test('folder expansion shares one observer and remounts only paint current visible cels', () => {
-  const {observers, listeners, frames, state, mount, flush} = fixture();
+  const {h, observers, listeners, state, mount, settle} = fixture();
   const rows = state.layers.map(mount);
   assert.equal(observers.length, 1);
   const [observer] = observers;
@@ -81,17 +81,14 @@ test('folder expansion shares one observer and remounts only paint current visib
   assert.equal(observer.targets.size, 100);
   observer.notify([entry(rows[0]), entry(rows[1]), entry(rows[2]), entry(rows[1],false)]);
   assert.equal(listeners.size, 2);
-  assert.equal(frames.size, 2);
   rows.slice(1).forEach(row => row.unmount());
   assert.equal(observer.targets.size, 1);
-  assert.equal(frames.size, 1);
-  state.layers = state.layers.map((l,i) => i===2 ? {...l,frames:{1:[{id:'edited'}]}} : l);
+  state.layers = state.layers.map((l,i) => i===2 ? {...l,frames:{1:[{id:'edited', points:[]}]}} : l);
   const reopened = state.layers.slice(1).map(mount);
   assert.equal(observers.length, 1);
   observer.notify([entry(rows[2]), entry(reopened[1]), entry(rows[0])]);
   assert.equal(listeners.size, 2);
-  assert.equal(frames.size, 2);
-  flush();
+  settle();
   assert.deepEqual(rows[0].drawn, [0]);
   assert.deepEqual(rows[2].drawn, []);
   assert.deepEqual(reopened[0].drawn, []);
@@ -100,5 +97,35 @@ test('folder expansion shares one observer and remounts only paint current visib
   reopened.forEach(row => row.unmount());
   assert.equal(observer.targets.size, 0);
   assert.equal(listeners.size, 0);
-  assert.equal(frames.size, 0);
+  assert.equal(h.timers.size + h.idles.size + h.frames.size, 0);
+});
+
+test('pen-up edits coalesce behind quiet+idle and never paint mid-stroke', () => {
+  const {h, observers, state, mount, edit, settle} = fixture();
+  const [row] = [mount(state.layers[0])];
+  observers[0].notify([{target: row.target, isIntersecting: true}]);
+  settle();
+  assert.deepEqual(row.drawn, [0]);
+
+  // Rajada de pen-ups: um único repaint, com o estado mais novo.
+  edit('0', 'a');
+  h.advance(50);
+  edit('0', 'b');
+  h.advance(50);
+  h.idle();
+  assert.deepEqual(row.drawn, [0], 'quiet restarted by the second edit');
+  h.advance(40);
+  h.idle();
+  assert.deepEqual(row.drawn, [0, 'b'], 'intermediate edit never painted');
+
+  // Caneta no papel: thumbnail espera, mesmo passado o teto.
+  h.sandbox.__celsketchDrawing = true;
+  edit('0', 'c');
+  h.advance(5000);
+  h.idle();
+  assert.deepEqual(row.drawn, [0, 'b']);
+  h.sandbox.__celsketchDrawing = false;
+  settle();
+  assert.deepEqual(row.drawn, [0, 'b', 'c']);
+  row.unmount();
 });

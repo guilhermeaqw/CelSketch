@@ -3,7 +3,7 @@ import { type CropHandle } from '../canvas/transformHelpers';
 import { useEffect, useState, useCallback } from 'react';
 import { useHarmonyStore } from '../../store/useHarmonyStore';
 import { hasAnyBlockingModal } from '../../store/storeHelpers';
-import { Point } from '../../types/harmony';
+import { type Point } from '../../types/harmony';
 type Inputs = {
   scene: Pick<
     ReturnType<typeof useStageScene>,

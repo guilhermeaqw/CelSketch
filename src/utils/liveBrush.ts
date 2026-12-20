@@ -13,7 +13,10 @@ export { canRenderLiveIncremental } from './dabEligibility';
  */
 export function liveIncrementalUsesScratch(stroke: Stroke): boolean {
   const p = stroke.preset || 'sai_pen';
-  return (p === 'csp_line' || p === 'sai_binary') && stroke.opacity < 0.99 && stroke.tool !== 'eraser';
+  // Erasers included: the committed dab render composites its scratch once
+  // at stroke.opacity with destination-out, so the live path must too
+  // instead of compounding destination-out per dab.
+  return (p === 'csp_line' || p === 'sai_binary') && stroke.opacity < 0.99;
 }
 
 /**
@@ -40,6 +43,8 @@ export function renderLiveStrokeIncremental(
     const tipColor = stroke.tool === 'eraser' ? '#000000' : stroke.color;
     ctx.globalCompositeOperation = isScratchAlphaOne
       ? 'source-over'
+      : stroke.tool === 'eraser'
+      ? 'destination-out'
       : stroke.alphaLock
       ? 'source-atop'
       : 'source-over';

@@ -10,10 +10,11 @@ import type { useStageRulers } from './useStageRulers';
 import { linear } from '../../utils/responseCurve';
 import React from 'react';
 import { useHarmonyStore } from '../../store/useHarmonyStore';
-import { Point, Stroke } from '../../types/harmony';
+import { type Point, type Stroke } from '../../types/harmony';
 import { getEffectiveFrameStrokes, isLayerEffectivelyVisible } from '../../utils/canvasRenderer';
 import { performOutsideClickSilhouetteFill } from '../../utils/smartFill';
 import { getCachedImage } from '../../utils/layerResolver';
+import { isDabPreset } from '../../utils/dabEligibility';
 type Inputs = {
   scene: ReturnType<typeof useStageScene>;
   blocking: Pick<ReturnType<typeof usePaintGuard>, 'paintBlock' | 'setBlockedHint'>;
@@ -228,6 +229,7 @@ export function createPaintPress({
         id: `st-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         tool: effectiveTool,
         preset: isEr ? eraserPreset : activeBrushPreset,
+        dabErase: isEr && isDabPreset(eraserPreset) ? true : undefined,
         smoothEdges: true,
         pressureMapping:
           (usePressure || (isEr ? eraserAlpha : brushAlpha).programs) &&

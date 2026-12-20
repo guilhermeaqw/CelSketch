@@ -19,7 +19,11 @@ export function commitDraftStroke(
   scene: StrokeScene,
   // Paint the final delta into the sealed live buffer before the store
   // commit, so pen-up adoption can take the buffer as the bitmap.
-  onFinalize?: (committed: Stroke) => void
+  onFinalize?: (committed: Stroke) => void,
+  // The exact symmetry copies about to be appended, so a sealed adoption
+  // offer can be extended to cover the whole batch (ids and points
+  // identity of the copies only exist here).
+  onCopies?: (committed: Stroke, copies: Stroke[]) => void
 ) {
   const {
     brushSmoothing, usePressure, pushRecentColor, symmetryMode, symmetrySettings,
@@ -48,6 +52,7 @@ export function commitDraftStroke(
   // One undo step for the entire gesture.
   const copies =
     symmetryMode === 'none' ? [] : symmetryCopies(committed, symmetrySettings, canvasWidth, canvasHeight);
+  if (copies.length) onCopies?.(committed, copies);
   if (copies.length) {
     addStrokesBatch([committed, ...copies], committed.tool === 'eraser');
   } else {

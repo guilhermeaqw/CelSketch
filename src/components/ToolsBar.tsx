@@ -6,7 +6,7 @@ import { ToolRail } from './ToolRail';
 import { DrawingGuides } from './DrawingGuides';
 import React, { useEffect, useRef, useState } from 'react';
 import { useHarmonyStore } from '../store/useHarmonyStore';
-import { ToolId } from '../types/harmony';
+import { type ToolId } from '../types/harmony';
 import { formatShortcutLabel, type ShortcutActionId } from '../utils/shortcuts';
 import { type ToolItem, TOOL_SHORTCUT_ACTION, SELECTION_TOOLS, FILL_TOOLS, SHAPE_TOOLS, MAGIC_WAND, DRAW_TOOLS, UTILITY_TOOLS } from './toolGroups';
 import { ToolGroupButton, MagicStrokeButton } from './ToolGroupButton';

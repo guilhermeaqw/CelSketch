@@ -34,7 +34,7 @@ export function stagePostUpdate(canvas:HTMLCanvasElement, input:Input, eligible:
   if(scene.infiniteCanvas || scene.cameraViewMode || scene.lightTable || scene.isPlaying ||
      scene.blurPreview || scene.levelsPreview || scene.hsvPreview || selection.selectionPolys?.length ||
      studyView.study || gesture.liquifySessionRef.current || transformState.transformActive ||
-     bucket.bucketMask || !localStack(scene.layers)) return;
+     bucket.bucketMask || !localStack(scene.layers, true)) return;
   const key=[scene.activeSceneId,scene.activeLayerId,scene.currentFrame,canvas.width,canvas.height,
     scene.postProcess,scene.transparentPaper,surfaces.imageTick,scene.isEcoMode,scene.graphics.scale];
   const update:PostUpdate={revision:{}};
@@ -55,6 +55,17 @@ const drafts = new WeakMap<HTMLCanvasElement, Preview>();
 
 // Only keep metadata. A shortened final stroke must also erase the old preview tip.
 export function finishDraftRegion(canvas: HTMLCanvasElement | null, input: Input,
+  draft: Stroke | null, eligible: boolean, clipped: boolean, seeded = false) {
+  const area = finishDraftRect(canvas, input, draft, eligible, clipped, seeded);
+  if (!area) return;
+  const path = new Path2D();
+  path.rect(area.x, area.y, area.width, area.height);
+  return path;
+}
+
+// Same pen-up dirty detection as finishDraftRegion, as a rectangle: the
+// union of the draft footprint and the committed stroke footprint.
+export function finishDraftRect(canvas: HTMLCanvasElement | null, input: Input,
   draft: Stroke | null, eligible: boolean, clipped: boolean, seeded = false) {
   if (!canvas) return;
   const prior = drafts.get(canvas);
@@ -89,7 +100,5 @@ export function finishDraftRegion(canvas: HTMLCanvasElement | null, input: Input
     // projection is already in document pixels, so only repaint the ink.
     if (!clipped) return;
   }
-  const path = new Path2D();
-  path.rect(area.x,area.y,area.width,area.height);
-  return path;
+  return area;
 }

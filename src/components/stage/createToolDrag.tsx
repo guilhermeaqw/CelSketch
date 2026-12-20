@@ -6,7 +6,7 @@ import type { createPaintDrag } from './createPaintDrag';
 import { dragPerspective, sameQuad, validQuad } from '../canvas/perspectiveTransform';
 import { cloneQuad } from '../canvas/transformHelpers';
 import React from 'react';
-import { Point } from '../../types/harmony';
+import { type Point } from '../../types/harmony';
 type Inputs = {
   gesture: Pick<ReturnType<typeof useStrokeSession>, 'draggingVpIndex' | 'setVanishingPoints'>;
   transformState: Pick<

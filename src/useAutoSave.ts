@@ -1,7 +1,13 @@
 import { useEffect, useRef } from 'react';
 import { useHarmonyStore } from './store/useHarmonyStore';
 import { matchesSave, saveProject, type SaveSnapshot } from './utils/projectSave';
+import { createDeferredWork } from './utils/deferredWork';
 
+// O tick do intervalo só marca que o autosave venceu. O salvamento em si é
+// trabalho adiado: espera quiet depois da última edição e uma fatia de
+// idle, nunca roda com a caneta no papel e coalesce ticks/edições num
+// único save do estado mais novo. Antes, tick durante o traço era
+// descartado e o próximo save só vinha um intervalo inteiro depois.
 export function useAutoSave() {
   const lastAutoSavedRef = useRef<SaveSnapshot | null>(null);
   const autoSaveEnabled = useHarmonyStore(s => s.autoSaveEnabled);
@@ -12,50 +18,70 @@ export function useAutoSave() {
     if (!autoSaveEnabled) return;
     const ms = Math.max(5, autoSaveIntervalSec) * 1000;
     let busy = false;
-    let pending: number | undefined;
     let disposed = false;
-    const runIdleSave = () => {
-      if (busy || pending !== undefined || !window.harmonyAPI) return;
-      const state = useHarmonyStore.getState();
-      if (state.showWelcome || !state.isDirty || state.isPlaying) return;
-      if ((window as Window & { __celsketchDrawing?: boolean }).__celsketchDrawing) return;
-      if (lastAutoSavedRef.current && matchesSave(lastAutoSavedRef.current, state)) return;
+    let dueScene: string | null = null;
 
-      const execute = async () => {
-        pending = undefined;
-        if (busy || disposed) return;
-        const fresh = useHarmonyStore.getState();
-        if (fresh.activeSceneId !== state.activeSceneId || !fresh.autoSaveEnabled || fresh.showWelcome || !fresh.isDirty || fresh.isPlaying || (window as Window & { __celsketchDrawing?: boolean }).__celsketchDrawing) return;
-        busy = true;
-        try {
-          const res = await saveProject('auto');
-          if (res.status === 'error') console.error('Auto-save error:', res.error);
-          if (res.status === 'auto') {
-            lastAutoSavedRef.current = res.snapshot;
-            const now = new Date();
-            const hh = String(now.getHours()).padStart(2, '0');
-            const mm = String(now.getMinutes()).padStart(2, '0');
-            const ss = String(now.getSeconds()).padStart(2, '0');
-            setLastAutoSaveTime(res.savedToProject ? `${hh}:${mm}:${ss} (Salvo)` : `${hh}:${mm}:${ss}`);
-          }
-        } catch (err) {
-          console.error('Auto-save error:', err);
-        } finally {
-          busy = false;
-        }
-      };
+    const deferred = createDeferredWork(() => { void attempt(); }, {
+      quietMs: 600,
+      maxWaitMs: 10000,
+      idleTimeoutMs: 2000
+    });
 
-      if (typeof window.requestIdleCallback === 'function') {
-        pending = window.requestIdleCallback(execute, { timeout: 2000 });
-      } else {
-        execute();
+    async function attempt() {
+      if (disposed || !window.harmonyAPI) return;
+      if (busy) {
+        deferred.schedule(1000);
+        return;
       }
+      const state = useHarmonyStore.getState();
+      // Cena trocou desde o tick: o próximo tick cuida da cena nova, como
+      // antes. Reproduzindo/welcome/sem edição: nada a salvar agora.
+      if (state.activeSceneId !== dueScene || state.showWelcome || !state.isDirty) return;
+      if (state.isPlaying) {
+        deferred.schedule(5000);
+        return;
+      }
+      if (lastAutoSavedRef.current && matchesSave(lastAutoSavedRef.current, state)) return;
+      busy = true;
+      try {
+        const res = await saveProject('auto');
+        if (res.status === 'error') console.error('Auto-save error:', res.error);
+        if (res.status === 'auto') {
+          lastAutoSavedRef.current = res.snapshot;
+          const now = new Date();
+          const hh = String(now.getHours()).padStart(2, '0');
+          const mm = String(now.getMinutes()).padStart(2, '0');
+          const ss = String(now.getSeconds()).padStart(2, '0');
+          setLastAutoSaveTime(res.savedToProject ? `${hh}:${mm}:${ss} (Salvo)` : `${hh}:${mm}:${ss}`);
+        }
+      } catch (err) {
+        console.error('Auto-save error:', err);
+      } finally {
+        busy = false;
+      }
+    }
+
+    const tick = () => {
+      if (!window.harmonyAPI || deferred.pending()) return;
+      const state = useHarmonyStore.getState();
+      if (state.showWelcome || !state.isDirty) return;
+      if (lastAutoSavedRef.current && matchesSave(lastAutoSavedRef.current, state)) return;
+      dueScene = state.activeSceneId;
+      deferred.schedule();
     };
 
-    const id = window.setInterval(runIdleSave, ms);
+    // Edição com save pendente empurra o quiet: o save sai no silêncio
+    // depois do último traço, não colado num pen-up qualquer. O teto do
+    // agendador garante que rajada longa não adia para sempre.
+    const unsubscribe = useHarmonyStore.subscribe((next, prev) => {
+      if (deferred.pending() && next.layers !== prev.layers) deferred.schedule();
+    });
+
+    const id = window.setInterval(tick, ms);
     return () => {
       disposed = true;
-      if (pending !== undefined) window.cancelIdleCallback?.(pending);
+      unsubscribe();
+      deferred.cancel();
       window.clearInterval(id);
     };
   }, [autoSaveEnabled, autoSaveIntervalSec, setLastAutoSaveTime]);

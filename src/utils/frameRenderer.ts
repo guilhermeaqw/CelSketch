@@ -1,7 +1,7 @@
 import { rasterPreviewLayer } from './rasterPreviewLayer';
 import { applyAdjustment, applyScaledPost, beginAdjustmentStack, compositionOrder } from './adjustmentStack';
 import { applyTonalCurve } from './tonalCurve';
-import { DrawingLayer, PostProcessSettings, Stroke } from '../types/harmony';
+import { type DrawingLayer, type PostProcessSettings, type Stroke } from '../types/harmony';
 import { getEffectiveFrameStrokes, getInterpolatedLayerTransform, getLayerEffectiveOpacity, isLayerEffectivelyVisible } from './layerResolver';
 import { applyCameraTransformToCtx, getActiveCameraLayer, getInterpolatedCamera } from './cameraUtils';
 import { orderedPaper, onWhite } from './orderedPaper';

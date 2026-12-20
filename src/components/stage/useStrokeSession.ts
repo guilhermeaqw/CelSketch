@@ -1,7 +1,7 @@
 import { type PointerOwner } from './pointerOwner';
 import { type LiquifySession } from '../../utils/liquifyUtils';
 import { useCallback, useRef, useLayoutEffect, useState } from 'react';
-import { Point, Stroke } from '../../types/harmony';
+import { type Point, type Stroke } from '../../types/harmony';
 
 export function useStrokeSession() {
   const [isDrawing, setDrawingState] = useState(false);

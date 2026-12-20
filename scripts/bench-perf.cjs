@@ -18,14 +18,15 @@ const bundle = require('esbuild').buildSync({
       "import { TileRuns } from '../src/tiles/tileRuns.ts';",
       "import { StageTiles } from '../src/tiles/stageTiles.ts';",
       "import { appendSamples } from '../src/components/canvas/pointerInput.ts';",
-      'export { TileRuns, StageTiles, appendSamples };'
+      "import { penUpStats, notePenUpFallback, noteAdoptionReplay } from '../src/tiles/paintStats.ts';",
+      'export { TileRuns, StageTiles, appendSamples, penUpStats, notePenUpFallback, noteAdoptionReplay };'
     ].join('\n')
   },
   bundle: true, write: false, format: 'cjs', platform: 'node'
 }).outputFiles[0].text;
 const loaded = { exports: {} };
 new Function('module', 'exports', bundle)(loaded, loaded.exports);
-const { TileRuns, StageTiles, appendSamples } = loaded.exports;
+const { TileRuns, StageTiles, appendSamples, penUpStats, notePenUpFallback, noteAdoptionReplay } = loaded.exports;
 
 const CANVAS = { width: 1920, height: 1080 };
 const matrix = zoom => ({ a: zoom, d: zoom, e: 0, f: 0, b: 0, c: 0 });
@@ -204,11 +205,57 @@ function benchLongRibbonSegment() {
     totalFrames: frames.length, buckets: bucketize(frames) };
 }
 
+// Pen-up outcome: local clip vs full recompose, with the refusal reason
+// the instrumentation records in the activity log / F9 monitor.
+function benchPenUp() {
+  const scenario = viewAfter => {
+    const tiles = new StageTiles();
+    const view = matrix(0.55);
+    const stroke = {
+      tool: 'brush', preset: 'sai_pen', size: 12, opacity: 1,
+      smoothEdges: true, smoothing: 25, color: '#000000',
+      points: [
+        { x: 100, y: 100, pressure: 0.5 }, { x: 140, y: 120, pressure: 0.5 },
+        { x: 180, y: 110, pressure: 0.5 }
+      ]
+    };
+    const mkCtx = () => {
+      let area = null;
+      return {
+        ctx: { canvas: CANVAS, resetTransform() {},
+          clip(path) { area = path.rects.reduce((sum, r) => sum + r.w * r.h, 0); } },
+        area: () => area
+      };
+    };
+    const live = mkCtx();
+    const finish = tiles.begin(live.ctx, stroke, null, 'bench', view);
+    if (finish) finish(view);
+    const up = mkCtx();
+    const done = tiles.beginPenUp(up.ctx, viewAfter);
+    if (!done) notePenUpFallback(tiles.penUpRefusal || 'sem-clip');
+    return { local: !!done, refusal: tiles.penUpRefusal || null,
+      repaintPct: up.area() == null ? 100
+        : round(100 * up.area() / (CANVAS.width * CANVAS.height), 2) };
+  };
+  const noStroke = new StageTiles();
+  const refused = noStroke.beginPenUp(
+    { canvas: CANVAS, resetTransform() {}, clip() {} }, 'bench');
+  if (!refused) notePenUpFallback(noStroke.penUpRefusal || 'sem-clip');
+  noteAdoptionReplay('sem-oferta');
+  return {
+    sameView: scenario('bench'),
+    viewChanged: scenario('other'),
+    noStroke: { local: !!refused, refusal: noStroke.penUpRefusal || null },
+    stats: { ...penUpStats }
+  };
+}
+
 const report = {
   canvas: CANVAS, node: process.version,
   repaint: benchRepaint(),
   appendSamples: benchAppendSamples(),
-  longStroke: [benchLongStroke(false), benchLongStroke(true), benchLongRibbonSegment()]
+  longStroke: [benchLongStroke(false), benchLongStroke(true), benchLongRibbonSegment()],
+  penUp: benchPenUp()
 };
 
 if (!process.argv.includes('--json')) {
@@ -223,6 +270,8 @@ if (!process.argv.includes('--json')) {
       '(appendSamples + include + clip per frame)');
     console.table(stroke.buckets);
   }
+  console.log('\nPen-up (local clip vs full recompose + refusal reason):');
+  console.table(report.penUp);
   console.log('\nJSON:');
 }
 console.log(JSON.stringify(report, null, 2));

@@ -1,7 +1,13 @@
 import type { PostProcessSettings } from '../types/harmony';
 import type { Rect } from './grid';
 
-export type PostUpdate = { previous?: object; revision: object; dirty?: Rect };
+// dirty: changed source pixels (GPU upload + scissor bounds expand it by
+// the sampling halo). write: exact output rectangle for the CPU regional
+// pass, whose source must be valid one halo beyond it. cpuOnly skips the
+// GPU pass, whose preserved framebuffer belongs to a different surface.
+export type PostUpdate = {
+  previous?: object; revision: object; dirty?: Rect; write?: Rect; cpuOnly?: boolean;
+};
 
 // The preserved default framebuffer belongs to exactly one successful GPU pass.
 // Intermediate bloom buffers are scratch. Refresh the entire sampling halo
@@ -13,6 +19,11 @@ export class PostRegion {
 
   reset() {
     this.revision = this.bounds = this.work = undefined;
+  }
+
+  // Scissored output rectangle of the current pass, if regional.
+  get output(): Rect | undefined {
+    return this.bounds;
   }
 
   begin(gl: WebGL2RenderingContext, w:number, h:number, pp: PostProcessSettings, update?:PostUpdate) {

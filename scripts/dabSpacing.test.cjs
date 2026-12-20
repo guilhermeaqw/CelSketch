@@ -9,7 +9,8 @@ const hook = registerHooks({
 });
 const {
   DAB_SPACING_FACTOR, baseDabSpacing, compensateDabAlpha, dabSpacingFactor,
-  dabSpacingFor, quantizePressure, createLiveDabState, stepDabsIncremental
+  dabSpacingFor, quantizePressure, createLiveDabState, stepDabsIncremental,
+  STROKE_DAB_BUDGET, dabBudgetSpacingMultiplier
 } = require('../src/utils/dabSpacing.ts');
 hook.deregister();
 
@@ -85,4 +86,73 @@ test('pressure quantization is monotonic with at most 1/128 error', () => {
   assert.equal(quantizePressure(0), 0);
   assert.equal(quantizePressure(1), 1);
   assert.equal(quantizePressure(2), 1);
+});
+
+function zigzag(segments, width = 4000) {
+  const pts = [{ x: 0, y: 0, pressure: 1 }];
+  for (let i = 1; i <= segments; i++) pts.push({ x: i % 2 ? width : 0, y: i, pressure: 1 });
+  return pts;
+}
+
+test('dab budget multiplier: 1 under budget, doubles per budget tier', () => {
+  assert.equal(dabBudgetSpacingMultiplier(0), 1);
+  assert.equal(dabBudgetSpacingMultiplier(STROKE_DAB_BUDGET - 1), 1);
+  assert.equal(dabBudgetSpacingMultiplier(STROKE_DAB_BUDGET), 2);
+  assert.equal(dabBudgetSpacingMultiplier(STROKE_DAB_BUDGET * 2 - 1), 2);
+  assert.equal(dabBudgetSpacingMultiplier(STROKE_DAB_BUDGET * 2), 4);
+  assert.equal(dabBudgetSpacingMultiplier(STROKE_DAB_BUDGET * 100), 2 ** 20);
+  assert.equal(dabBudgetSpacingMultiplier(NaN), 1);
+});
+
+test('normal strokes are untouched by the dab budget', () => {
+  assert.equal(countDabs(1), 1001);
+  assert.equal(countDabs(2.5), 401);
+});
+
+test('monster stroke total dabs grow logarithmically, not with length', () => {
+  // 500 segments x 4000px at spacing 1 would be ~2M dabs without a budget.
+  let count = 0;
+  let last = null;
+  stepDabsIncremental(zigzag(500), 1, createLiveDabState(), dab => { count++; last = dab; }, true);
+  assert.ok(count > STROKE_DAB_BUDGET, `still paints past the budget: ${count}`);
+  assert.ok(count < 600000, `bounded well under the naive 2M: ${count}`);
+  // Endpoint coverage is preserved on finalize (within the carry threshold).
+  assert.ok(Math.hypot(last.x - 0, last.y - 500) < 1, `last dab at ${last.x},${last.y}`);
+});
+
+test('chunked live feeding and one-shot replay emit the identical dab sequence', () => {
+  const pts = zigzag(60); // 240k px: crosses the budget mid-stroke
+  const checksum = feed => {
+    let hash = 0;
+    let count = 0;
+    feed(dab => {
+      count++;
+      hash = (Math.imul(hash, 31) + Math.round(dab.x * 1024) + Math.round(dab.y * 1024) * 7 + dab.index) | 0;
+    });
+    return { hash, count };
+  };
+  const oneShot = checksum(emit =>
+    stepDabsIncremental(pts, 1, createLiveDabState(), emit, true));
+  const chunked = checksum(emit => {
+    const state = createLiveDabState();
+    for (let end = 5; end < pts.length; end += 5) {
+      stepDabsIncremental(pts.slice(0, end), 1, state, emit);
+    }
+    stepDabsIncremental(pts, 1, state, emit, true);
+  });
+  assert.ok(oneShot.count > STROKE_DAB_BUDGET);
+  assert.deepEqual(chunked, oneShot);
+});
+
+test('extreme jumps past the budget shrink the per-segment cap too', () => {
+  const state = createLiveDabState();
+  state.started = true;
+  state.dabIndex = STROKE_DAB_BUDGET * 10; // multiplier 1024
+  const emitted = [];
+  stepDabsIncremental(
+    [{ x: 0, y: 0, pressure: 1 }, { x: 1e9, y: 0, pressure: 1 }],
+    1, state, dab => emitted.push(dab)
+  );
+  assert.ok(emitted.length <= Math.ceil(18000 / 1024), `got ${emitted.length}`);
+  assert.equal(emitted[emitted.length - 1].x, 1e9);
 });

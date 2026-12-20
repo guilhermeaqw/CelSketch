@@ -13,7 +13,7 @@ import {
   type TransformHandle
 } from '../canvas/transformHelpers';
 import { useEffect, useState, useCallback } from 'react';
-import { Point, Stroke } from '../../types/harmony';
+import { type Point, type Stroke } from '../../types/harmony';
 import { collectTransformLayers, applyTransformLayers, type TransformLayers } from './transformLayers';
 type Inputs = { surfaces: ReturnType<typeof useStageSurfaces>; selection: ReturnType<typeof useStageSelection>; scene: ReturnType<typeof useStageScene> };
 

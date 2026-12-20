@@ -124,7 +124,7 @@ export function useStageLifecycle({ surfaces, feedback, gesture, selection, rule
     setTextDraft(null);
     setViewportTick((t) => t + 1);
     // Troca de cena: superfícies da cena anterior saíram; se o total global
-    // ainda passa do teto (outras abas/caches), despeja agora.
+    // ainda passa do teto (outras abas/caches), pede o despejo em idle.
     requestMemoryEnforce();
   }, [activeSceneId, releaseBuffers]);
 

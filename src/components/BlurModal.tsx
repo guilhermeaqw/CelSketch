@@ -9,11 +9,11 @@ import { useFilterTarget } from './useFilterTarget';
 import { useFilterPanelDrag } from './useFilterPanelDrag';
 import {
   applyBlurToCanvas,
-  BlurMode,
+  type BlurMode,
   DEFAULT_BLUR_SETTINGS,
   isNoopBlur,
-  MotionDirection,
-  RadialStyle
+  type MotionDirection,
+  type RadialStyle
 } from '../utils/blurUtils';
 
 export const BlurModal: React.FC = () => {

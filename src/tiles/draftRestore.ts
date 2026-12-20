@@ -157,11 +157,13 @@ export function segmentDraft(
   const {width, height} = canvas;
   const last = generation.get(canvas);
   // Smudge/blur reads the buffer it paints and modulated stamps offset
-  // dabs beyond the pad; ribbon presets keep their cumulative path.
+  // dabs beyond the pad. Ribbon presets normally take the append painter;
+  // when it refuses (smoothEdges off, selection clip, huge canvas) they
+  // land here, and segment restore still beats a full-stroke redraw:
+  // the curve only changes near the tail, inside the pad.
   const preset = stroke.preset;
   if (!last || last.viewKey || last.tick !== tick || last.width !== width || last.height !== height ||
-      !preset || preset === 'sai_pen' || preset === 'sai_inkpen' ||
-      preset === 'node_sumi' || preset === 'node_kuro' ||
+      !preset ||
       preset === 'blur_smudge' || preset.startsWith('smudge:') ||
       (preset === 'blur_soft' && stroke.tool !== 'eraser') ||
       stroke.mirroredStampWidth || stroke.extraPolys?.length ||

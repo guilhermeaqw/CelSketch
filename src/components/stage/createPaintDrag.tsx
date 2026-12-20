@@ -137,9 +137,15 @@ export function createPaintDrag({ selection, scene, gesture, surfaces, ruler, in
       const polygon = freeLasso.current;
       if (polygon) {
         const samples = e.nativeEvent.getCoalescedEvents?.();
+        // Distance gate like enclose-fill: a 200Hz pen held still must not
+        // grow the polygon (and its O(n) overlay redraw) without bound.
+        const push = (p: { x: number; y: number }) => {
+          const last = polygon[polygon.length - 1];
+          if (!last || Math.hypot(p.x - last.x, p.y - last.y) >= 3) polygon.push(p);
+        };
         if (samples?.length) {
-          for (const sample of samples) polygon.push(screenToCanvas(sample.clientX, sample.clientY));
-        } else polygon.push(pt);
+          for (const sample of samples) push(screenToCanvas(sample.clientX, sample.clientY));
+        } else push(pt);
         scheduleLivePaint();
       }
       return;

@@ -7,7 +7,7 @@ import type { useStageSurfaces } from './useStageSurfaces';
 import type { createPaintPress } from './createPaintPress';
 import { applyLiquifyStrokeSegment, createLiquifySession } from '../../utils/liquifyUtils';
 import React from 'react';
-import { Point } from '../../types/harmony';
+import { type Point } from '../../types/harmony';
 import { getEffectiveFrameStrokes } from '../../utils/canvasRenderer';
 import { performMagicWandPolygon } from '../../utils/floodFill';
 import { isPointInSelection } from '../../utils/selectionUtils';

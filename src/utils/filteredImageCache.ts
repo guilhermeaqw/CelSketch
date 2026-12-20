@@ -1,6 +1,6 @@
 import type { DrawingLayer } from '../types/harmony';
-import { applyHslToCanvas, HsvAdjustment } from './hsvUtils';
-import { applyLevelsToCanvas, LevelsAdjustment } from './levelsUtils';
+import { applyHslToCanvas, type HsvAdjustment } from './hsvUtils';
+import { applyLevelsToCanvas, type LevelsAdjustment } from './levelsUtils';
 // Namespace + optional calls: harnesses de teste carregam este cache isolado,
 // sem o governador; no app ele sempre existe e impõe a fatia do perfil.
 import * as gov from './memoryGovernor';
@@ -136,12 +136,13 @@ export function getFilteredImage(
   const bytes = out.width * out.height * 4;
   const maxBytes = capBytes();
   if (!bytes || bytes > maxBytes) return out;
-  while (entries.size >= 64 || usedBytes + bytes > maxBytes) {
+  while (entries.size > 0 && (entries.size >= 64 || usedBytes + bytes > maxBytes)) {
     release(entries.keys().next().value!);
   }
   entries.set(key, { id, canvas: out, bytes });
   usedBytes += bytes;
-  gov?.enforceMemoryBudget?.();
+  // Despejo global só em idle: getFilteredImage roda no caminho de pintura.
+  gov?.requestMemoryEnforce?.();
   checkVariants(id, img);
   return out;
 }

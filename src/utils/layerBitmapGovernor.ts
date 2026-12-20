@@ -77,7 +77,7 @@ export function trimComposedBases(cache: LayerBitmapCache, fromTick: number, thr
 const grownSizes = new WeakMap<LayerBitmapCache, number>();
 
 // A new layer bitmap (or checkpoint) grew the retained set: ask for the
-// global eviction after the paint, never in the middle of it.
+// global eviction at idle, never in the middle of painting or at pen-up.
 export function noteCacheGrowth(cache: LayerBitmapCache) {
   if (cache.size > (grownSizes.get(cache) ?? 0)) requestMemoryEnforce();
   grownSizes.set(cache, cache.size);

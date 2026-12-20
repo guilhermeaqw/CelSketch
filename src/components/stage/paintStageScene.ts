@@ -1,7 +1,8 @@
 import { viewportPreview } from './viewportPreview';
 import { hasPostLayer } from './postProjection';
 import { hasNeighborInk } from './onionFrames';
-import { stagePostUpdate, finishDraftRegion } from './stagePostUpdate';
+import { applyRegionalPost, beginGlobalRegional, beginStackRegional, blitRegional, clipRegional, type PenUpRegional } from './penUpRegional';
+import type { PostUpdate } from '../../tiles/postRegion';
 import { invalidateDraft } from '../../tiles/draftRestore';
 import { bandAssetsReady } from '../../utils/layerResolver';
 import type { SceneInputs } from './sceneInputs';
@@ -9,13 +10,12 @@ import { createLayerPainter } from './createLayerPainter';
 import { createBandPainter } from './createBandPainter';
 import { applyScaledPost, beginAdjustmentStack } from '../../utils/adjustmentStack';
 import { bitmapAccessTick, trimComposedBases } from '../../utils/layerHistoryCache';
-import { playbackCacheLayout } from '../../utils/bitmapBudget';
 import type { Stroke, DrawingLayer } from '../../types/harmony';
 import { applyPostProcessToCanvas, hasActivePostProcess } from '../../utils/postProcessUtils';
 import { applyCameraTransformToCtx, getInterpolatedCamera } from '../../utils/cameraUtils';
 import { canClipPost, stageFeatures } from './stageFeatures';
 import { createLayerBitmapLookup } from './layerBitmapLookup';
-import { playbackStageHit } from './playbackStage';
+import { capturePlaybackFrame, playbackStageHit } from './playbackStage';
 // Paint the artwork only. The caller owns paper, overlays and presentation.
 export function paintStageScene(
   inputs: SceneInputs,
@@ -31,6 +31,7 @@ export function paintStageScene(
   const worldWidth = scene.canvasWidth,
     worldHeight = scene.canvasHeight;
   const { camera: activeCamLayer, adjustments } = stageFeatures(scene.layers);
+  let partialSurface = false; // regional adjustment: surface exact only inside out
   const activeCamState = activeCamLayer ? getInterpolatedCamera(activeCamLayer, scene.currentFrame) : null;
   const isThroughCamera = Boolean(scene.cameraViewMode && activeCamLayer && activeCamState);
   const worldTransform = ctx.getTransform();
@@ -95,11 +96,10 @@ export function paintStageScene(
   } else if (lctx) {
     let stageCtx: CanvasRenderingContext2D = ctx;
     const useOffscreenStage = useLivePostProcess || canUsePlaybackCache;
+    let regional: PenUpRegional | undefined, postUpdate: PostUpdate | undefined;
+    let restoreRing: (() => void) | undefined;
     if (useOffscreenStage) {
-      if (!surfaces.postProcessCanvasRef.current) {
-        surfaces.postProcessCanvasRef.current = document.createElement('canvas');
-      }
-      const ppCanvas = surfaces.postProcessCanvasRef.current;
+      const ppCanvas = surfaces.postProcessCanvasRef.current ??= document.createElement('canvas');
       if (ppCanvas.width !== canvasWidth || ppCanvas.height !== canvasHeight) {
         ppCanvas.width = canvasWidth;
         ppCanvas.height = canvasHeight;
@@ -107,9 +107,14 @@ export function paintStageScene(
       const ppCtx = ppCanvas.getContext('2d');
       if (ppCtx) {
         ppCtx.setTransform(1, 0, 0, 1, 0, 0);
-        ppCtx.clearRect(0, 0, canvasWidth, canvasHeight);
+        if (useLivePostProcess && !reduced) {
+          ({ regional, postUpdate, restoreRing } = beginGlobalRegional(ppCanvas, inputs,
+            !snapshot && !hasOnion, !snapshot && !hasOnion && !viewport && !isThroughCamera, canvasWidth, canvasHeight));
+        }
+        const clear = regional?.rects.work ?? { x: 0, y: 0, width: canvasWidth, height: canvasHeight };
+        ppCtx.clearRect(clear.x, clear.y, clear.width, clear.height);
         ppCtx.fillStyle = '#ffffff';
-        if (!scene.transparentPaper) ppCtx.fillRect(0, 0, canvasWidth, canvasHeight);
+        if (!scene.transparentPaper) ppCtx.fillRect(clear.x, clear.y, clear.width, clear.height);
         stageCtx = ppCtx;
       }
     }
@@ -137,20 +142,25 @@ export function paintStageScene(
       stageCtx.restore();
     }
     const destination = stageCtx;
-    const inkRegion = finishDraftRegion(surfaces.postProcessCanvasRef.current, inputs, draftStroke,
-      adjustments && !snapshot && !hasOnion && !globalPost && !viewport && !useOffscreenStage &&
-      hasPostLayer(scene.layers) && canClipPost(scene.layers), !!adjustmentClip, seeded);
-    const region = inkRegion ?? (draftStroke && !useOffscreenStage && !viewport ? adjustmentClip : undefined);
+    const stack = beginStackRegional(inputs, {
+      regional, draftStroke, adjustments, snapshot, hasOnion, globalPost,
+      viewport, useOffscreenStage, dirtyRect, adjustmentClip, seeded,
+      width: canvasWidth, height: canvasHeight
+    });
+    regional = stack.regional;
+    partialSurface = stack.partialSurface;
+    const { inkRegion, region } = stack;
     if (adjustments) {
       const owned = !useOffscreenStage && !viewport && !scene.cameraViewMode &&
         !hasActivePostProcess(scene.postProcess) && hasPostLayer(scene.layers);
       stageCtx = beginAdjustmentStack(destination, scene.layers, canvasWidth, canvasHeight,
-        owned ? surfaces.postProcessCanvasRef : undefined, !!region);
+        owned ? surfaces.postProcessCanvasRef : undefined, !!region || !!regional);
     }
     const clippedStack = stageCtx !== destination && region;
-    if (clippedStack) stageCtx.save();
+    if (clippedStack || regional) stageCtx.save();
     try {
-      if (clippedStack) {
+      if (regional) clipRegional(stageCtx, regional, stageCtx !== destination);
+      else if (clippedStack) {
         stageCtx.clip(clippedStack);
         stageCtx.clearRect(0,0,canvasWidth,canvasHeight);
       }
@@ -173,7 +183,8 @@ export function paintStageScene(
       const deferPost = !!(draftStroke || transformState.activeTransformHandle) &&
         !(draftStroke && adjustments && canClipPost(scene.layers));
       const paintRange = createBandPainter(
-        { scene, surfaces, deferPost },
+        { scene, surfaces, deferPost,
+          postRegion: regional ? { dirty: regional.rects.dirty, halo: regional.rects.halo, suffixHalo: regional.suffixHalo } : undefined },
         {
           ordered,
           canvasWidth,
@@ -193,11 +204,24 @@ export function paintStageScene(
       const targets = transformState.transformOrigStrokes?.items;
       const repaintAll = transformState.transformActive && (transformState.transformCuts ||
         (targets && (targets.size > 1 || !targets.has(scene.activeLayerId))));
-      // Mask/clip scratch work only inside the changed segment; never for
-      // band-cache paints or viewport/reduced previews (screen coords).
-      const segmentRegion = draftStroke && !viewport && !reduced && !snapshot &&
+      // Mask/clip/blend scratch work only inside the changed region; never
+      // for band-cache paints or viewport/reduced previews (screen
+      // coords). dirtyRect only arrives with a screen clip: the live
+      // segment while drawing, or the whole draft footprint on pen-up,
+      // where the framebuffer is already correct outside it. Requiring a
+      // draft here discarded the pen-up region and sent every mask, clip
+      // group and blend scratch through a full-canvas pass on release.
+      // Pen-up into a retained surface without the regional pass:
+      // scratch must cover the full canvas or the surface misses
+      // masked/clipped content outside dirtyRect on later reuse. The
+      // per-pixel inkRegion stack is exempt (partialSurface, no reuse).
+      const retainedSurface = !draftStroke && !!dirtyRect && !regional && !inkRegion &&
+        (useOffscreenStage || adjustments);
+      const segmentRegion = regional ? regional.rects.work
+        : retainedSurface ? undefined
+        : !viewport && !reduced && !snapshot &&
         !scene.isPlaying && !transformState.transformActive ? dirtyRect : undefined;
-      if (repaintAll || snapshot || scene.isPlaying || (!nativePost && (destination !== ctx || useOffscreenStage))) {
+      if (regional || repaintAll || snapshot || scene.isPlaying || (!nativePost && (destination !== ctx || useOffscreenStage))) {
         paintRange(stageCtx, 0, ordered.length, segmentRegion);
       } else {
         const nativeBands = !viewport && !isThroughCamera && stageCtx === destination && ordered.length >= 3;
@@ -241,9 +265,12 @@ export function paintStageScene(
         );
       }
     } finally {
-      if (clippedStack) stageCtx.restore();
+      if (clippedStack || regional) stageCtx.restore();
     }
-    if (stageCtx !== destination) destination.drawImage(stageCtx.canvas, 0, 0);
+    if (stageCtx !== destination) {
+      if (regional) blitRegional(destination, stageCtx.canvas, regional, canvasWidth, canvasHeight);
+      else destination.drawImage(stageCtx.canvas, 0, 0);
+    }
     stageCtx = destination;
     stageCtx.restore();
     if (useOffscreenStage && surfaces.postProcessCanvasRef.current) {
@@ -251,7 +278,7 @@ export function paintStageScene(
         const target = surfaces.postProcessCanvasRef.current;
         // Reduced preview: post at screen resolution, parameters scaled.
         if (reduced) applyScaledPost(target, scene.postProcess, Math.hypot(worldTransform.a, worldTransform.b));
-        else applyPostProcessToCanvas(target, scene.postProcess, stagePostUpdate(target,inputs,!snapshot && !hasOnion));
+        else applyRegionalPost(target, scene.postProcess, regional, postUpdate, restoreRing, scene.layers, canvasWidth, canvasHeight);
       }
       ctx.save();
       ctx.beginPath();
@@ -259,24 +286,13 @@ export function paintStageScene(
       ctx.clip();
       ctx.drawImage(surfaces.postProcessCanvasRef.current, 0, 0);
       ctx.restore();
-  
       if (canUsePlaybackCache) {
-        const { cw, ch, maxPlaybackFrames } = playbackCacheLayout(
-          canvasWidth,
-          canvasHeight,
-          !scene.graphics.playbackCache
-        );
-        surfaces.playback.capture(
-          scene.currentFrame,
-          surfaces.postProcessCanvasRef.current,
-          cw,
-          ch,
-          maxPlaybackFrames
-        );
+        capturePlaybackFrame(surfaces.playback, scene.currentFrame,
+          surfaces.postProcessCanvasRef.current, canvasWidth, canvasHeight, !scene.graphics.playbackCache);
       }
     }
   }
   const composed = !!lctx && !lctx.isContextLost?.();
   if (viewport) ctx.setTransform(worldTransform);
-  return { composed, isThroughCamera, activeCamState, activeCamLayer };
+  return { composed, isThroughCamera, activeCamState, activeCamLayer, partialSurface };
 }

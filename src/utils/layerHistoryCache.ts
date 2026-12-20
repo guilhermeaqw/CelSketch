@@ -4,6 +4,7 @@ import type { Stroke } from '../types/harmony';
 import { strokeBounds } from '../tiles/eligibility.ts';
 import { clearLiveAdoption, pendingLiveAdoption, watchAdoptedCanvas } from './liveAdoption.ts';
 import { nextBitmapAccessTick, noteCacheGrowth } from './layerBitmapGovernor.ts';
+import { noteAdoptionTaken, noteAdoptionReplay, noteAdoptionReplayOnce } from '../tiles/paintStats.ts';
 export { clearLiveAdoption, offerLiveAdoption, pendingLiveAdoption, type LiveAdoption } from './liveAdoption.ts';
 export { bitmapAccessTick, exposeStageBitmaps, thumbnailSource, trimComposedBases } from './layerBitmapGovernor.ts';
 
@@ -148,15 +149,21 @@ export function cachedLayer(
   }
 
   const adoption = pendingLiveAdoption(cache);
-  if (adoption?.ready && adoption.key === key && adoption.width === width &&
-      adoption.height === height && adoption.imgTick === imgTick &&
-      adoption.canvas.width === width && adoption.canvas.height === height &&
-      adoption.canvas !== current?.canvas &&
-      !adoption.canvas.getContext('2d')?.isContextLost?.() &&
-      strokes.length === adoption.baseCount + 1 &&
-      strokes[adoption.baseCount]?.id === adoption.strokeId &&
-      (adoption.baseCount === 0 ||
-        strokes[adoption.baseCount - 1]?.points === adoption.baseLastPoints)) {
+  // Same validation as before, split so a refusal records its reason
+  // (the stroke then replays below). The offer stays pending on refusal,
+  // exactly as before; the reason is counted once per offered buffer.
+  const adoptionRefusal = !adoption?.ready || adoption.key !== key ? '' :
+    adoption.width !== width || adoption.height !== height ? 'tamanho-mudou' :
+    adoption.imgTick !== imgTick ? 'imagem-mudou' :
+    adoption.canvas.width !== width || adoption.canvas.height !== height ? 'canvas-redimensionado' :
+    adoption.canvas === current?.canvas ? 'canvas-ja-e-base' :
+    adoption.canvas.getContext('2d')?.isContextLost?.() ? 'contexto-perdido' :
+    strokes.length !== adoption.baseCount + 1 ? 'contagem-mudou' :
+    strokes[adoption.baseCount]?.id !== adoption.strokeId ? 'traco-diferente' :
+    adoption.baseCount > 0 &&
+      strokes[adoption.baseCount - 1]?.points !== adoption.baseLastPoints ? 'base-mudou' : '';
+  if (adoptionRefusal) noteAdoptionReplayOnce(adoption!, adoptionRefusal);
+  if (adoption?.ready && adoption.key === key && !adoptionRefusal) {
     clearLiveAdoption(cache);
     let replacement = current?.canvas;
     while (!replacement && cache.size >= capacity) replacement = takeSpare(false);
@@ -173,11 +180,14 @@ export function cachedLayer(
     cache.set(key, { canvas: adoption.canvas, strokesRef: strokes, width, height, imgTick,
       lastUse: tick, reused: allowCheckpoint || !!current, costly });
     noteCacheGrowth(cache);
+    noteAdoptionTaken();
     return adoption.canvas;
   }
   if (adoption && adoption.key === key && strokes.length > adoption.baseCount &&
       strokes[adoption.baseCount]?.id !== adoption.strokeId) {
     // A different stroke landed on this cel; the offered buffer is stale.
+    // A ready offer was already counted above with its refusal reason.
+    if (!adoption.ready) noteAdoptionReplay('oferta-obsoleta');
     clearLiveAdoption(cache);
   }
 

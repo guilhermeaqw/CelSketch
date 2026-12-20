@@ -7,6 +7,7 @@ import { renderLiveStrokeIncremental } from '../../utils/liveBrush';
 import { trimEndpointHooks } from '../../utils/brushGeometry';
 import { pointsBounds } from '../../tiles/eligibility';
 import { restoreDraftRect, tileRect } from '../../tiles/draftRestore';
+import { noteAdoptionReplay } from '../../tiles/paintStats';
 
 type AdoptionSurfaces = Pick<
   ReturnType<typeof useStageSurfaces>,
@@ -26,43 +27,55 @@ export function finalizeLiveAdoption(
   const candidate = surfaces.liveAdoptionRef.current;
   const cache = surfaces.layerBitmapCacheRef.current;
   const pending = pendingLiveAdoption(cache);
-  const drop = () => {
+  // Every drop replays the committed stroke on pen-up; record why.
+  const drop = (reason: string) => {
+    noteAdoptionReplay(reason);
     surfaces.liveAdoptionRef.current = null;
     clearLiveAdoption(cache, committed.id);
   };
   if (!candidate || candidate.strokeId !== committed.id ||
-      !pending || pending.strokeId !== committed.id) return;
+      !pending || pending.strokeId !== committed.id) {
+    // No sealed buffer was offered for this stroke (ineligible live path),
+    // so pen-up replays. Shapes never offer and are not counted.
+    if (committed.tool === 'brush' || committed.tool === 'pencil' || committed.tool === 'eraser') {
+      noteAdoptionReplay(!candidate && !pending ? 'sem-oferta' : 'oferta-incompleta');
+    }
+    return;
+  }
   const layerBuffer = surfaces.layerBufferRef.current;
-  if (shiftLineAxisRef.current || candidate.eco !== isEcoMode || pending.imgTick !== surfaces.imageTick ||
-      !layerBuffer || pending.canvas !== layerBuffer ||
-      layerBuffer.width !== candidate.width || layerBuffer.height !== candidate.height) {
-    return drop();
+  if (shiftLineAxisRef.current) return drop('linha-shift');
+  if (candidate.eco !== isEcoMode) return drop('eco-mudou');
+  if (pending.imgTick !== surfaces.imageTick) return drop('imagem-mudou');
+  if (!layerBuffer) return drop('sem-buffer');
+  if (pending.canvas !== layerBuffer) return drop('buffer-trocado');
+  if (layerBuffer.width !== candidate.width || layerBuffer.height !== candidate.height) {
+    return drop('tamanho-mudou');
   }
   const baseCanvas = cache.get(candidate.cacheKey)?.canvas ?? null;
-  if (candidate.baseCount > 0 && !baseCanvas) return drop();
+  if (candidate.baseCount > 0 && !baseCanvas) return drop('base-sumiu');
   const effective = candidate.alphaLock && committed.tool !== 'eraser' && !committed.alphaLock
     ? { ...committed, alphaLock: true } : committed;
   const lctx = layerBuffer.getContext('2d');
-  if (!lctx || lctx.isContextLost?.()) return drop();
+  if (!lctx || lctx.isContextLost?.()) return drop('contexto-perdido');
   try {
     if (candidate.kind === 'ribbon') {
       if (!paintRibbonAppend(lctx, effective,
           () => candidate.baseCount ? baseCanvas : null, candidate.ribbonBaseKey)) {
-        return drop();
+        return drop('ribbon-recusou');
       }
     } else {
       // A trimmed endpoint hook was already stamped live; only a full
       // replay reproduces the committed tip, so do not adopt.
-      if (trimEndpointHooks(committed.points).length !== committed.points.length) return drop();
+      if (trimEndpointHooks(committed.points).length !== committed.points.length) return drop('ponta-aparada');
       if (candidate.kind === 'dab') {
         renderLiveStrokeIncremental(lctx, effective, surfaces.liveDabStateRef.current, false, true);
       } else {
         const scratch = surfaces.liveStrokeCanvasRef.current;
         if (!scratch || scratch.width !== candidate.width || scratch.height !== candidate.height) {
-          return drop();
+          return drop('scratch-invalido');
         }
         const sctx = scratch.getContext('2d');
-        if (!sctx || sctx.isContextLost?.()) return drop();
+        if (!sctx || sctx.isContextLost?.()) return drop('contexto-perdido');
         renderLiveStrokeIncremental(sctx, effective, surfaces.liveDabStateRef.current, true, true);
         // Recomposite only the changed segment rect over the restored base.
         const bounds = pointsBounds(committed.points,
@@ -81,7 +94,7 @@ export function finalizeLiveAdoption(
       }
     }
   } catch {
-    return drop();
+    return drop('excecao');
   }
   pending.ready = true;
   surfaces.liveAdoptionRef.current = null;

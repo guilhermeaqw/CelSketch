@@ -62,6 +62,12 @@ test('selection menus open fully: content width, sideways columns, no scroll', (
   const bar = read('src/components/canvas/SelectionBar.css');
   assert.match(bar, /width: max-content/);
   assert.doesNotMatch(bar, /overflow[^;}]*\b(auto|scroll)\b/);
+  // Background must cover every button: centre with both insets + auto
+  // margins. left: 50% capped the pill at half the stage and the last
+  // buttons (shrink, X) spilled outside the background.
+  assert.match(bar, /\.selection-bar \{[^}]*inset-inline: 0/);
+  assert.match(bar, /\.selection-bar \{[^}]*margin-inline: auto/);
+  assert.doesNotMatch(bar, /\.selection-bar \{[^}]*left: 50%/);
   const bounds = read('src/components/useMenuBounds.ts');
   assert.doesNotMatch(bounds, /overflow\w* = 'auto'|overflowY/);
   assert.match(bounds, /gridAutoFlow = 'column'/);

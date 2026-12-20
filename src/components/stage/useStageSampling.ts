@@ -10,7 +10,7 @@ import { useOutputCurve } from '../../store/pressureCurves';
 import { response } from '../../utils/responseCurve';
 import { resolvePressure, type PressureInput } from '../canvas/penPressure';
 import { useCallback } from 'react';
-import { Point } from '../../types/harmony';
+import { type Point } from '../../types/harmony';
 import {
   renderStroke,
   getEffectiveCelSourceFrame,

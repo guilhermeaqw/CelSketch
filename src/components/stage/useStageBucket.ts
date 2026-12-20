@@ -7,7 +7,7 @@ import type { useStrokeSession } from './useStrokeSession';
 import type { useStageTransform } from './useStageTransform';
 import { useMemo, useRef, useEffect, useState, useCallback } from 'react';
 import { useHarmonyStore } from '../../store/useHarmonyStore';
-import { Point } from '../../types/harmony';
+import { type Point } from '../../types/harmony';
 import { isLayerEffectivelyVisible } from '../../utils/canvasRenderer';
 import { performFloodFill, type BucketRaster } from '../../utils/floodFill';
 import { performEncloseAndFill } from '../../utils/smartFill';

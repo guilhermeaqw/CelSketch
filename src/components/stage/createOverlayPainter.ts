@@ -6,7 +6,7 @@ import type { useStageSelection } from './useStageSelection';
 import type { useStageCrop } from './useStageCrop';
 import { drawEllipseRuler } from '../canvas/EllipseRuler';
 import { drawStageGuidesAndOverlays } from '../canvas/stageOverlays';
-import { Point, Stroke, type DrawingLayer } from '../../types/harmony';
+import { type Point, type Stroke, type DrawingLayer } from '../../types/harmony';
 import { applyCameraTransformToCtx, getInterpolatedCamera } from '../../utils/cameraUtils';
 type Inputs = {
   scene: ReturnType<typeof useStageScene>;

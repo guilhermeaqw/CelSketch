@@ -1,57 +1,64 @@
-import { globalEcoMode } from './renderQuality.ts';
+import {
+  MEMORY_IDLE_CHUNK_BYTES, MEMORY_IDLE_MAX_DEFER_MS, MEMORY_IDLE_QUIET_MS,
+  MEMORY_IDLE_SLICE_MS, MEMORY_IDLE_TIMEOUT_MS, memoryBudgetBytes,
+  memoryLowWatermarkBytes, memoryProfile, setExplicitMemoryProfile,
+  type MemoryProfile
+} from './memoryBudget.ts';
+import { createIdleSliceScheduler, nowMs } from './memoryIdle.ts';
+
+// Orçamento/perfis/fatias moram em memoryBudget.ts e o agendamento em
+// idle em memoryIdle.ts; re-exportados para a API pública não mudar.
+export {
+  MEMORY_BUDGET_MIB, MEMORY_IDLE_CHUNK_BYTES, MEMORY_IDLE_MAX_DEFER_MS,
+  MEMORY_IDLE_QUIET_MS, MEMORY_IDLE_SLICE_MS, MEMORY_IDLE_TIMEOUT_MS,
+  MEMORY_LOW_WATERMARK_RATIO, MEMORY_SLICES_MIB, memoryBudgetBytes,
+  memoryLowWatermarkBytes, memoryProfile, memorySliceBytes
+} from './memoryBudget.ts';
+export type { MemoryProfile, MemorySliceId } from './memoryBudget.ts';
 
 /**
  * Teto global de memória para caches DERIVADOS (reconstruíveis).
- * Nunca registra documento nem trabalho do usuário: só superfícies que podem
- * ser refeitas a partir do documento (imagem decodificada, filtro, checkpoint).
+ * Nunca registra documento nem trabalho do usuário: só superfícies que
+ * podem ser refeitas a partir do documento. Perfis/fatias em
+ * memoryBudget.ts; agendamento em idle em memoryIdle.ts.
  *
- * Cada cache conhecido tem uma fatia (slice) do orçamento do perfil e as
- * fatias somam menos que o teto, deixando folga para documento e superfícies
- * de trabalho. O governador observa o total e, sob pressão (total > teto),
- * despeja do cache de menor prioridade para o maior até voltar ao teto.
- * Caches marcados observeOnly só aparecem no relatório, nunca são despejados.
- * O modo observação global desliga qualquer despejo (relatório apenas),
- * útil para medir antes de apertar um perfil.
+ * Sob pressão (total > teto) despeja do cache de menor prioridade para
+ * o maior, até a marca baixa (histerese: sem ela o cache despejado era
+ * reconstruído e despejado de novo a cada traço). Caches observeOnly
+ * só aparecem no relatório; o modo observação global desliga qualquer
+ * despejo. Nunca síncrono: quem cresce um cache chama
+ * requestMemoryEnforce(), que só anota o pedido; o despejo roda após
+ * um silêncio sem pedidos novos, em idle fatiado, então nunca cai no
+ * meio de um traço nem logo após o pen-up. Adiar é seguro porque cada
+ * cache já tem teto próprio (fatia).
+ *
+ * Contabilidade: o crédito de um despejo é o delta medido de
+ * estimateBytes() antes/depois, nunca o valor que evict() devolve.
+ * Registrar o mesmo id duas vezes mantém os dois registros no total.
  */
-export type MemoryProfile = 'eco' | 'normal' | 'alto';
-export type MemorySliceId = 'image' | 'filtered' | 'layerBitmaps' | 'playback' | 'preview' | 'bands' | 'brushTips';
-
-const MIB = 1024 * 1024;
-
-export const MEMORY_BUDGET_MIB: Record<MemoryProfile, number> = {
-  eco: 320,
-  normal: 640,
-  alto: 768
-};
-
-// Fatias por cache derivado: teto próprio de cada cache. 'filtered'
-// normal/alto mantém os 256 MiB históricos; 'layerBitmaps'/'playback'
-// eco/normal mantêm os valores que bitmapBudget já usava; 'bands' reflete o
-// orçamento que as bandas de composição já tinham (64 MiB, 32 no eco denso)
-// e 'brushTips' troca os tetos por contagem das pontas de pincel por teto em
-// bytes. Nenhuma fatia existente encolheu. As somas (eco 248, normal 696,
-// alto 808 MiB) passam do teto do perfil no normal/alto de propósito: os
-// caches não atingem o máximo ao mesmo tempo (playback cheio não usa bandas,
-// por exemplo) e quem impõe o teto global é o despejo por prioridade abaixo,
-// não a soma das fatias.
-export const MEMORY_SLICES_MIB: Record<MemoryProfile, Record<MemorySliceId, number>> = {
-  eco: { image: 24, filtered: 96, layerBitmaps: 32, playback: 48, preview: 8, bands: 32, brushTips: 8 },
-  normal: { image: 48, filtered: 256, layerBitmaps: 96, playback: 200, preview: 16, bands: 64, brushTips: 16 },
-  alto: { image: 64, filtered: 256, layerBitmaps: 128, playback: 256, preview: 24, bands: 64, brushTips: 16 }
-};
-
-let explicitProfile: MemoryProfile | null = null;
 let observeOnly = false;
 let enforcing = false;
 
-export function memoryProfile(): MemoryProfile {
-  return explicitProfile ?? (globalEcoMode ? 'eco' : 'normal');
-}
-
-/** Fixa o perfil (ex.: 'alto'); null volta a seguir o modo eco global. */
-export function setMemoryProfile(profile: MemoryProfile | null) {
-  explicitProfile = profile;
-  return enforceMemoryBudget();
+/**
+ * Fixa o perfil (ex.: 'alto'); null volta a seguir o modo eco global.
+ * Não despeja na hora: agenda o despejo em idle e devolve um retrato do
+ * estado atual (evicted vazio, deferred true se há pressão).
+ */
+export function setMemoryProfile(profile: MemoryProfile | null): MemoryEnforceResult {
+  setExplicitMemoryProfile(profile);
+  const report = memoryReport();
+  if (report.overBytes > 0) requestMemoryEnforce();
+  return {
+    profile: report.profile,
+    budgetBytes: report.budgetBytes,
+    targetBytes: report.lowWatermarkBytes,
+    beforeBytes: report.totalBytes,
+    afterBytes: report.totalBytes,
+    overBytes: report.overBytes,
+    observeOnly,
+    deferred: report.overBytes > 0 && !observeOnly,
+    evicted: []
+  };
 }
 
 export function setMemoryGovernorObserveOnly(value: boolean) {
@@ -60,14 +67,6 @@ export function setMemoryGovernorObserveOnly(value: boolean) {
 
 export function memoryGovernorObserveOnly() {
   return observeOnly;
-}
-
-export function memoryBudgetBytes(profile: MemoryProfile = memoryProfile()) {
-  return MEMORY_BUDGET_MIB[profile] * MIB;
-}
-
-export function memorySliceBytes(id: MemorySliceId, profile: MemoryProfile = memoryProfile()) {
-  return MEMORY_SLICES_MIB[profile][id] * MIB;
 }
 
 export interface GovernedCache {
@@ -80,28 +79,48 @@ export interface GovernedCache {
   evict?: (bytesToFree: number) => number;
 }
 
-const caches = new Map<string, GovernedCache>();
+// Um id pode ter mais de um registro vivo (ex.: duas instâncias do mesmo
+// cache): todos contam no total até serem desregistrados, nenhum some da
+// contabilidade por ser sobrescrito.
+const caches = new Map<string, Set<GovernedCache>>();
 
 export function registerGovernedCache(cache: GovernedCache) {
-  caches.set(cache.id, cache);
+  let set = caches.get(cache.id);
+  if (!set) {
+    set = new Set();
+    caches.set(cache.id, set);
+  }
+  set.add(cache);
   return () => {
-    if (caches.get(cache.id) === cache) caches.delete(cache.id);
+    set.delete(cache);
+    if (set.size === 0 && caches.get(cache.id) === set) caches.delete(cache.id);
   };
 }
 
 function safeBytes(cache: GovernedCache) {
   try {
     const bytes = cache.estimateBytes();
-    return Number.isFinite(bytes) && bytes > 0 ? bytes : 0;
+    return Number.isFinite(bytes) && bytes > 0 ? Math.floor(bytes) : 0;
   } catch {
     return 0;
   }
 }
 
+function allCaches() {
+  const list: GovernedCache[] = [];
+  for (const set of caches.values()) for (const cache of set) list.push(cache);
+  return list.sort((a, b) => a.priority - b.priority);
+}
+
 export interface MemoryReport {
   profile: MemoryProfile;
   budgetBytes: number;
+  lowWatermarkBytes: number;
   totalBytes: number;
+  /** Bytes que podem sair por despejo (não observeOnly, com evict). */
+  evictableBytes: number;
+  /** Bytes só observados: contam no teto, nunca saem por aqui. */
+  observeOnlyBytes: number;
   overBytes: number;
   observeOnly: boolean;
   caches: { id: string; priority: number; observeOnly: boolean; bytes: number }[];
@@ -110,19 +129,32 @@ export interface MemoryReport {
 export function memoryReport(): MemoryReport {
   const profile = memoryProfile();
   const budgetBytes = memoryBudgetBytes(profile);
-  const rows = [...caches.values()]
-    .map(cache => ({
-      id: cache.id,
-      priority: cache.priority,
-      observeOnly: !!cache.observeOnly || !cache.evict,
-      bytes: safeBytes(cache)
-    }))
-    .sort((a, b) => a.priority - b.priority);
-  const totalBytes = rows.reduce((sum, row) => sum + row.bytes, 0);
+  const byId = new Map<string, MemoryReport['caches'][number]>();
+  let evictableBytes = 0;
+  let observeOnlyBytes = 0;
+  for (const cache of allCaches()) {
+    const bytes = safeBytes(cache);
+    const observed = !!cache.observeOnly || !cache.evict;
+    if (observed) observeOnlyBytes += bytes;
+    else evictableBytes += bytes;
+    const row = byId.get(cache.id);
+    if (row) {
+      row.bytes += bytes;
+      row.priority = Math.min(row.priority, cache.priority);
+      row.observeOnly = row.observeOnly && observed;
+    } else {
+      byId.set(cache.id, { id: cache.id, priority: cache.priority, observeOnly: observed, bytes });
+    }
+  }
+  const rows = [...byId.values()].sort((a, b) => a.priority - b.priority);
+  const totalBytes = evictableBytes + observeOnlyBytes;
   return {
     profile,
     budgetBytes,
+    lowWatermarkBytes: memoryLowWatermarkBytes(profile),
     totalBytes,
+    evictableBytes,
+    observeOnlyBytes,
     overBytes: Math.max(0, totalBytes - budgetBytes),
     observeOnly,
     caches: rows
@@ -132,48 +164,95 @@ export function memoryReport(): MemoryReport {
 export interface MemoryEnforceResult {
   profile: MemoryProfile;
   budgetBytes: number;
+  /** Marca baixa: alvo do despejo quando há pressão. */
+  targetBytes: number;
   beforeBytes: number;
   afterBytes: number;
   overBytes: number;
   observeOnly: boolean;
+  /** A fatia de idle acabou com pressão restante: continua no próximo idle. */
+  deferred: boolean;
   evicted: { id: string; freedBytes: number }[];
 }
 
+const stats = {
+  requests: 0,
+  coalescedRequests: 0,
+  enforceRuns: 0,
+  deferredSlices: 0,
+  totalEvictedBytes: 0
+};
+
+/** Contadores do governador (pedidos, despejos, bytes liberados medidos). */
+export function memoryGovernorStats() {
+  return { ...stats };
+}
+
 /**
- * Sob pressão, despeja caches derivados por prioridade (menor primeiro)
- * até o total caber no teto ou não haver mais o que despejar com segurança.
- * Um cache que falha ao estimar/despejar nunca interrompe os demais nem o
- * chamador: pressão de memória não pode quebrar a pintura.
+ * O trabalhador do despejo: sob pressão (total acima do teto), despeja
+ * caches derivados por prioridade (menor primeiro) até a marca baixa ou
+ * não haver mais o que despejar com segurança. Um cache que falha ao
+ * estimar/despejar nunca interrompe os demais nem o chamador: pressão de
+ * memória não pode quebrar a pintura.
+ *
+ * NÃO chame isto de pintura/pen-up nem de quem cresce um cache: use
+ * requestMemoryEnforce(), que agenda em idle. Chamada direta é para o
+ * próprio agendador idle e para testes.
  */
-export function enforceMemoryBudget(): MemoryEnforceResult {
+export function enforceMemoryBudget(options?: { sliceMs?: number; now?: () => number }): MemoryEnforceResult {
   const before = memoryReport();
   const result: MemoryEnforceResult = {
     profile: before.profile,
     budgetBytes: before.budgetBytes,
+    targetBytes: before.lowWatermarkBytes,
     beforeBytes: before.totalBytes,
     afterBytes: before.totalBytes,
     overBytes: before.overBytes,
     observeOnly,
+    deferred: false,
     evicted: []
   };
   if (observeOnly || enforcing || before.overBytes <= 0) return result;
   enforcing = true;
+  stats.enforceRuns++;
   try {
-    let over = before.overBytes;
-    const ordered = [...caches.values()].sort((a, b) => a.priority - b.priority);
-    for (const cache of ordered) {
-      if (over <= 0) break;
-      if (cache.observeOnly || !cache.evict) continue;
-      let freed = 0;
+    const now = options?.now ?? nowMs;
+    const deadline = options?.sliceMs !== undefined ? now() + Math.max(0, options.sliceMs) : Infinity;
+    const chunkBytes = options?.sliceMs !== undefined ? MEMORY_IDLE_CHUNK_BYTES : Infinity;
+    let remaining = before.totalBytes - before.lowWatermarkBytes;
+    const exhausted = new Set<GovernedCache>();
+    const ordered = allCaches().filter(cache => !cache.observeOnly && cache.evict);
+    while (remaining > 0) {
+      const cache = ordered.find(candidate => !exhausted.has(candidate));
+      if (!cache) break;
+      if (now() >= deadline) {
+        result.deferred = true;
+        stats.deferredSlices++;
+        break;
+      }
+      const bytesBefore = safeBytes(cache);
+      if (bytesBefore <= 0) {
+        exhausted.add(cache);
+        continue;
+      }
+      const asked = Math.min(remaining, chunkBytes);
       try {
-        freed = cache.evict(over);
+        cache.evict!(asked);
       } catch {
-        freed = 0;
+        // Cache quebrado é isolado: sem crédito, próximo da fila.
       }
-      if (Number.isFinite(freed) && freed > 0) {
-        result.evicted.push({ id: cache.id, freedBytes: freed });
-        over -= freed;
+      // Crédito pelo delta medido, não pelo retorno de evict().
+      const freed = Math.min(bytesBefore, Math.max(0, bytesBefore - safeBytes(cache)));
+      if (freed > 0) {
+        remaining -= freed;
+        stats.totalEvictedBytes += freed;
+        const row = result.evicted.find(entry => entry.id === cache.id);
+        if (row) row.freedBytes += freed;
+        else result.evicted.push({ id: cache.id, freedBytes: freed });
       }
+      // Liberou menos que o pedido (ou nada): este cache não tem mais o
+      // que despejar nesta rodada, mesmo que sobre pressão.
+      if (freed < asked) exhausted.add(cache);
     }
   } finally {
     enforcing = false;
@@ -184,21 +263,26 @@ export function enforceMemoryBudget(): MemoryEnforceResult {
   return result;
 }
 
-let enforceScheduled = false;
+const idleScheduler = createIdleSliceScheduler({
+  quietMs: MEMORY_IDLE_QUIET_MS,
+  timeoutMs: MEMORY_IDLE_TIMEOUT_MS,
+  sliceMs: MEMORY_IDLE_SLICE_MS,
+  maxDeferMs: MEMORY_IDLE_MAX_DEFER_MS,
+  runSlice: sliceMs => enforceMemoryBudget({ sliceMs }).deferred
+});
 
 /**
- * Pede o despejo ao crescer um cache, sem despejar no meio da pintura:
- * coalesce pedidos numa microtask, que roda quando a pilha síncrona atual
- * (pintura do palco, render do traço) termina. Assim nenhum cache é
- * despejado enquanto o chamador ainda segura a superfície recém-criada.
+ * Pede o despejo ao crescer um cache, sem despejar no meio da pintura nem
+ * logo após o pen-up: coalesce pedidos e só despeja após um silêncio sem
+ * pedidos novos, em idle. Barato o bastante para o caminho de pintura:
+ * anota o instante e, no máximo, arma um timer.
  */
 export function requestMemoryEnforce() {
-  if (enforceScheduled) return;
-  enforceScheduled = true;
-  const run = () => {
-    enforceScheduled = false;
-    enforceMemoryBudget();
-  };
-  if (typeof queueMicrotask === 'function') queueMicrotask(run);
-  else setTimeout(run, 0);
+  stats.requests++;
+  if (idleScheduler.request()) stats.coalescedRequests++;
+}
+
+/** Cancela um despejo agendado ainda não executado (teardown/testes). */
+export function cancelMemoryEnforce() {
+  idleScheduler.cancel();
 }

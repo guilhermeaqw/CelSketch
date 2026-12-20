@@ -6,14 +6,30 @@ import { markClip } from './paintStats.ts';
 // Keep previous coverage to erase retreating tips. Each row is one contiguous
 // run, so work and storage are bounded by viewport height, not stroke length.
 export class TileRuns {
-  private rows = new Map<number, {left:number; right:number}>();
-  private used = 0;
+  protected rows = new Map<number, {left:number; right:number}>();
+  protected used = 0;
   private previousCursor: {x:number;y:number}|null = null;
 
   private readonly appendOnly: boolean;
   constructor(appendOnly = false) { this.appendOnly = appendOnly; }
   private length = 0;
   private tail?: Stroke['points'][number];
+  // Union one tile box into the rows. False once coverage reaches the
+  // refusal threshold: 70% for the live segment clip, higher for the
+  // pen-up footprint (PEN_UP_MAX_COVERAGE in sparseDirty).
+  protected addTiles(left:number, right:number, top:number, end:number,
+      columns:number, height:number, limit = .7) {
+    if (right > left) for (let y = top; y < end; y++) {
+      const row = this.rows.get(y);
+      if (!row) { this.rows.set(y, { left, right }); this.used += right - left; }
+      else {
+        this.used += Math.max(0, row.left - left) + Math.max(0, right - row.right);
+        row.left = Math.min(left, row.left);
+        row.right = Math.max(right, row.right);
+      }
+    }
+    return this.used < columns * height * limit;
+  }
 
   include(stroke:Stroke, cursor:{x:number;y:number}|null, matrix:DOMMatrix, canvas:HTMLCanvasElement) {
     const {a,d,e,f}=matrix;
@@ -50,19 +66,9 @@ export class TileRuns {
       const r=old ? points[start+1] ?? q : points[i-2] ?? q;
       const left=Math.max(0,Math.floor((Math.min(p.x,q.x,r.x)*a+e-pad)/64));
       const right=Math.min(columns,Math.ceil((Math.max(p.x,q.x,r.x)*a+e+pad)/64));
-      if(right<=left)continue;
       const top=Math.max(0,Math.floor((Math.min(p.y,q.y,r.y)*d+f-pad)/64));
       const end=Math.min(height,Math.ceil((Math.max(p.y,q.y,r.y)*d+f+pad)/64));
-      for(let y=top;y<end;y++){
-        const row=this.rows.get(y);
-        if(!row){ this.rows.set(y,{left,right});this.used+=right-left; }
-        else {
-          this.used+=Math.max(0,row.left-left)+Math.max(0,right-row.right);
-          row.left=Math.min(left,row.left);
-          row.right=Math.max(right,row.right);
-        }
-      }
-      if(this.used>=columns*height*.7){
+      if(!this.addTiles(left,right,top,end,columns,height)){
         // Refused: caller paints one full frame. Drop the accumulated rows
         // so coverage restarts from that frame instead of staying at 100%
         // for the rest of the stroke; length/tail already record the
@@ -87,7 +93,7 @@ export class TileRuns {
   // 3/255 inside the region (stageTiles test bounds value and count),
   // invisible in the live preview and erased by the next full paint.
   // Prefer a full pass past 70% coverage.
-  private anchorFractional(a:number, d:number, columns:number, height:number) {
+  private anchorFractional(a:number, d:number, columns:number, height:number, limit = .7) {
     if (!this.used || (Number.isInteger(a) && Number.isInteger(d))) return true;
     let top=Infinity, end=0, left=Infinity, right=0;
     for(const [y,row] of this.rows) {
@@ -97,7 +103,7 @@ export class TileRuns {
       if(row.right>right)right=row.right;
     }
     this.used=(end-top)*(right-left);
-    if(this.used>=columns*height*.7)return false;
+    if(this.used>=columns*height*limit)return false;
     for(let i=top;i<end;i++)this.rows.set(i,{left,right});
     return true;
   }
@@ -106,7 +112,7 @@ export class TileRuns {
   // stroke plus its old tail. Rows are rebuilt from scratch every frame, so
   // coverage never accumulates over a long wandering stroke. The pad matches
   // include(): nib radius, antialiasing and the overlay guide ring.
-  includeRect(rect:DocRect, size:number, matrix:DOMMatrix, canvas:HTMLCanvasElement) {
+  includeRect(rect:DocRect, size:number, matrix:DOMMatrix, canvas:HTMLCanvasElement, limit = .7) {
     const {a,d,e,f}=matrix;
     if (![rect.left,rect.top,rect.right,rect.bottom,size,a,d,e,f].every(Number.isFinite))
       return false;
@@ -121,8 +127,8 @@ export class TileRuns {
     if (right<=left || end<=top) return false;
     for(let y=top;y<end;y++)this.rows.set(y,{left,right});
     this.used=(right-left)*(end-top);
-    if(this.used>=columns*height*.7)return false;
-    return this.anchorFractional(a,d,columns,height);
+    if(this.used>=columns*height*limit)return false;
+    return this.anchorFractional(a,d,columns,height,limit);
   }
 
   // Adjacent equal runs form a single rectangle. A rectangular clip avoids

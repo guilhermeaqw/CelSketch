@@ -38,6 +38,8 @@ const clock=new Intl.DateTimeFormat('pt-BR',{timeStyle:'medium',hour12:false});
 const date=new Intl.DateTimeFormat('pt-BR',{dateStyle:'short'});
 function describe(event:string,data:Record<string,unknown>={}):string{
   if(event==='stroke')return String(data.message);
+  if(event.startsWith('penup:')) return 'Pen-up em quadro inteiro — '+event.slice(6);
+  if(event.startsWith('adoption:')) return 'Replay no pen-up — '+event.slice(9);
   if(event==='tiles:live') return Number(data.ms)<0?'Traço em quadro inteiro':'Tiles do traço — '+data.ms;
   if(event==='tiles:cached') return Number(data.ms) < 0 ? 'Sem projeção por tiles' : 'Tiles em cache — '+data.ms;
   if(event==='tiles:updated') return 'Tiles na última atualização — '+data.ms;

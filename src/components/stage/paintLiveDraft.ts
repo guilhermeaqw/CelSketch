@@ -16,6 +16,7 @@ import {
 } from '../../utils/canvasRenderer';
 import { invalidateRibbonAppend, paintRibbonAppend } from '../../utils/ribbonAppend';
 import { pendingLiveAdoption } from '../../utils/layerHistoryCache';
+import { liveDabPoints } from '../../utils/liveHoldback';
 
 type LiveDraftContext = {
   draftStroke: Stroke;
@@ -54,9 +55,13 @@ type LiveDraftContext = {
     draft: Stroke,
     baseKey: string,
     baseStrokes: Stroke[],
-    alphaLock: boolean
+    alphaLock: boolean,
+    offerKey: string,
+    adoptableTarget: boolean
   ) => void;
   dropAdoption: (strokeId?: string) => void;
+  offerKey: string;
+  adoptableTarget: boolean;
 };
 
 // Paint the in-progress draft over the active cel into layerBuffer and
@@ -67,7 +72,7 @@ export function paintLiveDraft(context: LiveDraftContext) {
     draftStroke, layer, strokes, ordered, base, baseCacheKey, snapshot, viewport, view, paint,
     lctx, layerBuffer, canvasWidth, canvasHeight, worldWidth, worldHeight,
     symmetryMode, symmetrySettings, isEcoMode, imageTick, shiftLineAxisRef,
-    recordAdoption, dropAdoption
+    recordAdoption, dropAdoption, offerKey, adoptableTarget
   } = context;
   const {
     liveGeometry, liveStrokeIdRef, liveStrokeRenderedCountRef, liveStrokeCanvasRef,
@@ -86,6 +91,11 @@ export function paintLiveDraft(context: LiveDraftContext) {
 
   if (canIncremental) {
     invalidateDraft(layerBuffer);
+    // Stamp only points already known to survive the committed endpoint
+    // hook trim, so liftoff jitter no longer refuses pen-up adoption.
+    const heldPoints = liveDabPoints(effectiveDraft.points);
+    const liveDraft = heldPoints === effectiveDraft.points
+      ? effectiveDraft : { ...effectiveDraft, points: heldPoints };
     const usesScratch = liveIncrementalUsesScratch(effectiveDraft);
     const geometry = liveGeometry.current;
     const isNewStroke =
@@ -128,7 +138,7 @@ export function paintLiveDraft(context: LiveDraftContext) {
           liveStrokeRenderedCountRef.current = 0;
         }
         if (effectiveDraft.points.length > liveStrokeRenderedCountRef.current) {
-          renderLiveStrokeIncremental(lsCtx, effectiveDraft, liveDabStateRef.current, true);
+          renderLiveStrokeIncremental(lsCtx, liveDraft, liveDabStateRef.current, true);
           liveStrokeRenderedCountRef.current = effectiveDraft.points.length;
         }
       }
@@ -138,7 +148,7 @@ export function paintLiveDraft(context: LiveDraftContext) {
       try {
         lctx.clearRect(0, 0, canvasWidth, canvasHeight);
         if (strokes.length) lctx.drawImage(base(), 0, 0);
-        compositeScratchSymmetry(lctx, lsCanvas, effectiveDraft,
+        compositeScratchSymmetry(lctx, lsCanvas, liveDraft,
           symmetryMode === 'none' ? null : symmetrySettings,
           worldWidth, worldHeight, layer.alphaLock);
       } finally {
@@ -158,14 +168,15 @@ export function paintLiveDraft(context: LiveDraftContext) {
         liveStrokeRenderedCountRef.current = 0;
       }
       if (effectiveDraft.points.length > liveStrokeRenderedCountRef.current) {
-        renderLiveStrokeIncremental(lctx, effectiveDraft, liveDabStateRef.current, false);
+        renderLiveStrokeIncremental(lctx, liveDraft, liveDabStateRef.current, false);
         if (symmetryMode !== 'none') {
-          paintSymmetricDabs(lctx, effectiveDraft, symmetrySettings, worldWidth, worldHeight, symmetryDabs.current);
+          paintSymmetricDabs(lctx, liveDraft, symmetrySettings, worldWidth, worldHeight, symmetryDabs.current);
         }
         liveStrokeRenderedCountRef.current = effectiveDraft.points.length;
       }
     }
-    recordAdoption(usesScratch ? 'scratch' : 'dab', effectiveDraft, baseCacheKey, strokes, !!effectiveDraft.alphaLock);
+    recordAdoption(usesScratch ? 'scratch' : 'dab', effectiveDraft, baseCacheKey, strokes,
+      !!effectiveDraft.alphaLock, offerKey, adoptableTarget);
     return layerBuffer;
   } else if (!view && !snapshot && symmetryMode === 'none' && !shiftLineAxisRef.current &&
       paintRibbonAppend(lctx, effectiveDraft, () => strokes.length ? base() : null,
@@ -174,7 +185,8 @@ export function paintLiveDraft(context: LiveDraftContext) {
     invalidateDraft(layerBuffer);
     liveStrokeIdRef.current = null;
     liveStrokeRenderedCountRef.current = 0;
-    recordAdoption('ribbon', effectiveDraft, baseCacheKey, strokes, !!effectiveDraft.alphaLock);
+    recordAdoption('ribbon', effectiveDraft, baseCacheKey, strokes,
+      !!effectiveDraft.alphaLock, offerKey, adoptableTarget);
     return layerBuffer;
   } else {
     // Exact 100% WYSIWYG rendering via renderStroke for Sketch.sut, Opacity Pen, Blur/Smudge, Shapes,

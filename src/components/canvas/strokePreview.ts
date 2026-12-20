@@ -40,7 +40,9 @@ export function compositeScratchSymmetry(
 ) {
   target.save();
   target.globalAlpha = draft.opacity;
-  target.globalCompositeOperation = layerAlphaLock ? 'source-atop' : 'source-over';
+  target.globalCompositeOperation = draft.tool === 'eraser'
+    ? 'destination-out'
+    : layerAlphaLock ? 'source-atop' : 'source-over';
   if (draft.preset === 'sai_binary') target.imageSmoothingEnabled = false;
   target.drawImage(scratch, 0, 0);
   target.restore();

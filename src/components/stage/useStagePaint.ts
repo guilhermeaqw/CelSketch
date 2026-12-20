@@ -1,5 +1,7 @@
-import { canClipPost, stageFeatures } from './stageFeatures';
-import { startPaint, finishPaint } from '../../tiles/paintStats';
+import { canClipPost, hasActiveAdjustment, stageFeatures } from './stageFeatures';
+import { stackHalo } from '../../tiles/postHalo';
+import { hasActivePostProcess } from '../../utils/postProcessUtils';
+import { startPaint, finishPaint, notePenUpLocal, notePenUpFallback } from '../../tiles/paintStats';
 import { stageMeter } from '../../utils/stageMeter';
 import { StageTiles, localStack } from '../../tiles/stageTiles';
 import { artworkLayers } from '../../store/layerPresentation';
@@ -95,6 +97,9 @@ export function useStagePaint({
   // to the draft footprint instead of recomposing the whole canvas.
   const tilesRef = useRef<StageTiles | null>(null);
   if (!tilesRef.current) tilesRef.current = new StageTiles();
+  // First paint after release is the pen-up frame worth instrumenting;
+  // later idle repaints must not count as pen-up fallbacks.
+  const wasDrawingRef = useRef(false);
   const displayed = useRef<{
     revision: object; matrix: DOMMatrix;
     canvas: HTMLCanvasElement;
@@ -129,15 +134,38 @@ export function useStagePaint({
       !scene.hsvPreview && !scene.levelsPreview && !scene.blurPreview &&
       scene.symmetryMode === 'none' && !selection.lassoClosed && !selection.lassoPoints.length &&
       !ruler.ellipseRuler.guide && !studyView.study && !scene.lightTable && localStack(ordered, true);
-    // First paint after release: same locality, minus post/adjustment passes
-    // whose deferral changes on pen-up and would need the full canvas.
-    const penUpLocal = !gesture.isDrawing && !scene.infiniteCanvas &&
-      !scene.cameraViewMode && !scene.isPlaying && !gesture.isPanning && !transformState.transformActive &&
-      !scene.hsvPreview && !scene.levelsPreview && !scene.blurPreview &&
-      scene.symmetryMode === 'none' && !selection.lassoClosed && !selection.lassoPoints.length &&
-      !ruler.ellipseRuler.guide && !studyView.study && !scene.lightTable &&
-      !scene.postProcess?.enabled && !stageFeatures(scene.layers).adjustments &&
-      localStack(ordered, true);
+    // First paint after release: same locality. Deferred post/adjustment
+    // passes no longer veto it: the clip grows by their spatial halo
+    // (penUpHalo below) and paintStageScene recomposes dirty+halo, or
+    // falls back to an exact full composition blitted inside the clip.
+    // A disabled adjustment is a no-op and never vetoed either way
+    // (hasActiveAdjustment, not mere presence).
+    // The blocker code is the instrumented fallback reason; the ternary
+    // chain short-circuits exactly like the boolean chain it replaces and
+    // is skipped while drawing, so the live path pays nothing for it.
+    const penUpFrame = wasDrawingRef.current && !gesture.isDrawing;
+    wasDrawingRef.current = gesture.isDrawing;
+    let penUpCounted = false;
+    const penUpBlocker = gesture.isDrawing ? '' :
+      scene.infiniteCanvas ? 'tela-infinita' :
+      scene.cameraViewMode ? 'camera' :
+      scene.isPlaying ? 'reproduzindo' :
+      gesture.isPanning ? 'pan' :
+      transformState.transformActive ? 'transformacao' :
+      scene.hsvPreview || scene.levelsPreview || scene.blurPreview ? 'preview-ajuste' :
+      scene.symmetryMode !== 'none' ? 'simetria' :
+      selection.lassoClosed || selection.lassoPoints.length ? 'selecao' :
+      ruler.ellipseRuler.guide ? 'regua' :
+      studyView.study ? 'estudo' :
+      scene.lightTable ? 'mesa-de-luz' :
+      !localStack(ordered, true) ? 'pilha-nao-local' : '';
+    const penUpLocal = !gesture.isDrawing && !penUpBlocker;
+    // Document-space reach of every spatial pass that resumes on
+    // release. Comparing post applies no global pass, so it adds none.
+    const penUpHalo = penUpLocal &&
+      (hasActiveAdjustment(scene.layers) || hasActivePostProcess(scene.postProcess))
+      ? stackHalo(scene.layers, scene.comparingPost ? null : scene.postProcess)
+      : 0;
     const drawScene = (snapshot?: (canvas: HTMLCanvasElement) => void, layerSwitch = false) => {
       // An incomplete paint must never certify the canvas for another switch.
       const previous = displayed.current;
@@ -190,7 +218,7 @@ export function useStagePaint({
       ctx.save();
       try {
         if (!snapshot && draftStroke) startPaint();
-        const seed = unchanged && !hasOnion && !scene.postProcess?.enabled &&
+        const seed = unchanged && !hasOnion && !hasActivePostProcess(scene.postProcess) &&
           canClipPost(scene.layers) ? previous.matrix : undefined;
         const view = [rect.width, rect.height, dpr, scene.zoom, scene.panX, scene.panY,
           scene.rotation, scene.flipX, scene.activeLayerId, scene.currentFrame,
@@ -199,10 +227,17 @@ export function useStagePaint({
           ? tiles.begin(ctx, resized || ruler.linePreview.current ? null : draftStroke,
               stabilizerCursor, view, seed)
           : penUpLocal && !draftStroke && !resized
-            ? tiles.beginPenUp(ctx, view)
+            ? tiles.beginPenUp(ctx, view, penUpHalo)
             : undefined);
         // Any other full paint invalidates the retained footprint.
         if (!snapshot && !finish && !draftStroke) tiles.clear();
+        if (penUpFrame && !snapshot && !penUpCounted) {
+          penUpCounted = true;
+          if (finish) notePenUpLocal();
+          else notePenUpFallback(penUpBlocker ||
+            (draftStroke ? 'draft-presente' : resized ? 'redimensionado' :
+              tiles.penUpRefusal || 'sem-clip'));
+        }
         drawStagePaper(ctx, scene, rect, dpr, !!snapshot);
         const matrix = (finish || reusable) && ctx.getTransform();
         const finishComposition = stageMeter?.begin('Composição');

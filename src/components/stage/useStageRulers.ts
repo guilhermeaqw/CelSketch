@@ -7,7 +7,7 @@ import type { useStageFeedback } from './useStageFeedback';
 import { createPointerMapper } from '../canvas/pointerInput';
 import { useEllipseRuler } from '../canvas/EllipseRuler';
 import React, { useRef, useEffect, useState, useCallback } from 'react';
-import { Point } from '../../types/harmony';
+import { type Point } from '../../types/harmony';
 type Inputs = {
   scene: ReturnType<typeof useStageScene>;
   gesture: Pick<ReturnType<typeof useStrokeSession>, 'isDrawing'>;

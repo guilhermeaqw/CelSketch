@@ -1,5 +1,6 @@
 const { app, BrowserWindow } = require('electron');
 const { buildSync } = require('esbuild');
+const { packageBStage } = require('./penUpAdoptionCases.cjs');
 app.setPath('userData', process.env.CELSKETCH_TEST_PROFILE);
 
 // Pen-up must adopt the already-painted live buffer instead of replaying the
@@ -101,6 +102,9 @@ function stage(api, name) {
     flush(ectx);
     return { ms, swapped: !!swapped, ...diff(bmp, expected) };
   }
+  const pkg = packageBStage(api, name, { W, H, mk, flush, points, stroke, diff });
+  if (pkg) return pkg;
+
   if (name === 'layers300') {
     const layerBmp = mk(), bctx = layerBmp.getContext('2d');
     bctx.fillStyle = 'rgba(20,20,20,0.05)'; bctx.fillRect(0, 0, W, H);
@@ -141,6 +145,13 @@ export { renderStroke, canRenderLiveIncremental, liveIncrementalUsesScratch,
 export { renderIncrementalDabsWithState } from './src/utils/liveBrush.ts';
 export { cachedLayer, offerLiveAdoption } from './src/utils/layerHistoryCache.ts';
 export { paintRibbonAppend } from './src/utils/ribbonAppend.ts';
+export { liveDabPoints } from './src/utils/liveHoldback.ts';
+export { paintSymmetricDabs, symmetryFootprintsDisjoint } from './src/utils/liveSymmetry.ts';
+export { symmetryCopies } from './src/utils/symmetry.ts';
+export { adoptionOffer } from './src/utils/adoptionTarget.ts';
+export { materializeHeld, appendCel } from './src/store/heldCel.ts';
+export { pointsBounds } from './src/tiles/eligibility.ts';
+export { restoreDraftRect, tileRect } from './src/tiles/draftRestore.ts';
 export { LiveComposition } from './src/components/canvas/liveComposition.ts';`
     },
     bundle: true, write: false, platform: 'browser', format: 'iife', globalName: 'api',
@@ -149,10 +160,16 @@ export { LiveComposition } from './src/components/canvas/liveComposition.ts';`
   const win = new BrowserWindow({ show: false });
   await win.loadURL('about:blank');
   await win.webContents.executeJavaScript(source);
+  await win.webContents.executeJavaScript(`void (window.packageBStage = ${packageBStage})`);
   const bench = !!process.env.CELSKETCH_BENCH;
   const stages = [
     'pixels:sai_pen:1', 'pixels:sai_pen:0.5', 'pixels:csp_line:0.6',
     'pixels:sai_airbrush:1', 'pixels:sai_binary:0.7',
+    'hook:sai_airbrush:0.8', 'hook:csp_line:0.6', 'hook:sai_binary:0.6',
+    'hook:sai_pencil:1', 'eraser:sai_airbrush:0.8', 'eraser:csp_line:0.6',
+    'eraser:sai_binary:0.6', 'symmetry:vertical:sai_airbrush:0.7:brush',
+    'symmetry:cross:sai_airbrush:0.7:brush',
+    'symmetry:vertical:sai_airbrush:0.7:eraser', 'held',
     'append:20000', 'adopt:20000', 'layers300',
     ...(bench ? ['append:100000', 'adopt:100000'] : [])
   ];
@@ -162,6 +179,15 @@ export { LiveComposition } from './src/components/canvas/liveComposition.ts';`
     console.log(name, JSON.stringify(result));
     if (typeof result !== 'object' || !result) throw Error(name + ' failed: ' + result);
     if (result.max > 16) throw Error(name + ' pixel delta too large: ' + JSON.stringify(result));
+    // Package B cases must be pixel-exact: adoption seals these buffers.
+    // Scratch presets (csp_line) already composite with a <=4/255 GPU
+    // filtering delta in the pre-existing pixels stage, so they keep that
+    // bound instead of exact zero.
+    if (/^(hook|eraser|symmetry|held)/.test(name) &&
+        (/csp_line|sai_binary/.test(name) ? result.max > 4 : result.n !== 0))
+      throw Error(name + ' not pixel-exact: ' + JSON.stringify(result));
+    if (name === 'held' && result.adopted !== 1)
+      throw Error('held cel did not adopt under target key: ' + JSON.stringify(result));
     if (name.startsWith('adopt:') && !result.swapped) throw Error(name + ' did not adopt');
     if (!bench && name.startsWith('adopt:') && result.ms > 50)
       throw Error(name + ' adoption too slow: ' + result.ms + 'ms');

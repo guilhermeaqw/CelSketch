@@ -1,4 +1,5 @@
 import { softwarePostActive } from '../../utils/webglPostProcess';
+import { hasActivePostProcess } from '../../utils/postProcessUtils';
 import type { DrawingLayer } from '../../types/harmony';
 import { getActiveCameraLayer } from '../../utils/cameraUtils';
 import { viewportLayer } from '../canvas/infiniteView';
@@ -7,18 +8,47 @@ import { getEffectiveCelSourceFrame, getInterpolatedLayerTransform } from '../..
 // Scene edits replace the immutable layer array. Pen samples share it.
 type Features = {
   camera: DrawingLayer | null;
+  // A visible adjustment layer exists. Even a disabled one isolates the
+  // stack from the paper (blend modes stop at the stack), so composition
+  // decisions key off this, not off whether the adjustment changes pixels.
+  // An invisible adjustment is skipped by every painter, so it counts as
+  // no adjustment at all.
   adjustments: boolean;
+  // A visible adjustment that can actually change pixels: enabled post
+  // with a non-zero term, or a tonal/blur effect. Mirrors the early
+  // return in applyAdjustment. A disabled adjustment must not veto the
+  // local pen-up clip; only this may.
+  activeAdjustments: boolean;
   localVignette?: boolean;
   active?: DrawingLayer;
 };
 const features = new WeakMap<DrawingLayer[], Features>();
+
+function adjustmentChangesPixels(layer: DrawingLayer) {
+  if (!layer.adjustment || !layer.visible) return false;
+  const e = layer.effects;
+  const tonal = e && (e.blur || (e.curveMid ?? 128) !== 128 || e.curvePoints?.length);
+  return !!tonal || hasActivePostProcess(layer.postProcess);
+}
+
 export function stageFeatures(layers: DrawingLayer[]) {
   let result = features.get(layers);
   if (!result) {
-    result = { camera: getActiveCameraLayer(layers), adjustments: layers.some(l => !!l.adjustment) };
+    result = {
+      camera: getActiveCameraLayer(layers),
+      adjustments: layers.some(l => !!l.adjustment && l.visible),
+      activeAdjustments: layers.some(adjustmentChangesPixels)
+    };
     features.set(layers, result);
   }
   return result;
+}
+
+// Pen-up locality veto: true only when an adjustment pass would repaint
+// pixels the local clip cannot reproduce. Disabled or invisible
+// adjustments are no-ops in applyAdjustment and never veto.
+export function hasActiveAdjustment(layers: DrawingLayer[]) {
+  return stageFeatures(layers).activeAdjustments;
 }
 
 export function activeBitmapKey(layers: DrawingLayer[], activeId: string, frame: number,
@@ -37,10 +67,12 @@ export function activeBitmapKey(layers: DrawingLayer[], activeId: string, frame:
 // passes and adjustments with masks or blended output still need a full pass.
 export function canClipPost(layers: DrawingLayer[]) {
   const info = stageFeatures(layers);
-  if (!info.adjustments) return true;
+  // No adjustment can change a pixel (none, invisible, or disabled):
+  // nothing to defer or reproject, so the clip is always safe.
+  if (!info.activeAdjustments) return true;
   if (!softwarePostActive()) return false;
   return info.localVignette ??= layers.every(layer => {
-    if (!layer.adjustment) return true;
+    if (!adjustmentChangesPixels(layer)) return true;
     const p = layer.postProcess;
     const e = layer.effects;
     return !!p?.enabled && p.vignette > 0 && !p.motionBlur && !p.chromaticAberration &&

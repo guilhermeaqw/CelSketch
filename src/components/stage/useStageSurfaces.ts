@@ -25,11 +25,19 @@ export interface LiveAdoptionCandidate {
   eco: boolean;
   width: number;
   height: number;
+  // Symmetry snapshot the live pixels were painted with; pen-up refuses
+  // adoption if the mode/settings changed after the last live paint.
+  symmetryMode?: 'none' | 'vertical';
+  symmetrySettings?: import('../../types/harmony').SymmetrySettings;
+  // True when the offer key is the commit target key (direct cel, held cel
+  // the commit materializes, or empty base), so a symmetry batch may extend
+  // the offer to cover its copies. See utils/adoptionTarget.
+  adoptableTarget?: boolean;
 }
 
 const draftWatched = new WeakSet<HTMLCanvasElement>();
 import { useRef, useEffect, useState, useCallback } from 'react';
-import { Stroke } from '../../types/harmony';
+import { type Stroke } from '../../types/harmony';
 import { createLiveDabState, type LiveDabState } from '../../utils/canvasRenderer';
 type Inputs = {
   scene: Pick<ReturnType<typeof useStageScene>,
