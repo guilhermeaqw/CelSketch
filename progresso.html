@@ -8,8 +8,8 @@
 <meta name="description" content="Conheça os recursos do CelSketch, o que está em desenvolvimento e os próximos passos para o beta.">
 <link rel="icon" href="icon.png">
 <link rel="stylesheet" href="style.css?v=3">
-<link rel="stylesheet" href="progresso.css">
-<script defer src="progresso.js"></script>
+<link rel="stylesheet" href="progresso.css?v=4">
+
 </head>
 <body>
 <main class="inner">
@@ -22,34 +22,44 @@
 <section id="beta">
 <div class="heading">
 <div><small>Rumo ao beta</small><h1>Progresso do CelSketch</h1></div>
-<details>
-<summary>3 de 6 marcos desta etapa<progress aria-label="Marcos desta etapa" value="3" max="6"></progress></summary>
+<div class="meter">3 de 6 marcos desta etapa<progress aria-label="Marcos desta etapa" value="3" max="6"></progress></div>
+</div>
+<div class="lists">
+<div id="agora">
+<h2>Em desenvolvimento</h2>
+<ul>
+<li>Fio de Nanquim, uma pena para arte-final com pressão variável</li>
+<li>Desenho mais fluido com o zoom reduzido</li>
+<li>Atualização mais leve do mapa de calor após cada traço</li>
+</ul>
+</div>
+<div id="planos">
+<h2>Planejado</h2>
 <ul>
 <li>Colar imagens em uma nova camada</li>
 <li>Reduzir pausas ao soltar a caneta em cenas complexas</li>
-<li>Medir o consumo de memória em sessões longas</li>
-<li class="done">Desenhar e apagar nas referências</li>
-<li class="done">Importar quadros recentes</li>
-<li class="done">Restaurar a janela por projeto</li>
-</ul></details></div>
-<nav class="switch" aria-label="Filtrar recursos"><a href="#agora">Em desenvolvimento</a><a href="#disponivel">Já no app</a><a href="#planos">Planejado</a></nav>
-<div class="panel" id="agora"><h2>Em desenvolvimento</h2>
-<dl><div><dt>Fio de Nanquim</dt><dd>Uma pena para arte-final que responde à pressão da caneta, de linhas finas a contornos mais encorpados.</dd></div>
-<div><dt>Traços com zoom reduzido</dt><dd>O editor redesenha só a região do traço para reduzir pausas enquanto você vê a composição inteira.</dd></div>
-<div><dt>Mapa de calor mais leve</dt><dd>Reaproveitar trechos já desenhados ao atualizar a análise de foco depois de cada pincelada.</dd></div></dl></div>
-<div class="panel" id="disponivel"><h2>Já no app</h2>
-<dl><div><dt>Pincéis por nós</dt><dd>Conecte pressão, curvas, ruído e operações matemáticas para criar pincéis com comportamento próprio.</dd></div>
-<div><dt>Mapa de calor</dt><dd>Use Ctrl + Shift + Y para estimar onde cor, contraste e detalhes atraem o olhar.</dd></div>
-<div><dt>Quadro de referências</dt><dd>Desenhe e apague marcações sobre imagens, importe quadros recentes e mantenha a janela no monitor escolhido por projeto.</dd></div>
-<div><dt>Seleções editáveis</dt><dd>Clique no contorno para inserir um ponto ou use Alt + clique para removê-lo. Desfaça e refaça a edição como um traço.</dd></div>
-<div><dt>Prévia de filtros</dt><dd>Acompanhe ajustes de cor no Navegador e veja a pós-produção enquanto desenha.</dd></div></dl></div>
-<div class="panel" id="planos"><h2>Planejado</h2>
-<dl><div><dt>Padrões sem emendas</dt><dd>Repetir o desenho na horizontal, na vertical ou nas duas direções para preparar estampas.</dd></div>
-<div><dt>Caneta Bézier</dt><dd>Ajustar curvas com alças e aplicar o pincel escolhido ao caminho.</dd></div>
-<div><dt>Borracha até a interseção</dt><dd>Apagar um trecho de linha até o próximo cruzamento, preservando o restante do desenho.</dd></div>
-<div><dt>Transformação por malha</dt><dd>Reposicionar pontos de controle para deformar só uma parte da ilustração.</dd></div>
-<div><dt>Animação por nós</dt><dd>Combinar texturas e efeitos animados no editor de nós das camadas.</dd></div></dl></div>
-<p class="note">A ordem das entregas pode mudar conforme os testes e o retorno dos artistas.</p>
+<li>Medir o uso de memória em sessões longas</li>
+<li>Criar padrões sem emendas para estampas</li>
+<li>Aplicar pincéis em curvas Bézier editáveis</li>
+<li>Apagar linhas até a próxima interseção</li>
+<li>Deformar ilustrações com uma malha de controle</li>
+<li>Animar texturas e efeitos por nós</li>
+</ul>
+</div>
+<div id="disponivel">
+<h2>Já no app</h2>
+<ul>
+<li>Desenhar e apagar marcações sobre referências</li>
+<li>Importar quadros de referências recentes</li>
+<li>Restaurar a posição da janela de referências por projeto</li>
+<li>Criar pincéis por nós com pressão, curvas e ruído</li>
+<li>Conferir o ponto focal com o mapa de calor (Ctrl + Shift + Y)</li>
+<li>Adicionar e remover pontos de uma seleção</li>
+<li>Ver a prévia dos filtros no Navegador</li>
+</ul>
+</div>
+</div>
+<p class="note">A barra acompanha os três recursos de referências já entregues e as três primeiras tarefas planejadas.</p>
 </section>
 <footer><span>CelSketch · MIT</span> <a href="https://github.com/guilhermeaqw/CelSketch/issues">Relatar problema</a> <a href="https://github.com/guilhermeaqw/CelSketch/releases">Histórico de versões ↗</a></footer>
 </main></body></html>
