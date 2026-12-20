@@ -20,6 +20,8 @@
 }
 
 .ref-group-frame__title {
+  flex: 1;
+  min-width: 0;
   pointer-events: auto;
   touch-action: none;
   cursor: grab;

@@ -1,3 +1,9 @@
+.ref-sync-warning, .ref-sync {
+  display:flex; align-items:center; gap:8px; flex-wrap:wrap; padding:6px 10px;
+  background:var(--bg-panel); color:var(--text-main); -webkit-app-region:no-drag;
+}
+.ref-sync-warning button { color:inherit; border:1px solid var(--accent); background:transparent; cursor:pointer; padding:4px 8px; border-radius:5px }
+.ref-sync { position:absolute; right:8px; bottom:8px; pointer-events:none; z-index:50; border-radius:5px }
 [data-ref-window] {
   position: relative;
   --ref-heading-height: 34px;
@@ -169,3 +175,12 @@
   .ref-window-actions .icon-btn { min-width: 22px; padding-inline: 4px; }
   .ref-scene { display: none; }
 }
+[data-board-preview][open] {
+  display:flex; flex-direction:column; width:94vw; height:90vh;
+  background:var(--bg-panel); color:var(--text-main); padding:0;
+  border:1px solid var(--studio-line); border-radius:8px; overflow:hidden;
+}
+[data-board-preview] header { display:flex; flex-wrap:wrap; align-items:center; gap:5px; padding:7px }
+[data-board-preview] header span { flex:1; min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
+[data-board-preview] button { color:inherit; background:transparent; border:1px solid var(--studio-line); padding:5px; cursor:pointer; border-radius:4px }
+[data-board-preview] button:hover { border-color:var(--accent) }

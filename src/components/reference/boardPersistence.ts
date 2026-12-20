@@ -1,3 +1,4 @@
+import { boardDelivery, type BoardStatus } from './boardDelivery';
 import { useHarmonyStore } from '../../store/useHarmonyStore';
 import type { PersistedBoardState } from './types';
 
@@ -7,7 +8,7 @@ export function boardView(view?: PersistedBoardState['view']) {
   if (!view || !Number.isFinite(view.zoom) || !Number.isFinite(view.pan?.x) || !Number.isFinite(view.pan?.y)) {
     return { zoom: 1, pan: { x: 0, y: 0 } };
   }
-  return { zoom: Math.max(.15, Math.min(6, view.zoom)), pan: { x: view.pan.x, y: view.pan.y } };
+  return { zoom: Math.max(.01, Math.min(12, view.zoom)), pan: { x: view.pan.x, y: view.pan.y } };
 }
 
 export function cachedBoardView(path: string | null) {
@@ -43,7 +44,20 @@ function saveViewport({ path, payload }: PendingSave) {
 }
 
 // Each mounted board owns one pending edit. Capture its destination before the debounce.
-export function createBoardPersistence(standalone: boolean) {
+export function createBoardPersistence(standalone: boolean, notify:(s:BoardStatus)=>void) {
+  let closing=false;
+  const delivery=boardDelivery(async (json,scene)=>{
+    const bridge=window.harmonyAPI?.refSetBoardState;
+    if(!bridge)return {ok:!standalone};
+    return bridge(json,scene);
+  }, status=>{
+    notify(status);
+    if(status==='failed')closing=false;
+    if(status==='synced' && closing && !pending) {
+      closing=false;
+      window.harmonyAPI?.close();
+    }
+  });
   let pending: PendingSave | null = null;
   let lastJson = '';
   let timer: number | undefined;
@@ -70,11 +84,13 @@ export function createBoardPersistence(standalone: boolean) {
       }
       state.setReferenceBoard(edit.payload, true);
     }
-    void window.harmonyAPI?.refSetBoardState?.(json, edit.sceneId || undefined).catch(console.error);
+    void delivery.push(json,edit.sceneId);
   }
 
   return {
     flush,
+    failedOrSending:delivery.pending,
+    retry(){closing=false;flush();delivery.retry()},
     matches: (json: string) => lastJson === json,
     hasPending: (scene: string | undefined) => !!pending && pending.sceneId === scene,
     accept(payload: PersistedBoardState) {
@@ -97,19 +113,18 @@ export function createBoardPersistence(standalone: boolean) {
       saveViewport(edit);
       savePreviousTab(edit);
     },
-    beforeUnload() {
-      // A native close can skip React cleanup. Keep the edit queued if closing is cancelled.
-      if (!pending) return;
-      const json = JSON.stringify(pending.payload);
-      if (json !== lastJson) {
-        void window.harmonyAPI?.refSetBoardState?.(json, pending.sceneId || undefined).catch(console.error);
-      }
+    beforeUnload(event:BeforeUnloadEvent) {
+      flush();
+      if(!delivery.busy())return;
+      event.preventDefault();
+      event.returnValue=true;
+      closing=true;
     },
     async sendToPopout(payload: PersistedBoardState, sceneId: string | undefined) {
       const json = JSON.stringify(payload);
       lastJson = json;
       if (!standalone) useHarmonyStore.getState().setReferenceBoard(payload, false);
-      await window.harmonyAPI?.refSetBoardState?.(json, sceneId);
+      return delivery.push(json,sceneId);
     }
   };
 }

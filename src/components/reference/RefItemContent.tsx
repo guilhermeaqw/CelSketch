@@ -21,6 +21,15 @@ export function RefItemContent({
       {item.kind==='drawing'&&<svg width="100%" height="100%" viewBox="0 0 1000 1000" preserveAspectRatio="none" style={{transform:item.flipX?'scaleX(-1)':undefined}}>
         <path d={item.ink} fill="none" stroke="#ff8368" strokeWidth={3*boardZoom} vectorEffect="non-scaling-stroke" strokeLinecap="round" strokeLinejoin="round"/>
       </svg>}
+      {Array.isArray(item.marks) && item.marks.length>0 && (
+        <svg viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true"
+          style={{position:'absolute',inset:0,width:'100%',height:'100%',pointerEvents:'none',zIndex:1,
+            transform:item.flipX?'scaleX(-1)':undefined}}>
+          {item.marks.map((path,i)=>Array.isArray(path)&&<path key={i} d={'M'+path.join('L')} fill="none"
+            stroke="#ff8368" strokeWidth={3*boardZoom} vectorEffect="non-scaling-stroke"
+            strokeLinecap="round" strokeLinejoin="round"/>)}
+        </svg>
+      )}
       {item.kind === 'image' && (
         <img
           src={item.src}

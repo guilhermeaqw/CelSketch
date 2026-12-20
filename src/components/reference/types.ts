@@ -25,6 +25,7 @@ export interface RefItem {
   links?: string[];
   tasks?: {text:string; done:boolean}[];
   ink?: string;
+  marks?: import('./annotations').Mark[];
   noteColor?: string;
   fontSize?: number;
 }

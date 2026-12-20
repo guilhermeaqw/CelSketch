@@ -153,3 +153,9 @@ test('all window and reference preload invokes have registered handlers', () => 
   const channels = [...preload.matchAll(/invoke\(['"]((?:window|ref):\w+)['"]/g)].map(match => match[1]);
   assert.deepEqual(new Set(fixture().handlers.keys()), new Set(channels));
 });
+
+test('reference delivery fails when the editor is unavailable', () => {
+  const { call, windows } = fixture();
+  windows.editor.isDestroyed = () => true;
+  assert.equal(call('reference', 'ref:setBoardState', '{"items":[]}').ok, false);
+});

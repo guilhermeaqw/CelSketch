@@ -47,9 +47,9 @@ export function Connections({items}:{items:RefItem[]}){
   </svg>;
 }
 
-export function InkSurface({zoom,pan,finish}:{zoom:number;pan:{x:number;y:number};finish:Change}){
+export function InkSurface({zoom,pan,finish}:{zoom:number;pan:{x:number;y:number};finish:(item:RefItem,points:[number,number][])=>void}){
   const path=useRef<SVGGElement>(null);
-  const points=useRef<number[][]>([]);
+  const points=useRef<[number,number][]>([]);
   const sample=(e:React.PointerEvent<SVGSVGElement>)=>{
     const r=e.currentTarget.getBoundingClientRect();
     const x=(e.clientX-r.left-pan.x)/zoom,y=(e.clientY-r.top-pan.y)/zoom;
@@ -79,7 +79,7 @@ export function InkSurface({zoom,pan,finish}:{zoom:number;pan:{x:number;y:number
       x-=3;y-=3;
       if(p.length===1)p.push([p[0][0]+.01,p[0][1]]);
       const w=r-x+3,h=b-y+3;
-      finish({id:crypto.randomUUID(),kind:'drawing',x,y,w,h,ink:'M'+p.map(([u,v])=>[(u-x)/w*1000,(v-y)/h*1000].map(n=>n.toFixed(2))).join('L')});
+      finish({id:crypto.randomUUID(),kind:'drawing',x,y,w,h,ink:'M'+p.map(([u,v])=>[(u-x)/w*1000,(v-y)/h*1000].map(n=>n.toFixed(2))).join('L')},p);
       points.current=[];path.current?.replaceChildren();
     }}>
     <g ref={path} transform={'translate('+pan.x+' '+pan.y+') scale('+zoom+')'} fill="none" stroke="#ff8368" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round"/>

@@ -1,3 +1,4 @@
+import type { PreviewBoard } from './BoardPreview';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { appendBoard, cloneBoard } from './importBoard';
 import type { useReferenceBoardSync } from './useReferenceBoardSync';
@@ -7,6 +8,7 @@ type Entry = { id:string; name:string; count:number };
 
 export function useRecentBoards(board:Board, visible:boolean, fit:()=>void,
   reset:()=>void, notify:(message:string)=>void) {
+  const [preview,setPreview]=useState<PreviewBoard|null>(null);
   const [entries,setEntries] = useState<Entry[]>([]);
   const [busy,setBusy] = useState(false);
   const generation = useRef(0);
@@ -20,6 +22,7 @@ export function useRecentBoards(board:Board, visible:boolean, fit:()=>void,
     const token = ++generation.current;
     setBusy(false);
     setEntries([]);
+    setPreview(null);
     if (visible && api?.refListRecentProjects) {
       api.refListRecentProjects().then(list=>{
         if (generation.current===token) setEntries(list);
@@ -49,6 +52,10 @@ export function useRecentBoards(board:Board, visible:boolean, fit:()=>void,
         notify('O quadro mudou. Escolha as referências novamente.');
         return;
       }
+      if(mode==='open' && board.items.length){
+        setPreview({items,groups,grayscale:!!source.grayscale,name:entries.find(e=>e.id===id)?.name??'Referências'});
+        return;
+      }
       pending.current=items[0].id;
       if (mode==='open') {
         reset();
@@ -66,5 +73,13 @@ export function useRecentBoards(board:Board, visible:boolean, fit:()=>void,
       if(active()) setBusy(false);
     }
   }
-  return {entries,busy,empty:!board.items.length,onChoose};
+  function mergePreview(){
+    if(!preview||board.boardVersion.current!==version)return;
+    pending.current=preview.items[0].id;
+    board.setGroups(prev=>[...prev,...preview.groups]);
+    board.setItems(prev=>appendBoard(prev,preview.items));
+    setPreview(null);
+    notify('Referências importadas');
+  }
+  return {entries,busy,empty:!board.items.length,onChoose,preview,mergePreview,close:()=>setPreview(null)};
 }

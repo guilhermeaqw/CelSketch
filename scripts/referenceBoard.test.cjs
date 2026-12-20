@@ -1,0 +1,60 @@
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const {annotate,eraseMarks,eraserSamples}=require('../src/components/reference/annotations.ts');
+const {boardDelivery}=require('../src/components/reference/boardDelivery.ts');
+const {referenceBounds,referencePlacements}=require('../dist-electron/referencePlacement.js');
+const image={id:'a',kind:'image',src:'data:image/png;base64,AA==',x:10,y:10,w:200,h:100};
+test('ink follows rotated and flipped image, eraser cuts only the line',()=>{
+ const [item]=annotate([{...image,rotation:90,flipX:true}],[[110,-40],[110,160]],null);
+ assert.equal(item.marks[0][0][0],1000);
+ const [cut]=eraseMarks([{...item,x:30}],[[130,60]],10);
+ assert.equal(cut.marks.length,2);
+ assert.equal(cut.src,image.src);
+ assert.equal(cut.marks[0][1][0],550);
+ assert.equal(cut.marks[1][0][0],450);
+ const [clean]=eraseMarks([cut],eraserSamples([130,-50],[130,180],10),10);
+ assert.deepEqual(clean.marks,[]);
+ assert.equal(clean.src,image.src);
+});
+test('board drawings remain independent and can be erased',()=>{
+ const drawn={id:'b',kind:'drawing',x:350,y:15,w:10,h:10,ink:'M0,0L1000,1000'};
+ const items=annotate([image],[[350,15],[360,25]],drawn);
+ assert.deepEqual(eraseMarks(items,[[355,20]],12),[image]);
+});
+test('failed delivery survives a tab switch and retries the correct board',async()=>{
+ const calls=[],state=[];
+ const d=boardDelivery(async (json,scene)=>{calls.push([json,scene]);return {ok:calls.length>1}},v=>state.push(v));
+ assert.equal(await d.push('old','A'),false);
+ await d.push('other','B');
+ assert.equal(state.at(-1),'failed');
+ d.retry();await new Promise(setImmediate);
+ assert.deepEqual(calls.at(-1),['old','A']);
+ assert.equal(state.at(-1),'synced');
+ assert.equal(d.busy(),false);
+});
+test('stale reply cannot lose a newer failed edit',async()=>{
+ let reply;
+ const d=boardDelivery(async json=>json==='1'?new Promise(r=>reply=r):{ok:false},()=>{});
+ const first=d.push('1','a');await d.push('2','a');reply({ok:true});await first;
+ assert.equal(d.pending('a'),'2');
+});
+test('two monitors, tab changes, restart, disconnect and recovery',t=>{
+ const fs=require('node:fs'),path=require('node:path');
+ const dir=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'ref-test-'));
+ const file=path.join(dir,'placements.json');
+ t.after(()=>{fs.unlinkSync(file);fs.rmdirSync(dir)});
+ const main={id:1,workArea:{x:0,y:0,width:1366,height:768}};
+ const left={id:2,workArea:{x:-1920,y:-100,width:1920,height:1080}};
+ const pos={x:-1400,y:-50,width:700,height:820};
+ const load=referencePlacements(file);
+ load.select('A',null,()=>{});
+ const capture=()=>load.remember({getNormalBounds:()=>pos,isMaximized:()=>true},2);
+ load.select('A','a.celsketch',capture);
+ load.select('B','b.celsketch',capture);
+ assert.equal(load.current(),undefined);
+ const restored=referencePlacements(file);
+ restored.select('C','a.celsketch',()=>{});
+ assert.deepEqual(referenceBounds(restored.current(),[main,left],main),pos);
+ assert.equal(restored.current().maximized,true);
+ assert.deepEqual(referenceBounds(restored.current(),[main],main),{x:333,y:0,width:700,height:768});
+});

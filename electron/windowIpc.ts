@@ -192,6 +192,7 @@ export function registerWindowIpc(ipc: Pick<IpcMain, 'handle'>, services: Window
     // Late writes belong to the old tab and must never replace the active snapshot.
     if (origin === boardScene) board = json;
     const target = live(editor ? 'reference' : 'editor');
+    if (!editor && (!target || target.webContents.isDestroyed?.())) return { ok: false };
     if (origin) target?.webContents.send('ref:boardUpdated', json, origin);
     else target?.webContents.send('ref:boardUpdated', json);
     return { ok: true };

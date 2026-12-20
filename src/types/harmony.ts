@@ -1,12 +1,10 @@
 import type { SavedStudy } from './study';
-
 export type {
   InstallMode,
   RecoveryEntry,
   UpdateCheckResult,
   UpdateDownloadProgress
 } from './desktopBridge';
-
 export type ToolId =
   | 'select'
   | 'contour'
@@ -268,6 +266,7 @@ export interface RefBoardData {
     links?: string[];
     tasks?: {text:string; done:boolean}[];
     ink?: string;
+    marks?: [number,number][][];
     noteColor?: string;
     fontSize?: number;
   }>;

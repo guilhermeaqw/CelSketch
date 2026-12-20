@@ -122,9 +122,15 @@ export function useBoardGestures({
         })
       );
     };
-    trackPointer(activeCleanupRef, onMove, event => {
+    const owner=e.pointerId;
+    const handle=e.currentTarget as HTMLElement;
+    if(e.isTrusted)handle.setPointerCapture(owner);
+    trackPointer(activeCleanupRef, ev=>{if(ev.pointerId===owner)onMove(ev)}, event => {
       setDropId(undefined);
-      if (!moved || !rect || event?.type !== 'pointerup') return;
+      if (!rect || event?.type !== 'pointerup') return;
+      onMove(event as PointerEvent);
+      if (!moved) return;
+      setDropId(undefined);
       const destination = hit(event as PointerEvent);
       if (movingGroup) {
         setGroups(prev => usedGroups(prev.map(g=>g.id===movingGroup ?
@@ -134,7 +140,7 @@ export function useBoardGestures({
         setItems(prev=>prev.map(assign));
         setGroups(prev=>usedGroups(prev,itemsRef.current.map(assign)));
       }
-    });
+    },handle,owner);
   };
 
   const startItemResize = (item: RefItem, e: React.PointerEvent) => {

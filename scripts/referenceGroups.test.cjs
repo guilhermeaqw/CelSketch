@@ -31,7 +31,7 @@ test('recent boards skip current and empty files, load linked assets only on dem
   const {listRecentProjects,loadRecentProject}=require('../dist-electron/recentReferenceProjects.js');
   const {packProjectToZip}=require('../src/utils/projectCodec.ts');
   const src='data:image/png;base64,AQID';
-  const bytes=await packProjectToZip({layers:[],referenceBoard:{groups,items:[{...items[0],kind:'image',src}]}});
+  const bytes=await packProjectToZip({layers:[],referenceBoard:{groups,items:[{...items[0],kind:'image',src,marks:[[[12,20],[30,40]]]}]}});
   const files=['active','empty','a','b','c','d'].map(n=>path.join(dir,n+'.celsketch'));
   for(const f of files) await fs.writeFile(f,f===files[1]?'{"layers":[]}':new Uint8Array(bytes));
   const owner={executeJavaScriptInIsolatedWorld:async()=>JSON.stringify(files)};
@@ -40,5 +40,6 @@ test('recent boards skip current and empty files, load linked assets only on dem
   assert.equal(await loadRecentProject(owner,files[2]),null);
   const board=await loadRecentProject(owner,entries[0].id);
   assert.equal(board.items[0].src,src);
+  assert.deepEqual(board.items[0].marks,[[[12,20],[30,40]]]);
   assert.equal(board.groups[1].parentId,'outer');
 });

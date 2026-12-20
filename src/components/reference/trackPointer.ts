@@ -6,9 +6,11 @@ export function trackPointer(
   active: GestureCleanup,
   move: (event: PointerEvent) => void,
   finish?: (event?:Event) => void,
-  handle?: Element
+  handle?: Element,
+  owner?: number
 ) {
   const stop = (event?:Event) => {
+    if(owner!==undefined && event && 'pointerId' in event && event.pointerId!==owner)return;
     finish?.(event);
     if (handle) {
       window.removeEventListener('blur', stop);

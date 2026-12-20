@@ -1,7 +1,9 @@
+import { annotate, eraseMarks } from './annotations';
+import { ReferenceEraser } from './ReferenceEraser';
 import React from 'react';
 import { ImagePlus } from 'lucide-react';
 import { Connections, InkSurface } from './BoardTools';
-import { groupFrames } from './groupTree';
+import { groupFrames, usedGroups } from './groupTree';
 import { RefGroupFrame } from './RefGroupFrame';
 import { RefItemFrame } from './RefItemFrame';
 import type { useBoardGestures } from './useBoardGestures';
@@ -16,7 +18,7 @@ interface Props {
   gestures: ReturnType<typeof useBoardGestures>;
   keyboard: ReturnType<typeof useReferenceKeyboard>;
   boardRef: React.RefObject<HTMLDivElement>;
-  boardTool: 'select' | 'connect' | 'draw';
+  boardTool: 'select' | 'connect' | 'draw' | 'erase';
   linkFrom: string | null;
   setLinkFrom: (id: string | null) => void;
   dropperMode: boolean;
@@ -41,6 +43,8 @@ export function ReferenceSurface({
   const { marqueeBox, handleBoardPointerDown, startItemsDrag, startItemResize, startItemRotate } = gestures;
   const { rHeld, spaceHeld, stepSignal, togglePlaySignal } = keyboard;
   const selectedSet = new Set(selectedIds);
+  const eraseRef=React.useRef(items);
+  eraseRef.current=items;
 
   function connect(id?: string) {
     if (id && id !== linkFrom) {
@@ -87,7 +91,22 @@ export function ReferenceSurface({
       }}
     >
       {boardTool==='draw'&&!spaceHeld&&<InkSurface key={boardVersion.current} pan={boardPan} zoom={boardZoom}
-        finish={it=>{setItems(p=>[...p,it]);setSelectedIds([])}}/>}
+        finish={(it,points)=>{setItems(p=>annotate(p,points,it));setSelectedIds([])}}/>}
+      {boardTool==='erase'&&!spaceHeld&&<ReferenceEraser key={boardVersion.current} pan={boardPan} zoom={boardZoom}
+        erase={(points,r)=>{
+          const previous = eraseRef.current;
+          const next = eraseMarks(previous, points, r);
+          if (next === previous) return;
+          let clean = next;
+          if (next.length !== previous.length) {
+            const kept = new Set(next.map(item => item.id));
+            clean = next.map(item => item.links ? {...item, links:item.links.filter(id => kept.has(id))} : item);
+            setGroups(prev => usedGroups(prev, next));
+            setSelectedIds(selectedIds.filter(id => kept.has(id)));
+          }
+          eraseRef.current = clean;
+          setItems(clean);
+        }}/>}
       {items.length === 0 && (
         <div className="ref-empty">
           <ImagePlus size={26} strokeWidth={1.5} />

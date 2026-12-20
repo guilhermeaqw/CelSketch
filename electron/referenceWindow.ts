@@ -64,12 +64,22 @@ export function referenceWindow(editor: () => BrowserWindow | null) {
       );
       if (!reachable) restoreReference(win, true);
     };
+    win.on('restore', () => setImmediate(recoverPosition));
     screen.on('display-removed', recoverPosition);
     screen.on('display-metrics-changed', recoverPosition);
     win.once('ready-to-show', () => {
       restoreReference(win);
       win.show();
     });
+    let positionTimer:ReturnType<typeof setTimeout>|undefined;
+    const schedulePlacement=()=>{
+      clearTimeout(positionTimer);
+      positionTimer=setTimeout(()=>{
+        if(win===refWindow && !win.isDestroyed() && !win.isMinimized())rememberReference();
+      },400);
+    };
+    win.on('moved',schedulePlacement);
+    win.on('resized',schedulePlacement);
     win.on('close', rememberReference);
 
     const isDev = !app.isPackaged;
@@ -82,6 +92,7 @@ export function referenceWindow(editor: () => BrowserWindow | null) {
     }
 
     win.on('closed', () => {
+      clearTimeout(positionTimer);
       screen.off('display-removed', recoverPosition);
       screen.off('display-metrics-changed', recoverPosition);
       refWindow = null;

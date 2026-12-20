@@ -12,6 +12,8 @@ function validItem(item: RefItem) {
       (item.links != null && !Array.isArray(item.links)) ||
       (item.name != null && typeof item.name !== 'string') ||
       (item.src != null && typeof item.src !== 'string')) return false;
+  if (item.marks != null && (!Array.isArray(item.marks) || !item.marks.every(path =>
+    Array.isArray(path) && path.every(point => Array.isArray(point) && point.length===2 && point.every(Number.isFinite))))) return false;
   switch (item.kind) {
     case 'text': return item.text == null || typeof item.text === 'string';
     case 'drawing': return typeof item.ink === 'string';

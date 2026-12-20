@@ -12,6 +12,9 @@ interface KeyboardOptions {
   isDomFocused: boolean;
   itemsRef: MutableRefObject<RefItem[]>;
   selectedIdsRef: MutableRefObject<string[]>;
+  boardRef:React.RefObject<HTMLDivElement>;
+  boardPanRef:MutableRefObject<{x:number;y:number}>;
+  setBoardPan:(p:{x:number;y:number})=>void;
   boardZoomRef: MutableRefObject<number>;
   setBoardZoom: (zoom: number) => void;
   setSelectedIds: (ids: string[]) => void;
@@ -26,7 +29,7 @@ interface KeyboardOptions {
 
 export function useReferenceKeyboard({
   isVisible, standalone, isFocused, isDomFocused, itemsRef, selectedIdsRef,
-  boardZoomRef, setBoardZoom, setSelectedIds, setDropperMode, cancelTool,
+  boardRef, boardPanRef, setBoardPan, boardZoomRef, setBoardZoom, setSelectedIds, setDropperMode, cancelTool,
   deleteSelected, readFiles, addTextNote, fitAllItems, selection
 }: KeyboardOptions) {
   const {
@@ -51,7 +54,7 @@ export function useReferenceKeyboard({
   useEffect(() => {
     if (!isVisible) return;
     const onPaste = (e: ClipboardEvent) => {
-      if (isTextEditingTarget(e.target)) return;
+      if (isTextEditingTarget(e.target)||document.querySelector('[data-board-preview][open]')) return;
       if (!standalone && !isFocused && itemsRef.current.length > 0) return;
       const cbItems = e.clipboardData?.items;
       const mediaFiles: File[] = [];
@@ -93,7 +96,7 @@ export function useReferenceKeyboard({
       return;
     }
     const onKeyDown = (e: KeyboardEvent) => {
-      if (isTextEditingTarget(e.target)) return;
+      if (isTextEditingTarget(e.target)||document.querySelector('[data-board-preview][open]')) return;
       if (standalone && matchesShortcutCombo(e, useHarmonyStore.getState().customShortcuts.toggle_ref)) {
         e.preventDefault();
         if (!e.repeat) void window.harmonyAPI?.refOpenPopout?.();
@@ -153,18 +156,16 @@ export function useReferenceKeyboard({
         fitAllItems();
         return;
       }
-      if (!ctrl && !e.altKey && (e.key === '+' || e.key === '=')) {
+      if (!ctrl && !e.altKey && ['+','=','-'].includes(e.key)) {
         e.preventDefault();
         e.stopPropagation();
-        const nextZ = Math.min(6, boardZoomRef.current * 1.15);
-        boardZoomRef.current = nextZ;
-        setBoardZoom(nextZ);
-        return;
-      }
-      if (!ctrl && !e.altKey && e.key === '-') {
-        e.preventDefault();
-        e.stopPropagation();
-        const nextZ = Math.max(0.15, boardZoomRef.current * 0.87);
+        const current=boardZoomRef.current;
+        const nextZ = Math.max(.01,Math.min(12,current*(e.key==='-'?1/1.15:1.15)));
+        const x=(boardRef.current?.clientWidth??0)/2,y=(boardRef.current?.clientHeight??0)/2;
+        const p=boardPanRef.current;
+        const pan={x:x+(p.x-x)*nextZ/current,y:y+(p.y-y)*nextZ/current};
+        boardPanRef.current=pan;
+        setBoardPan(pan);
         boardZoomRef.current = nextZ;
         setBoardZoom(nextZ);
         return;

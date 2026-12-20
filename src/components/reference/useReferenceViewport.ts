@@ -1,8 +1,9 @@
-import { useCallback, useEffect } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { arrange, bounds, type LayoutGroup } from './layout';
 import type { RefItem } from './types';
 
 interface ViewportOptions {
+  boardVersion:number;
   isVisible: boolean;
   boardRef: React.RefObject<HTMLDivElement>;
   boardZoomRef: React.MutableRefObject<number>;
@@ -17,9 +18,10 @@ interface ViewportOptions {
 }
 
 export function useReferenceViewport({
-  isVisible, boardRef, boardZoomRef, boardPanRef, setBoardZoom, setBoardPan,
+  boardVersion, isVisible, boardRef, boardZoomRef, boardPanRef, setBoardZoom, setBoardPan,
   groupsRef, itemsRef, selectedIdsRef, setItems, showToast
 }: ViewportOptions) {
+  const stopRef=useRef<()=>void>(()=>{});
   useEffect(() => {
     const board = boardRef.current;
     if (!board || !isVisible) return;
@@ -34,6 +36,7 @@ export function useReferenceViewport({
       frame = 0;
     };
 
+    stopRef.current=stopZoom;
     const animate = (now: number) => {
       const zoom = boardZoomRef.current;
       const pan = boardPanRef.current;
@@ -73,7 +76,7 @@ export function useReferenceViewport({
       anchorY = e.clientY - rect.top - board.clientTop;
       const base = frame ? targetZoom : boardZoomRef.current;
       const speed = e.ctrlKey && Math.abs(e.deltaY * unit) < 20 ? 0.01 : 0.0012;
-      targetZoom = Math.max(0.15, Math.min(6, base * Math.exp(-e.deltaY * unit * speed)));
+      targetZoom = Math.max(0.01, Math.min(12, base * Math.exp(-e.deltaY * unit * speed)));
       if (!frame && targetZoom !== base) {
         lastTime = performance.now();
         frame = requestAnimationFrame(animate);
@@ -88,7 +91,7 @@ export function useReferenceViewport({
       board.removeEventListener('pointerdown', stopZoom, true);
       window.removeEventListener('keydown', stopZoom, true);
     };
-  }, [isVisible, boardRef, boardZoomRef, boardPanRef, setBoardZoom, setBoardPan]);
+  }, [boardVersion, isVisible, boardRef, boardZoomRef, boardPanRef, setBoardZoom, setBoardPan]);
 
   const getSpawnPos = useCallback((offsetIdx = 0) => {
     const rect = boardRef.current?.getBoundingClientRect();
@@ -101,6 +104,7 @@ export function useReferenceViewport({
   }, []);
 
   const fitItems = useCallback((cur: RefItem[]) => {
+    stopRef.current();
     const board = boardRef.current;
     if (!board || cur.length === 0) {
       setBoardZoom(1);
@@ -112,7 +116,7 @@ export function useReferenceViewport({
     const pad = 32;
     const bw = Math.max(1, maxX - minX);
     const bh = Math.max(1, maxY - minY);
-    const nextZ = Math.max(0.18, Math.min(2.5, Math.min((rect.width - pad * 2) / bw, (rect.height - pad * 2) / bh)));
+    const nextZ = Math.max(0.01, Math.min(2.5, Math.min((rect.width - pad * 2) / bw, (rect.height - pad * 2) / bh)));
     boardZoomRef.current = nextZ;
     setBoardZoom(nextZ);
     setBoardPan({

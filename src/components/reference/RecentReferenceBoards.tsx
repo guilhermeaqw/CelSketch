@@ -15,7 +15,6 @@ export function RecentReferenceBoards(props: Props) {
 function RecentList({ entries, onChoose, busy, empty }: Props) {
   const [expanded, setExpanded] = useState(true);
   const [selected, setSelected] = useState<string | null>(null);
-  const [confirming, setConfirming] = useState(false);
   const recent = entries.slice(0, 3);
   const board = recent.find(entry => entry.id === selected);
 
@@ -23,7 +22,6 @@ function RecentList({ entries, onChoose, busy, empty }: Props) {
 
   function choose(mode: 'open' | 'merge') {
     if (busy || !board) return;
-    setConfirming(false);
     setSelected(null);
     setExpanded(false);
     onChoose(board.id, mode);
@@ -37,7 +35,6 @@ function RecentList({ entries, onChoose, busy, empty }: Props) {
         setExpanded(event.currentTarget.open);
         if (!event.currentTarget.open) {
           setSelected(null);
-          setConfirming(false);
         }
       }}
     >
@@ -50,7 +47,6 @@ function RecentList({ entries, onChoose, busy, empty }: Props) {
             aria-pressed={board?.id === entry.id}
             onClick={() => {
               setSelected(entry.id);
-              setConfirming(false);
             }}
           >
             {entry.name} · {entry.count} {entry.count === 1 ? 'referência' : 'referências'}
@@ -58,21 +54,11 @@ function RecentList({ entries, onChoose, busy, empty }: Props) {
         ))}
         {board && (
           <div className="ref-recent-actions">
-            {confirming && !empty ? (
-              <>
-                <p role="alert">Substituir o quadro atual por “{board.name}”? Todo o conteúdo atual será removido do quadro.</p>
-                <button type="button" onClick={() => setConfirming(false)}>Cancelar</button>
-                <button type="button" onClick={() => choose('open')}>Confirmar substituição</button>
-              </>
-            ) : (
-              <>
                 <p aria-live="polite">Como deseja carregar “{board.name}”?</p>
-                <button type="button" onClick={() => empty ? choose('open') : setConfirming(true)}>
-                  {empty ? 'Abrir referências' : 'Abrir e substituir…'}
+                <button type="button" onClick={() => choose('open')}>
+                  {empty ? 'Abrir referências' : 'Visualizar referências'}
                 </button>
                 <button type="button" onClick={() => choose('merge')}>Importar e mesclar</button>
-              </>
-            )}
           </div>
         )}
       </fieldset>

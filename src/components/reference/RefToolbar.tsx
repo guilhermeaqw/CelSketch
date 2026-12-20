@@ -14,18 +14,19 @@ import {
   LayoutGrid,
   Maximize2,
   MousePointer2,
-  Pencil,
+  Pencil, Eraser,
   Spline,
   ListChecks,
   Contrast
 } from 'lucide-react';
 import { NOTE_PALETTE, type RefItem } from './types';
 
-type BoardTool = 'select' | 'draw' | 'connect';
+type BoardTool = 'select' | 'draw' | 'erase' | 'connect';
 
 const boardTools = [
   { id: 'select', label: 'Selecionar', Icon: MousePointer2 },
   { id: 'draw', label: 'Desenhar', Icon: Pencil },
+  { id: 'erase', label: 'Apagar marcações', Icon: Eraser },
   { id: 'connect', label: 'Conectar', Icon: Spline }
 ] as const;
 

@@ -1,3 +1,4 @@
+import { BoardPreview } from './reference/BoardPreview';
 import { usedGroups } from './reference/groupTree';
 import { RecentReferenceBoards } from './reference/RecentReferenceBoards';
 import { useRecentBoards } from './reference/useRecentBoards';
@@ -25,6 +26,18 @@ export const ReferenceWindow: React.FC<{ standalone?: boolean }> = ({ standalone
   return showBoard ? <ReferenceBoard standalone={standalone} /> : null;
 };
 
+function BoardSyncNotice({status}:{status:string}) {
+  const [visible,setVisible]=useState(false);
+  useEffect(()=>{
+    setVisible(status==='synced');
+    if(status!=='synced')return;
+    const timer=window.setTimeout(()=>setVisible(false),1600);
+    return ()=>window.clearTimeout(timer);
+  },[status]);
+  return visible && status==='synced'
+    ? <div className="ref-sync" role="status">Referências sincronizadas com o editor</div> : null;
+}
+
 const ReferenceBoard: React.FC<{ standalone: boolean }> = ({ standalone }) => {
   const referenceWindowOpen = useHarmonyStore((s) => s.referenceWindowOpen);
   const toggleReferenceWindow = useHarmonyStore((s) => s.toggleReferenceWindow);
@@ -37,11 +50,12 @@ const ReferenceBoard: React.FC<{ standalone: boolean }> = ({ standalone }) => {
   const [winOpacity, setWinOpacity] = useState(1);
   const [alwaysOnTop, setAlwaysOnTop] = useState(true);
 
-  const [boardTool,setBoardTool]=useState<'select'|'draw'|'connect'>('select');
+  const [boardTool,setBoardTool]=useState<'select'|'draw'|'erase'|'connect'>('select');
   const [linkFrom,setLinkFrom]=useState<string|null>(null);
   function chooseTool(t:typeof boardTool){
     setEditingNoteId(null);setDropperMode(false);setLinkFrom(null);setBoardTool(t);
     if(t==='connect')showToast('Clique na origem e no destino. Repita para remover a seta.');
+    if(t==='erase')showToast('Arraste para apagar as marcações · Esc para selecionar');
     if(t==='draw')showToast('Arraste para desenhar · Esc para selecionar');
   }
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -105,7 +119,7 @@ const ReferenceBoard: React.FC<{ standalone: boolean }> = ({ standalone }) => {
   useEffect(() => () => activeCleanupRef.current?.(), [standalone]);
 
   const { getSpawnPos, fitAllItems, autoPackGrid } = useReferenceViewport({
-    isVisible, boardRef, boardZoomRef, boardPanRef, setBoardZoom, setBoardPan,
+    boardVersion:board.boardVersion.current, isVisible, boardRef, boardZoomRef, boardPanRef, setBoardZoom, setBoardPan,
     groupsRef, itemsRef, selectedIdsRef, setItems, showToast
   });
 
@@ -142,7 +156,7 @@ const ReferenceBoard: React.FC<{ standalone: boolean }> = ({ standalone }) => {
   }, []);
   const keyboard = useReferenceKeyboard({
     isVisible, standalone, isFocused, isDomFocused, itemsRef, selectedIdsRef,
-    boardZoomRef, setBoardZoom, setSelectedIds, setDropperMode, cancelTool,
+    boardRef, boardPanRef, setBoardPan, boardZoomRef, setBoardZoom, setSelectedIds, setDropperMode, cancelTool,
     deleteSelected, readFiles, addTextNote, fitAllItems, selection
   });
 
@@ -224,7 +238,13 @@ const ReferenceBoard: React.FC<{ standalone: boolean }> = ({ standalone }) => {
         }
       />
 
+      {board.status==='failed' && <div className="ref-sync-warning" role="alert">
+        <span>Referências não sincronizadas com o editor.</span>
+        <button type="button" onClick={board.retry}>Tentar novamente</button>
+      </div>}
+      <BoardSyncNotice status={board.status}/>
       <RecentReferenceBoards {...recent}/>
+      {recent.preview && <BoardPreview source={recent.preview} merge={recent.mergePreview} close={recent.close}/> }
       <ReferenceSurface
         board={board}
         gestures={gestures}

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type { BoardStatus } from './boardDelivery';
 import { useHarmonyStore } from '../../store/useHarmonyStore';
 import { boardView, cachedBoardView, createBoardPersistence } from './boardPersistence';
 import type { PersistedBoardState, RefItem, RefGroup } from './types';
@@ -6,7 +7,8 @@ import type { PersistedBoardState, RefItem, RefGroup } from './types';
 export function useReferenceBoardSync(standalone: boolean, resetInteraction: () => void) {
   const activeSceneId = useHarmonyStore((s) => s.activeSceneId);
   const sceneReferenceBoard = useHarmonyStore((s) => s.referenceBoard);
-  const persistence = useMemo(() => createBoardPersistence(standalone), [standalone]);
+  const [status,setStatus]=useState<BoardStatus>('idle');
+  const persistence = useMemo(() => createBoardPersistence(standalone,setStatus), [standalone]);
   const [grayscaleBoard, setGrayscaleBoard] = useState(false);
 
   const [boardZoom, setBoardZoom] = useState(1);
@@ -95,7 +97,9 @@ export function useReferenceBoardSync(standalone: boolean, resetInteraction: () 
       try {
         persistence.flush();
         if (scene === remoteScene.current && persistence.matches(json)) return;
-        const parsed = JSON.parse(json);
+        const waiting=persistence.failedOrSending(scene);
+        if(waiting && scene===remoteScene.current)return;
+        const parsed = JSON.parse(waiting??json);
         remoteScene.current = scene;
         applyIncomingBoard(parsed);
       } catch {
@@ -135,9 +139,10 @@ export function useReferenceBoardSync(standalone: boolean, resetInteraction: () 
     current.current = async () => {
       const state = useHarmonyStore.getState();
       if (renderVersion !== boardVersion.current || (!standalone && state.activeSceneId !== activeSceneId)) return;
-      await persistence.sendToPopout({
+      const ok=await persistence.sendToPopout({
         items, groups, grayscale: grayscaleBoard, view: { zoom: boardZoom, pan: boardPan }
       }, standalone ? remoteScene.current : activeSceneId);
+      if(!ok)return;
       await window.harmonyAPI?.refOpenPopout?.();
       const latest = useHarmonyStore.getState();
       if (!standalone && latest.activeSceneId === activeSceneId && latest.referenceWindowOpen) {
@@ -150,6 +155,6 @@ export function useReferenceBoardSync(standalone: boolean, resetInteraction: () 
   return {
     items, setItems, groups, setGroups, grayscaleBoard, setGrayscaleBoard,
     boardVersion, boardZoom, boardPan, boardZoomRef, boardPanRef,
-    setBoardZoom, setBoardPan, handlePopOutToMonitor
+    status, retry:persistence.retry, setBoardZoom, setBoardPan, handlePopOutToMonitor
   };
 }
