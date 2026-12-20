@@ -1,0 +1,59 @@
+/* Navigation works as ordinary links, including when transitions are unsupported. */
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition { navigation: auto; }
+  :root { --arrive: cubic-bezier(.19,.84,.28,1); }
+  header { view-transition-name: masthead; }
+  nav a[aria-current] { box-shadow:none; position:relative; }
+  nav a[aria-current]::after {
+    content:""; position:absolute; bottom:-2px; left:0; width:100%; height:2px;
+    background:linear-gradient(90deg,#92edff,#b09aff);
+    border-radius:4px; view-transition-name: active-line;
+  }
+  ::view-transition-group(masthead),
+  ::view-transition-group(active-line) {
+    animation-duration: .36s;
+    animation-timing-function: var(--arrive);
+  }
+  ::view-transition-old(root) { animation: leave .21s ease-in both; }
+  ::view-transition-new(root) { animation: reveal .29s ease-out both; }
+  @keyframes leave { to { opacity:0; transform:scale(.985); } }
+  @keyframes reveal { from { opacity:0; } }
+
+  .intro small, .intro p, .intro .cta, .inner h1, .inner small, .meter,
+  .cards article, .lists>div, .inner footer, .note {
+    animation: rise .46s var(--arrive) backwards;
+  }
+  .intro h1 { animation: lettering .7s var(--arrive) .05s backwards; }
+  .intro p { animation-delay:.17s; }
+  .intro .cta { animation-delay:.24s; }
+  .home .art { animation: orbit-in .95s var(--arrive) backwards; }
+  .home .ribbon, .home .second { animation: sweep .95s var(--arrive) .08s backwards; }
+  @keyframes lettering {
+    from { clip-path:inset(0 100% 0 0); transform:translateY(12px); opacity:.1; }
+    to { clip-path:inset(-12% -10%); transform:translateY(0); opacity:1; }
+  }
+  @keyframes orbit-in {
+    from { scale:.76; rotate:-14deg; opacity:0; }
+    65% { opacity:1; }
+    to { scale:1; rotate:0deg; }
+  }
+  @keyframes sweep {
+    from { clip-path:inset(0 100% 0 0); opacity:0; }
+    to { clip-path:inset(-35% -12%); opacity:1; }
+  }
+  .home .second { animation-name:front-arc; }
+  @keyframes front-arc {
+    from { clip-path:inset(68% 100% 0 0); opacity:0; }
+    to { clip-path:inset(68% 0 0 0); opacity:1; }
+  }
+  @keyframes rise { from { opacity:0; transform:translateY(14px); } }
+  .cards article:first-child, .lists>div:first-child { animation-delay:.07s; }
+  .cards article:nth-child(2), .lists>div:nth-child(2) { animation-delay:.13s; }
+  .lists>div:nth-child(3) { animation-delay:.19s; }
+  .note, .inner footer { animation-delay:.22s; }
+  .meter progress { transform-origin:left; animation:fill-meter .65s var(--arrive) .1s backwards; }
+  @keyframes fill-meter { from { transform:scaleX(0); } }
+  .cta, .file { transition:transform .2s ease, background-color .2s ease; }
+  .cta:hover, .file:hover { transform:translateY(-2px); }
+  .cta:active, .file:active { transform:scale(.98); }
+}
