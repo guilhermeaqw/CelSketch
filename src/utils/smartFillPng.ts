@@ -1,3 +1,5 @@
+import { getCachedImage } from './imageCache';
+
 export interface SmartFillResult {
   dataUrl: string;
   x: number;
@@ -56,8 +58,12 @@ export function exportCroppedMaskPng(
     }
   }
   octx.putImageData(outImg, 0, 0);
+  const dataUrl = outCanvas.toDataURL('image/png');
+  // The cropped pixels are already ready to paint. Hand ownership to
+  // the bounded crop cache until the persistent PNG finishes decoding.
+  getCachedImage(dataUrl, outCanvas);
   return {
-    dataUrl: outCanvas.toDataURL('image/png'),
+    dataUrl,
     x: bx0 + minX,
     y: by0 + minY,
     w: outW,
