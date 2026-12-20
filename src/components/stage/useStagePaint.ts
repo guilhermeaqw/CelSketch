@@ -215,7 +215,8 @@ export function useStagePaint({
       ctx.save();
       try {
         if (!snapshot && draftStroke) startPaint();
-        const seed = unchanged && !hasOnion && !hasActivePostProcess(scene.postProcess) &&
+        // Erasing needs a complete base before incremental restoration.
+        const seed = draftStroke?.tool !== 'eraser' && unchanged && !hasOnion && !hasActivePostProcess(scene.postProcess) &&
           canClipPost(scene.layers) ? previous.matrix : undefined;
         const view = [rect.width, rect.height, dpr, scene.zoom, scene.panX, scene.panY,
           scene.rotation, scene.flipX, scene.activeLayerId, scene.currentFrame,
