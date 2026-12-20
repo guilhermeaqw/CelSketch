@@ -147,13 +147,7 @@ app.whenReady().then(async()=>{
   const { metrics, send, run } = createMeasurement({ app, wc, js, pause, x, y, report, save });
   // --continuous-stroke [--pen] uses the same 16 s path for both tools.
   if (process.argv.includes('--continuous-stroke')) {
-    for (const [keyCode, title, name] of [['B', 'Pincel', 'brush'], ['E', 'Borracha', 'eraser']]) {
-      wc.sendInputEvent({type:'keyDown', keyCode});
-      wc.sendInputEvent({type:'keyUp', keyCode});
-      await wait(`document.querySelector('.tool-btn.active')?.title.startsWith('${title}')`);
-      const points = 2000;
-      await run('continuous-' + name, points, points, { compareEnds: true });
-    }
+    await require('./interaction/continuous.cjs')({ wc, wait, run });
     finish();
     return;
   }
