@@ -160,7 +160,7 @@ export function paintRibbonAppend(
       bounds.height = bottom - bounds.y;
     }
   }
-  const rect = bounds ? tileRect(bounds, width, height, 32) : undefined;
+  const rect = bounds ? tileRect(bounds, width, height) : undefined;
 
   // Switch from exact local path unions to a retained coverage mask before
   // retracing a dense region would force an ever larger Path2D on each move.
