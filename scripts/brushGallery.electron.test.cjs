@@ -41,6 +41,7 @@ async function exercise() {
   }
   const result = { count: canvases.length, initialCalls, switchesMs: performance.now() - start,
     switchCalls: window.curveCalls, switchPaints: paints };
+  await nextFrame();
   paints = 0;
   flushSync(() => window.dispatchEvent(new Event('celsketch:image-loaded')));
   await nextFrame();
@@ -70,6 +71,7 @@ async function exercise() {
     const clear = ctx.clearRect.bind(ctx);
     ctx.clearRect = (...args) => { paints++; clear(...args); };
   }
+  await nextFrame();
   paints = 0;
   flushSync(() => sketchPaperImg.dispatchEvent(new Event('load')));
   await nextFrame();
@@ -84,6 +86,7 @@ async function exercise() {
     const clear = ctx.clearRect.bind(ctx);
     ctx.clearRect = (...args) => { paints++; clear(...args); };
   }
+  await nextFrame();
   paints = 0;
   show('eraser');
   await nextFrame();
