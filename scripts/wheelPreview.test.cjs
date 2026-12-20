@@ -77,6 +77,26 @@ test('late zoom results never overwrite the next wheel gesture or pen-down',()=>
   const view=wheelPreview({style,offsetWidth:800,offsetHeight:600},panel,
     (target,finish,current)=>pending.push({target,finish,current}));
   const step=()=>{view.step({clientX:500,clientY:300},1.1);h.advance(70)};
+  const cursor={clientX:617.25,clientY:109.75};
+  Object.assign(state,{zoom:.137,panX:13.123,panY:-.456});
+  for (const sign of [1,-1]) {
+    for (let i=0;i<20;i++) view.step(cursor,1.1 ** sign);
+    for (let i=0;i<20;i++) view.step(cursor,1.1 ** -sign);
+    h.advance(70);
+    assert.equal(pending.length,0);
+    assert.equal(writes.length,0);
+    assert.equal(style.transform,undefined);
+  }
+  view.step(cursor,1.1);
+  view.step({...cursor,clientX:cursor.clientX+11},1/1.1);
+  handlers.pointerdown();
+  assert.ok(Math.abs(writes.pop().panX-state.panX-1)<1e-12);
+  state.zoom=7.9;
+  view.step(cursor,1.1);
+  view.step(cursor,1/1.1);
+  handlers.pointerdown();
+  assert.equal(writes.pop().zoom,8/1.1);
+  state.zoom=.137;
   step();step();
   assert.equal(pending[0].current(),false);
   pending[0].finish();

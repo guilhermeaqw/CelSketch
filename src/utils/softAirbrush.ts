@@ -70,14 +70,25 @@ export function paintSoftAirbrush(
   const bottom = m && ctx.canvas.height + 1;
   const min = stroke.minSizeRatio ?? .25;
   const size = Math.max(2, stroke.size);
+  const mapping = stroke.pressureMapping;
+  const fixedWidth = min === 1 && !mapping?.sizeCode;
+  // Node programs can vary with position or time even at steady pressure.
+  const dynamicInk = mapping?.inkCode && !mapping.originalInk;
+  let lastPressure = -1;
+  let r = fixedWidth ? Math.max(1.2, size * (.28 + .42)) : 0;
+  let flow = 0;
   let lastAlpha = -1;
   ctx.imageSmoothingEnabled = true;
   stepDabsIncremental(points, spacing, state, pt => {
     const p = Math.max(0, Math.min(1, pt.pressure));
-    const width = min + (1 - min) * sizePressure(stroke, p, pt);
-    // Keep enough overlap even at very low pressure.
-    const r = Math.max(1.2, size * (.28 + .42 * width));
-    const flow = opacity * inkPressure(stroke, p, p, pt);
+    const changed = p !== lastPressure;
+    if (!fixedWidth && (changed || mapping?.sizeCode)) {
+      const width = min + (1 - min) * sizePressure(stroke, p, pt);
+      // Keep enough overlap even at very low pressure.
+      r = Math.max(1.2, size * (.28 + .42 * width));
+    }
+    if (changed || dynamicInk) flow = opacity * inkPressure(stroke, p, p, pt);
+    lastPressure = p;
     if (!(flow > 0)) return;
     // Integrate optical density over arc length. A tap gets one standard
     // dose even in eco mode. A partial final step gets only its share.

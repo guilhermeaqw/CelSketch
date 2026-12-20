@@ -11,6 +11,9 @@ export function rememberAppendedPixels(base:Stroke[], result:Stroke[]) {
   const group=groups.get(base) ?? inherited.get(base);
   if(group!==undefined && result.length>base.length) inherited.set(result,group);
 }
+export function canHavePixelPrefix(frame: Stroke[]) {
+  return inherited.has(frame) || Array.isArray(paths.get(frame));
+}
 export function pixelPrefix(prefix: Stroke[], frame: Stroke[]) {
   const group=inherited.get(frame);
   if(group!==undefined && prefix.length<frame.length && group===groups.get(prefix))return true;

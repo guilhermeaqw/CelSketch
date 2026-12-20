@@ -1,4 +1,5 @@
-import { pixelPrefix, pixelGroup, samePixels } from './celIdentity.ts';
+import { borrowBase } from './borrowBase.ts';
+import { canHavePixelPrefix, pixelPrefix, pixelGroup } from './celIdentity.ts';
 import { heldOrigin } from '../store/heldCel.ts';
 import { isDirectStrokeAppend } from '../store/historyBudget.ts';
 import type { Stroke } from '../types/harmony';
@@ -61,15 +62,10 @@ export function cachedLayer(
   // Borrow only completed base pixels. Never give two cache entries ownership
   // of the same mutable canvas or reuse a different viewport or tint.
   const base = key.indexOf(':base');
-  if (base >= 0 && !pendingLiveAdoption(cache) && pixelGroup(strokes) && current?.strokesRef !== strokes) {
-    const suffix = key.slice(base);
-    for (const [id, entry] of cache) {
-      if (!entry.checkpoint && id.endsWith(suffix) && valid(entry) && samePixels(entry.strokesRef, strokes) &&
-          !entry.canvas.getContext('2d')?.isContextLost?.()) {
-        entry.lastUse = tick;
-        return entry.canvas;
-      }
-    }
+  if (base >= 0 && current?.strokesRef !== strokes && !pendingLiveAdoption(cache)) {
+    const group=pixelGroup(strokes);
+    const shared=group && borrowBase(cache,group,key.slice(base),valid,tick);
+    if (shared) return shared;
   }
   if (current) cache.delete(key);
   const origin = !current && key.endsWith(':base') && heldOrigin(strokes);
@@ -253,7 +249,7 @@ export function cachedLayer(
       if (checkpoint) {
         ctx.drawImage(checkpoint.canvas, 0, 0);
         start = checkpoint.strokesRef.length;
-      } else if (base >= 0 && strokes.length > 1) {
+      } else if (base >= 0 && strokes.length > 1 && canHavePixelPrefix(strokes)) {
         const suffix = key.slice(base);
         for (const [id, entry] of cache) {
           if (entry.checkpoint || !id.endsWith(suffix) || !valid(entry) ||

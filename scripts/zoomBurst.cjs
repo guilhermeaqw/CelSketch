@@ -20,7 +20,9 @@ async function zoomBurst({
 
   const burst = { frames: 0, stalls: 0, maxGapMs: 0 };
   const final = { frames: 0, stalls: 0, maxGapMs: 0 };
-  let lastWheel, frameId;
+  // wheelPreview removes its inline transform on commit. settleMs caps
+  // the wait for reset. Both timings are relative to the last wheel.
+  let lastWheel, frameId, transformSettledMs = null, framesAfterReset = 0;
   await new Promise(resolve => requestAnimationFrame(() => resolve()));
   const start = performance.now();
   let previous = start;
@@ -34,8 +36,19 @@ async function zoomBurst({
       phase.frames++;
       phase.maxGapMs = Math.max(phase.maxGapMs, gap);
       if (gap >= stallMs) phase.stalls++;
-      if (now - lastWheel >= settleMs) resolve(now);
-      else frameId = requestAnimationFrame(sample);
+      if (lastWheel !== undefined) {
+        const transform = target.style.transform;
+        if (transform && transform !== 'none') {
+          transformSettledMs = null;
+          framesAfterReset = 0;
+          if (now - lastWheel >= settleMs) return resolve(now);
+        } else if (transformSettledMs === null) {
+          transformSettledMs = now - lastWheel;
+        } else if (++framesAfterReset === 2) {
+          return resolve(now);
+        }
+      }
+      frameId = requestAnimationFrame(sample);
     }
     frameId = requestAnimationFrame(sample);
   });
@@ -49,6 +62,7 @@ async function zoomBurst({
     }
     const end = await finished;
     return { count, burstMs: lastWheel - start, finalMs: end - lastWheel,
+      transformSettledMs, twoFramesAfterMs: framesAfterReset === 2 ? end - lastWheel : null,
       frames: burst.frames + final.frames, burst, final };
   } finally {
     cancelAnimationFrame(frameId);

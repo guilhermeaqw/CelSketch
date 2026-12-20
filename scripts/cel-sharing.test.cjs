@@ -54,3 +54,21 @@ test('editing a borrowed copy replays only the new ink, invalidates on replaceme
   assert.ok(!pixelPrefix(a,[{id:5},...edit.slice(1)]));
   assert.ok(!pixelPrefix(edit,more));
 });
+
+test('a recycled surface cannot leak into an equivalent layer through an old hint',()=>{
+  const {borrowBase}=require('../src/utils/borrowBase.ts');
+  const {pixelGroup,linkCopy}=require('../src/utils/celIdentity.ts');
+  const a=[{}],b=[{}]; linkCopy(a,b);
+  const canvas={getContext:()=>({})};
+  const key='owner:1:base@1';
+  const cache=new Map([[key,{canvas,strokesRef:a}]]);
+  const read=()=>borrowBase(cache,pixelGroup(b),':base@1',()=>true,1);
+  assert.equal(read(),canvas);
+  assert.equal(read(),canvas);
+  cache.set(key,{canvas,strokesRef:[{}]});
+  assert.equal(read(),undefined);
+  cache.set(key,{canvas,strokesRef:a});
+  assert.equal(read(),canvas);
+  cache.delete(key);
+  assert.equal(read(),undefined);
+});

@@ -14,19 +14,19 @@ hook.deregister();
 const stroke = { tool: 'brush', preset: 'air_soft', size: 50, minSizeRatio: 1 };
 const point = (x, pressure = 1) => ({ x, y: 0, pressure });
 
-function draw(points, split = false, eco = 1, options = {}, result = {}) {
+function draw(points, split = false, eco = 1, options = {}, result = {}, brush = stroke) {
   const state = createLiveDabState();
   const marks = [];
   const ctx = {
     save(){}, restore(){}, getTransform(){return {}}, setTransform(){},
     ...options,
     drawImage(tip, x, y, width) {
-      marks.push({ tip, x: x + width / 2, alpha: this.globalAlpha });
+      marks.push({ tip, width, x: x + width / 2, alpha: this.globalAlpha });
     }
   };
   const spacing = dabSpacingFor(stroke.preset, stroke.size, eco);
   const paint = (pts, final) =>
-    paintSoftAirbrush(ctx, stroke, pts, state, '#123456', .35, spacing, final);
+    paintSoftAirbrush(ctx, brush, pts, state, '#123456', .35, spacing, final);
   const previous = global.document;
   global.document = {
     createElement: () => ({
@@ -116,5 +116,19 @@ test('offscreen dabs retain spacing and alpha through re-entry and zoom replay',
   for (const effect of [{ filter: 'blur(20px)' }, { shadowOffsetX: 100 }, { globalCompositeOperation: 'copy' }]) {
     const tap = [point(500)];
     assert.deepEqual(draw(tap, false, 1, { ...options, ...effect }), draw(tap));
+  }
+});
+
+test('steady pressure preserves exact diameter and flow including procedural nodes', () => {
+  const code = [{ kind: 'random', scale: 1, amount: .8, seed: 7 }];
+  const points = [0, 6, 12, 18].map(x => point(x, .5));
+  for (const nodes of [{}, { sizeCode: code }, { inkCode: code }, { sizeCode: code, inkCode: code }]) {
+    const brush = { ...stroke, minSizeRatio: .2,
+      pressureMapping: { size: [.1, .6], opacity: [.3, .9], ...nodes } };
+    const render = pts => draw(pts, false, 1, {}, {}, brush);
+    const taps = points.flatMap(pt => render([pt]));
+    assert.deepEqual(render(points), taps);
+    if (nodes.sizeCode) assert.ok(new Set(taps.map(m => m.width)).size > 1);
+    if (nodes.inkCode) assert.ok(new Set(taps.map(m => m.alpha)).size > 1);
   }
 });
