@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo } from 'react';
 import { useHarmonyStore } from '../../store/useHarmonyStore';
 import { renderFrameToCanvas, type CaptureRaster } from '../../utils/canvasRenderer';
+import { frameSlices } from '../../utils/frameRenderer';
 
 import {appendFrame,currentReel,flushRecording as flushCopies} from '../../store/recordings';
-import {createDeferredWork} from '../../utils/deferredWork';
+import {createDeferredWork, isDrawingNow} from '../../utils/deferredWork';
 
 // Cada pen-up enfileira um snapshot imutável (referências, barato), mas a
 // renderização+JPEG de cada quadro é trabalho adiado: o runner só acorda
@@ -94,7 +95,22 @@ function createRecorder() {
       snap: document.createElement('canvas')
     };
     window.clearTimeout(releaseTimer);
-    renderFrameToCanvas(src, s.layers, s.currentFrame, s.canvasWidth, s.canvasHeight, '#ffffff', true, null, raster);
+    if (s.canvasWidth * s.canvasHeight > 1920 * 1080) {
+      // Full-res render of a large page was one synchronous block inside
+      // the idle slice (every layer repainted + composited at 4K before
+      // the 960px downscale). Slice it like the project preview does:
+      // same pixels, ~3ms pieces, pausing while the pen is down again.
+      // Small pages keep the synchronous path and its incremental raster.
+      const slices = frameSlices(src, s.layers, s.currentFrame, s.canvasWidth, s.canvasHeight,
+        '#ffffff', true, null, undefined, undefined, true);
+      for (const _ of slices) {
+        do {
+          await new Promise<void>(resolve => window.setTimeout(resolve, isDrawingNow() && !flushing ? 80 : 0));
+        } while (isDrawingNow() && !flushing);
+      }
+    } else {
+      renderFrameToCanvas(src, s.layers, s.currentFrame, s.canvasWidth, s.canvasHeight, '#ffffff', true, null, raster);
+    }
     const scale = Math.min(1, 960 / Math.max(s.canvasWidth,s.canvasHeight));
     const width = Math.max(1, Math.round(s.canvasWidth * scale));
     const height = Math.max(1, Math.round(s.canvasHeight * scale));

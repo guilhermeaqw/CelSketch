@@ -18,7 +18,10 @@ export function registerFrameIpc(sanitizeFilename: (name: string, fallback: stri
         return { ok: false, error: 'Invalid target path' };
       }
       await fsp.mkdir(path.dirname(fullPath), { recursive: true });
-      const base64Data = dataUrl.replace(/^data:image\/[a-zA-Z0-9.+-]+;base64,/, '');
+      // Slice off the matched prefix instead of replace(), which copies the
+      // whole base64 frame; unmatched input decodes exactly as before.
+      const prefix = /^data:image\/[a-zA-Z0-9.+-]+;base64,/.exec(dataUrl);
+      const base64Data = prefix ? dataUrl.slice(prefix[0].length) : dataUrl;
       // REC indices can become stale between listing and writing. PNG exports may replace files.
       const recording = /^step_\d+\.jpe?g$/i.test(path.basename(fullPath));
       await fsp.writeFile(fullPath, Buffer.from(base64Data, 'base64'), { flag: recording ? 'wx' : 'w' });

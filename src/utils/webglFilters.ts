@@ -9,6 +9,7 @@ class WebGLFilterEngine {
   private contextLost = false;
   private vao: WebGLVertexArrayObject | null = null;
   private srcTex: WebGLTexture | null = null;
+  private srcSize: { width:number; height:number } | null = null;
   private lutTex: WebGLTexture | null = null;
   private progHsl: WebGLProgram | null = null;
   private progLevels: WebGLProgram | null = null;
@@ -97,6 +98,7 @@ class WebGLFilterEngine {
       this.maxSize = gl.getParameter(gl.MAX_TEXTURE_SIZE);
       this.vao = gl.createVertexArray();
       this.srcTex = this.makeTex(gl, true);
+      this.srcSize = null;
       this.lutTex = this.makeTex(gl, false);
       this.progHsl = this.link(gl, HSL_FRAG);
       this.progLevels = this.link(gl, LEVELS_FRAG);
@@ -129,7 +131,12 @@ class WebGLFilterEngine {
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.srcTex);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 1);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);
+    if (this.srcSize?.width === w && this.srcSize?.height === h) {
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, src);
+    } else {
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);
+      this.srcSize = { width: w, height: h };
+    }
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, w, h);

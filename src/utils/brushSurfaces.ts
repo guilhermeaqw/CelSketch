@@ -1,5 +1,6 @@
-import { LINE_SUT_TIP_URL, SKETCH_SUT_TIP_URL, SKETCH_SUT_PAPER_URL } from './customBrushAssets';
+import { LINE_SUT_TIP_URL, SKETCH_SUT_TIP_URL, SKETCH_SUT_PAPER_URL } from './customBrushAssets.ts';
 import { BrushTipCache } from './brushTipCache.ts';
+import { registerGovernedCache, requestMemoryEnforce } from './memoryGovernor.ts';
 
 // Preload extracted .sut brush tip & paper texture images
 function preloadBrushImg(url: string): HTMLImageElement {
@@ -36,6 +37,45 @@ let sketchScratchCtx: CanvasRenderingContext2D | null = null;
 let sketchPaperPattern: CanvasPattern | null = null;
 let blurScratchA: HTMLCanvasElement | null = null;
 let blurScratchB: HTMLCanvasElement | null = null;
+let onionTintCanvas: HTMLCanvasElement | null = null;
+let onionTintCtx: CanvasRenderingContext2D | null = null;
+
+// Governador: as superfícies scratch retêm o maior tamanho já pedido
+// (sketch/blur até 3072x3072 = 36 MiB cada, onion no tamanho do documento)
+// fora de qualquer contabilidade. O conteúdo é transitório por dab/
+// composição e cada getter redimensiona ao reutilizar, então zerar sob
+// pressão global é seguro até entre dabs: o próximo uso recria o tamanho.
+// Prioridade mínima: reconstruir é só resize+clear, mais barato que
+// qualquer repintura dos outros caches.
+function scratchSurfaces() {
+  return [sketchScratchCanvas, blurScratchA, blurScratchB, onionTintCanvas]
+    .filter((c): c is HTMLCanvasElement => !!c && c.width > 0 && c.height > 0);
+}
+const surfaceBytes = (c: HTMLCanvasElement) => c.width * c.height * 4;
+export function brushScratchBytes() {
+  return scratchSurfaces().reduce((n, c) => n + surfaceBytes(c), 0);
+}
+registerGovernedCache({
+  id: 'brushScratch',
+  priority: 3,
+  estimateBytes: brushScratchBytes,
+  evict: (bytesToFree) => {
+    let freed = 0;
+    // Maior primeiro: libera o teto com o menor número de superfícies.
+    for (const c of scratchSurfaces().sort((a, b) => surfaceBytes(b) - surfaceBytes(a))) {
+      if (freed >= bytesToFree) break;
+      freed += surfaceBytes(c);
+      c.width = c.height = 0;
+      if (c === sketchScratchCanvas) sketchPaperPattern = null;
+    }
+    return freed;
+  }
+});
+// Crescer scratch pode empurrar o total sobre o teto: pede o despejo em
+// idle. Só no crescimento, nunca por dab de mesmo tamanho.
+function noteScratchGrowth(before: number, canvas: HTMLCanvasElement) {
+  if (surfaceBytes(canvas) > before) requestMemoryEnforce();
+}
 
 export function getReusableCanvas(slot: 'A' | 'B', w: number, h: number): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } | null {
   if (!Number.isFinite(w) || !Number.isFinite(h) || w <= 0 || h <= 0) return null;
@@ -48,8 +88,10 @@ export function getReusableCanvas(slot: 'A' | 'B', w: number, h: number): { canv
     else blurScratchB = c;
   }
   if (c.width !== cw || c.height !== ch) {
+    const before = surfaceBytes(c);
     c.width = cw;
     c.height = ch;
+    noteScratchGrowth(before, c);
   }
   const ctx = c.getContext('2d');
   if (!ctx) return null;
@@ -69,10 +111,13 @@ export function getSketchScratch(w: number, h: number): { canvas: HTMLCanvasElem
     sketchScratchCanvas.width = cw;
     sketchScratchCanvas.height = ch;
     sketchScratchCtx = sketchScratchCanvas.getContext('2d', { willReadFrequently:true })!;
+    noteScratchGrowth(0, sketchScratchCanvas);
   } else if (sketchScratchCanvas.width < cw || sketchScratchCanvas.height < ch) {
+    const before = surfaceBytes(sketchScratchCanvas);
     sketchScratchCanvas.width = Math.min(3072, Math.max(sketchScratchCanvas.width, cw));
     sketchScratchCanvas.height = Math.min(3072, Math.max(sketchScratchCanvas.height, ch));
     sketchPaperPattern = null; // re-create pattern after resize
+    noteScratchGrowth(before, sketchScratchCanvas);
   }
   const ctx = sketchScratchCtx!;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -86,9 +131,6 @@ export function getSketchScratch(w: number, h: number): { canvas: HTMLCanvasElem
   return { canvas: sketchScratchCanvas, ctx, pattern: sketchPaperPattern };
 }
 
-let onionTintCanvas: HTMLCanvasElement | null = null;
-let onionTintCtx: CanvasRenderingContext2D | null = null;
-
 export function getOnionTintCanvas(w: number, h: number): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } | null {
   const tw = Math.max(1, Math.round(w));
   const th = Math.max(1, Math.round(h));
@@ -97,9 +139,12 @@ export function getOnionTintCanvas(w: number, h: number): { canvas: HTMLCanvasEl
     onionTintCanvas.width = tw;
     onionTintCanvas.height = th;
     onionTintCtx = onionTintCanvas.getContext('2d');
+    noteScratchGrowth(0, onionTintCanvas);
   } else if (onionTintCanvas.width !== tw || onionTintCanvas.height !== th) {
+    const before = surfaceBytes(onionTintCanvas);
     onionTintCanvas.width = tw;
     onionTintCanvas.height = th;
+    noteScratchGrowth(before, onionTintCanvas);
   }
   if (!onionTintCtx) return null;
   onionTintCtx.setTransform(1, 0, 0, 1, 0, 0);

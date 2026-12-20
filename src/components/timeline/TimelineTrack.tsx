@@ -1,37 +1,18 @@
-import type { Dispatch, SetStateAction } from 'react';
+import { memo } from 'react';
 import { useHarmonyStore } from '../../store/useHarmonyStore';
 import { TimelineCameraRanges } from './TimelineCameraRanges';
 import { visibleCelBlocks, mapExposureCells } from './exposures';
 import { TAG_COLORS } from './TimelineHelpers';
-import type { useTimelineGestures } from './useTimelineGestures';
-import type { DrawingLayer } from '../../types/harmony';
-import type { useTimelineMenus } from './TimelineMenus';
-import type { useTimelineSelection } from './useTimelineSelection';
+import { CameraKeyframeDiamond, CurrentFrameTint, type TrackProps } from './TimelineTrackParts';
 
-export type HoverPreview = { x: number; y: number; layerId: string; frame: number };
+export type { HoverPreview } from './TimelineTrackParts';
 
-interface TrackProps {
-  layer: DrawingLayer;
-  viewport: {
-    visibleFrames: number[];
-    visStart: number;
-    visEnd: number;
-    totalFrames: number;
-    timelineCellWidth: number;
-    leftSpacerPx: number;
-    gridWidth: number;
-  };
-  currentFrame: number;
-  gestures: ReturnType<typeof useTimelineGestures>;
-  selection: ReturnType<typeof useTimelineSelection>;
-  setFrameMenu: ReturnType<typeof useTimelineMenus>['setFrameMenu'];
-  setHoverPreview: Dispatch<SetStateAction<HoverPreview | null>>;
-}
-
-export function TimelineTrack({ layer, viewport, currentFrame, gestures, selection, setFrameMenu, setHoverPreview }: TrackProps) {
+export const TimelineTrack = memo(function TimelineTrack({
+  layer, viewport, selRange, setSelRange, setHoveredCell, setTimelineFocus,
+  frameFromClientX, beginDrag, isScrubbing, draggingOnion, resizingCel, movingCel,
+  setFrameMenu, setHoverPreview
+}: TrackProps) {
   const { visibleFrames, visStart, visEnd, totalFrames, timelineCellWidth, leftSpacerPx, gridWidth } = viewport;
-  const { selRange, setSelRange, setHoveredCell, setTimelineFocus } = selection;
-  const { frameFromClientX, movingCel, resizingCel, beginDrag, isScrubbing, draggingOnion } = gestures;
   const { setActiveLayer, setCurrentFrame, deleteCameraKeyframe, setCameraKeyframe } = useHarmonyStore.getState();
   const isClipped = layer.type === 'drawing' && Boolean(layer.clippingMask);
   const preview = resizingCel?.layerId === layer.id
@@ -53,7 +34,6 @@ export function TimelineTrack({ layer, viewport, currentFrame, gestures, selecti
       {/* Background Grid Cells — Horizontally Virtualized + O(visible) exposure scan! */}
       {leftSpacerPx > 0 && <div style={{ width: leftSpacerPx, height: 26, flexShrink: 0 }} />}
       {mapExposureCells(preview, visibleFrames, celBlocks, (f, hasHeldDrawing) => {
-          const isCurr = f === currentFrame;
           const isInSel =
             selRange &&
             selRange.layerId === layer.id &&
@@ -75,7 +55,9 @@ export function TimelineTrack({ layer, viewport, currentFrame, gestures, selecti
               setActiveLayer(layer.id);
               if (e.shiftKey) {
                 setSelRange((prev) => {
-                  const anchor = prev && prev.layerId === layer.id ? prev.start : currentFrame;
+                  const anchor = prev && prev.layerId === layer.id
+                    ? prev.start
+                    : useHarmonyStore.getState().currentFrame;
                   return {
                     layerId: layer.id,
                     start: Math.min(anchor, f),
@@ -110,11 +92,8 @@ export function TimelineTrack({ layer, viewport, currentFrame, gestures, selecti
               height: 26,
               borderRight: '1px solid var(--studio-line)',
               position: 'relative',
-              background: isCurr
-                ? 'rgba(229, 57, 53, 0.22)'
-                : hasHeldDrawing
-                ? 'rgba(16, 185, 129, 0.16)'
-                : 'transparent',
+              // Current-frame tint is the CurrentFrameTint overlay below.
+              background: hasHeldDrawing ? 'rgba(16, 185, 129, 0.16)' : 'transparent',
               boxShadow: isInSel ? 'inset 0 0 0 3px var(--tl-selection-fill)' : undefined,
               outline: isInSel ? '1.5px solid var(--tl-selection)' : 'none',
               outlineOffset: -1,
@@ -128,27 +107,7 @@ export function TimelineTrack({ layer, viewport, currentFrame, gestures, selecti
               <div style={{ width: '100%', height: 2, background: 'rgba(16, 185, 129, 0.5)' }} />
             )}
             {layer.type === 'camera' && layer.cameraKeyframes?.[f] && (
-              <div
-                onPointerDown={(e) => {
-                  if (e.button !== 0 || layer.locked) return;
-                  e.stopPropagation();
-                  setActiveLayer(layer.id);
-                  setCurrentFrame(f);
-                  beginDrag(e, layer, f, 'camera');
-                }}
-                title={`Keyframe Câmera (Q${f}) • Zoom ${layer.cameraKeyframes[f].zoom.toFixed(2)}x • X:${Math.round(layer.cameraKeyframes[f].x)} Y:${Math.round(layer.cameraKeyframes[f].y)} • Rot ${Math.round(layer.cameraKeyframes[f].rotation)}° • ${layer.cameraKeyframes[f].easing || 'ease-in-out'} (Arraste para mover • Duplo clique para remover)`}
-                style={{
-                  width: 9,
-                  height: 9,
-                  background: isCurr ? '#f59e0b' : '#38bdf8',
-                  border: '1px solid #0c4a6e',
-                  transform: 'rotate(45deg)',
-                  position: 'absolute',
-                  zIndex: 8,
-                  cursor: 'grab',
-                  boxShadow: '0 0 4px rgba(56, 189, 248, 0.7)'
-                }}
-              />
+              <CameraKeyframeDiamond layer={layer} frame={f} beginDrag={beginDrag} />
             )}
             {layer.keyframes?.[f] && (
               <div
@@ -166,6 +125,8 @@ export function TimelineTrack({ layer, viewport, currentFrame, gestures, selecti
           </div>
         );
       })}
+
+      <CurrentFrameTint timelineCellWidth={timelineCellWidth} />
 
       {layer.type === 'camera' && (
         <TimelineCameraRanges layer={layer} timelineCellWidth={timelineCellWidth} totalFrames={totalFrames} />
@@ -296,4 +257,4 @@ export function TimelineTrack({ layer, viewport, currentFrame, gestures, selecti
         })}
     </div>
   );
-}
+});

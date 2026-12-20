@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import { LayerAdjustments } from '../LayerAdjustments';
 import type { DrawingLayer } from '../../types/harmony';
 import type { useTimelineSelection } from './useTimelineSelection';
@@ -15,7 +16,7 @@ interface MenuProps {
   totalFrames: number;
 }
 
-export function TimelineMenus({ menus, selection, layers, selectedLayerIds, totalFrames }: MenuProps) {
+export const TimelineMenus = memo(function TimelineMenus({ menus, selection, layers, selectedLayerIds, totalFrames }: MenuProps) {
   const { adjustId, setAdjustId } = menus;
   return (
     <>
@@ -28,4 +29,4 @@ export function TimelineMenus({ menus, selection, layers, selectedLayerIds, tota
       )}
     </>
   );
-}
+});

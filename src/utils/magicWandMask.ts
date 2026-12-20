@@ -1,3 +1,5 @@
+import { expandMaskInPlace } from './maskExpand';
+
 export function buildWandMask(
   srcData: Uint8ClampedArray, width: number, height: number, sx: number, sy: number,
   tolerance: number, expandPx: number, closeGapPx: number
@@ -22,53 +24,52 @@ export function buildWandMask(
 
   let closedBarrier: Uint8Array | null = null;
   if (closeGapPx > 0) {
-    const r = Math.max(1, Math.ceil(closeGapPx / 2));
-    const barrier = new Uint8Array(totalPixels);
-    for (let i = 0; i < totalPixels; i++) barrier[i] = rawMatches(i) ? 0 : 1;
+    // Square closing in ONE mask (same in-place spread as bucketMask):
+    // each pass reads the far edge of its window before overwriting the
+    // center, so no later read sees a modified pixel. This replaces five
+    // full-canvas masks (barrier/dilateH/dilateV/erodeH/erodeV) and their
+    // allocation + GC churn on every wand click.
+    const radius = Math.max(1, Math.ceil(closeGapPx / 2));
+    const rx = Math.min(radius, width - 1);
+    const ry = Math.min(radius, height - 1);
+    const mask = new Uint8Array(totalPixels);
+    const lastRow = new Int32Array(width);
+    for (let i = 0; i < totalPixels; i++) mask[i] = rawMatches(i) ? 0 : 1;
 
-    const dilateH = new Uint8Array(totalPixels);
-    for (let y = 0; y < height; y++) {
-      const row = y * width;
-      let count = 0;
-      for (let x = 0; x <= Math.min(r, width - 1); x++) count += barrier[row + x];
-      for (let x = 0; x < width; x++) {
-        dilateH[row + x] = count > 0 ? 1 : 0;
-        if (x - r >= 0) count -= barrier[row + x - r];
-        if (x + r + 1 < width) count += barrier[row + x + r + 1];
+    function spread(value: 0 | 1) {
+      const other = 1 - value;
+      for (let row = 0; row < totalPixels; row += width) {
+        let last = -rx - 1;
+        for (let x = 0; x < rx; x++) {
+          if (mask[row + x] === value) last = x;
+        }
+        for (let x = 0; x < width; x++) {
+          const right = x + rx;
+          if (right < width && mask[row + right] === value) last = right;
+          mask[row + x] = last >= x - rx ? value : other;
+        }
       }
-    }
-    const dilateV = new Uint8Array(totalPixels);
-    for (let x = 0; x < width; x++) {
-      let count = 0;
-      for (let y = 0; y <= Math.min(r, height - 1); y++) count += dilateH[y * width + x];
+      lastRow.fill(-ry - 1);
+      for (let y = 0; y < ry; y++) {
+        const row = y * width;
+        for (let x = 0; x < width; x++) {
+          if (mask[row + x] === value) lastRow[x] = y;
+        }
+      }
       for (let y = 0; y < height; y++) {
-        dilateV[y * width + x] = count > 0 ? 1 : 0;
-        if (y - r >= 0) count -= dilateH[(y - r) * width + x];
-        if (y + r + 1 < height) count += dilateH[(y + r + 1) * width + x];
+        const bottom = y + ry;
+        const source = bottom * width;
+        const row = y * width;
+        for (let x = 0; x < width; x++) {
+          if (bottom < height && mask[source + x] === value) lastRow[x] = bottom;
+          mask[row + x] = lastRow[x] >= y - ry ? value : other;
+        }
       }
     }
-    const erodeH = new Uint8Array(totalPixels);
-    for (let y = 0; y < height; y++) {
-      const row = y * width;
-      let zeros = 0;
-      for (let x = 0; x <= Math.min(r, width - 1); x++) zeros += dilateV[row + x] === 0 ? 1 : 0;
-      for (let x = 0; x < width; x++) {
-        erodeH[row + x] = zeros === 0 ? 1 : 0;
-        if (x - r >= 0 && dilateV[row + x - r] === 0) zeros--;
-        if (x + r + 1 < width && dilateV[row + x + r + 1] === 0) zeros++;
-      }
-    }
-    const erodeV = new Uint8Array(totalPixels);
-    for (let x = 0; x < width; x++) {
-      let zeros = 0;
-      for (let y = 0; y <= Math.min(r, height - 1); y++) zeros += erodeH[y * width + x] === 0 ? 1 : 0;
-      for (let y = 0; y < height; y++) {
-        erodeV[y * width + x] = zeros === 0 ? 1 : 0;
-        if (y - r >= 0 && erodeH[(y - r) * width + x] === 0) zeros--;
-        if (y + r + 1 < height && erodeH[(y + r + 1) * width + x] === 0) zeros++;
-      }
-    }
-    if (erodeV[sy * width + sx] === 0) closedBarrier = erodeV;
+
+    spread(1); // Dilate barriers.
+    spread(0); // Erode them with the same clipped window.
+    if (mask[sy * width + sx] === 0) closedBarrier = mask;
   }
 
   const visited = new Uint8Array(totalPixels);
@@ -112,24 +113,10 @@ export function buildWandMask(
   }
   if (maxX < minX || maxY < minY) return null;
 
-  let mask = visited;
   const exMinX = Math.max(0, minX - expandPx);
   const exMinY = Math.max(0, minY - expandPx);
   const exMaxX = Math.min(width - 1, maxX + expandPx);
   const exMaxY = Math.min(height - 1, maxY + expandPx);
-  for (let pass = 0; pass < expandPx; pass++) {
-    const nextMask = new Uint8Array(mask);
-    for (let y = Math.max(1, exMinY); y <= Math.min(height - 2, exMaxY); y++) {
-      const row = y * width;
-      for (let x = Math.max(1, exMinX); x <= Math.min(width - 2, exMaxX); x++) {
-        const i = row + x;
-        if (mask[i]) {
-          nextMask[i - 1] = 1; nextMask[i + 1] = 1;
-          nextMask[i - width] = 1; nextMask[i + width] = 1;
-        }
-      }
-    }
-    mask = nextMask;
-  }
+  const mask = expandMaskInPlace(visited, width, height, expandPx, exMinX, exMinY, exMaxX, exMaxY);
   return { mask, exMinX, exMinY, exMaxX, exMaxY };
 }

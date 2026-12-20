@@ -133,7 +133,7 @@ export function useStagePaint({
       !scene.cameraViewMode && !scene.isPlaying && !gesture.isPanning && !transformState.transformActive &&
       !scene.hsvPreview && !scene.levelsPreview && !scene.blurPreview &&
       scene.symmetryMode === 'none' && !selection.lassoClosed && !selection.lassoPoints.length &&
-      !ruler.ellipseRuler.guide && !studyView.study && !scene.lightTable && localStack(ordered, true);
+      !ruler.ellipseRuler.guide && !studyView.study && !scene.lightTable && localStack(ordered, true, scene.activeLayerId);
     // First paint after release: same locality. Deferred post/adjustment
     // passes no longer veto it: the clip grows by their spatial halo
     // (penUpHalo below) and paintStageScene recomposes dirty+halo, or
@@ -158,7 +158,7 @@ export function useStagePaint({
       ruler.ellipseRuler.guide ? 'regua' :
       studyView.study ? 'estudo' :
       scene.lightTable ? 'mesa-de-luz' :
-      !localStack(ordered, true) ? 'pilha-nao-local' : '';
+      !localStack(ordered, true, scene.activeLayerId) ? 'pilha-nao-local' : '';
     const penUpLocal = !gesture.isDrawing && !penUpBlocker;
     // Document-space reach of every spatial pass that resumes on
     // release. Comparing post applies no global pass, so it adds none.

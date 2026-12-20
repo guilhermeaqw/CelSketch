@@ -1,5 +1,5 @@
 import type { Inputs } from './layerPainterInputs';
-import { clipDabAppend } from '../../tiles/dabAppend';
+import { dabAppendRect } from '../../tiles/dabAppend';
 import { layerCacheCapacity } from '../../utils/bitmapBudget';
 import { invalidateDraft, restoreDraft, segmentDraft } from '../../tiles/draftRestore';
 import { paintSymmetricDabs } from '../../utils/liveSymmetry';
@@ -15,6 +15,7 @@ import {
   renderLiveStrokeIncremental
 } from '../../utils/canvasRenderer';
 import { invalidateRibbonAppend, paintRibbonAppend } from '../../utils/ribbonAppend';
+import { invalidateStampAppend, paintStampAppend } from '../../utils/stampAppend';
 import { pendingLiveAdoption } from '../../utils/layerHistoryCache';
 import { liveDabPoints } from '../../utils/liveHoldback';
 
@@ -91,6 +92,7 @@ export function paintLiveDraft(context: LiveDraftContext) {
 
   if (canIncremental) {
     invalidateDraft(layerBuffer);
+    invalidateStampAppend(layerBuffer);
     // Stamp only points already known to survive the committed endpoint
     // hook trim, so liftoff jitter no longer refuses pen-up adoption.
     const heldPoints = liveDabPoints(effectiveDraft.points);
@@ -143,17 +145,18 @@ export function paintLiveDraft(context: LiveDraftContext) {
         }
       }
 
-      const clipped = !isNewStroke && lsCtx && symmetryMode === 'none' &&
-        clipDabAppend(lctx, effectiveDraft, previous);
-      try {
+      const rect = !isNewStroke && lsCtx && symmetryMode === 'none'
+        ? dabAppendRect(lctx, effectiveDraft, previous) : undefined;
+      if (rect) {
+        lctx.clearRect(rect.x, rect.y, rect.width, rect.height);
+        if (strokes.length) lctx.drawImage(base(), rect.x, rect.y, rect.width, rect.height, rect.x, rect.y, rect.width, rect.height);
+      } else {
         lctx.clearRect(0, 0, canvasWidth, canvasHeight);
         if (strokes.length) lctx.drawImage(base(), 0, 0);
-        compositeScratchSymmetry(lctx, lsCanvas, liveDraft,
-          symmetryMode === 'none' ? null : symmetrySettings,
-          worldWidth, worldHeight, layer.alphaLock);
-      } finally {
-        if (clipped) lctx.restore();
       }
+      compositeScratchSymmetry(lctx, lsCanvas, liveDraft,
+        symmetryMode === 'none' ? null : symmetrySettings,
+        worldWidth, worldHeight, layer.alphaLock, rect);
     } else {
       // Direct O(1) incremental stamping onto layerBuffer (ZERO per-frame clear/base-copy, 100% pixel-identical!)
       if (isNewStroke) {
@@ -179,10 +182,22 @@ export function paintLiveDraft(context: LiveDraftContext) {
       !!effectiveDraft.alphaLock, offerKey, adoptableTarget);
     return layerBuffer;
   } else if (!view && !snapshot && symmetryMode === 'none' && !shiftLineAxisRef.current &&
+      paintStampAppend(lctx, effectiveDraft, () => strokes.length ? base() : null,
+        `${baseCacheKey}:${strokes.length}:${imageTick}`)) {
+    // Append-only stamp: only the new segment's dabs were stamped. No
+    // pen-up adoption yet, so the committed replay adds the endpoint dab.
+    invalidateDraft(layerBuffer);
+    invalidateRibbonAppend(layerBuffer);
+    dropAdoption(effectiveDraft.id);
+    liveStrokeIdRef.current = null;
+    liveStrokeRenderedCountRef.current = 0;
+    return layerBuffer;
+  } else if (!view && !snapshot && symmetryMode === 'none' && !shiftLineAxisRef.current &&
       paintRibbonAppend(lctx, effectiveDraft, () => strokes.length ? base() : null,
         `${baseCacheKey}:${strokes.length}:${imageTick}`)) {
     // Append-only ribbon: only the new segment was repainted/recomposited.
     invalidateDraft(layerBuffer);
+    invalidateStampAppend(layerBuffer);
     liveStrokeIdRef.current = null;
     liveStrokeRenderedCountRef.current = 0;
     recordAdoption('ribbon', effectiveDraft, baseCacheKey, strokes,
@@ -190,9 +205,10 @@ export function paintLiveDraft(context: LiveDraftContext) {
     return layerBuffer;
   } else {
     // Exact 100% WYSIWYG rendering via renderStroke for Sketch.sut, Opacity Pen, Blur/Smudge, Shapes,
-    // plus ribbon strokes under symmetry, viewport transforms or selection clips!
+    // stamp strokes with overlays/symmetry/shift-line, plus ribbon strokes under symmetry or viewport transforms!
     dropAdoption(effectiveDraft.id);
     invalidateRibbonAppend(layerBuffer);
+    invalidateStampAppend(layerBuffer);
     liveStrokeIdRef.current = null;
     liveStrokeRenderedCountRef.current = 0;
     // With one cache slot, another layer can evict the active cel between samples.

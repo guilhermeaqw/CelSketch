@@ -1,19 +1,26 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { hasAnyBlockingModal } from '../../store/storeHelpers';
 import { useHarmonyStore } from '../../store/useHarmonyStore';
 import { frameDeletionTarget } from './timelineKeyboard';
 
 export function useTimelineSelection(hidden: boolean, setHoverPreview: (preview: null) => void) {
   const [selRange, setSelRange] = useState<{ layerId: string; start: number; end: number } | null>(null);
-  const [hoveredCell, setHoveredCell] = useState<{ layerId: string; frame: number } | null>(null);
+  // Hover is only read by the Delete handler below, never rendered. Keeping it
+  // in a ref stops every cell pointerenter/leave from re-rendering the whole
+  // timeline panel (all visible tracks x frames) while scrubbing the mouse.
+  const hoveredCellRef = useRef<{ layerId: string; frame: number } | null>(null);
+  const setHoveredCell = useCallback((next: { layerId: string; frame: number } | null |
+    ((prev: { layerId: string; frame: number } | null) => { layerId: string; frame: number } | null)) => {
+    hoveredCellRef.current = typeof next === 'function' ? next(hoveredCellRef.current) : next;
+  }, []);
   const [timelineFocus, setTimelineFocus] = useState<'layers' | 'frames' | null>(null);
   const { deleteFrameRange, deleteSelectedLayers } = useHarmonyStore.getState();
 
-  function selectDestination(layerId: string, frame: number) {
+  const selectDestination = useCallback((layerId: string, frame: number) => {
     setTimelineFocus('frames');
     setHoveredCell(null);
     setSelRange({ layerId, start: frame, end: frame });
-  }
+  }, [setHoveredCell]);
 
   // Pointer capture can leave the hover on the origin or a neighbouring cel.
   useEffect(() => {
@@ -34,7 +41,7 @@ export function useTimelineSelection(hidden: boolean, setHoverPreview: (preview:
         return;
       }
 
-      const range = frameDeletionTarget(timelineFocus, selRange, hoveredCell);
+      const range = frameDeletionTarget(timelineFocus, selRange, hoveredCellRef.current);
       if (range) {
         const layer = storeState.layers.find(l => l.id === range.layerId);
         if (!layer || layer.type === 'folder' || layer.locked || layer.adjustment) return;
@@ -49,7 +56,12 @@ export function useTimelineSelection(hidden: boolean, setHoverPreview: (preview:
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [hidden, hoveredCell, timelineFocus, selRange, deleteFrameRange, deleteSelectedLayers, setHoverPreview]);
+  }, [hidden, timelineFocus, selRange, deleteFrameRange, deleteSelectedLayers, setHoverPreview]);
 
-  return { selRange, setSelRange, hoveredCell, setHoveredCell, timelineFocus, setTimelineFocus, selectDestination };
+  // Stable identity between real selection changes so memoized tracks/labels
+  // can skip panel re-renders caused by hover previews or playback frames.
+  return useMemo(() => ({
+    selRange, setSelRange, hoveredCell: hoveredCellRef.current, setHoveredCell,
+    timelineFocus, setTimelineFocus, selectDestination
+  }), [selRange, setHoveredCell, timelineFocus, selectDestination]);
 }

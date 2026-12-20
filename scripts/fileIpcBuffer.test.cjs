@@ -38,7 +38,8 @@ function setup() {
   });
   return {
     writes,
-    invoke: (name, content, currentPath) => handlers.get('file:' + name)(null, { content, currentPath })
+    invoke: (name, content, currentPath) => handlers.get('file:' + name)(null, { content, currentPath }),
+    invokeRaw: (name, payload) => handlers.get('file:' + name)(null, payload)
   };
 }
 
@@ -71,4 +72,40 @@ test('shared bytes are copied before asynchronous writes and legacy JSON stays t
   const json = '{"name":"ação"}';
   await invoke('autoSave', json);
   assert.equal(writes[1], json);
+});
+
+test('binary exports (MP4/GIF) reuse the IPC byte range; shared bytes are copied', async () => {
+  const { invokeRaw, writes } = setup();
+  const sender = Uint8Array.of(99, 0, 0, 0, 24, 102, 116, 121, 112, 88);
+  const received = structuredClone(sender.subarray(1, 9));
+  sender.fill(0);
+  const res = await invokeRaw('saveBinaryFile', {
+    defaultName: 'anim.mp4', filterName: 'MP4 Video', extensions: ['mp4'], bytes: received
+  });
+  assert.equal(res.canceled, false);
+  assert.ok(Buffer.isBuffer(writes[0]));
+  assert.ok(writes[0].buffer === received.buffer, 'unexpected copy of the export payload');
+  assert.equal(writes[0].byteOffset, received.byteOffset);
+  assert.deepEqual([...writes[0]], [0, 0, 0, 24, 102, 116, 121, 112]);
+
+  const shared = new Uint8Array(new SharedArrayBuffer(5));
+  shared.set([9, 1, 2, 3, 9]);
+  await invokeRaw('saveBinaryFile', {
+    defaultName: 'anim.gif', filterName: 'GIF', extensions: ['gif'], bytes: shared.subarray(1, 4)
+  });
+  assert.ok(writes[1].buffer !== shared.buffer, 'shared export bytes must be copied');
+  assert.deepEqual([...writes[1]], [1, 2, 3]);
+});
+
+test('single PNG export decodes the data URL payload unchanged', async () => {
+  const { invokeRaw, writes } = setup();
+  const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
+  const res = await invokeRaw('exportPng', {
+    dataUrl: 'data:image/png;base64,' + png.toString('base64'), defaultName: 'frame.png'
+  });
+  assert.equal(res.canceled, false);
+  assert.deepEqual(writes[0], png);
+  // Input without the PNG prefix keeps the previous decode behavior.
+  await invokeRaw('exportPng', { dataUrl: png.toString('base64'), defaultName: 'frame.png' });
+  assert.deepEqual(writes[1], png);
 });

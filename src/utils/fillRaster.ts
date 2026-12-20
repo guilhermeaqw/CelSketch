@@ -42,15 +42,18 @@ export function buildClipMaskLocal(
         ? (clipPolys as Point[][])
         : [clipPolys as Point[]];
   if (normalized.length === 0 || !normalized.some((p) => p.length >= 3)) return null;
+  // Rasterize only the requested ROI: a small lasso on a huge canvas used
+  // to allocate (and fill) a full-canvas clip canvas just to read back the
+  // local window. Integer translation keeps rasterization identical.
   const mc = document.createElement('canvas');
-  mc.width = width;
-  mc.height = height;
+  mc.width = bw;
+  mc.height = bh;
   const mctx = mc.getContext('2d', { willReadFrequently: true });
   if (!mctx) return null;
   mctx.fillStyle = '#fff';
-  traceSelectionPath(mctx, normalized, clipInverted, width, height);
+  traceSelectionPath(mctx, normalized, clipInverted, width, height, bx0, by0);
   mctx.fill('evenodd');
-  const md = mctx.getImageData(bx0, by0, bw, bh).data;
+  const md = mctx.getImageData(0, 0, bw, bh).data;
   mc.width = mc.height = 0;
   const clipMask = new Uint8Array(bw * bh);
   for (let i = 0; i < clipMask.length; i++) {

@@ -95,8 +95,11 @@ export default function NavigatorPanel(){
         const area=yield* bounds(s);
         const fitScale=Math.min(640/area.w,480/area.h,w*devicePixelRatio/area.w,h*devicePixelRatio/area.h);
         const width=Math.max(1,Math.round(area.w*fitScale)), height=Math.max(1,Math.round(area.h*fitScale));
-        // Compose before reduction, with a bounded intermediate for large pages.
-        const scale=s.infiniteCanvas ? fitScale : Math.min(1,Math.sqrt(1920*1080/(area.w*area.h)),8192/Math.max(area.w,area.h));
+        // Compose before reduction, but the intermediate only needs to
+        // supersample the panel it lands in: 2x the display size keeps the
+        // downscale clean without composing ~2MP for a ~280px panel (the
+        // old fixed 1920x1080 cap) on every edit. Small pages stay native.
+        const scale=s.infiniteCanvas ? fitScale : Math.min(1,Math.sqrt(1920*1080/(area.w*area.h)),8192/Math.max(area.w,area.h),2*width/area.w,2*height/area.h);
         const native=!s.infiniteCanvas && scale===1;
         const post=!comparing && hasActivePostProcess(s.postProcess) ? s.postProcess : null;
         const paper=paperColor(s);

@@ -201,7 +201,7 @@ export interface ResampledPoint extends Point {
 
 // Enough for the full 8192 x 8192 diagonal at the minimum spacing of 0.65 px.
 export const MAX_SEGMENT_DABS = 18000;
-const MAX_RESAMPLED_INTERVALS = 131072;
+export const MAX_RESAMPLED_INTERVALS = 131072;
 
 export function resampleByDistance(pts: Point[], spacing: number): ResampledPoint[] {
   if (pts.length === 0) return [];

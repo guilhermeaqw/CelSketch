@@ -165,14 +165,53 @@ export function cachedLayer(
   if (adoptionRefusal) noteAdoptionReplayOnce(adoption!, adoptionRefusal);
   if (adoption?.ready && adoption.key === key && !adoptionRefusal) {
     clearLiveAdoption(cache);
-    let replacement = current?.canvas;
-    while (!replacement && cache.size >= capacity) replacement = takeSpare(false);
-    // Keep a checkpoint that is still a prefix; the adopted append grows the
-    // replay tail by one instead of copying a full canvas on pen-up.
-    const checkpoint = cache.get(key + ':history');
-    if (checkpoint && (!valid(checkpoint) || !matchesPrefix(checkpoint.strokesRef, strokes))) {
-      cache.delete(key + ':history');
-      checkpoint.canvas.width = checkpoint.canvas.height = 0;
+    const checkpointKey = key + ':history';
+    const checkpoint = cache.get(checkpointKey);
+    const checkpointUsable = valid(checkpoint) && matchesPrefix(checkpoint.strokesRef, strokes);
+    // A usable checkpoint is kept while its replay tail stays short. Once
+    // the tail passes the replay-refresh threshold (or no usable checkpoint
+    // exists), renew it by promoting the previous base bitmap: it already
+    // holds exactly the prefix before the adopted stroke, so the tail
+    // resets to one with no full-canvas copy on pen-up and no idle copy to
+    // race the next stroke. Without this, adopted strokes grew the tail
+    // without bound and undo replayed every one of them. The retired
+    // checkpoint surface becomes the live buffer, keeping the retained
+    // surface count flat; with no retired surface, mirror the replay
+    // refresh budget (free slot, or recycle another checkpoint only).
+    const lost = (canvas: HTMLCanvasElement) => !!canvas.getContext('2d')?.isContextLost?.();
+    const renew = allowCheckpoint && capacity > 1 && adoption.baseCount >= 8 &&
+      valid(current) && current.strokesRef.length === adoption.baseCount &&
+      matchesPrefix(current.strokesRef, strokes) && !lost(current.canvas) &&
+      (!checkpointUsable || strokes.length - checkpoint.strokesRef.length > 16);
+    let replacement: HTMLCanvasElement | undefined;
+    if (renew) {
+      if (checkpoint && checkpoint.canvas !== current!.canvas &&
+          checkpoint.canvas !== adoption.canvas && !lost(checkpoint.canvas)) {
+        replacement = checkpoint.canvas;
+      } else if (checkpoint || cache.size + 2 <= capacity) {
+        replacement = createBitmapCanvas(cache);
+      } else if (cache.size + 1 <= capacity) {
+        replacement = takeSpare(true);
+      }
+      if (replacement && lost(replacement)) {
+        replacement.width = replacement.height = 0;
+        replacement = createBitmapCanvas(cache);
+      }
+    }
+    if (renew && replacement) {
+      if (checkpoint && replacement !== checkpoint.canvas &&
+          checkpoint.canvas !== current!.canvas && checkpoint.canvas !== adoption.canvas) {
+        checkpoint.canvas.width = checkpoint.canvas.height = 0;
+      }
+      cache.set(checkpointKey, { canvas: current!.canvas, strokesRef: current!.strokesRef,
+        width, height, imgTick, checkpoint: true });
+    } else {
+      replacement = current?.canvas;
+      while (!replacement && cache.size >= capacity) replacement = takeSpare(false);
+      if (checkpoint && !checkpointUsable) {
+        cache.delete(checkpointKey);
+        checkpoint.canvas.width = checkpoint.canvas.height = 0;
+      }
     }
     watchAdoptedCanvas(cache, adoption.canvas);
     adoption.swap(replacement ?? createBitmapCanvas(cache));

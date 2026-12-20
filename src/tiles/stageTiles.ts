@@ -7,10 +7,23 @@ import { ribbonSegment, type DocRect, type SegmentFrame } from './ribbonSegment'
 
 // Local blends, groups and clipping masks may depend on any layer below,
 // but only on the same pixels. Spatial effects require a full repaint.
-export function localStack(layers: DrawingLayer[], live = false) {
-  return layers.every(l => (!l.adjustment || (l.adjustment === true && l.type === 'drawing' && (live || !l.postProcess?.enabled))) && !l.effects?.blur && !l.effects?.glow &&
-    !l.effects?.dropShadow && !l.cameraEffects?.length &&
-    (!l.keyframes || !Object.keys(l.keyframes).length));
+export function localStack(layers: DrawingLayer[], live = false, activeId?: string) {
+  // Spatial effects and adjustments only veto when they sit on/above the
+  // active layer: below it their output is already-computed pixels that
+  // recompose exactly under the segment clip, and keyframed layers other
+  // than the active one are static during the stroke. Camera effects
+  // transform the whole scene and always veto. Without an active id the
+  // strict whole-stack rule applies (pen-up/post callers).
+  const active = activeId ? layers.findIndex(l => l.id === activeId) : -1;
+  return layers.every((l, i) => {
+    if (l.cameraEffects?.length) return false;
+    const reaches = active < 0 || i >= active;
+    if (!reaches) return true;
+    return (!l.adjustment || (l.adjustment === true && l.type === 'drawing' && (live || !l.postProcess?.enabled))) &&
+      !l.effects?.blur && !l.effects?.glow && !l.effects?.dropShadow &&
+      (i !== active || !l.keyframes || !Object.keys(l.keyframes).length) &&
+      (active >= 0 || !l.keyframes || !Object.keys(l.keyframes).length);
+  });
 }
 
 // Explicit pen-up pad, in stroke-size units added to the nib size before
@@ -90,7 +103,7 @@ export class StageTiles {
       : undefined;
     const matrix = prior?.matrix ?? seed;
     if (matrix) {
-      if (matrix.b || matrix.c || !(matrix.a>0 && matrix.d>0)) return;
+      if (![matrix.a,matrix.b,matrix.c,matrix.d,matrix.e,matrix.f].every(Number.isFinite) || !(matrix.a*matrix.d-matrix.b*matrix.c)) return;
       const clipped = seg
         ? !!seg.rect && runs.includeRect(seg.rect, seg.padSize, matrix, canvas)
         : runs.include(stroke,cursor,matrix,canvas);
@@ -100,7 +113,7 @@ export class StageTiles {
       }
     }
     return (matrix:DOMMatrix) => {
-      if(matrix.b || matrix.c || !(matrix.a>0 && matrix.d>0))return;
+      if(![matrix.a,matrix.b,matrix.c,matrix.d,matrix.e,matrix.f].every(Number.isFinite) || !(matrix.a*matrix.d-matrix.b*matrix.c))return;
       if (!this.dirty && !seg) runs.include(stroke,cursor,matrix,canvas);
       let footprint = prior?.footprint;
       const grow = (rect: DocRect | null | undefined) => {

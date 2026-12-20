@@ -50,6 +50,7 @@ function fixture() {
     texImage2D(...args) {
       if (args.length === 9 && fault.storage) throw Error('allocation failed');
     },
+    texSubImage2D: noop,
     createFramebuffer() {
       if (++framebufferCount === fault.framebuffer) return null;
       const fbo = {};

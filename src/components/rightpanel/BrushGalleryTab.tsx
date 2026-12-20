@@ -61,6 +61,12 @@ export const BrushStrokeThumbnail: React.FC<{
   }, [listPreview, preset, alpha.programs?.stamp]);
 
   useEffect(() => {
+    // Slider ticks can outrun the refresh rate; coalesce redraws to at
+    // most one renderStroke per frame, always with the latest values
+    // (same rAF pattern as the QuickBrush sample). DPR backing stays
+    // 220x38 for now: smudgeRegion reads ctx.canvas in device pixels,
+    // so scaling the context would corrupt blur/smudge previews.
+    const frame = requestAnimationFrame(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
@@ -100,6 +106,8 @@ export const BrushStrokeThumbnail: React.FC<{
       points
     };
     renderStroke(ctx, demoStroke);
+    });
+    return () => cancelAnimationFrame(frame);
   }, [preset, size, minRatio, opacity, imgTick, color, pressureEnabled, tool, curve, alpha.enabled, alpha.curve, alpha.programs]);
 
   return <canvas ref={canvasRef} width={220} height={38} style={{ display: 'block', width: '100%', height: 38 }} />;

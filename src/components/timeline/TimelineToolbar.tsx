@@ -1,25 +1,41 @@
 import {
   Play, Pause, SkipBack, SkipForward, Repeat, Plus, Layers, Trash2, CopyPlus, Eraser, ZoomIn, ZoomOut, Flag
 } from 'lucide-react';
-import { useState } from 'react';
+import { memo, useState } from 'react';
 import { TimelinePopover } from './TimelinePopover';
 import { SafeNumInput, formatTimecode } from './TimelineHelpers';
 import type { useTimelineSelection } from './useTimelineSelection';
 import { useHarmonyStore, type HarmonyState } from '../../store/useHarmonyStore';
 
 interface ToolbarProps extends Pick<HarmonyState,
-  'activeLayerId' | 'timelineMarkers' | 'timelineCellWidth' | 'currentFrame' | 'totalFrames' |
+  'activeLayerId' | 'timelineCellWidth' | 'totalFrames' |
   'fps' | 'isPlaying' | 'loopPlayback' | 'onionSkin' | 'onionPrev' | 'onionNext'> {
   selRange: ReturnType<typeof useTimelineSelection>['selRange'];
   playStart: number;
   playEnd: number;
 }
 
-export function TimelineToolbar({
-  activeLayerId, timelineMarkers, timelineCellWidth, currentFrame, totalFrames, fps, isPlaying,
+// Only the counter follows the current frame; it subscribes on its own so
+// playback ticks do not rebuild the whole toolbar (popovers included).
+function FrameCounter({ fps }: { fps: number }) {
+  const currentFrame = useHarmonyStore(s => s.currentFrame);
+  const [showTimecode, setShowTimecode] = useState(false);
+  return (
+    <button
+      type="button"
+      className="timeline-counter"
+      title={showTimecode ? 'Mostrar número do quadro' : 'Mostrar timecode'}
+      onClick={() => setShowTimecode(value => !value)}
+    >
+      {showTimecode ? formatTimecode(currentFrame, fps) : `Quadro ${currentFrame}`}
+    </button>
+  );
+}
+
+export const TimelineToolbar = memo(function TimelineToolbar({
+  activeLayerId, timelineCellWidth, totalFrames, fps, isPlaying,
   loopPlayback, onionSkin, onionPrev, onionNext, selRange, playStart, playEnd
 }: ToolbarProps) {
-  const [showTimecode, setShowTimecode] = useState(false);
   const {
     nextFrame, prevFrame, setFps, setTotalFrames, setPlayRange, togglePlay,
     toggleLoop, toggleOnionSkin, setTimelineMarker, setTimelineCellWidth,
@@ -43,6 +59,7 @@ export function TimelineToolbar({
               if (selRange && selRange.layerId === activeLayerId) {
                 deleteFrameRange(selRange.layerId, selRange.start, selRange.end);
               } else {
+                const { currentFrame } = useHarmonyStore.getState();
                 deleteFrameRange(activeLayerId, currentFrame, currentFrame);
               }
             }}
@@ -54,6 +71,7 @@ export function TimelineToolbar({
             <Eraser size={12} /> Limpar quadro
           </button>
           <button className="icon-btn" title="Adicionar marcador" onClick={() => {
+            const { currentFrame, timelineMarkers } = useHarmonyStore.getState();
             const text = window.prompt(`Marcador no quadro ${currentFrame} (deixe vazio para remover):`, timelineMarkers[currentFrame] || '');
             if (text !== null) setTimelineMarker(currentFrame, text);
           }}>
@@ -95,14 +113,7 @@ export function TimelineToolbar({
           <Layers size={12} />
           <span style={{ fontSize: 10.5 }}>Onion</span>
         </button>
-        <button
-          type="button"
-          className="timeline-counter"
-          title={showTimecode ? 'Mostrar número do quadro' : 'Mostrar timecode'}
-          onClick={() => setShowTimecode(value => !value)}
-        >
-          {showTimecode ? formatTimecode(currentFrame, fps) : `Quadro ${currentFrame}`}
-        </button>
+        <FrameCounter fps={fps} />
       </div>
       <div className="timeline-control-group">
         <TimelinePopover label={`${fps} fps`}>
@@ -165,4 +176,4 @@ export function TimelineToolbar({
       </div>
     </div>
   );
-}
+});

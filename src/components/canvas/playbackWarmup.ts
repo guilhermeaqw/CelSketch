@@ -1,6 +1,7 @@
 import type { DrawingLayer, PostProcessSettings } from '../../types/harmony';
 import { renderFrameToCanvas } from '../../utils/canvasRenderer';
 import { playbackCacheLayout } from '../../utils/bitmapBudget';
+import { globalEcoMode } from '../../utils/renderQuality';
 import { hasActivePostProcess } from '../../utils/postProcessUtils';
 import type { createPlaybackCache } from './playbackCache';
 import { createDeferredWork } from '../../utils/deferredWork';
@@ -55,7 +56,9 @@ export function schedulePlaybackWarmup(cache: ReturnType<typeof createPlaybackCa
       cache.prepare({ layersRef: layers, postProcessRef: postProcess, cameraViewMode, width, height,
         imageTick, lightTable: false, activeLayerId });
     }
-    const { cw, ch, maxPlaybackFrames } = playbackCacheLayout(width, height, false);
+    // Eco vale também no warmup: sem isto ele enchia o cache no layout
+    // normal (1280px/fatia de 200 MiB) mesmo com o teto eco de 48 MiB.
+    const { cw, ch, maxPlaybackFrames } = playbackCacheLayout(width, height, globalEcoMode);
     const frame = (currentFrame + step++) % totalFrames + 1;
     if (cache.canWarm(frame, maxPlaybackFrames)) {
       const preview = renderPreview(scene, frame, cw, ch);

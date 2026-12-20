@@ -1,4 +1,4 @@
-import { releaseActiveHistory } from '../historyBudget';
+import { releaseActiveHistory, trimGlobalHistory } from '../historyBudget';
 import { readSymmetry } from '../../utils/symmetry';
 import { buildWarmupLayers } from '../../utils/warmupGenerator';
 import { DEFAULT_POST_PROCESS } from '../../utils/postProcessUtils';
@@ -53,7 +53,7 @@ export const createSceneTabSlice = (set: HarmonySet, get: HarmonyGet) => ({
       };
 
       return {
-        openScenes: [...synced, newTab],
+        openScenes: trimGlobalHistory([...synced, newTab], id),
         activeSceneId: id,
         projectName: sceneName,
         projectPath: null,
@@ -122,7 +122,7 @@ export const createSceneTabSlice = (set: HarmonySet, get: HarmonyGet) => ({
         redoStack: []
       };
       return {
-        openScenes: [...synced, newTab],
+        openScenes: trimGlobalHistory([...synced, newTab], id),
         activeSceneId: id,
         projectName: 'Aquecimento',
         projectPath: null,
@@ -170,7 +170,7 @@ export const createSceneTabSlice = (set: HarmonySet, get: HarmonyGet) => ({
       const target = synced.find((sc) => sc.id === id);
       if (!target) return s;
       return {
-        openScenes: releaseActiveHistory(synced, target.id),
+        openScenes: trimGlobalHistory(releaseActiveHistory(synced, target.id), target.id),
         activeSceneId: target.id,
         projectName: target.name,
         projectPath: target.path,
@@ -235,11 +235,11 @@ export const createSceneTabSlice = (set: HarmonySet, get: HarmonyGet) => ({
         };
       }
       if (id !== s.activeSceneId) {
-        return { openScenes: releaseActiveHistory(remaining, s.activeSceneId) };
+        return { openScenes: trimGlobalHistory(releaseActiveHistory(remaining, s.activeSceneId), s.activeSceneId) };
       }
       const next = remaining[remaining.length - 1];
       return {
-        openScenes: releaseActiveHistory(remaining, next.id),
+        openScenes: trimGlobalHistory(releaseActiveHistory(remaining, next.id), next.id),
         activeSceneId: next.id,
         projectName: next.name,
         projectPath: next.path,

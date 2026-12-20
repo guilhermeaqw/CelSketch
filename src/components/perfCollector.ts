@@ -5,11 +5,14 @@ import { observeStage } from '../utils/stageMeter';
 
 // Background performance collection: runs from app start, monitor open or
 // closed, so pressing F9 shows the history already collected instead of
-// starting from zero. Closed mode is cheap by design: one rAF counter loop
-// and one in-memory sample per second, but no log writes and no
-// monitorSample IPC, so the GPU PowerShell worker in the main process is
-// never spawned (and expires within seconds of closing). CPU/GPU/RAM
-// samples resume as soon as the monitor opens.
+// starting from zero. Closed mode is cheap by design: it measures in 1s
+// bursts every 4s instead of holding a perpetual rAF loop (the only one in
+// an idle editor, waking the compositor at refresh rate forever), with no
+// log writes and no monitorSample IPC, so the GPU PowerShell worker in the
+// main process is never spawned (and expires within seconds of closing).
+// Long-task and stage peaks keep accumulating between bursts, so the worst
+// stall still surfaces on open. CPU/GPU/RAM samples and continuous 1s
+// sampling resume as soon as the monitor opens.
 export type PerfSample = {
   scene:string; pauses:number; available?:number; totalRam?:number;
   hot?:ReturnType<ReturnType<typeof observeStage>["take"]>[number];
@@ -25,8 +28,15 @@ let snapshot:PerfSnapshot = { samples:[], totalSamples:0, stalls:0, slowest:0, p
 const listeners = new Set<() => void>();
 let started = false;
 let monitorOpen = false;
+let wakeCollector: (() => void) | undefined;
+// Sleep between closed-mode bursts: 1s measuring, 3s asleep = 25% of the
+// rAF wakeups, and a 60-sample history spanning ~4 minutes instead of 1.
+const CLOSED_SLEEP_MS = 3000;
 
-export function setPerfMonitorOpen(open:boolean) { monitorOpen = open; }
+export function setPerfMonitorOpen(open:boolean) {
+  monitorOpen = open;
+  if (open) wakeCollector?.();
+}
 export function getPerfSnapshot() { return snapshot; }
 export function subscribePerf(listener:() => void) {
   listeners.add(listener);
@@ -37,7 +47,7 @@ export function startPerfCollector() {
   if (started) return;
   started = true;
   const meter = observeStage();
-  let request = 0, pending = false;
+  let request = 0, pending = false, sleepTimer = 0;
   let start = performance.now(), last = start, frames = 0, gap = 0;
   let block = 0, pauses = 0;
   const observer = new PerformanceObserver(list => {
@@ -79,6 +89,17 @@ export function startPerfCollector() {
         if (tiles) log?.('tiles:updated', tiles.updated);
       }
     }
+    if (!monitorOpen) {
+      // Burst done: stop the rAF loop until the next closed-mode window.
+      // block/meter keep accumulating via their observers meanwhile, so a
+      // stall during sleep still lands in the next sample's peaks.
+      cancelAnimationFrame(request);
+      sleepTimer = window.setTimeout(() => {
+        sleepTimer = 0;
+        beginWindow();
+        request = requestAnimationFrame(tick);
+      }, CLOSED_SLEEP_MS);
+    }
     pending = true;
     // Closed: skip the IPC entirely. Each monitorSample call refreshes the
     // main-process GPU PowerShell worker, so sampling while closed kept it
@@ -104,7 +125,15 @@ export function startPerfCollector() {
       for (const listener of listeners) listener();
     });
   }
-  function reset() { meter.take(); pauses = block = 0; last = start = performance.now(); frames = gap = 0; }
+  function beginWindow() { pauses = frames = gap = 0; last = start = performance.now(); }
+  function reset() { meter.take(); block = 0; beginWindow(); }
+  wakeCollector = () => {
+    if (!sleepTimer) return;
+    clearTimeout(sleepTimer);
+    sleepTimer = 0;
+    beginWindow();
+    request = requestAnimationFrame(tick);
+  };
   document.addEventListener('visibilitychange', reset);
   request = requestAnimationFrame(tick);
   void request;

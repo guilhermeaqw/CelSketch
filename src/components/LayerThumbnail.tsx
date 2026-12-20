@@ -86,6 +86,19 @@ function scheduleLargeFrame() {
   });
 }
 
+// The same layer shows in the layers panel, the timeline label and the
+// shelf at once, and each instance used to repaint the same 120x72 from
+// the same strokes (or downscale the same resident bitmap) on every edit.
+// One instance paints and publishes a copy; siblings copy that instead.
+// A fresh claim makes siblings wait for the painter instead of starting a
+// duplicate partial paint; it expires so a vanished painter never blocks.
+// Bounded: one entry per layer/dims, oldest evicted.
+type SharedThumb = {
+  strokes: Stroke[]; canvas?: HTMLCanvasElement; owner: symbol; at: number;
+};
+const sharedThumbs = new Map<string, SharedThumb>();
+const sharedClaimMs = 1000;
+
 function DrawingThumbnail({ layer }: { layer: DrawingLayer }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const id = layer.id;
@@ -98,6 +111,7 @@ function DrawingThumbnail({ layer }: { layer: DrawingLayer }) {
     let partial: (NonNullable<typeof previous> & { next: number }) | undefined;
     let unsubscribe: (() => void) | undefined;
     let deferredFor: Stroke[] | undefined;
+    const token = Symbol();
     const pending = new Set<HTMLImageElement>();
     function detachImages() {
       pending.forEach(img => img.removeEventListener('load', onImageLoad));
@@ -106,6 +120,23 @@ function DrawingThumbnail({ layer }: { layer: DrawingLayer }) {
     function strokesFor(state: HarmonyState) {
       const live = currentLayer(state.layers, id);
       return live?.frames[getEffectiveCelSourceFrame(live, state.currentFrame)];
+    }
+    const sharedKey = (width: number, height: number, infinite: boolean) =>
+      `${id}|${width}x${height}|${infinite ? 1 : 0}|${el.width}x${el.height}`;
+    function publishShared(strokes: Stroke[], width: number, height: number, infinite: boolean) {
+      if (typeof document === 'undefined') return;
+      const key = sharedKey(width, height, infinite);
+      const copy = document.createElement('canvas');
+      copy.width = el.width;
+      copy.height = el.height;
+      copy.getContext('2d')?.drawImage(el, 0, 0);
+      sharedThumbs.delete(key);
+      sharedThumbs.set(key, { strokes, canvas: copy, owner: token, at: performance.now() });
+      while (sharedThumbs.size > 96) {
+        const oldest = sharedThumbs.keys().next().value;
+        if (oldest === undefined) break;
+        sharedThumbs.delete(oldest);
+      }
     }
     const paint = () => {
       if (isDrawingNow()) {
@@ -123,6 +154,26 @@ function DrawingThumbnail({ layer }: { layer: DrawingLayer }) {
       const last = previous;
       if (last && last.strokes === strokes && last.width === width && last.height === height &&
           last.infinite === infinite && !ctx.isContextLost?.()) return;
+      if (strokes?.length && width && height && typeof document !== 'undefined') {
+        const key = sharedKey(width, height, infinite);
+        const shared = sharedThumbs.get(key);
+        if (shared?.strokes === strokes && shared.canvas) {
+          detachImages();
+          ctx.clearRect(0, 0, el.width, el.height);
+          ctx.drawImage(shared.canvas, 0, 0);
+          previous = { strokes, width, height, infinite };
+          partial = undefined;
+          return;
+        }
+        if (shared?.strokes === strokes && shared.owner !== token &&
+            performance.now() - shared.at < sharedClaimMs) {
+          // A sibling panel is painting this exact cel; copy its result
+          // instead of replaying the same strokes here.
+          schedule(60);
+          return;
+        }
+        sharedThumbs.set(key, { strokes, owner: token, at: performance.now() });
+      }
       // Immutable stroke lists allow appending only new marks between edits.
       const append = last && last.width === width && last.height === height && last.infinite === infinite && strokes &&
         (isDirectStrokeAppend(last.strokes, strokes) ||
@@ -146,6 +197,7 @@ function DrawingThumbnail({ layer }: { layer: DrawingLayer }) {
         ctx.drawImage(source, 0, 0);
         ctx.restore();
         previous = { strokes, width, height, infinite };
+        publishShared(strokes, width, height, infinite);
         return;
       }
       // Pen-up race: the stage paint adopts the live buffer as the cel
@@ -184,7 +236,10 @@ function DrawingThumbnail({ layer }: { layer: DrawingLayer }) {
         }
       }
       ctx.restore();
-      if (!pending.size) previous = { strokes, width, height, infinite };
+      if (!pending.size) {
+        previous = { strokes, width, height, infinite };
+        publishShared(strokes, width, height, infinite);
+      }
     };
     // Pós pen-up fora do caminho crítico: quiet + idle + coalesce das
     // edições em rajada. Só a primeira pintura (linha que entra na tela)

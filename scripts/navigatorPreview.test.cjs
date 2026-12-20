@@ -9,15 +9,16 @@ const { outputText } = ts.transpileModule(source, { compilerOptions: {
   target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX
 } });
 
-function fixture() {
+function fixture(canvasWidth = 64, canvasHeight = 64) {
   const frames = new Map();
   const timers = new Map();
   const effects = [];
   const presented = [];
   const steps = [];
+  const composed = [];
   let id = 0;
   let state = {
-    activeSceneId: 'a', currentFrame: 1, canvasWidth: 64, canvasHeight: 64,
+    activeSceneId: 'a', currentFrame: 1, canvasWidth, canvasHeight,
     layers: [0], zoom: 1, isPlaying: false
   };
   let notify;
@@ -41,8 +42,9 @@ function fixture() {
       return [value?.vw === 0 ? { w: 100, h: 80, vw: 300, vh: 200 } : value, () => {}];
     }
   };
-  function* frameSlices(buffer, layers) {
+  function* frameSlices(buffer, layers, frame, width, height) {
     buffer.version = layers[0];
+    composed.push([width, height]);
     steps.push(layers[0]);
     yield;
     steps.push(layers[0]);
@@ -88,7 +90,7 @@ function fixture() {
     return value;
   }
   return {
-    window, presented, steps, frames, timers, dispose,
+    window, presented, steps, composed, frames, timers, dispose,
     update(patch) {
       const previous = state;
       state = { ...state, ...patch };
@@ -200,4 +202,22 @@ test('post processing coalesces edits and publishes the latest revision',()=>{
   f.frame();
   assert.deepEqual(f.presented,[0,2]);
   f.dispose();
+});
+
+test('a 4K page composes at panel supersample size, not a fixed 2MP intermediate', () => {
+  const f = fixture(3840, 2160);
+  f.frame();
+  f.frame();
+  // Panel is 100x80 at DPR 1: display preview is 100x56, so the
+  // intermediate stays within 2x that instead of 1920x1080.
+  assert.equal(f.composed.length, 1);
+  assert.ok(f.composed[0][0] <= 200 && f.composed[0][1] <= 112, 'bounded: ' + f.composed);
+  assert.deepEqual(f.presented, [0]);
+  f.dispose();
+
+  const small = fixture(64, 64);
+  small.frame();
+  small.frame();
+  assert.deepEqual(small.composed, [[64, 64]], 'small pages still compose native');
+  small.dispose();
 });

@@ -1,4 +1,4 @@
-import type { Ref } from 'react';
+import { memo, type Ref } from 'react';
 import { Volume2 } from 'lucide-react';
 import { useHarmonyStore, type HarmonyState } from '../../store/useHarmonyStore';
 
@@ -11,7 +11,8 @@ interface AudioRowProps {
   fps: number;
 }
 
-export function TimelineAudioRow({
+// Memoized: the waveform peaks are many divs and none of them follow playback.
+export const TimelineAudioRow = memo(function TimelineAudioRow({
   audioRef, audioTrack, layerColumnWidth, gridWidth, timelineCellWidth, fps
 }: AudioRowProps) {
   const { setAudioTrack } = useHarmonyStore.getState();
@@ -94,4 +95,4 @@ export function TimelineAudioRow({
       </div>
     </div>
   );
-}
+});

@@ -199,7 +199,7 @@ class WebGLPostProcessor {
     gl.bindTexture(gl.TEXTURE_2D, this.srcTex);
     const dirty = this.region.begin(gl,w,h,pp,update);
     try {
-      uploadSource(gl,targetCanvas,dirty);
+      uploadSource(gl,targetCanvas,dirty,this.srcTex);
       if (baseFbo) {
         gl.bindFramebuffer(gl.FRAMEBUFFER, baseFbo.fbo);
         gl.viewport(0, 0, w, h);

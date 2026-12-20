@@ -1,7 +1,7 @@
 const {app,BrowserWindow}=require('electron');
 const {buildSync}=require('esbuild');
 app.setPath('userData',process.env.CELSKETCH_TEST_PROFILE);
-function check({clipDabAppend,createLiveDabState,renderLiveStrokeIncremental}) {
+function check({dabAppendRect,createLiveDabState,renderLiveStrokeIncremental}) {
   const surface=(read=false)=>Object.assign(document.createElement('canvas'),{width:1024,height:512}).getContext('2d',{willReadFrequently:read});
   const probe=surface(true);
   let clips=0;
@@ -12,11 +12,12 @@ function check({clipDabAppend,createLiveDabState,renderLiveStrokeIncremental}) {
       stroke.points.push({x:35+i*27,y:256+100*Math.sin(i*.32),pressure:.45+i*.01});
       renderLiveStrokeIncremental(scratch,stroke,state,true);
       for(const ctx of [expected,actual]){
-        const clip=ctx===actual && clipDabAppend(ctx,stroke,i);
-        ctx.clearRect(0,0,1024,512);
+        const rect=ctx===actual ? dabAppendRect(ctx,stroke,i) : undefined;
+        if(rect){ctx.clearRect(rect.x,rect.y,rect.width,rect.height);clips++;}
+        else ctx.clearRect(0,0,1024,512);
         ctx.globalAlpha=stroke.opacity;
-        ctx.drawImage(scratch.canvas,0,0);
-        if(clip){ctx.restore();clips++;}
+        if(rect)ctx.drawImage(scratch.canvas,rect.x,rect.y,rect.width,rect.height,rect.x,rect.y,rect.width,rect.height);
+        else ctx.drawImage(scratch.canvas,0,0);
       }
       const read=c=>{probe.clearRect(0,0,1024,512);probe.drawImage(c.canvas,0,0);return probe.getImageData(0,0,1024,512).data};
       const a=read(actual), b=read(expected);

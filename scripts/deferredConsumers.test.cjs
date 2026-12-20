@@ -135,6 +135,7 @@ test('timelapse captures every pen-up in order, deferred; flush drains now', asy
     '../../utils/canvasRenderer': {
       renderFrameToCanvas: (canvas, layers) => rendered.push(layers[0])
     },
+    '../../utils/frameRenderer': {frameSlices: function* () {}},
     '../../store/recordings': {
       appendFrame: async (id, blob) => appended.push(id),
       currentReel: () => 'reel',
@@ -173,4 +174,58 @@ test('timelapse captures every pen-up in order, deferred; flush drains now', asy
   await flushRecording();
   assert.deepEqual(rendered, ['v1', 'v2', 'v3', 'v4', 'v5']);
   assert.equal(appended.at(-1), 'copies-flushed');
+});
+
+test('timelapse on a large page renders in slices and pauses while drawing', async () => {
+  const h = harness();
+  const slices = [], appended = [];
+  let syncRenders = 0;
+  const state = {layers: ['v1'], currentFrame: 1, canvasWidth: 3840, canvasHeight: 2160,
+    projectName: 'Cena', timelapseRootDir: null, activeSceneId: 'a', timelapseRecording: true};
+  const store = {getState: () => state, setState: patch => Object.assign(state, patch)};
+  h.sandbox.window.alert = () => {};
+  h.sandbox.document = {createElement: () => ({
+    width: 0, height: 0,
+    getContext: () => ({drawImage() {}}),
+    toBlob: resolve => resolve({})
+  })};
+  const { useTimelapseCapture } = h.load('../src/components/canvas/useTimelapseCapture.ts', {
+    react: {useMemo: fn => fn(), useEffect: () => {}, useCallback: fn => fn},
+    '../../store/useHarmonyStore': {useHarmonyStore: store},
+    '../../utils/canvasRenderer': {renderFrameToCanvas: () => syncRenders++},
+    '../../utils/frameRenderer': {frameSlices: function* (canvas, layers, frame, w, hh) {
+      slices.push(['start', w, hh]);
+      yield;
+      slices.push(['middle']);
+      yield;
+      slices.push(['end']);
+    }},
+    '../../store/recordings': {
+      appendFrame: async id => appended.push(id),
+      currentReel: () => 'reel',
+      flushRecording: async () => {}
+    }
+  });
+  const captureStep = useTimelapseCapture(true);
+  captureStep();
+  h.advance(250);
+  h.idle();
+  await tick();
+  assert.deepEqual(slices, [['start', 3840, 2160]], 'first slice only, then it yields');
+  assert.deepEqual(appended, []);
+
+  // Pen down again mid-render: remaining slices wait instead of competing.
+  h.sandbox.__celsketchDrawing = true;
+  h.advance(1000);
+  await tick();
+  assert.deepEqual(slices, [['start', 3840, 2160]]);
+  h.sandbox.__celsketchDrawing = false;
+  h.advance(80);
+  await tick();
+  assert.deepEqual(slices, [['start', 3840, 2160], ['middle']]);
+  h.advance(0);
+  await tick();
+  assert.deepEqual(slices, [['start', 3840, 2160], ['middle'], ['end']]);
+  assert.deepEqual(appended, ['reel'], 'frame appended once, after the last slice');
+  assert.equal(syncRenders, 0, 'large page never takes the synchronous full-res path');
 });

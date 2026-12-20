@@ -19,6 +19,9 @@ function fixture() {
     takeRecords() { return []; }
   }
   h.sandbox.IntersectionObserver = Observer;
+  h.sandbox.document = {createElement: () => ({
+    width: 0, height: 0, getContext: () => ({drawImage() {}})
+  })};
   const mocks = {
     react: {memo: fn => fn, useRef: () => ({current: canvas}), useEffect: fn => { effect = fn; }},
     'react/jsx-runtime': {jsx: (type, props) => typeof type === 'function' && type(props)},
@@ -33,11 +36,11 @@ function fixture() {
   };
   const exports = h.load('../src/components/LayerThumbnail.tsx', mocks);
   function mount(layer) {
-    const ctx = {drawn: [], clearRect(){}, save(){}, restore(){}, translate(){}, scale(){},
-      beginPath(){}, rect(){}, clip(){}};
+    const ctx = {drawn: [], copies: 0, clearRect(){}, save(){}, restore(){}, translate(){}, scale(){},
+      beginPath(){}, rect(){}, clip(){}, drawImage(){ ctx.copies++; }};
     canvas = {width:120, height:72, getContext:()=>ctx};
     exports.LayerThumbnail({layer});
-    return {target:canvas, drawn:ctx.drawn, unmount:effect()};
+    return {target:canvas, drawn:ctx.drawn, copies:()=>ctx.copies, unmount:effect()};
   }
   function edit(id, strokeId) {
     const prev = {...state};
@@ -128,4 +131,20 @@ test('pen-up edits coalesce behind quiet+idle and never paint mid-stroke', () =>
   settle();
   assert.deepEqual(row.drawn, [0, 'b', 'c']);
   row.unmount();
+});
+
+test('same layer in two panels paints once and copies the shared thumbnail', () => {
+  const {h, observers, state, mount, edit, settle} = fixture();
+  const rows = [mount(state.layers[0]), mount(state.layers[0])];
+  observers[0].notify(rows.map(row => ({target: row.target, isIntersecting: true})));
+  settle();
+  assert.deepEqual(rows.map(row => row.drawn), [[0], []], 'only one panel replays the strokes');
+  assert.deepEqual(rows.map(row => row.copies()), [0, 1], 'the sibling copies the published canvas');
+
+  edit('0', 'new');
+  settle();
+  assert.deepEqual(rows.map(row => row.drawn), [[0, 'new'], []], 'edit also paints once');
+  assert.deepEqual(rows.map(row => row.copies()), [0, 2]);
+  assert.equal(h.timers.size + h.idles.size, 0, 'no waiter left polling');
+  rows.forEach(row => row.unmount());
 });

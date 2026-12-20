@@ -1,4 +1,5 @@
 import { floodOutsideSea } from './smartFillBarriers';
+import { expandMaskInPlace } from './maskExpand';
 
 interface EnclosureOptions {
   inLasso: Uint8Array;
@@ -22,7 +23,7 @@ export function buildEnclosureMask(
   const outside = floodOutsideSea(closedBarrier, inLasso, bw, bh, fullFrameMode);
 
   // Collect strictly interior non-barrier pixels
-  let mask = new Uint8Array(localTotal);
+  const mask = new Uint8Array(localTotal);
   // Closing can add pixels at corners even when the contour still leaks.
   // Require enclosed free space before accepting this gap size.
   let interiorCount = 0;
@@ -89,25 +90,8 @@ export function buildEnclosureMask(
   const exMaxX = Math.min(bw - 1, fMaxX + effectiveExpand);
   const exMaxY = Math.min(bh - 1, fMaxY + effectiveExpand);
 
-  for (let pass = 0; pass < effectiveExpand; pass++) {
-    const nextMask = new Uint8Array(mask);
-    const yStart = Math.max(1, exMinY);
-    const yEnd = Math.min(bh - 2, exMaxY);
-    const xStart = Math.max(1, exMinX);
-    const xEnd = Math.min(bw - 2, exMaxX);
-    for (let y = yStart; y <= yEnd; y++) {
-      const row = y * bw;
-      for (let x = xStart; x <= xEnd; x++) {
-        const i = row + x;
-        if (!mask[i]) continue;
-        if (!outside[i - 1] && inLasso[i - 1] && (!clipMask || clipMask[i - 1])) nextMask[i - 1] = 1;
-        if (!outside[i + 1] && inLasso[i + 1] && (!clipMask || clipMask[i + 1])) nextMask[i + 1] = 1;
-        if (!outside[i - bw] && inLasso[i - bw] && (!clipMask || clipMask[i - bw])) nextMask[i - bw] = 1;
-        if (!outside[i + bw] && inLasso[i + bw] && (!clipMask || clipMask[i + bw])) nextMask[i + bw] = 1;
-      }
-    }
-    mask = nextMask;
-  }
+  expandMaskInPlace(mask, bw, bh, effectiveExpand, exMinX, exMinY, exMaxX, exMaxY,
+    idx => !outside[idx] && !!inLasso[idx] && (!clipMask || !!clipMask[idx]));
 
   return { mask, exMinX, exMinY, exMaxX, exMaxY };
 }

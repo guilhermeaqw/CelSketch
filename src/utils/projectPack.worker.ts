@@ -1,8 +1,16 @@
-import type { DrawingLayer, HarmonyProjectData } from '../types/harmony';
+import type { DrawingLayer, HarmonyProjectData, Point, Stroke } from '../types/harmony';
 import { packProjectToZip } from './projectCodec';
 
 type Header = Omit<HarmonyProjectData, 'layers'>;
-type Entry = { reuse: number } | { layer: DrawingLayer };
+// Large changed layers arrive in pieces (see backgroundSave) and are
+// reassembled here into the exact layer the sender holds.
+type Entry =
+  | { reuse: number }
+  | { layer: DrawingLayer }
+  | { begin: DrawingLayer }
+  | { strokes: { frame: string; strokes: Stroke[] } }
+  | { points: Point[] }
+  | { end: true };
 type Message =
   | { id: number; header: Partial<Header>; headerKeys: string[] }
   | { id: number; entries: Entry[] }
@@ -13,7 +21,10 @@ type Message =
 // state only advances after a pack succeeds, so a failed job never desyncs
 // the two sides. packProjectToZip does not mutate its input.
 let retained: { header: Header; layers: DrawingLayer[] } | undefined;
-let job: { id: number; header: Header; layers: DrawingLayer[] } | undefined;
+let job: {
+  id: number; header: Header; layers: DrawingLayer[];
+  partial?: DrawingLayer; lastStroke?: Stroke;
+} | undefined;
 
 self.onmessage = async (event: MessageEvent<Message>) => {
   const data = event.data;
@@ -34,13 +45,35 @@ self.onmessage = async (event: MessageEvent<Message>) => {
       for (const entry of data.entries) {
         if ('reuse' in entry) {
           const layer = retained?.layers[entry.reuse];
-          if (!layer) return fail();
+          if (!layer || job.partial) return fail();
           job.layers.push(layer);
-        } else {
+        } else if ('layer' in entry) {
+          if (job.partial) return fail();
           job.layers.push(entry.layer);
+        } else if ('begin' in entry) {
+          if (job.partial) return fail();
+          job.partial = entry.begin;
+          job.lastStroke = undefined;
+        } else if ('strokes' in entry) {
+          if (!job.partial) return fail();
+          const frame = Number(entry.strokes.frame);
+          const target = job.partial.frames[frame] ??= [];
+          target.push(...entry.strokes.strokes);
+          job.lastStroke = entry.strokes.strokes.at(-1);
+        } else if ('points' in entry) {
+          if (!job.partial || !job.lastStroke) return fail();
+          job.lastStroke.points.push(...entry.points);
+        } else if ('end' in entry) {
+          if (!job.partial) return fail();
+          job.layers.push(job.partial);
+          job.partial = undefined;
+          job.lastStroke = undefined;
+        } else {
+          return fail();
         }
       }
-    } else if (job && data.id === job.id && 'count' in data && job.layers.length === data.count) {
+    } else if (job && data.id === job.id && 'count' in data && !job.partial &&
+        job.layers.length === data.count) {
       const { header, layers } = job;
       const bytes = await packProjectToZip({ ...header, layers });
       retained = { header, layers };

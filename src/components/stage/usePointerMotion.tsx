@@ -11,6 +11,7 @@ import type { useStageSelection } from './useStageSelection';
 import type { useStageSampling } from './useStageSampling';
 import type { createToolDrag } from './createToolDrag';
 import { reconcileAltHeld } from './altPickState';
+import { stageViewFrame } from './viewFrame';
 import React from 'react';
 type Inputs = {
   gesture: ReturnType<typeof useStrokeSession>;
@@ -183,12 +184,15 @@ export function usePointerMotion({
       const cx = containerRect.left + containerRect.width / 2 + panX;
       const cy = containerRect.top + containerRect.height / 2 + panY;
       const currAngle = (Math.atan2(e.clientY - cy, e.clientX - cx) * 180) / Math.PI;
-      setRotation(rotateOrigin.baseRot + (currAngle - rotateOrigin.angle));
+      const rotation = rotateOrigin.baseRot + (currAngle - rotateOrigin.angle);
+      stageViewFrame.queue('rotate', () => setRotation(rotation));
       return;
     }
 
     if (isPanning) {
-      setPan(e.clientX - panStart.x, e.clientY - panStart.y);
+      const nextPanX = e.clientX - panStart.x;
+      const nextPanY = e.clientY - panStart.y;
+      stageViewFrame.queue('pan', () => setPan(nextPanX, nextPanY));
       return;
     }
 

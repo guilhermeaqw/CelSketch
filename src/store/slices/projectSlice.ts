@@ -1,5 +1,5 @@
 import { isLayerEffectivelyVisible } from '../../utils/layerResolver';
-import { pushHistory, releaseActiveHistory } from '../historyBudget';
+import { pushHistory, releaseActiveHistory, trimGlobalHistory } from '../historyBudget';
 import { readSymmetry } from '../../utils/symmetry';
 import { projectData } from '../projectData';
 import { migratePaper } from '../migratePaper';
@@ -139,7 +139,7 @@ export const createProjectSlice = (set: HarmonySet, get: HarmonyGet) => ({
         if (existing) {
           result = { sceneId: existing.id, wasAlreadyOpen: true };
           return {
-            openScenes: releaseActiveHistory(synced, existing.id),
+            openScenes: trimGlobalHistory(releaseActiveHistory(synced, existing.id), existing.id),
             activeSceneId: existing.id,
             projectName: existing.name,
             projectPath: existing.path,
@@ -227,7 +227,7 @@ export const createProjectSlice = (set: HarmonySet, get: HarmonyGet) => ({
       };
 
       return {
-        openScenes: [...synced, newTab],
+        openScenes: trimGlobalHistory([...synced, newTab], id),
         activeSceneId: id,
         projectName: newTab.name,
         projectPath: filePath,

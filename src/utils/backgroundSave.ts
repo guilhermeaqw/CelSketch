@@ -1,4 +1,4 @@
-import type { DrawingLayer, HarmonyProjectData } from '../types/harmony';
+import type { DrawingLayer, HarmonyProjectData, Point, Stroke } from '../types/harmony';
 
 // Approximate clone work in point equivalents. Stop as soon as a layer
 // deserves its own message, without walking points or encoding assets.
@@ -29,7 +29,78 @@ function cloneCost(layer: DrawingLayer): number {
 // the next save simply sends everything again, as before.
 const idleReleaseMs = 180000;
 type Header = Omit<HarmonyProjectData, 'layers'>;
-type Entry = { reuse: number } | { layer: DrawingLayer };
+// A changed layer used to cross whole in one postMessage: the active layer
+// changes on every stroke, so each autosave structured-cloned every frame
+// and point of it in a single main-thread block, however well the other
+// layers were batched. Layers over the budget now travel in pieces (shell,
+// stroke batches, point batches) that the worker reassembles into the exact
+// same layer; the send loop's 3ms slices bound each clone. Only a stroke
+// carrying an asset (image/stamp/polys) still travels whole, alone.
+type Entry =
+  | { reuse: number }
+  | { layer: DrawingLayer }
+  | { begin: DrawingLayer }
+  | { strokes: { frame: string; strokes: Stroke[] } }
+  | { points: Point[] }
+  | { end: true };
+type Piece = { entry: Entry; cost: number };
+
+const pieceBudget = 1024;
+function* layerPieces(layer: DrawingLayer): Generator<Piece> {
+  const cost = cloneCost(layer);
+  if (cost < batchBudget) {
+    yield { entry: { layer }, cost };
+    return;
+  }
+  // Empty cels stay empty arrays, exactly what the codec writes for them.
+  const frames: Record<number, Stroke[]> = {};
+  for (const frame in layer.frames) frames[Number(frame)] = [];
+  yield { entry: { begin: { ...layer, frames } }, cost: 32 };
+  for (const [frame, strokes] of Object.entries(layer.frames || {})) {
+    let batch: Stroke[] = [];
+    let batchCost = 8;
+    function* flush(): Generator<Piece> {
+      if (batch.length) yield { entry: { strokes: { frame, strokes: batch } }, cost: batchCost };
+      batch = [];
+      batchCost = 8;
+    }
+    for (const stroke of strokes || []) {
+      const points = stroke.points?.length ?? 0;
+      const asset = stroke.imageDataUrl || stroke.pressureMapping?.stamp ||
+        stroke.clipPolys?.length || stroke.extraPolys?.length;
+      if (points > pieceBudget) {
+        // Even an asset stroke slices its points; only the asset itself
+        // (image/stamp/polys in the shell) crosses in one clone, alone.
+        yield* flush();
+        yield {
+          entry: { strokes: { frame, strokes: [{ ...stroke, points: stroke.points.slice(0, pieceBudget) }] } },
+          cost: asset ? batchBudget : 16 + pieceBudget
+        };
+        for (let at = pieceBudget; at < points; at += pieceBudget) {
+          const slice = stroke.points.slice(at, at + pieceBudget);
+          yield { entry: { points: slice }, cost: slice.length };
+        }
+      } else if (asset) {
+        yield* flush();
+        yield { entry: { strokes: { frame, strokes: [stroke] } }, cost: batchBudget };
+      } else {
+        if (batchCost + 16 + points > pieceBudget) yield* flush();
+        batch.push(stroke);
+        batchCost += 16 + points;
+      }
+    }
+    yield* flush();
+  }
+  yield { entry: { end: true }, cost: 1 };
+}
+
+function* projectPieces(layers: DrawingLayer[], retained: Map<DrawingLayer, number>): Generator<Piece> {
+  for (const layer of layers) {
+    const reuse = retained.get(layer);
+    if (reuse === undefined) yield* layerPieces(layer);
+    else yield { entry: { reuse }, cost: 1 };
+  }
+}
 
 let worker: Worker | null = null;
 let lastSent: { header: Header; layers: DrawingLayer[] } | null = null;
@@ -97,10 +168,7 @@ async function packOnce(data: HarmonyProjectData): Promise<Uint8Array> {
   lastSent?.layers.forEach((layer, index) => {
     if (!retainedIndex.has(layer)) retainedIndex.set(layer, index);
   });
-  const entries: Entry[] = layers.map(layer => {
-    const reuse = retainedIndex.get(layer);
-    return reuse === undefined ? { layer } : { reuse };
-  });
+  const pieces = projectPieces(layers, retainedIndex);
 
   let timeout: number | undefined;
   let stopped = false;
@@ -117,13 +185,13 @@ async function packOnce(data: HarmonyProjectData): Promise<Uint8Array> {
       // cloning of a deep layer stack from blocking input all at once.
       let deadline = performance.now() + 3;
       target.postMessage({ id, header: changedHeader, headerKeys });
-      let index = 0;
-      let pendingCost = 0;
-      const entryCost = (entry: Entry) => 'reuse' in entry ? 1 : cloneCost(entry.layer);
+      // Pieces are pulled lazily inside the time slices, so slicing a huge
+      // layer's point arrays is spread out with the clones themselves.
+      let next = pieces.next();
       function send() {
         if (stopped) return;
         try {
-          while (index < entries.length) {
+          while (!next.done) {
             if (performance.now() >= deadline) {
               window.setTimeout(() => {
                 deadline = performance.now() + 3;
@@ -131,18 +199,17 @@ async function packOnce(data: HarmonyProjectData): Promise<Uint8Array> {
               }, 0);
               return;
             }
-            const start = index;
+            const batch: Entry[] = [];
             let remaining = batchBudget;
-            while (index < entries.length && remaining > 0) {
-              pendingCost ||= entryCost(entries[index]);
-              if (pendingCost > remaining) break;
-              remaining -= pendingCost;
-              pendingCost = 0;
-              index++;
+            while (!next.done && remaining > 0) {
+              if (next.value.cost > remaining && batch.length) break;
+              remaining -= next.value.cost;
+              batch.push(next.value.entry);
+              next = pieces.next();
             }
-            target.postMessage({ id, entries: entries.slice(start, index) });
+            target.postMessage({ id, entries: batch });
           }
-          target.postMessage({ id, count: entries.length });
+          target.postMessage({ id, count: layers.length });
         } catch (error) {
           pending.delete(id);
           reject(error);

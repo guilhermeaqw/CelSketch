@@ -36,7 +36,8 @@ export function previewRoundEraser(ctx: CanvasRenderingContext2D, stroke: Stroke
 export function compositeScratchSymmetry(
   target: CanvasRenderingContext2D, scratch: HTMLCanvasElement, draft: Stroke,
   settings: Parameters<typeof symmetryCopies>[1] | null, width: number, height: number,
-  layerAlphaLock: boolean | undefined
+  layerAlphaLock: boolean | undefined,
+  rect?: { x:number; y:number; width:number; height:number }
 ) {
   target.save();
   target.globalAlpha = draft.opacity;
@@ -44,7 +45,8 @@ export function compositeScratchSymmetry(
     ? 'destination-out'
     : layerAlphaLock ? 'source-atop' : 'source-over';
   if (draft.preset === 'sai_binary') target.imageSmoothingEnabled = false;
-  target.drawImage(scratch, 0, 0);
+  if (rect && !settings) target.drawImage(scratch, rect.x, rect.y, rect.width, rect.height, rect.x, rect.y, rect.width, rect.height);
+  else target.drawImage(scratch, 0, 0);
   target.restore();
   if (settings) {
     for (const copy of symmetryCopies(draft, settings, width, height)) renderStroke(target, copy);

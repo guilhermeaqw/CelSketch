@@ -1,3 +1,5 @@
+import { expandMaskInPlace } from './maskExpand';
+
 export function buildSilhouetteMask(
   rawBarrier: Uint8Array, closedBarrier: Uint8Array, clipMask: Uint8Array | null,
   width: number, height: number, cx0: number, cy0: number, isRescue: boolean
@@ -90,7 +92,7 @@ export function buildSilhouetteMask(
   if (reachedBorder) {
     // User clicked OUTSIDE the drawing -> INVERT `reached` to fill the ENTIRE character silhouette!
     const outside = reached;
-    let mask = new Uint8Array(total);
+    const mask = new Uint8Array(total);
     let rawEmptyCount = 0;
     let fMinX = width;
     let fMinY = height;
@@ -149,30 +151,13 @@ export function buildSilhouetteMask(
     const exMinY = Math.max(0, fMinY - expandPx);
     const exMaxX = Math.min(width - 1, fMaxX + expandPx);
     const exMaxY = Math.min(height - 1, fMaxY + expandPx);
-    for (let pass = 0; pass < expandPx; pass++) {
-      const nextMask = new Uint8Array(mask);
-      const yStart = Math.max(1, exMinY);
-      const yEnd = Math.min(height - 2, exMaxY);
-      const xStart = Math.max(1, exMinX);
-      const xEnd = Math.min(width - 2, exMaxX);
-      for (let y = yStart; y <= yEnd; y++) {
-        const row = y * width;
-        for (let x = xStart; x <= xEnd; x++) {
-          const i = row + x;
-          if (!mask[i]) continue;
-          if (!outside[i - 1] && (!clipMask || clipMask[i - 1])) nextMask[i - 1] = 1;
-          if (!outside[i + 1] && (!clipMask || clipMask[i + 1])) nextMask[i + 1] = 1;
-          if (!outside[i - width] && (!clipMask || clipMask[i - width])) nextMask[i - width] = 1;
-          if (!outside[i + width] && (!clipMask || clipMask[i + width])) nextMask[i + width] = 1;
-        }
-      }
-      mask = nextMask;
-    }
+    expandMaskInPlace(mask, width, height, expandPx, exMinX, exMinY, exMaxX, exMaxY,
+      idx => !outside[idx] && (!clipMask || !!clipMask[idx]));
     return { mask, exMinX, exMinY, exMaxX, exMaxY, reachedBorder };
   } else {
     // User clicked INSIDE an enclosed region -> fill that enclosed region cleanly!
     if (reachedCount < 4) return null;
-    let mask = reached;
+    const mask = reached;
     if (clipMask) {
       for (let i = 0; i < total; i++) {
         if (mask[i] && !clipMask[i]) mask[i] = 0;
@@ -183,25 +168,8 @@ export function buildSilhouetteMask(
     const exMinY = Math.max(0, rMinY - expandPx);
     const exMaxX = Math.min(width - 1, rMaxX + expandPx);
     const exMaxY = Math.min(height - 1, rMaxY + expandPx);
-    for (let pass = 0; pass < expandPx; pass++) {
-      const nextMask = new Uint8Array(mask);
-      const yStart = Math.max(1, exMinY);
-      const yEnd = Math.min(height - 2, exMaxY);
-      const xStart = Math.max(1, exMinX);
-      const xEnd = Math.min(width - 2, exMaxX);
-      for (let y = yStart; y <= yEnd; y++) {
-        const row = y * width;
-        for (let x = xStart; x <= xEnd; x++) {
-          const i = row + x;
-          if (!mask[i]) continue;
-          if (!clipMask || clipMask[i - 1]) nextMask[i - 1] = 1;
-          if (!clipMask || clipMask[i + 1]) nextMask[i + 1] = 1;
-          if (!clipMask || clipMask[i - width]) nextMask[i - width] = 1;
-          if (!clipMask || clipMask[i + width]) nextMask[i + width] = 1;
-        }
-      }
-      mask = nextMask;
-    }
+    expandMaskInPlace(mask, width, height, expandPx, exMinX, exMinY, exMaxX, exMaxY,
+      clipMask ? idx => !!clipMask[idx] : undefined);
     return { mask, exMinX, exMinY, exMaxX, exMaxY, reachedBorder };
   }
 }

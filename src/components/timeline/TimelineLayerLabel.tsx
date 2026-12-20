@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import { ChevronDown, ChevronRight, Eye, EyeOff, Lock, Unlock, Video } from 'lucide-react';
 import { LayerThumbnail } from '../LayerThumbnail';
 import type { useLayerDrag } from '../useLayerDrag';
@@ -24,7 +25,7 @@ interface LabelProps {
   setEditingName: (name: string) => void;
 }
 
-export function TimelineLayerLabel({
+export const TimelineLayerLabel = memo(function TimelineLayerLabel({
   layer, activeLayerId, selectedLayerIds, clipBaseLayer, isClipBase, compact, layerColumnWidth,
   beginMove, menus, setTimelineFocus, editingLayerId, setEditingLayerId, editingName, setEditingName
 }: LabelProps) {
@@ -212,4 +213,4 @@ export function TimelineLayerLabel({
 
     </div>
   );
-}
+});

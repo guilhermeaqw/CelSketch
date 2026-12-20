@@ -1,5 +1,6 @@
 import { dialog, ipcMain, type BrowserWindow } from 'electron';
 import { writeFileAtomic } from './atomicFileWriter';
+import { toWritableBuffer } from './writableBuffer';
 
 export function registerFileExportIpc(
   editor: () => BrowserWindow | null,
@@ -17,7 +18,10 @@ export function registerFileExportIpc(
         filters: [{ name: 'PNG Image', extensions: ['png'] }]
       });
       if (result.canceled || !result.filePath) return { canceled: true };
-      const base64Data = dataUrl.replace(/^data:image\/png;base64,/, '');
+      // Slice, not replace: stripping the prefix must not copy the whole
+      // base64 payload. Non-PNG input decodes exactly as before.
+      const prefix = 'data:image/png;base64,';
+      const base64Data = dataUrl.startsWith(prefix) ? dataUrl.slice(prefix.length) : dataUrl;
       await writeFileAtomic(result.filePath, Buffer.from(base64Data, 'base64'));
       return { canceled: false, filePath: result.filePath };
     } catch (err: any) {
@@ -58,7 +62,7 @@ export function registerFileExportIpc(
           filters: [{ name: filterName, extensions }]
         });
         if (result.canceled || !result.filePath) return { canceled: true };
-        await writeFileAtomic(result.filePath, Buffer.from(bytes));
+        await writeFileAtomic(result.filePath, toWritableBuffer(bytes));
         return { canceled: false, filePath: result.filePath };
       } catch (err: any) {
         return { canceled: true, error: err?.message || 'Erro ao salvar arquivo' };

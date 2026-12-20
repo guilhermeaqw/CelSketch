@@ -2,6 +2,7 @@ import type { useStageSurfaces } from './useStageSurfaces';
 import type { useStageScene } from './useStageScene';
 import { useRef, useEffect, useCallback } from 'react';
 import { useHarmonyStore } from '../../store/useHarmonyStore';
+import { stageViewFrame } from './viewFrame';
 type Inputs = {
   surfaces: Pick<ReturnType<typeof useStageSurfaces>, 'containerRef' | 'canvasRef' | 'canvasRecoveryKey'>;
   scene: Pick<ReturnType<typeof useStageScene>, 'infiniteCanvas' | 'zoom'>;
@@ -61,6 +62,13 @@ export function useStageNavigation({ surfaces, scene }: Inputs) {
     return Number(mantissa) + 'e' + (Number(exponent) + 2);
   }
 
+  // Wheel bursts (touchpad) accumulate multiplicatively and apply at
+  // most twice per frame via stageViewFrame; the total zoom factor and
+  // the final cursor anchor are preserved. The apply callback reads and
+  // clears the accumulator, so a leading apply consumes only the factor
+  // accumulated so far and later events start a fresh trailing factor.
+  const pendingWheel = useRef<{ factor: number; clientX: number; clientY: number } | null>(null);
+
   // Native non-passive wheel listener for smooth Zoom-to-Cursor (zero Chromium passive warnings!)
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -72,7 +80,19 @@ export function useStageNavigation({ surfaces, scene }: Inputs) {
       // Reciprocal steps for opposite deltas, including fractional touchpad input.
       const unit = e.deltaMode === 1 ? 1 / 3 : e.deltaMode === 2 ? 1 : 1 / 100;
       const factor = infinite ? Math.pow(1.1, -e.deltaY * unit) : e.deltaY < 0 ? 1.1 : 1 / 1.1;
-      zoomAtCursor(e.clientX, e.clientY, factor);
+      const pending = pendingWheel.current;
+      if (pending) {
+        pending.factor *= factor;
+        pending.clientX = e.clientX;
+        pending.clientY = e.clientY;
+      } else {
+        pendingWheel.current = { factor, clientX: e.clientX, clientY: e.clientY };
+      }
+      stageViewFrame.queue('wheel-zoom', () => {
+        const next = pendingWheel.current;
+        pendingWheel.current = null;
+        if (next) zoomAtCursor(next.clientX, next.clientY, next.factor);
+      });
     };
     canvas.addEventListener('wheel', onWheel, { passive: false });
     return () => {

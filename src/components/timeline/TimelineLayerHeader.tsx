@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import { getInterpolatedLayerTransform } from '../../utils/layerResolver';
 import { addPostLayer } from '../../store/postLayers';
 import { PostOpacity, useOpacityDrag } from '../PostOpacity';
@@ -21,7 +22,7 @@ interface LayerHeaderProps {
   selectedLayerIds: string[];
 }
 
-export function TimelineLayerHeader({
+export const TimelineLayerHeader = memo(function TimelineLayerHeader({
   layerColumnWidth, compact, layerCount, animation, layersVisible, toggleControls,
   createAdjustment, activeLayerId, activeLayer, selectedLayerIds
 }: LayerHeaderProps) {
@@ -195,4 +196,4 @@ export function TimelineLayerHeader({
       </TimelinePopover>
     </div>
   );
-}
+});

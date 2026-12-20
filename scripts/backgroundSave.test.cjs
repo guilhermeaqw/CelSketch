@@ -41,6 +41,14 @@ function fixture(cost = () => 0) {
     }
     postMessage(message) {
       const data = structuredClone(message);
+      // Count cloned points now: the worker reassembles pieces by mutating
+      // the shell stroke it received, which would inflate a later recount.
+      if (data.entries) data.clonedPoints = data.entries.reduce((sum, e) =>
+        sum + (e.points ? e.points.length
+          : e.strokes ? e.strokes.strokes.reduce((n, s) => n + (s.points?.length ?? 0), 0)
+          : e.layer ? Object.values(e.layer.frames).flat()
+              .reduce((n, s) => n + (s.points?.length ?? 0), 0)
+          : 0), 0);
       messages.push(data);
       now += cost(data);
       this.scope.onmessage({ data });
@@ -53,12 +61,28 @@ function fixture(cost = () => 0) {
     save: api.packInBackground, messages,
     workers: () => workers,
     batches: () => messages.filter(m => m.entries)
-      .map(m => m.entries.map(e => e.layer ? e.layer.id : 'reuse:' + e.reuse)),
+      .map(m => m.entries.map(e => e.layer ? e.layer.id
+        : e.begin ? 'begin:' + e.begin.id
+        : e.strokes ? 'strokes:' + e.strokes.frame + ':' + e.strokes.strokes.length
+        : e.points ? 'points:' + e.points.length
+        : e.end ? 'end' : 'reuse:' + e.reuse)),
+    // Layer ids in arrival order, however they were split into pieces.
+    sentIds: (from = 0) => messages.slice(from).filter(m => m.entries)
+      .flatMap(m => m.entries.flatMap(e => e.layer ? [e.layer.id]
+        : e.begin ? [e.begin.id] : 'reuse' in e ? ['reuse:' + e.reuse] : [])),
+    // Point-equivalents cloned by one message: the main-thread block bound.
+    messagePoints: () => messages.filter(m => m.entries).map(m => m.clonedPoints),
     run(delay = 0) {
       const next = [...timers].find(([, timer]) => timer.delay === delay);
       assert.ok(next, 'expected scheduled callback');
       timers.delete(next[0]);
       next[1].fn();
+    },
+    drain() {
+      for (let guard = 0; [...timers.values()].some(t => t.delay === 0); guard++) {
+        assert.ok(guard < 1000, 'send loop keeps yielding');
+        this.run();
+      }
     },
     done(expectedTerminated = 1) {
       // The reused worker is released after the idle window.
@@ -78,9 +102,13 @@ test('dense layers and assets travel separately, preserving ZIP content and orde
   const project = { name: 'test', layers: Object.freeze([layer(0), layer(1), dense(2), picture, dense(4)]) };
   const result = f.save(project);
   await Promise.resolve();
-  assert.deepEqual(f.batches(), [[0, 1]]);
-  for (let i = 0; i < 3; i++) f.run();
-  assert.deepEqual(f.batches(), [[0, 1], [2], [3], [4]]);
+  assert.deepEqual(f.batches()[0].slice(0, 2), [0, 1], 'light layers still batch together');
+  f.drain();
+  assert.deepEqual(f.sentIds(), [0, 1, 2, 3, 4], 'order preserved across pieces');
+  assert.ok(f.messagePoints().every(n => n <= 2048),
+    'no message clones a whole dense layer: ' + f.messagePoints());
+  assert.ok(!f.messages.some(m => m.entries?.some(e => e.layer?.id === 2 || e.layer?.id === 4)),
+    'dense layers never travel whole');
   const actual = await JSZip.loadAsync(await result, { checkCRC32: true });
   const expected = await JSZip.loadAsync(await codec.packProjectToZip(project));
   assert.deepEqual(Object.keys(actual.files), Object.keys(expected.files));
@@ -135,7 +163,7 @@ test('second save reuses the worker and sends only what changed', async () => {
   const delta = f.messages.slice(sent);
   assert.deepEqual(delta[0].header, {});
   assert.deepEqual(delta[0].headerKeys, ['name', 'referenceBoard']);
-  assert.deepEqual(delta.filter(m => m.entries).flatMap(m => m.entries.map(e => e.layer ? e.layer.id : 'reuse:' + e.reuse)), ['reuse:0', 1, 'reuse:2']);
+  assert.deepEqual(f.sentIds(sent), ['reuse:0', 1, 'reuse:2']);
   assert.equal(f.workers(), 1);
   const scene = async zip => (await JSZip.loadAsync(zip)).file('scene.json').async('string');
   assert.equal(await scene(bytes), await scene(await codec.packProjectToZip(second)));
@@ -160,4 +188,33 @@ test('idle release drops the worker; the next save sends everything again', asyn
   assert.deepEqual(f.messages[sent].header, { name: 'x' });
   assert.deepEqual(f.batches().at(-1), [0]);
   f.done(2);
+});
+
+test('one huge changed layer crosses in bounded pieces and reassembles exactly', async () => {
+  const f = fixture(m => m.entries ? 4 : 0);
+  const stroke = (n, seed) => ({ tool: 'brush', points: Array.from({ length: n }, (_, x) => ({ x: x + seed, y: seed })) });
+  const huge = {
+    id: 'active', type: 'drawing',
+    frames: { 1: [stroke(20000, 0), stroke(300, 1)], 2: [], 3: [
+      stroke(5000, 2), stroke(10, 3),
+      { ...stroke(5000, 4), pressureMapping: { stamp: { frames: [] } } }
+    ] }
+  };
+  const project = { name: 'huge', layers: [huge] };
+  const result = f.save(project);
+  await Promise.resolve();
+  assert.ok(f.batches().length >= 1 && f.messagePoints()[0] <= 2048,
+    'first slice already bounded: ' + f.messagePoints());
+  f.drain();
+  assert.ok(f.batches().length > 8, 'split across many slices: ' + f.batches().length);
+  assert.ok(f.messagePoints().every(n => n <= 2048), 'every clone bounded: ' + f.messagePoints());
+  const scene = async zip => (await JSZip.loadAsync(zip)).file('scene.json').async('string');
+  assert.equal(await scene(await result), await scene(await codec.packProjectToZip(project)),
+    'reassembled layer packs byte-identical scene.json (empty cel included)');
+
+  // The reassembled revision is retained: saving it again sends only reuse.
+  const sent = f.messages.length;
+  await f.save(project);
+  assert.deepEqual(f.sentIds(sent), ['reuse:0']);
+  f.done();
 });

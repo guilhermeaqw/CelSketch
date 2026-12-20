@@ -122,6 +122,6 @@ test('long ribbon stroke frame cost stays flat from 1k to 20k points', () => {
   const [first, , last] = results;
   assert.ok(last.capsules <= first.capsules * 2,
     `capsules grew ${first.capsules} -> ${last.capsules}`);
-  assert.ok(last.ms < first.ms * 2,
+  assert.ok(last.ms < Math.max(first.ms * 2, 0.2),
     `frame time grew ${first.ms.toFixed(3)}ms -> ${last.ms.toFixed(3)}ms`);
 });

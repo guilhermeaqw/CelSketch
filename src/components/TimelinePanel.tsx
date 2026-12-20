@@ -16,7 +16,7 @@ import { useLayerDrag } from './useLayerDrag';
 import './TimelinePanel.css';
 import { TimelineRuler, RULER_HEIGHT } from './timeline/TimelineRuler';
 import { useTimelineSelection } from './timeline/useTimelineSelection';
-import React, { useEffect, useState, useRef } from 'react';
+import React, { useCallback, useEffect, useState, useRef } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useHarmonyStore } from '../store/useHarmonyStore';
 import { CelHoverPreview } from './timeline/TimelineHelpers';
@@ -33,6 +33,7 @@ export const TimelinePanel = React.memo(function TimelinePanel({ hidden = false 
       : group.active === 'layers';
   });
   const [fullControls, setFullControls] = useState(false);
+  const toggleControls = useCallback(() => setFullControls(value => !value), []);
   const compact = layersVisible && !fullControls;
   const layerColumnWidth = compact ? 156 : 232;
   const beginMove = useLayerDrag();
@@ -132,8 +133,8 @@ export const TimelinePanel = React.memo(function TimelinePanel({ hidden = false 
   return (
     <div ref={timelineRootRef} className="timeline-pane" data-compact-tracks={compact}>
       <TimelineToolbar
-        activeLayerId={activeLayerId} selRange={selRange} timelineMarkers={timelineMarkers}
-        currentFrame={currentFrame} totalFrames={totalFrames} timelineCellWidth={timelineCellWidth}
+        activeLayerId={activeLayerId} selRange={selRange}
+        totalFrames={totalFrames} timelineCellWidth={timelineCellWidth}
         playStart={playStart} playEnd={playEnd} fps={fps} isPlaying={isPlaying} loopPlayback={loopPlayback}
         onionSkin={onionSkin} onionPrev={onionPrev} onionNext={onionNext}
       />
@@ -165,7 +166,7 @@ export const TimelinePanel = React.memo(function TimelinePanel({ hidden = false 
           >
             <TimelineLayerHeader
               layerColumnWidth={layerColumnWidth} compact={compact} layerCount={layers.length}
-              animation={animation} layersVisible={layersVisible} toggleControls={() => setFullControls(!fullControls)}
+              animation={animation} layersVisible={layersVisible} toggleControls={toggleControls}
               createAdjustment={createAdjustment} activeLayerId={activeLayerId}
               activeLayer={activeLayer} selectedLayerIds={selectedLayerIds}
             />
@@ -232,8 +233,18 @@ export const TimelinePanel = React.memo(function TimelinePanel({ hidden = false 
                   editingName={editingName} setEditingName={setEditingName}
                 />
                 <TimelineTrack
-                  layer={layer} viewport={viewport} currentFrame={currentFrame}
-                  selection={selection} gestures={gestures} setFrameMenu={menus.setFrameMenu}
+                  layer={layer} viewport={viewport}
+                  selRange={selRange?.layerId === layer.id ? selRange : null}
+                  setSelRange={selection.setSelRange}
+                  setHoveredCell={selection.setHoveredCell}
+                  setTimelineFocus={setTimelineFocus}
+                  frameFromClientX={gestures.frameFromClientX}
+                  beginDrag={gestures.beginDrag}
+                  isScrubbing={isScrubbing}
+                  draggingOnion={draggingOnion}
+                  resizingCel={resizingCel?.layerId === layer.id ? resizingCel : null}
+                  movingCel={movingCel}
+                  setFrameMenu={menus.setFrameMenu}
                   setHoverPreview={setHoverPreview}
                 />
               </div>

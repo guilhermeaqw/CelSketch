@@ -1,5 +1,6 @@
 import type { Point } from '../types/harmony';
 import { floodOutsideSea } from './smartFillBarriers';
+import { expandMaskInPlace } from './maskExpand';
 
 export function sampleBrushSeeds(brushPoints: Point[], width: number, height: number) {
   // Sample dense points every 4px along the brush path
@@ -31,7 +32,7 @@ export function buildBrushMask(
   // Compute exterior background sea from 4 corners so swiping outside the character NEVER floods the background!
   const outside = floodOutsideSea(closedBarrier, null, width, height, true);
 
-  let mask = new Uint8Array(total);
+  const mask = new Uint8Array(total);
   let filledCount = 0;
   let fMinX = width;
   let fMinY = height;
@@ -115,24 +116,8 @@ export function buildBrushMask(
   const exMaxX = Math.min(width - 1, fMaxX + effectiveExpand);
   const exMaxY = Math.min(height - 1, fMaxY + effectiveExpand);
 
-  for (let pass = 0; pass < effectiveExpand; pass++) {
-    const nextMask = new Uint8Array(mask);
-    const yStart = Math.max(1, exMinY);
-    const yEnd = Math.min(height - 2, exMaxY);
-    const xStart = Math.max(1, exMinX);
-    const xEnd = Math.min(width - 2, exMaxX);
-    for (let y = yStart; y <= yEnd; y++) {
-      const row = y * width;
-      for (let x = xStart; x <= xEnd; x++) {
-        const i = row + x;
-        if (!mask[i]) continue;
-        if (!outside[i - 1] && (!clipMask || clipMask[i - 1])) nextMask[i - 1] = 1;
-        if (!outside[i + 1] && (!clipMask || clipMask[i + 1])) nextMask[i + 1] = 1;
-        if (!outside[i - width] && (!clipMask || clipMask[i - width])) nextMask[i - width] = 1;
-        if (!outside[i + width] && (!clipMask || clipMask[i + width])) nextMask[i + width] = 1;
-      }
-    }
-    mask = nextMask;
-  }
+  expandMaskInPlace(mask, width, height, effectiveExpand, exMinX, exMinY, exMaxX, exMaxY,
+    idx => !outside[idx] && (!clipMask || !!clipMask[idx]));
+
   return { mask, exMinX, exMinY, exMaxX, exMaxY };
 }

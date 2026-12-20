@@ -151,8 +151,25 @@ export function combineSelections(
   }
 
   // Bound the raster work for overlapping contours on large canvases.
-  // A replacement only needs its local bounds. Preserve small overlaps at 1:1.
-  const bounds = keepExisting ? null : getSelectionBounds(contours, false, canvasWidth, canvasHeight);
+  // A replacement only needs its local bounds. Add/subtract against a
+  // non-inverted base also stays inside the union of both bounds (for
+  // subtract-exterior the result is even a subset of the base), so a small
+  // lasso edit on a huge canvas no longer rasterizes the full frame.
+  // An inverted base or an added exterior can reach every canvas edge,
+  // so those keep the full-frame raster. Preserve small overlaps at 1:1.
+  let bounds = keepExisting ? null : getSelectionBounds(contours, false, canvasWidth, canvasHeight);
+  if (keepExisting && !existingInverted && (!newInverted || mode === 'subtract')) {
+    const base = getSelectionBounds(existingPolys, false, canvasWidth, canvasHeight);
+    const added = getSelectionBounds(contours, false, canvasWidth, canvasHeight);
+    bounds = base && added
+      ? {
+          minX: Math.min(base.minX, added.minX),
+          minY: Math.min(base.minY, added.minY),
+          maxX: Math.max(base.maxX, added.maxX),
+          maxY: Math.max(base.maxY, added.maxY)
+        }
+      : base || added;
+  }
   const left = bounds ? Math.max(0, Math.floor(bounds.minX)) : 0;
   const top = bounds ? Math.max(0, Math.floor(bounds.minY)) : 0;
   const width = bounds ? Math.min(canvasWidth, Math.ceil(bounds.maxX)) - left : canvasWidth;
@@ -188,6 +205,7 @@ export function combineSelections(
     const ctx = union.getContext('2d');
     if (!ctx) return { polys: existingPolys, inverted: existingInverted };
     ctx.scale(scale, scale);
+    ctx.translate(-left, -top);
     if (mode === 'add') {
       ctx.fillRect(0, 0, canvasWidth, canvasHeight);
       ctx.globalCompositeOperation = 'destination-out';

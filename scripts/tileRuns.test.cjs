@@ -4,8 +4,11 @@ const assert = require('node:assert/strict');
 // Minimal Path2D stand-in: TileRuns only builds rects, and the tests read
 // them back to measure the repainted screen area.
 global.Path2D = class {
-  constructor() { this.rects = []; }
+  constructor() { this.rects = []; this.polys = []; }
   rect(x, y, w, h) { this.rects.push({ x, y, w, h }); }
+  moveTo(x, y) { this.polys.push([[x, y]]); }
+  lineTo(x, y) { this.polys[this.polys.length - 1].push([x, y]); }
+  closePath() {}
 };
 const { TileRuns } = require('../src/tiles/tileRuns.ts');
 
@@ -227,4 +230,26 @@ test('cumulative runs recover after a refused clip instead of staying full', () 
     if (runs.include({ size: 30, points }, null, matrix(1), CANVAS)) recovered++;
   }
   assert.equal(recovered, 10);
+});
+
+test('rotated/flipped view clips to the segment instead of full canvas', () => {
+  const canvas = { width: 2000, height: 2000 };
+  for (const deg of [15, 30, 45, 90, 180, -30]) {
+    const r = deg * Math.PI / 180, z = 0.5;
+    const m = { a: z*Math.cos(r), b: z*Math.sin(r), c: -z*Math.sin(r), d: z*Math.cos(r), e: 1000, f: 1000 };
+    const stroke = { size: 30, points: [{x:-40,y:0},{x:0,y:5},{x:40,y:0}] };
+    const runs = new TileRuns(true);
+    assert.equal(runs.include(stroke, null, m, canvas), true, deg + 'deg refused');
+    const area = areaPx(clipRects(runs));
+    assert.ok(area < canvas.width * canvas.height * 0.05, deg + 'deg clip ' + area);
+    // Every transformed segment point lies inside the clip rows.
+    for (const p of stroke.points) {
+      const sx = m.a*p.x + m.c*p.y + m.e, sy = m.b*p.x + m.d*p.y + m.f;
+      const row = runs.rows.get(Math.floor(sy/64));
+      assert.ok(row && row.left*64 <= sx && sx < row.right*64, deg + 'deg point outside');
+    }
+    const rect = runs.documentRect(m, 2000, 2000);
+    assert.ok(rect && rect.width < 600 && rect.height < 600, deg + 'deg docRect');
+    assert.ok(runs.documentClip(m).polys.length > 0, deg + 'deg docClip');
+  }
 });

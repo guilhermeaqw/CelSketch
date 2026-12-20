@@ -1,13 +1,13 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useHarmonyStore } from '../../store/useHarmonyStore';
 
 export function useTimelineMenus() {
   const [frameMenu, setFrameMenu] = useState<{ x: number; y: number; layerId: string; frame: number } | null>(null);
   const [adjustId, setAdjustId] = useState<string | null>(null);
-  function createAdjustment() {
+  const createAdjustment = useCallback(() => {
     const id = useHarmonyStore.getState().addAdjustmentLayer();
     if (id) setAdjustId(id);
-  }
+  }, []);
   const [layerMenu, setLayerMenu] = useState<{ x: number; y: number; layerId: string } | null>(null);
   const frameMenuRef = useRef<HTMLDivElement>(null);
   const layerMenuRef = useRef<HTMLDivElement>(null);
@@ -47,6 +47,7 @@ export function useTimelineMenus() {
       window.removeEventListener('keydown', onDocKeyDown);
     };
   }, []);
-  return { frameMenu, setFrameMenu, frameMenuRef, layerMenu, setLayerMenu, layerMenuRef,
-    adjustId, setAdjustId, createAdjustment };
+  return useMemo(() => ({ frameMenu, setFrameMenu, frameMenuRef, layerMenu, setLayerMenu, layerMenuRef,
+    adjustId, setAdjustId, createAdjustment }),
+  [frameMenu, layerMenu, adjustId, createAdjustment]);
 }

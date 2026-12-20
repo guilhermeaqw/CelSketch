@@ -32,8 +32,12 @@ export class TileRuns {
   }
 
   include(stroke:Stroke, cursor:{x:number;y:number}|null, matrix:DOMMatrix, canvas:HTMLCanvasElement) {
-    const {a,d,e,f}=matrix;
-    const pad=(stroke.size*2+8)*Math.max(a,d)+14;
+    const {a,b,c,d,e,f}=matrix;
+    if (![a,b,c,d,e,f].every(Number.isFinite) || !((a*d-b*c)!==0)) return false;
+    // Full matrix: rotation/flip used to refuse the clip and repaint the
+    // whole 2000x2000 canvas every frame. Transform the segment triple and
+    // clip to its screen AABB in tiles; pad scales with the larger axis.
+    const pad=(stroke.size*2+8)*Math.max(Math.hypot(a,b),Math.hypot(c,d))+14;
     const columns=Math.ceil(canvas.width/64), height=Math.ceil(canvas.height/64);
     const points=stroke.points;
     // Triples cover quadratic bends as well as the straight segment.
@@ -64,10 +68,11 @@ export class TileRuns {
       const p=old ? oldCursor! : points[i] ?? cursor!;
       const q=old ? points[start] : points[i-1] ?? p;
       const r=old ? points[start+1] ?? q : points[i-2] ?? q;
-      const left=Math.max(0,Math.floor((Math.min(p.x,q.x,r.x)*a+e-pad)/64));
-      const right=Math.min(columns,Math.ceil((Math.max(p.x,q.x,r.x)*a+e+pad)/64));
-      const top=Math.max(0,Math.floor((Math.min(p.y,q.y,r.y)*d+f-pad)/64));
-      const end=Math.min(height,Math.ceil((Math.max(p.y,q.y,r.y)*d+f+pad)/64));
+      const xs=[p,q,r].map(pt=>a*pt.x+c*pt.y+e), ys=[p,q,r].map(pt=>b*pt.x+d*pt.y+f);
+      const left=Math.max(0,Math.floor((Math.min(...xs)-pad)/64));
+      const right=Math.min(columns,Math.ceil((Math.max(...xs)+pad)/64));
+      const top=Math.max(0,Math.floor((Math.min(...ys)-pad)/64));
+      const end=Math.min(height,Math.ceil((Math.max(...ys)+pad)/64));
       if(!this.addTiles(left,right,top,end,columns,height)){
         // Refused: caller paints one full frame. Drop the accumulated rows
         // so coverage restarts from that frame instead of staying at 100%
@@ -78,7 +83,7 @@ export class TileRuns {
         return false;
       }
     }
-    if (!this.anchorFractional(a, d, columns, height)) {
+    if (!this.anchorFractional(a, d, columns, height, .7, !!(b||c))) {
       this.rows.clear();
       this.used=0;
       return false;
@@ -93,8 +98,8 @@ export class TileRuns {
   // 3/255 inside the region (stageTiles test bounds value and count),
   // invisible in the live preview and erased by the next full paint.
   // Prefer a full pass past 70% coverage.
-  private anchorFractional(a:number, d:number, columns:number, height:number, limit = .7) {
-    if (!this.used || (Number.isInteger(a) && Number.isInteger(d))) return true;
+  private anchorFractional(a:number, d:number, columns:number, height:number, limit = .7, rotated = false) {
+    if (!this.used || (!rotated && Number.isInteger(a) && Number.isInteger(d))) return true;
     let top=Infinity, end=0, left=Infinity, right=0;
     for(const [y,row] of this.rows) {
       if(y<top)top=y;
@@ -113,22 +118,24 @@ export class TileRuns {
   // coverage never accumulates over a long wandering stroke. The pad matches
   // include(): nib radius, antialiasing and the overlay guide ring.
   includeRect(rect:DocRect, size:number, matrix:DOMMatrix, canvas:HTMLCanvasElement, limit = .7) {
-    const {a,d,e,f}=matrix;
-    if (![rect.left,rect.top,rect.right,rect.bottom,size,a,d,e,f].every(Number.isFinite))
+    const {a,b,c,d,e,f}=matrix;
+    if (![rect.left,rect.top,rect.right,rect.bottom,size,a,b,c,d,e,f].every(Number.isFinite) || !((a*d-b*c)!==0))
       return false;
-    const pad=(size*2+8)*Math.max(a,d)+14;
+    const pad=(size*2+8)*Math.max(Math.hypot(a,b),Math.hypot(c,d))+14;
     const columns=Math.ceil(canvas.width/64), height=Math.ceil(canvas.height/64);
     this.rows.clear();
     this.used=0;
-    const left=Math.max(0,Math.floor((rect.left*a+e-pad)/64));
-    const right=Math.min(columns,Math.ceil((rect.right*a+e+pad)/64));
-    const top=Math.max(0,Math.floor((rect.top*d+f-pad)/64));
-    const end=Math.min(height,Math.ceil((rect.bottom*d+f+pad)/64));
+    const corners=[[rect.left,rect.top],[rect.right,rect.top],[rect.left,rect.bottom],[rect.right,rect.bottom]];
+    const xs=corners.map(([x,y])=>a*x+c*y+e), ys=corners.map(([x,y])=>b*x+d*y+f);
+    const left=Math.max(0,Math.floor((Math.min(...xs)-pad)/64));
+    const right=Math.min(columns,Math.ceil((Math.max(...xs)+pad)/64));
+    const top=Math.max(0,Math.floor((Math.min(...ys)-pad)/64));
+    const end=Math.min(height,Math.ceil((Math.max(...ys)+pad)/64));
     if (right<=left || end<=top) return false;
     for(let y=top;y<end;y++)this.rows.set(y,{left,right});
     this.used=(right-left)*(end-top);
     if(this.used>=columns*height*limit)return false;
-    return this.anchorFractional(a,d,columns,height,limit);
+    return this.anchorFractional(a,d,columns,height,limit,!!(b||c));
   }
 
   // Adjacent equal runs form a single rectangle. A rectangular clip avoids
@@ -157,16 +164,46 @@ export class TileRuns {
   // already keeps changed ink far from the edge, so no margin is needed
   // for filter support.
   documentClip({a,d,e,f,b,c}:DOMMatrix) {
-    if (b || c || !(a>0 && d>0)) return;
-    if (![a,d,e,f].every(Number.isFinite)) return;
-    return this.path(a,d,e,f);
+    if (![a,b,c,d,e,f].every(Number.isFinite)) return;
+    const det=a*d-b*c;
+    if (!det) return;
+    if (!b && !c) return a>0 && d>0 ? this.path(a,d,e,f) : undefined;
+    // Rotated/flipped: inverse-transform each tile run's screen corners
+    // into a document polygon. Superset of the changed ink, same pad.
+    const path=new Path2D();
+    for(const [y,row] of this.rows) {
+      const corners=[[row.left*64,y*64],[row.right*64,y*64],[row.right*64,(y+1)*64],[row.left*64,(y+1)*64]];
+      corners.forEach(([sx,sy],i)=>{
+        const x=(d*(sx-e)-c*(sy-f))/det, yy=(-b*(sx-e)+a*(sy-f))/det;
+        if (i===0) path.moveTo(x,yy); else path.lineTo(x,yy);
+      });
+      path.closePath();
+    }
+    return path;
   }
 
   // Bounding rectangle of the dirty tiles in document coordinates, for
   // mask/clip-group scratch surfaces that only need the changed region.
   // Edges match documentClip exactly; callers clamp to the canvas.
   documentRect({a,d,e,f,b,c}:DOMMatrix, width:number, height:number) {
-    if (b || c || !(a>0 && d>0) || ![a,d,e,f].every(Number.isFinite) || !this.used) return;
+    if (![a,b,c,d,e,f].every(Number.isFinite) || !this.used) return;
+    const det=a*d-b*c;
+    if (!det) return;
+    if (b || c) {
+      let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;
+      for(const [y,row] of this.rows) {
+        for(const [sx,sy] of [[row.left*64,y*64],[row.right*64,y*64],[row.left*64,(y+1)*64],[row.right*64,(y+1)*64]]) {
+          const x=(d*(sx-e)-c*(sy-f))/det, yy=(-b*(sx-e)+a*(sy-f))/det;
+          minX=Math.min(minX,x); maxX=Math.max(maxX,x);
+          minY=Math.min(minY,yy); maxY=Math.max(maxY,yy);
+        }
+      }
+      const x=Math.max(0,Math.floor(minX)), y=Math.max(0,Math.floor(minY));
+      const rightPx=Math.min(width,Math.ceil(maxX)), bottomPx=Math.min(height,Math.ceil(maxY));
+      if (rightPx<=x || bottomPx<=y) return;
+      return { x, y, width:rightPx-x, height:bottomPx-y };
+    }
+    if (!(a>0 && d>0)) return;
     let top=Infinity, end=0, left=Infinity, right=0;
     for(const [y,row] of this.rows) {
       if(y<top)top=y;

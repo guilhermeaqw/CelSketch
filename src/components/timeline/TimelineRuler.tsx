@@ -1,5 +1,5 @@
 import type { RulerGesture } from './timelineDrag';
-import type { PointerEvent, Ref } from 'react';
+import { memo, type PointerEvent, type Ref } from 'react';
 
 export const RULER_HEIGHT = 40;
 
@@ -21,7 +21,60 @@ interface TimelineRulerProps {
   setHoverPreview: (preview: null) => void;
 }
 
-export function TimelineRuler({
+// The frame cells never depend on the current frame (that highlight is the
+// overlay in TimelineRuler), so playback ticks skip rebuilding every cell.
+const RulerCells = memo(function RulerCells({
+  timelineCellWidth, leftSpacerPx, visibleFrames, playStart, playEnd, timelineMarkers
+}: Pick<TimelineRulerProps,
+  'timelineCellWidth' | 'leftSpacerPx' | 'visibleFrames' |
+  'playStart' | 'playEnd' | 'timelineMarkers'>) {
+  return (
+    <>
+      {leftSpacerPx > 0 && <div style={{ width: leftSpacerPx, height: RULER_HEIGHT, flexShrink: 0 }} />}
+      {visibleFrames.map((f) => {
+        const inPlayRange = f >= playStart && f <= playEnd;
+        const marker = timelineMarkers[f];
+        return (
+          <div
+            key={f}
+            title={marker ? `Frame ${f}: ${marker}` : `Frame ${f}`}
+            style={{
+              width: timelineCellWidth,
+              height: RULER_HEIGHT,
+              flexShrink: 0,
+              position: 'relative',
+              borderTop: inPlayRange ? '2px solid var(--accent-blue)' : '2px solid transparent'
+            }}
+            className="timeline-ruler-cell"
+            data-major={f === 1 || f % 5 === 0}
+            data-current={false}
+          >
+            <span className="timeline-ruler-number">{f % 5 === 0 || f === 1 ? f : ''}</span>
+            {marker && (
+              <span
+                style={{
+                  position: 'absolute',
+                  top: -1,
+                  lineHeight: '10px',
+                  left: 2,
+                  fontSize: 8.5,
+                  color: '#facc15',
+                  whiteSpace: 'nowrap',
+                  pointerEvents: 'none',
+                  zIndex: 15
+                }}
+              >
+                ⚑ {marker}
+              </span>
+            )}
+          </div>
+        );
+      })}
+    </>
+  );
+});
+
+export const TimelineRuler = memo(function TimelineRuler({
   rulerRef,
   gridWidth,
   timelineCellWidth,
@@ -155,47 +208,36 @@ export function TimelineRuler({
         />
       )}
 
-      {leftSpacerPx > 0 && <div style={{ width: leftSpacerPx, height: RULER_HEIGHT, flexShrink: 0 }} />}
-      {visibleFrames.map((f) => {
-        const isCurr = f === currentFrame;
-        const inPlayRange = f >= playStart && f <= playEnd;
-        const marker = timelineMarkers[f];
-        return (
-          <div
-            key={f}
-            title={marker ? `Frame ${f}: ${marker}` : `Frame ${f}`}
-            style={{
-              width: timelineCellWidth,
-              height: RULER_HEIGHT,
-              flexShrink: 0,
-              position: 'relative',
-              borderTop: inPlayRange ? '2px solid var(--accent-blue)' : '2px solid transparent'
-            }}
-            className="timeline-ruler-cell"
-            data-major={f === 1 || f % 5 === 0}
-            data-current={isCurr}
-          >
-            <span className="timeline-ruler-number">{f % 5 === 0 || f === 1 || isCurr ? f : ''}</span>
-            {marker && (
-              <span
-                style={{
-                  position: 'absolute',
-                  top: -1,
-                  lineHeight: '10px',
-                  left: 2,
-                  fontSize: 8.5,
-                  color: '#facc15',
-                  whiteSpace: 'nowrap',
-                  pointerEvents: 'none',
-                  zIndex: 15
-                }}
-              >
-                ⚑ {marker}
-              </span>
-            )}
-          </div>
-        );
-      })}
+      <RulerCells
+        timelineCellWidth={timelineCellWidth}
+        leftSpacerPx={leftSpacerPx}
+        visibleFrames={visibleFrames}
+        playStart={playStart}
+        playEnd={playEnd}
+        timelineMarkers={timelineMarkers}
+      />
+      {/* Current-frame highlight as one overlay cell (same classes/styles the
+          cell itself used) so the memoized cells above never rebuild on a
+          playback tick. pointerEvents none keeps scrub + cell title intact. */}
+      <div
+        aria-hidden
+        className="timeline-ruler-cell"
+        data-major={currentFrame === 1 || currentFrame % 5 === 0}
+        data-current={true}
+        style={{
+          position: 'absolute',
+          left: (currentFrame - 1) * timelineCellWidth,
+          top: 0,
+          width: timelineCellWidth,
+          height: RULER_HEIGHT,
+          borderTop: currentFrame >= playStart && currentFrame <= playEnd
+            ? '2px solid var(--accent-blue)'
+            : '2px solid transparent',
+          pointerEvents: 'none'
+        }}
+      >
+        <span className="timeline-ruler-number">{currentFrame}</span>
+      </div>
     </div>
   );
-}
+});

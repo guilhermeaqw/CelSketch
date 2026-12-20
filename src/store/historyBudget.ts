@@ -165,3 +165,74 @@ export function pushHistory(stack: readonly HistorySnapshot[], snapshot: History
   result.push(snapshot);
   return result;
 }
+
+// Global cap across tabs. HISTORY_BYTES alone bounds one stack of one scene,
+// so parked tabs could each retain that much with no sum limit. Reserve one
+// stack budget for the active scene and share the rest between inactive tabs:
+// estimated retained history stays near HISTORY_GLOBAL_BYTES however many
+// tabs are open. Enforced when a tab is parked, never during a stroke.
+export const HISTORY_GLOBAL_BYTES = 2 * HISTORY_BYTES;
+const HISTORY_INACTIVE_BYTES = HISTORY_GLOBAL_BYTES - HISTORY_BYTES;
+
+// Same accounting pushHistory caps: adjacent differences, newest uncharged.
+function stackBytes(stack: readonly HistorySnapshot[]): number {
+  let total = 0;
+  for (let i = 0; i + 1 < stack.length; i++) {
+    const extra = retained(stack[i], stack[i + 1]);
+    if (!Number.isSafeInteger(extra) || extra < 0) return Infinity;
+    total += extra;
+  }
+  return total;
+}
+
+export function tabHistoryBytes(tab: Pick<SceneTab, 'undoStack' | 'redoStack'>): number {
+  return stackBytes(tab.undoStack) + stackBytes(tab.redoStack);
+}
+
+// Drop oldest entries until the stack fits, always keeping the newest action.
+function trimStack(stack: HistorySnapshot[], budget: number): HistorySnapshot[] {
+  let start = stack.length - 1;
+  let remaining = budget;
+  let newer = stack[start];
+  while (start > 0) {
+    const older = stack[start - 1];
+    const extra = retained(older, newer);
+    if (!Number.isSafeInteger(extra) || extra < 0 || extra > remaining) break;
+    remaining -= extra;
+    newer = older;
+    start--;
+  }
+  return start > 0 ? stack.slice(start) : stack;
+}
+
+// Inactive tabs share HISTORY_INACTIVE_BYTES. Small histories keep everything
+// and the leftover is split evenly (water-filling), so no tab is emptied while
+// another keeps a full stack. Undo is the safety net: within a tab it spends
+// the share first and redo keeps whatever remains. Tabs and stacks that fit
+// keep their identity; the input is never mutated.
+export function trimGlobalHistory(tabs: SceneTab[], activeId: string): SceneTab[] {
+  const inactive = tabs.filter(tab => tab.id !== activeId);
+  const costs = inactive.map(tabHistoryBytes);
+  if (costs.reduce((sum, cost) => sum + cost, 0) <= HISTORY_INACTIVE_BYTES) return tabs;
+  const shares = new Array<number>(inactive.length).fill(0);
+  const pending = inactive.map((_, i) => i).sort((a, b) => costs[a] - costs[b]);
+  let remaining = HISTORY_INACTIVE_BYTES;
+  while (pending.length) {
+    const fair = remaining / pending.length;
+    if (costs[pending[0]] > fair) {
+      for (const i of pending) shares[i] = fair;
+      break;
+    }
+    const i = pending.shift()!;
+    shares[i] = costs[i];
+    remaining -= costs[i];
+  }
+  const shareById = new Map(inactive.map((tab, i) => [tab.id, shares[i]]));
+  return tabs.map(tab => {
+    const share = shareById.get(tab.id);
+    if (share === undefined || tabHistoryBytes(tab) <= share) return tab;
+    const undoStack = trimStack(tab.undoStack, share);
+    const redoStack = trimStack(tab.redoStack, Math.max(0, share - stackBytes(undoStack)));
+    return { ...tab, undoStack, redoStack };
+  });
+}

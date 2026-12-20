@@ -5,7 +5,7 @@ import { compileProgram, operations, type Operation } from '../utils/brushProgra
 import { sumiGraph } from '../utils/sumiGraph';
 import { useMemo } from 'react';
 import { create } from 'zustand';
-import { preference, remember } from './illustration';
+import { preference, remember, rememberSoon } from './illustration';
 import { linear, mixCurves, type ResponseCurve } from '../utils/responseCurve';
 
 const key='pressure.v1';
@@ -36,7 +36,7 @@ export function usePressureCurve(preset:string,erase=false,alpha=false){
     useCurves.setState(copy,true);
     remember(key,copy);
   }
-  return {curve,enabled:enabled||(alpha&&linked),linked,toggleLink,reset,update,save:()=>remember(key,useCurves.getState())};
+  return {curve,enabled:enabled||(alpha&&linked),linked,toggleLink,reset,update,save:()=>rememberSoon(key,()=>useCurves.getState())};
 }
 
 type Pair=[number,number];
@@ -116,7 +116,7 @@ export function useGraph(preset:string,erase:boolean){
   function save(next:Graph){
     if(!valid(next))return;
     graphs.setState({[id]:next});
-    remember(graphKey,graphs.getState());
+    rememberSoon(graphKey,()=>graphs.getState());
   }
   return {graph,save,id};
 }

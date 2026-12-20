@@ -1,4 +1,4 @@
-import { type RefObject, useCallback, useEffect, useRef, useState } from 'react';
+import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 interface ViewportOptions {
   scrollContainerRef: RefObject<HTMLDivElement | null>;
@@ -59,10 +59,14 @@ export function useTimelineViewport({
 
   const visStart = Math.max(1, Math.min(totalFrames, visRange.start));
   const visEnd = Math.max(visStart, Math.min(totalFrames, visRange.end));
-  const visibleFrames = Array.from({ length: visEnd - visStart + 1 }, (_, i) => visStart + i);
-  const leftSpacerPx = (visStart - 1) * timelineCellWidth;
-  const gridWidth = totalFrames * timelineCellWidth;
-
-  const viewport = { gridWidth, leftSpacerPx, visStart, visEnd, visibleFrames, timelineCellWidth, totalFrames };
+  // Memoized so panel re-renders (playback frame, hover preview) keep the same
+  // viewport identity and memoized tracks can bail out.
+  const viewport = useMemo(() => ({
+    gridWidth: totalFrames * timelineCellWidth,
+    leftSpacerPx: (visStart - 1) * timelineCellWidth,
+    visStart, visEnd,
+    visibleFrames: Array.from({ length: visEnd - visStart + 1 }, (_, i) => visStart + i),
+    timelineCellWidth, totalFrames
+  }), [visStart, visEnd, timelineCellWidth, totalFrames]);
   return { rowWindow, viewport, syncVisibleFrames };
 }
