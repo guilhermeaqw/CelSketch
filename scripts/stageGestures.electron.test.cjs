@@ -34,6 +34,9 @@ async function prepare() {
     '[data-new-project-fixed]', '[data-new-project-create]']) (await waitFor(selector)).click();
   await waitFor('.panel-layers .layer-entry');
   const c = await waitFor('[data-drawing-canvas]');
+  // Pressure bands below sample fixed screen coordinates at the original 55% scale.
+  document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'5',code:'Digit5',bubbles:true,cancelable:true}));
+  await new Promise(requestAnimationFrame);
   await sleep(500);
   const rect = c.getBoundingClientRect();
   const x = Math.round(rect.left+rect.width/2), y = Math.round(rect.top+rect.height/2);
