@@ -41,6 +41,8 @@ jobs:
           if ($LASTEXITCODE) { exit 1 }
           node scripts/qa-blur91.cjs
           if ($LASTEXITCODE) { exit 1 }
+      - name: Measure continuous tablet strokes and release
+        run: npx --no-install electron scripts/bench-interaction.cjs --continuous-stroke --pen
       - name: Download last successful main build
         shell: pwsh
         env:

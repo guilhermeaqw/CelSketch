@@ -95,7 +95,7 @@ export function paintLiveDraft(context: LiveDraftContext) {
     invalidateStampAppend(layerBuffer);
     // Stamp only points already known to survive the committed endpoint
     // hook trim, so liftoff jitter no longer refuses pen-up adoption.
-    const heldPoints = liveDabPoints(effectiveDraft.points);
+    const heldPoints = liveDabPoints(effectiveDraft.points, draftStroke);
     const liveDraft = heldPoints === effectiveDraft.points
       ? effectiveDraft : { ...effectiveDraft, points: heldPoints };
     const usesScratch = liveIncrementalUsesScratch(effectiveDraft);

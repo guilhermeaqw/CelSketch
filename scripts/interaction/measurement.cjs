@@ -61,7 +61,7 @@ function createMeasurement({ app, wc, js, pause, x, y, report, save }) {
 
   const send=(type,i,held)=>wc.sendInputEvent({type,button:'left',clickCount:1,
     modifiers:held?['leftButtonDown']:[],x:x+Math.round(270*Math.sin(i/67)),y:y+Math.round(110*Math.sin(i/24))});
-  async function run(name,n,stroke=0){
+  async function run(name,n,stroke=0,{ compareEnds = false } = {}){
     await pause(300);
     await js('inStroke=[];frames=[];releases=[];events=[];window.dispatchTimes=[];moves=0;stalls=[];window.pixelReads=[];window.slowFrames=[];window.gapDetails=[];counts={};void 0');
     await js('performance.mark('+JSON.stringify(name)+');void 0');
@@ -122,6 +122,8 @@ function createMeasurement({ app, wc, js, pause, x, y, report, save }) {
     // Read the renderer heap before sorting and allocating the statistics report.
     const heapBytes = includeHeap ? await js('performance.memory.usedJSHeapSize') : undefined;
     if (includeHeap && !Number.isFinite(heapBytes)) throw Error('Missing renderer heap usage');
+    // Capture chronological samples before pct() sorts the arrays in place.
+    const trace = compareEnds ? await js('({frames:inStroke.slice(1), releases})') : null;
     const d=await js(`(()=>{
       function pct(a){a.sort((a,b)=>a-b);return [a.length,...[.5,.95,1].map(x=>Math.round(a[Math.ceil(a.length*x)-1]||0))]}
       return {during:pct(inStroke),over50:inStroke.filter(ms=>ms>50).length,release:pct(releases),frames:pct(frames),eventAgeMs:pct(events),syntheticDispatchMs:pct(dispatchTimes),moves,stalls:pct(stalls),pixelReads:window.pixelReads,gaps:window.gapDetails,slowFrames:window.slowFrames.slice(-10),counts};
@@ -138,6 +140,23 @@ function createMeasurement({ app, wc, js, pause, x, y, report, save }) {
       MiB: Math.round(workingSetMiB.renderer.after),
       workingSetMiB, samples, peakCpuCores: Number(peakCpuCores.toFixed(2)), ...d
     };
+    if (trace) {
+      // Skip the first interval spanning pointerdown. Release ends at the second rAF.
+      const size = Math.floor(trace.frames.length / 4);
+      if (!size || trace.releases.length !== 1) throw Error('Incomplete continuous stroke: ' + name);
+      function summarize(values) {
+        values.sort((a,b) => a-b);
+        const percentile = p => values[Math.ceil(size*p)-1];
+        return { frames: size, p50Ms: percentile(.5), p95Ms: percentile(.95), maxMs: values[size-1] };
+      }
+      const first = summarize(trace.frames.slice(0, size));
+      const last = summarize(trace.frames.slice(-size));
+      block.continuousStroke = {
+        firstQuarter: first, lastQuarter: last,
+        p95DeltaMs: last.p95Ms - first.p95Ms,
+        releaseMs: trace.releases[0], worstGapMs: trace.frames.reduce((a,b) => Math.max(a,b), 0)
+      };
+    }
     if (includeHeap) {
       block.heapBytes = heapBytes;
       block.heapMiB = Math.round(heapBytes / 1048576);

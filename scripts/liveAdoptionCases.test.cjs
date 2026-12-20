@@ -68,3 +68,16 @@ test('dab eraser eligibility requires the creation flag', () => {
     pressureMapping: { stamp: { frames: [] }, size: [0, 1], opacity: [0, 1] }
   }), false);
 });
+
+test('held tablet tip reuses its prefix without changing the original samples', () => {
+  const raw = pts([[0, 0], [8, 0], [16, 0], [17, 0]]);
+  const session = {};
+  const kept = liveDabPoints(raw, session);
+  for (let x = 18; x < 2018; x++) {
+    raw.push({ x, y: 0, pressure: 1 });
+    assert.equal(liveDabPoints(raw, session), kept);
+    assert.equal(kept.length, raw.length - 1);
+  }
+  assert.deepEqual(kept, raw.slice(0, -1));
+  assert.notEqual(liveDabPoints(raw, {}), kept);
+});

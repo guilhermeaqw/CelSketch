@@ -22,7 +22,8 @@ export function finalizeLiveAdoption(
   surfaces: AdoptionSurfaces,
   shiftLineAxisRef: ReturnType<typeof useStrokeSession>['shiftLineAxisRef'],
   isEcoMode: boolean,
-  committed: Stroke
+  committed: Stroke,
+  options?: { endpointsHeldBack: boolean }
 ) {
   const candidate = surfaces.liveAdoptionRef.current;
   const cache = surfaces.layerBitmapCacheRef.current;
@@ -64,9 +65,12 @@ export function finalizeLiveAdoption(
         return drop('ribbon-recusou');
       }
     } else {
-      // A trimmed endpoint hook was already stamped live; only a full
-      // replay reproduces the committed tip, so do not adopt.
-      if (trimEndpointHooks(committed.points).length !== committed.points.length) return drop('ponta-aparada');
+      // The sealer holds back endpoints, so the incremental renderer can
+      // apply the trim without probing (and potentially copying) all points.
+      if (!options?.endpointsHeldBack &&
+          trimEndpointHooks(committed.points).length !== committed.points.length) {
+        return drop('ponta-aparada');
+      }
       if (candidate.kind === 'dab') {
         renderLiveStrokeIncremental(lctx, effective, surfaces.liveDabStateRef.current, false, true);
       } else {
@@ -85,7 +89,8 @@ export function finalizeLiveAdoption(
           restoreDraftRect(lctx, rect, baseCanvas);
           lctx.save();
           lctx.globalAlpha = committed.opacity;
-          lctx.globalCompositeOperation = candidate.alphaLock ? 'source-atop' : 'source-over';
+          lctx.globalCompositeOperation = committed.tool === 'eraser'
+            ? 'destination-out' : candidate.alphaLock ? 'source-atop' : 'source-over';
           if (committed.preset === 'sai_binary') lctx.imageSmoothingEnabled = false;
           lctx.drawImage(scratch, rect.x, rect.y, rect.width, rect.height,
             rect.x, rect.y, rect.width, rect.height);

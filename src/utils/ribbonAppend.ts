@@ -1,3 +1,4 @@
+import { paintLongRibbon } from './longRibbon';
 import type { Point, Stroke } from '../types/harmony';
 import { canAppendRibbon, pointsBounds } from '../tiles/eligibility';
 import { restoreDraftRect, tileRect } from '../tiles/draftRestore';
@@ -9,16 +10,7 @@ import {
 } from './pressureInk';
 import { fillTwoCircleCapsule, forEachRibbonCapsule } from './variableRibbon';
 
-// Append-only live painter for ribbon brushes (G-Pen, ink, sumi, kuro, round
-// eraser). The stroke shape lives on a scratch surface at single opacity, so
-// overlapping capsules never darken; each frame only the capsules from the
-// stable curve prefix on are erased and repainted on the scratch, and only
-// that segment's tile rectangle is restored from the base and recomposited.
-// Frame cost is O(new segment), independent of stroke length. Anything the
-// scratch cannot reproduce exactly (dab/stamp/smudge presets, selection
-// clips, symmetry, viewport transforms) stays on the full redraw path; the
-// caller decides those and this module rechecks stroke eligibility.
-
+// Small edits use exact spatial unions. Long interactive strokes keep a raster prefix.
 type Session = {
   id: string;
   tool: Stroke['tool'];
@@ -38,12 +30,8 @@ type Session = {
   // longer covers can be erased from the scratch instead of ghosting.
   tailStart: number;
   tailPoints: Point[];
-  tailRadii: number[];
-  // Spatial index of stable curve points (64px cells), so a changed segment
-  // rectangle can be erased and refilled as one exact union with every
-  // earlier capsule crossing it. Sequential fills alone accumulate
-  // antialias alpha at segment joints, which pen-up repaint used to heal;
-  // exact scratch pixels are what let pen-up adopt the live buffer.
+  sealed: number;
+  // Spatial index before switching to the retained mask.
   grid: Map<number, number[]>;
   indexed: number;
 };
@@ -54,6 +42,7 @@ const gridKey = (x: number, y: number) =>
 
 type Surface = {
   scratch: HTMLCanvasElement;
+  patch?: HTMLCanvasElement;
   field: RibbonInkField;
   session?: Session;
 };
@@ -157,15 +146,6 @@ export function paintRibbonAppend(
   const from = matched
     ? Math.max(1, Math.min(stable - 2, session!.curveCount - 32))
     : 1;
-  const tail = new Path2D();
-  if (curve.length === 1) {
-    const point = curve[0];
-    tail.arc(point.x, point.y, Math.fround(radius(point.pressure ?? 1, 0, 1)), 0, Math.PI * 2);
-  } else {
-    forEachRibbonCapsule(curve, from, radius, (x0, y0, r0, x1, y1, r1) =>
-      fillTwoCircleCapsule(tail, x0, y0, r0, x1, y1, r1, true));
-  }
-
   // Changed segment rectangle: new tail plus the old tail it may vacate.
   const bounds = pointsBounds(curve, Math.max(0, from - 1), stroke.size);
   if (matched && session!.tailPoints.length) {
@@ -180,88 +160,107 @@ export function paintRibbonAppend(
       bounds.height = bottom - bounds.y;
     }
   }
-  const rect = bounds ? tileRect(bounds, width, height) : undefined;
+  const rect = bounds ? tileRect(bounds, width, height, 32) : undefined;
 
-  // Seal stable curve points into the spatial index (amortized O(segment)).
+  // Switch from exact local path unions to a retained coverage mask before
+  // retracing a dense region would force an ever larger Path2D on each move.
+  let sealed = matched ? session!.sealed : 0;
+  const long = !!sealed || (matched && from > 256 && curve.length - from < 256);
   const grid = matched ? session!.grid : new Map<number, number[]>();
   let indexed = matched ? session!.indexed : 0;
-  for (; indexed < stable; indexed++) {
-    const point = curve[indexed];
-    const add = (x: number, y: number) => {
-      const key = gridKey(x, y);
-      const cell = grid.get(key);
-      if (cell) cell.push(indexed); else grid.set(key, [indexed]);
-    };
-    add(point.x, point.y);
-    if (indexed > 0) {
-      const prev = curve[indexed - 1];
-      const length = Math.hypot(point.x - prev.x, point.y - prev.y);
-      for (let d = GRID_CELL / 2; d < length; d += GRID_CELL / 2) {
-        add(prev.x + (point.x - prev.x) * d / length,
-          prev.y + (point.y - prev.y) * d / length);
-      }
+  if (long) {
+    grid.clear();
+    const next = paintLongRibbon(surface, ctx, sctx, stroke, curve, radius, from, sealed,
+      rect, base, pattern ?? tipColor);
+    if (!next) { surface.session = undefined; return false; }
+    sealed = next;
+  } else {
+    const tail = new Path2D();
+    if (curve.length === 1) {
+      const point = curve[0];
+      tail.arc(point.x, point.y, Math.fround(radius(point.pressure ?? 1, 0, 1)), 0, Math.PI * 2);
+    } else {
+      forEachRibbonCapsule(curve, from, radius, (x0, y0, r0, x1, y1, r1) =>
+        fillTwoCircleCapsule(tail, x0, y0, r0, x1, y1, r1, true));
     }
-  }
-
-  sctx.setTransform(1, 0, 0, 1, 0, 0);
-  sctx.globalAlpha = 1;
-  sctx.globalCompositeOperation = 'source-over';
-  sctx.fillStyle = pattern ?? tipColor;
-  if (!matched) {
-    sctx.clearRect(0, 0, width, height);
-    sctx.fill(tail);
-  } else if (rect) {
-    // Erase the changed rectangle and refill it as one union: the new tail
-    // plus every earlier capsule crossing the rectangle. That reproduces
-    // the single-path committed fill exactly inside the rectangle, with no
-    // antialias seam where segments join or cross.
-    const expand = stroke.size + 2;
-    const cellX0 = Math.floor((rect.x - expand) / GRID_CELL);
-    const cellX1 = Math.floor((rect.x + rect.width + expand) / GRID_CELL);
-    const cellY0 = Math.floor((rect.y - expand) / GRID_CELL);
-    const cellY1 = Math.floor((rect.y + rect.height + expand) / GRID_CELL);
-    const seen = new Set<number>();
-    for (let cy = cellY0; cy <= cellY1; cy++) {
-      for (let cx = cellX0; cx <= cellX1; cx++) {
-        const cell = grid.get((cx + 32768) * 65536 + (cy + 32768));
-        if (!cell) continue;
-        for (const i of cell) {
-          for (const capsule of [i, i + 1]) {
-            if (capsule < 1 || capsule >= from || capsule >= curve.length || seen.has(capsule)) continue;
-            seen.add(capsule);
-            const a = curve[capsule - 1], b = curve[capsule];
-            fillTwoCircleCapsule(tail, a.x, a.y,
-              Math.fround(radius(a.pressure ?? 1, capsule - 1, curve.length)),
-              b.x, b.y, Math.fround(radius(b.pressure ?? 1, capsule, curve.length)), true);
-          }
+    // Seal stable curve points into the spatial index (amortized O(segment)).
+    for (; indexed < stable; indexed++) {
+      const point = curve[indexed];
+      const add = (x: number, y: number) => {
+        const key = gridKey(x, y);
+        const cell = grid.get(key);
+        if (cell) cell.push(indexed); else grid.set(key, [indexed]);
+      };
+      add(point.x, point.y);
+      if (indexed > 0) {
+        const prev = curve[indexed - 1];
+        const length = Math.hypot(point.x - prev.x, point.y - prev.y);
+        for (let d = GRID_CELL / 2; d < length; d += GRID_CELL / 2) {
+          add(prev.x + (point.x - prev.x) * d / length,
+            prev.y + (point.y - prev.y) * d / length);
         }
       }
     }
-        sctx.save();
-    sctx.beginPath();
-    sctx.rect(rect.x, rect.y, rect.width, rect.height);
-    sctx.clip();
-    sctx.clearRect(rect.x, rect.y, rect.width, rect.height);
-    sctx.fill(tail);
-    sctx.restore();
-  }
-  if (!matched) {
-    ctx.clearRect(0, 0, width, height);
-    const baseCanvas = base();
-    if (baseCanvas) ctx.drawImage(baseCanvas, 0, 0);
-  }
-  if (rect) {
-    if (matched) restoreDraftRect(ctx, rect, base());
-    ctx.save();
-    ctx.globalAlpha = stroke.opacity;
-    ctx.globalCompositeOperation = stroke.tool === 'eraser'
-      ? 'destination-out'
-      : stroke.alphaLock ? 'source-atop' : 'source-over';
-    ctx.drawImage(scratch, rect.x, rect.y, rect.width, rect.height,
-      rect.x, rect.y, rect.width, rect.height);
-    ctx.restore();
-  }
 
+    sctx.setTransform(1, 0, 0, 1, 0, 0);
+    sctx.globalAlpha = 1;
+    sctx.globalCompositeOperation = 'source-over';
+    sctx.fillStyle = pattern ?? tipColor;
+    if (!matched) {
+      sctx.clearRect(0, 0, width, height);
+      sctx.fill(tail);
+    } else if (rect) {
+      // Erase the changed rectangle and refill it as one union: the new tail
+      // plus every earlier capsule crossing the rectangle. That reproduces
+      // the single-path committed fill exactly inside the rectangle, with no
+      // antialias seam where segments join or cross.
+      const expand = stroke.size + 2;
+      const cellX0 = Math.floor((rect.x - expand) / GRID_CELL);
+      const cellX1 = Math.floor((rect.x + rect.width + expand) / GRID_CELL);
+      const cellY0 = Math.floor((rect.y - expand) / GRID_CELL);
+      const cellY1 = Math.floor((rect.y + rect.height + expand) / GRID_CELL);
+      const seen = new Set<number>();
+      for (let cy = cellY0; cy <= cellY1; cy++) {
+        for (let cx = cellX0; cx <= cellX1; cx++) {
+          const cell = grid.get((cx + 32768) * 65536 + (cy + 32768));
+          if (!cell) continue;
+          for (const i of cell) {
+            for (const capsule of [i, i + 1]) {
+              if (capsule < 1 || capsule >= from || capsule >= curve.length || seen.has(capsule)) continue;
+              seen.add(capsule);
+              const a = curve[capsule - 1], b = curve[capsule];
+              fillTwoCircleCapsule(tail, a.x, a.y,
+                Math.fround(radius(a.pressure ?? 1, capsule - 1, curve.length)),
+                b.x, b.y, Math.fround(radius(b.pressure ?? 1, capsule, curve.length)), true);
+            }
+          }
+        }
+      }
+      sctx.save();
+      sctx.beginPath();
+      sctx.rect(rect.x, rect.y, rect.width, rect.height);
+      sctx.clip();
+      sctx.clearRect(rect.x, rect.y, rect.width, rect.height);
+      sctx.fill(tail);
+      sctx.restore();
+    }
+    if (!matched) {
+      ctx.clearRect(0, 0, width, height);
+      const baseCanvas = base();
+      if (baseCanvas) ctx.drawImage(baseCanvas, 0, 0);
+    }
+    if (rect) {
+      if (matched) restoreDraftRect(ctx, rect, base());
+      ctx.save();
+      ctx.globalAlpha = stroke.opacity;
+      ctx.globalCompositeOperation = stroke.tool === 'eraser'
+        ? 'destination-out'
+        : stroke.alphaLock ? 'source-atop' : 'source-over';
+      ctx.drawImage(scratch, rect.x, rect.y, rect.width, rect.height,
+        rect.x, rect.y, rect.width, rect.height);
+      ctx.restore();
+    }
+  }
   const tailStart = Math.max(0, curve.length - TAIL_SNAPSHOT);
   const tailPoints = curve.slice(tailStart).map(point => ({ ...point }));
   surface.session = {
@@ -281,8 +280,7 @@ export function paintRibbonAppend(
     curveCount: curve.length,
     tailStart,
     tailPoints,
-    tailRadii: tailPoints.map((point, index) =>
-      Math.fround(radius(point.pressure ?? 1, tailStart + index, curve.length))),
+    sealed,
     grid,
     indexed
   };

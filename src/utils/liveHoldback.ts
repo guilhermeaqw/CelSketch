@@ -36,7 +36,11 @@ export function hasStartHook(pts: Point[]): boolean {
   return l1 < 3.0 && l2 > 0.5 && (d1x * d2x + d1y * d2y) / (Math.max(0.001, l1) * l2) < -0.15;
 }
 
-export function liveDabPoints(pts: Point[]): Point[] {
+// Only live append-only sessions may reuse the trimmed array. Key by
+// draft, never by the point array (which can live in undo history).
+const held = new WeakMap<object, { raw: Point[]; start: number; points: Point[] }>();
+
+export function liveDabPoints(pts: Point[], session?: object): Point[] {
   if (pts.length < 2) return pts.length ? [] : pts;
   let start = 0;
   if (pts.length < 3) {
@@ -50,5 +54,16 @@ export function liveDabPoints(pts: Point[]): Point[] {
   const last = pts[end - 1];
   const prev = pts[end - 2];
   if (Math.hypot(last.x - prev.x, last.y - prev.y) < 3.5) end -= 1;
-  return start === 0 && end === pts.length ? pts : pts.slice(start, end);
+  if (!session || (start === 0 && end === pts.length)) {
+    return start === 0 && end === pts.length ? pts : pts.slice(start, end);
+  }
+  const previous = held.get(session);
+  const points = previous?.raw === pts && previous.start === start ? previous.points : [];
+  const count = end - start;
+  if (points.length > count || points[points.length - 2] !== pts[start + points.length - 2]) {
+    points.length = 0;
+  }
+  for (let i = Math.max(0, points.length - 1); i < count; i++) points[i] = pts[start + i];
+  held.set(session, { raw: pts, start, points });
+  return points;
 }
