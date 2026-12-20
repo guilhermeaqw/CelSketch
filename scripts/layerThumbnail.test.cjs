@@ -23,6 +23,7 @@ function fixture() {
     width: 0, height: 0, getContext: () => ({drawImage() {}})
   })};
   const mocks = {
+    '../utils/celIdentity': require('../src/utils/celIdentity.ts'),
     './canvas/infiniteView': {viewportLayer: () => ({paint: (ctx, stroke) => ctx.drawn.push(stroke.id)})},
     react: {memo: fn => fn, useRef: () => ({current: canvas}), useEffect: fn => { effect = fn; }},
     'react/jsx-runtime': {jsx: (type, props) => typeof type === 'function' && type(props)},

@@ -1,0 +1,42 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { indexCopies, samePixels } = require('../src/utils/celIdentity.ts');
+const { pushHistory } = require('../src/store/historyBudget.ts');
+
+test('archived copies share pixels until an edit, with separate stroke IDs', () => {
+  const frame = (id, x) => [{id, tool:'image', imageDataUrl:'@asset:a', points:[{x,y:0}]}];
+  const a=frame('a',1), b=frame('b',1), c=frame('c',2);
+  indexCopies([a,b,c].map(list=>({frames:{1:list}})));
+  assert.ok(samePixels(a,b));
+  assert.notEqual(a[0].id,b[0].id);
+  assert.ok(!samePixels(a,c));
+  assert.ok(!samePixels(a,[...b,{tool:'eraser'}]));
+});
+test('inserting a layer above unchanged layers does not evict earlier history', () => {
+  const layers = Array.from({length:27},(_,id)=>({id,frames:{1:[{imageDataUrl:'x'.repeat(4096)}]}}));
+  const before={layers};
+  const after={layers:[{id:28,frames:{}},...layers]};
+  assert.equal(pushHistory([before],after,4096).length,2);
+  assert.equal(pushHistory([before],{layers:[]},4096).length,1);
+});
+
+test('borrow only identical viewport pixels and replay the changed tail', () => {
+  const {cachedLayer}=require('../src/utils/layerHistoryCache.ts');
+  const prior=global.document;
+  global.document={createElement:()=>({getContext:()=>({clearRect(){},drawImage(){}})})};
+  try {
+    const a=[{id:1,tool:'image',imageDataUrl:'@asset:a',points:[]}];
+    const b=[{...a[0],id:2}];
+    const c=[...b,{id:3,tool:'eraser',points:[]}];
+    indexCopies([a,b,c].map(list=>({frames:{1:list}})));
+    const cache=new Map(), painted=[];
+    const draw=(key,list,epoch=0)=>cachedLayer(cache,key,list,100,100,epoch,6,true,(_,st)=>painted.push(st.id));
+    const first=draw('a:1:base@1',a);
+    assert.equal(draw('b:1:base@1',b),first);
+    assert.notEqual(draw('c:1:base@1',c),first);
+    assert.deepEqual(painted,[1,3]);
+    draw('d:1:base@2',b);
+    draw('e:1:base@1',b,1);
+    assert.deepEqual(painted,[1,3,2,2]);
+  } finally {global.document=prior}
+});

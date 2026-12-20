@@ -1,3 +1,4 @@
+import { pixelGroup, samePixels } from '../utils/celIdentity';
 import { isDirectStrokeAppend } from '../store/historyBudget';
 import { thumbnailSource } from '../utils/layerHistoryCache';
 import { createDeferredWork, isDrawingNow } from '../utils/deferredWork';
@@ -121,11 +122,11 @@ function DrawingThumbnail({ layer }: { layer: DrawingLayer }) {
       const live = currentLayer(state.layers, id);
       return live?.frames[getEffectiveCelSourceFrame(live, state.currentFrame)];
     }
-    const sharedKey = (width: number, height: number, infinite: boolean) =>
-      `${id}|${width}x${height}|${infinite ? 1 : 0}|${el.width}x${el.height}`;
+    const sharedKey = (strokes: Stroke[], width: number, height: number, infinite: boolean) =>
+      `${pixelGroup(strokes) ?? id}|${width}x${height}|${infinite ? 1 : 0}|${el.width}x${el.height}`;
     function publishShared(strokes: Stroke[], width: number, height: number, infinite: boolean) {
       if (typeof document === 'undefined') return;
-      const key = sharedKey(width, height, infinite);
+      const key = sharedKey(strokes, width, height, infinite);
       const copy = document.createElement('canvas');
       copy.width = el.width;
       copy.height = el.height;
@@ -155,9 +156,9 @@ function DrawingThumbnail({ layer }: { layer: DrawingLayer }) {
       if (last && last.strokes === strokes && last.width === width && last.height === height &&
           last.infinite === infinite && !ctx.isContextLost?.()) return;
       if (strokes?.length && width && height && typeof document !== 'undefined') {
-        const key = sharedKey(width, height, infinite);
+        const key = sharedKey(strokes, width, height, infinite);
         const shared = sharedThumbs.get(key);
-        if (shared?.strokes === strokes && shared.canvas) {
+        if (shared && samePixels(shared.strokes, strokes) && shared.canvas) {
           detachImages();
           ctx.clearRect(0, 0, el.width, el.height);
           ctx.drawImage(shared.canvas, 0, 0);
@@ -165,7 +166,7 @@ function DrawingThumbnail({ layer }: { layer: DrawingLayer }) {
           partial = undefined;
           return;
         }
-        if (shared?.strokes === strokes && shared.owner !== token &&
+        if (shared && samePixels(shared.strokes, strokes) && shared.owner !== token &&
             performance.now() - shared.at < sharedClaimMs) {
           // A sibling panel is painting this exact cel; copy its result
           // instead of replaying the same strokes here.

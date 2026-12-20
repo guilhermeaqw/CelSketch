@@ -1,3 +1,4 @@
+import { linkCopy } from '../utils/celIdentity.ts';
 import type { ColourSwatch, DrawingLayer, Stroke } from '../types/harmony';
 import type { HarmonyState, HistorySnapshot, SceneTab } from './types';
 
@@ -58,12 +59,13 @@ export const cloneLayers = (layers: DrawingLayer[], shareFrames = false): Drawin
 
 export function cloneStrokesWithNewIds(strokes: Stroke[], prefix = 'st-copy'): Stroke[] {
   const base = Date.now();
-  return strokes.map((st, idx) => {
-    const cloned: Stroke =
-      typeof structuredClone === 'function' ? structuredClone(st) : JSON.parse(JSON.stringify(st));
+  const result = strokes.map((st, idx) => {
+    const cloned = { ...st };
     cloned.id = `${prefix}-${base}-${idx}-${Math.random().toString(36).slice(2, 6)}`;
     return cloned;
   });
+  linkCopy(strokes, result);
+  return result;
 }
 
 export function makeSnapshot(s: HarmonyState): HistorySnapshot {

@@ -1,3 +1,4 @@
+import { stepView, wheelPreview } from './wheelPreview';
 import type { useStageSurfaces } from './useStageSurfaces';
 import type { useStageScene } from './useStageScene';
 import { useLayoutEffect, useRef, useEffect, useCallback } from 'react';
@@ -48,15 +49,8 @@ export function useStageNavigation({ surfaces, scene }: Inputs) {
     const requested = s.zoom * factor;
     if (!s.infiniteCanvas) {
       zoomAnchor.current = null;
-      const next = Math.max(0.01, Math.min(8, requested));
-      const ratio = next / s.zoom;
-      if (next === s.zoom || !Number.isFinite(next)) return;
-      const clampPan = (n: number) => Math.max(-20000, Math.min(20000, n));
-      useHarmonyStore.setState({
-        zoom: next,
-        panX: clampPan(mx - (mx - s.panX) * ratio),
-        panY: clampPan(my - (my - s.panY) * ratio)
-      });
+      const next=stepView(s,mx,my,factor);
+      if(Number.isFinite(next.zoom) && next.zoom!==s.zoom) useHarmonyStore.setState(next);
       return;
     }
     if (!(requested > 0) || !Number.isFinite(requested) || requested === s.zoom) return;
@@ -91,6 +85,7 @@ export function useStageNavigation({ surfaces, scene }: Inputs) {
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
+    const preview = containerRef.current && wheelPreview(canvas,containerRef.current);
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
       const infinite = useHarmonyStore.getState().infiniteCanvas;
@@ -98,6 +93,7 @@ export function useStageNavigation({ surfaces, scene }: Inputs) {
       // Reciprocal steps for opposite deltas, including fractional touchpad input.
       const unit = e.deltaMode === 1 ? 1 / 3 : e.deltaMode === 2 ? 1 : 1 / 100;
       const factor = infinite ? Math.pow(1.1, -e.deltaY * unit) : e.deltaY < 0 ? 1.1 : 1 / 1.1;
+      if (preview?.step(e,factor)) return;
       const pending = pendingWheel.current;
       if (pending) {
         pending.factor *= factor;
@@ -114,6 +110,7 @@ export function useStageNavigation({ surfaces, scene }: Inputs) {
     };
     canvas.addEventListener('wheel', onWheel, { passive: false });
     return () => {
+      preview?.dispose();
       canvas.removeEventListener('wheel', onWheel);
     };
   }, [canvasRecoveryKey, zoomAtCursor]);

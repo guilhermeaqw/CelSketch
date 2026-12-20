@@ -174,7 +174,7 @@ export const createLayerSlice = (set: HarmonySet, get: HarmonyGet) => ({
       const orig = s.layers[idx];
       // Preserve single-camera invariant (only 1 2D camera layer per scene)
       if (orig.type === 'camera') return s;
-      const cloned: DrawingLayer = JSON.parse(JSON.stringify(orig));
+      const cloned: DrawingLayer = { ...orig };
       delete cloned.background;
       const freshFrames: Record<number, Stroke[]> = {};
       for (const [fKey, sts] of Object.entries(cloned.frames || {})) {

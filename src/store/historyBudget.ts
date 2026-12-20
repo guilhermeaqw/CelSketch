@@ -121,8 +121,11 @@ function estimate(value: unknown, adjacent?: unknown): number {
     if (first && typeof first.x === 'number' && typeof first.y === 'number' && !('id' in first)) {
       bytes += 96 * value.length;
     } else {
+      // Inserting or reordering layers shifts indices without retaining extra pixels.
+      const shared = peer && first && typeof first === 'object' && 'frames' in first
+        ? new Set(peer) : undefined;
       for (let i = 0; i < value.length; i++) {
-        if (peer && value[i] === peer[i]) continue;
+        if (peer && (value[i] === peer[i] || shared?.has(value[i]))) continue;
         bytes += estimate(value[i], peer?.[i]);
       }
     }

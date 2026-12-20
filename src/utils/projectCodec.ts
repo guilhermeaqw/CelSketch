@@ -1,3 +1,4 @@
+import { indexCopies } from './celIdentity.ts';
 import type { DrawingLayer, HarmonyProjectData } from '../types/harmony';
 import type { Stamp } from './stampLibrary';
 
@@ -207,6 +208,7 @@ export async function unpackProjectPayload(payload: {
         for (const overlay of stamp.overlays ?? []) await hydrateStamp(overlay);
       }
 
+      indexCopies(parsed.layers || []);
       for (const layer of parsed.layers || []) {
         for (const strokes of Object.values(layer.frames || {})) {
           for (const st of strokes || []) {
