@@ -129,6 +129,42 @@ test('switching tabs enforces the cap and preserves the target history', () => {
   assert.ok(scenes.find(t => t.id === b).undoStack.length < 49, 'inactive tab was trimmed');
 });
 
+test('502 layers retain the correct artwork through repeated full undo and redo cycles', () => {
+  const store = createTestStore();
+  const state = store.getState;
+  state().createNewScene('History',3840,2160,24);
+  const base = state().layers[0];
+  const layers = Array.from({length:502},(_,i)=>({...base,id:'layer-'+i,frames:{}}));
+  const target = layers[250].id;
+  const versions = [];
+  const marks = [];
+  for(let i=0;i<=256;i++){
+    const next = layers.slice();
+    next[250] = {...next[250],frames:{1:marks.slice()}};
+    versions.push({layers:next,activeLayerId:target,selectedLayerIds:[target]});
+    marks.push({id:'mark-'+i,tool:'brush',points:[{x:i,y:i}]});
+  }
+  const p95 = values => +values.sort((a,b)=>a-b)[Math.ceil(values.length*.95)-1].toFixed(3);
+  for(const depth of [16,128,256]){
+    store.setState({...versions[depth],undoStack:versions.slice(0,depth),redoStack:[]});
+    const timings = {undo:[],redo:[]};
+    for(let pass=0;pass<3;pass++){
+      for(const action of ['undo','redo']){
+        for(let i=0;i<depth;i++){
+          const start = performance.now();
+          state()[action]();
+          timings[action].push(performance.now()-start);
+          const expected = versions[action==='undo'?depth-i-1:i+1];
+          assert.ok(state().layers===expected.layers,'unexpected layer snapshot');
+          assert.equal(state().activeLayerId,target);
+          assert.equal(state().undoStack.length+state().redoStack.length,depth);
+        }
+      }
+    }
+    console.log('HistoryStoreP95ms',depth,p95(timings.undo),p95(timings.redo));
+  }
+});
+
 function createTestStore() {
   const code = require('esbuild').buildSync({
     entryPoints: [path.resolve(__dirname, '../src/store/useHarmonyStore.ts')],
