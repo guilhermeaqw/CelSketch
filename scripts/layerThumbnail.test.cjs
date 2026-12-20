@@ -23,6 +23,7 @@ function fixture() {
     width: 0, height: 0, getContext: () => ({drawImage() {}})
   })};
   const mocks = {
+    './canvas/infiniteView': {viewportLayer: () => ({paint: (ctx, stroke) => ctx.drawn.push(stroke.id)})},
     react: {memo: fn => fn, useRef: () => ({current: canvas}), useEffect: fn => { effect = fn; }},
     'react/jsx-runtime': {jsx: (type, props) => typeof type === 'function' && type(props)},
     '../store/useHarmonyStore': {useHarmonyStore: {
@@ -36,7 +37,7 @@ function fixture() {
   };
   const exports = h.load('../src/components/LayerThumbnail.tsx', mocks);
   function mount(layer) {
-    const ctx = {drawn: [], copies: 0, clearRect(){}, save(){}, restore(){}, translate(){}, scale(){},
+    const ctx = {drawn: [], copies: 0, clearRect(){}, save(){}, restore(){}, translate(){}, scale(){}, getTransform(){return {}},
       beginPath(){}, rect(){}, clip(){}, drawImage(){ ctx.copies++; }};
     canvas = {width:120, height:72, getContext:()=>ctx};
     exports.LayerThumbnail({layer});
