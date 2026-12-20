@@ -142,6 +142,10 @@ export function beginStackRegional(
   if (!regional && !options.draftStroke && adjustments && !scene.lightTable &&
       !scene.cameraViewMode && !studyView.study && scene.symmetryMode === 'none') {
     regional = beginAdjustmentRegional(draftRect, dirtyRect, scene.layers, width, height);
+    // A pointwise adjustment needs no sampling ring. Keep the ink clip
+    // below so pen-up can reuse the same static bands as the live stroke
+    // instead of replaying every layer through the spatial-effects path.
+    if (regional?.rects.halo === 0 && canClipPost(scene.layers)) regional = undefined;
     partialSurface = !!regional;
   }
   const inkRegion = draftRect && !regional && canClipPost(scene.layers)
