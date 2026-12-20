@@ -36,6 +36,7 @@ function fixture() {
     '../../utils/softAirbrush': { deferredAirbrush },
     '../canvas/infiniteView': { viewportLayer: () => ({
       key: ':new',
+      offscreenBlocks: () => run.skip,
       paintCommitted(context) {
         deferredAirbrush.get(context).push(() => {
           h.advance(5);
@@ -126,4 +127,29 @@ test('exact zoom hit survives and stale image ticks force regeneration',()=>{
   f.start();
   assert.equal(f.run.slices,1);
   assert.equal(f.cache.has(key),false);
+});
+
+test('zoom skips offscreen ranges before scheduling airbrush work',()=>{
+  const f=fixture();
+  f.run.skip=i=>i===0?1:0;
+  f.start();
+  f.flushFrames();
+  assert.equal(f.run.slices,0);
+  assert.equal(f.cache.get(key).strokesRef,f.strokes);
+  assert.equal(f.run.done,1);
+});
+test('zoom reuses the cost of an unchanged airbrush stroke after a new stroke',()=>{
+  const f=fixture();
+  let reads=0;
+  f.strokes[0].points[1]={get x(){reads++;return 10000},y:0};
+  f.run.skip=()=>1;
+  f.start();
+  f.flushFrames();
+  assert.ok(reads>0);
+  reads=0;
+  f.state.layers[0].frames[1]=f.strokes.concat({tool:'pencil',size:2,points:[]});
+  f.start();
+  f.flushFrames();
+  assert.equal(reads,0);
+  assert.equal(f.run.done,2);
 });

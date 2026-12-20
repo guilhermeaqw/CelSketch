@@ -1,3 +1,4 @@
+import { strokeBlocks, blockSize, type Block } from '../../utils/strokeBlocks.ts';
 import type { Stroke } from '../../types/harmony';
 import { renderStroke } from '../../utils/canvasRenderer';
 import { visibleRuns, visualStroke } from './visualStroke';
@@ -113,8 +114,7 @@ export function viewportLayer(view:DOMMatrix,width:number,height:number,k:Transf
   }
   function offscreenBlocks(strokes:Stroke[],width:number,height:number) {
     if(strokes.length<128) return;
-    const index=spatialBlocks.get(strokes) ?? [];
-    if(!index.length) spatialBlocks.set(strokes,index);
+    const index=strokeBlocks(strokes);
     return (i:number)=>{
       if(i%blockSize || i+blockSize>strokes.length) return 0;
       const slot=i/blockSize;
@@ -131,9 +131,6 @@ export function viewportLayer(view:DOMMatrix,width:number,height:number,k:Transf
   return { matrix, key, paint, paintCommitted, paintLive, offscreenBlocks };
 }
 
-const blockSize=32;
-type Block={x:number;y:number;rx:number;ry:number;margin:number};
-const spatialBlocks=new WeakMap<Stroke[],(Block|null)[]>();
 function measureBlock(strokes:Stroke[],start:number):Block|null {
   let left=Infinity,top=Infinity,right=-Infinity,bottom=-Infinity,margin=0;
   for(let i=start;i<start+blockSize;i++){

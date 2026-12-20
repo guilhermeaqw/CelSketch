@@ -13,6 +13,7 @@ type View = {zoom:number;panX:number;panY:number};
 
 // Stroke points are immutable after commit. Stop counting once the threshold
 // is met, even for very long pen sessions.
+const airbrushCost = new WeakMap<object,number>();
 const dense = new WeakMap<object,boolean>();
 function needsSlices(strokes:ReturnType<typeof store.getState>['layers'][number]['frames'][number]){
   const hit=dense.get(strokes);
@@ -20,12 +21,26 @@ function needsSlices(strokes:ReturnType<typeof store.getState>['layers'][number]
   let cost=0;
   for(const st of strokes){
     if(st.preset!=='air_soft'||st.tool!=='brush'||st.clipPolys?.length||st.pressureMapping?.stamp)continue;
+    const known=airbrushCost.get(st);
+    if(known!==undefined){
+      cost+=known;
+      if(cost>12000){dense.set(strokes,true);return true}
+      continue;
+    }
+    let subtotal=0;
     const step=Math.max(.65,st.size*.12);
     for(let j=1;j<st.points.length;j++){
       const a=st.points[j-1],b=st.points[j];
-      cost+=Math.hypot(a.x-b.x,a.y-b.y)/step;
-      if(cost>12000){dense.set(strokes,true);return true}
+      subtotal+=Math.hypot(a.x-b.x,a.y-b.y)/step;
+      if(cost+subtotal>12000){
+        // Partial totals only prove density when this stroke alone crosses the threshold.
+        if(subtotal>12000) airbrushCost.set(st,subtotal);
+        dense.set(strokes,true);
+        return true;
+      }
     }
+    airbrushCost.set(st,subtotal);
+    cost+=subtotal;
   }
   dense.set(strokes,false);
   return false;
@@ -88,6 +103,7 @@ export function prepareZoom(latest:{current:Inputs},canvas:HTMLCanvasElement,tar
   out.width=width;out.height=height;
   const ctx=out.getContext('2d');
   if(!ctx || ctx.isContextLost?.()){out.width=out.height=0;return done()}
+  const skip=view.offscreenBlocks(strokes,width,height);
   const queue:Array<()=>boolean>=[];
   const eco=globalEcoMode;
   let index=0;
@@ -103,6 +119,8 @@ export function prepareZoom(latest:{current:Inputs},canvas:HTMLCanvasElement,tar
         if(queue.length){
           if(queue[0]())queue.shift();
         }else if(index<strokes.length){
+          const count=skip?.(index);
+          if(count){index+=count;continue}
           const st=strokes[index++];
           if(st.tool==='brush' && st.preset==='air_soft' && !st.clipPolys?.length && !st.pressureMapping?.stamp)
             deferredAirbrush.set(ctx!,queue);

@@ -1,3 +1,4 @@
+import { transferStrokeBlocks } from '../utils/strokeBlocks.ts';
 import { rememberAppendedPixels } from '../utils/celIdentity.ts';
 import type { Stroke } from '../types/harmony';
 import { appendHistoryStrokes, registerMaterializedStrokes } from './historyBudget.ts';
@@ -20,6 +21,7 @@ export function materializeHeld(strokes: Stroke[]) {
 export function appendCel(base: Stroke[], added: Stroke[]) {
   const result = appendHistoryStrokes(base, added);
   rememberAppendedPixels(base,result);
+  transferStrokeBlocks(base,result);
   const origin = origins.get(base);
   if (origin) origins.set(result, origin);
   return result;

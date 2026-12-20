@@ -60,3 +60,53 @@ test('offscreen batches follow pan, retain stamps, mixed tools and partial group
   assert.deepEqual([0,1,32,64,96,128].map(skip),[32,0,0,0,0,0]);
   assert.equal(layer(550).offscreenBlocks(strokes,100,100)(0),0);
 });
+
+test('append preserves measured blocks and undo branches never share a new tail',()=>{
+  const {appendCel}=require('../src/store/heldCel.ts');
+  let reads=0;
+  const outside=()=>({get tool(){reads++;return 'brush'},size:2,points:[{x:-500,y:20}]});
+  const base=Array.from({length:159},outside);
+  const skip=strokes=>layer().offscreenBlocks(strokes,100,100);
+  const initial=skip(base);
+  assert.equal(initial(0),32);
+  assert.equal(initial(128),0);
+  const first=appendCel(base,[outside()]);
+  reads=0;
+  const next=skip(first);
+  assert.equal(next(0),32);
+  assert.equal(reads,0);
+  assert.equal(next(128),32);
+  const sibling=appendCel(base,[{tool:'eraser',size:2,points:[{x:50,y:10}]}]);
+  assert.equal(skip(sibling)(128),0);
+  assert.equal(skip(first)(128),32);
+  assert.equal(skip(base)(128),0);
+});
+
+// Optional microbenchmark: CS_BENCH_BLOCKS=1 node --test scripts/infiniteView.test.cjs
+if (process.env.CS_BENCH_BLOCKS==='1') test('compare cold and incremental viewport indexes',()=>{
+  const {appendCel}=require('../src/store/heldCel.ts');
+  const seed=Array.from({length:32000},(_,i)=>({tool:'brush',size:1,points:[{x:i*4,y:20}]}));
+  function measure(append){
+    let strokes=seed.slice(), ms=0;
+    const view=layer();
+    const counts=[];
+    for(let j=0;j<120;j++){
+      const t=performance.now();
+      const skip=view.offscreenBlocks(strokes,100,100);
+      let skipped=0;
+      for(let i=0;i<strokes.length;i+=32) skipped+=skip(i);
+      ms+=performance.now()-t;
+      counts.push(skipped);
+      strokes=append(strokes,[{tool:'eraser',size:2,points:[{x:50,y:10}]}]);
+    }
+    return {ms,counts};
+  }
+  const cold=(base,added)=>base.concat(added);
+  measure(cold);
+  measure(appendCel);
+  for(let n=0;n<3;n++){
+    const a=measure(cold),b=measure(appendCel);
+    assert.deepEqual(b.counts,a.counts);
+    console.log('viewport batch ms', {cold:a.ms,incremental:b.ms});
+  }
+});
