@@ -176,7 +176,8 @@ export const WelcomeScreen: React.FC<{host?:LibraryHost}> = ({host}) => {
           </header>
           {host?.activity}
           {library.toolbar}
-          {library.paths.length === 0 && (
+          {library.subfolders}
+          {!library.subfolders && library.paths.length === 0 && (
             <div className="studio-empty library-empty">
               <div role="status">
                 <h2>{searching ? 'Nenhum projeto encontrado' : library.recentOnly ? 'Nenhum projeto recente' :

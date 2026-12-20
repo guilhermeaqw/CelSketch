@@ -92,3 +92,25 @@ export function updateLibrary(data: Library, paths: string[], action: Action): L
   }
   return clients === data.clients && projects === data.projects ? data : { clients, projects };
 }
+
+export function folderContents(index:ReturnType<typeof folderIndex>,filter:string,
+  all:string[],projects:Library['projects'],query:string) {
+  const counts=new Map<string,number>();
+  const matches=new Set<string>();
+  for(const path of all) {
+    const id=projects[path] || '';
+    counts.set(id,(counts.get(id)??0)+1);
+    if(query && normalize(path).includes(query)) matches.add(id);
+  }
+  // Children precede their parent in reverse traversal. Count each project once.
+  for(const id of [...index.paths.keys()].reverse()){
+    const parent=index.byId.get(id)?.parentId;
+    if(query && normalize(index.paths.get(id)!).includes(query)) matches.add(id);
+    if(!parent) continue;
+    counts.set(parent,(counts.get(parent)??0)+(counts.get(id)??0));
+    if(matches.has(id)) matches.add(parent);
+  }
+  const folders=filter && index.byId.has(filter)
+    ? (index.children.get(filter)??[]).filter(c=>!query || matches.has(c.id)) : [];
+  return {counts,folders};
+}

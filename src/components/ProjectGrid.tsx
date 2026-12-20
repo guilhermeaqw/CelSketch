@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ProjectActivityDialog } from './ProjectActivityDialog';
-import { FileImage, Film, Play, X } from 'lucide-react';
+import { FileImage, Play, X } from 'lucide-react';
 import type { useClientFolders } from './ClientFolders';
 import type { useWelcomeRecents } from './useWelcomeRecents';
 import type { useRecentDrag } from './useRecentDrag';
@@ -86,7 +86,7 @@ export function ProjectGrid({ library, recents, drag, busy, handleOpenRecent }: 
                   <X size={13} />
                 </button>
                 {/* Animated FPS Badge or Subtle Loading Indicator */}
-                {isAnimated && animInfo ? (
+                {isAnimated && animInfo && isHovered ? (
                   <span
                     style={{
                       position: 'absolute',
@@ -129,7 +129,6 @@ export function ProjectGrid({ library, recents, drag, busy, handleOpenRecent }: 
 
               {library.picker(fp,title)}
               <div className="studio-caption">
-                <Film size={16} aria-hidden="true" />
                 <div><strong>{title}</strong></div>
               </div>
             </div>

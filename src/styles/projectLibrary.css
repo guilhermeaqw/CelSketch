@@ -102,3 +102,16 @@
   .library-activity .activity-summary { display:grid; grid-template-columns:1fr 1fr; column-gap:6px; }
   .activity-summary span:last-child { margin-left:0; }
 }
+.project-library .studio-gallery .studio-grid {row-gap:24px;column-gap:18px}
+:root .project-library .studio-card {
+  background:transparent;box-shadow:none;border:0;border-radius:0;
+}
+.project-library .studio-card :is(.studio-preview,.studio-preview img) {border-radius:0}
+.project-library .studio-card:is(:hover,:focus-within,[data-target=true]) .studio-preview {
+  outline:1px solid var(--text-muted);outline-offset:-1px;
+}
+:root .project-library .studio-card .studio-caption {
+  min-height:0;padding:9px 0 4px;border:0;background:none;color:color-mix(in srgb,var(--text-main) 74%,var(--text-muted));
+}
+.project-library .studio-caption strong {font-size:12px;font-weight:400}
+.project-library .studio-card:is(:hover,:focus-within) .studio-caption strong {color:var(--text-main)}

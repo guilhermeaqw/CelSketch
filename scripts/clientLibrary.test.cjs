@@ -65,3 +65,18 @@ test('dragging keeps the current name, child hierarchy and assignments',()=>{
   assert.throws(()=>move(data,'missing'));
   assert.equal(folderIndex(move(moved,'').clients).paths.get('x'),'Arte / Cena');
 });
+
+test('parent without direct projects lists its children and counts nested projects once',()=>{
+  const {folderContents}=require('../src/components/clientLibrary.ts');
+  const index=folderIndex([{id:'p',name:'Untitled'},{id:'a',name:'Arte',parentId:'p'},
+    {id:'b',name:'Estudos',parentId:'p'},{id:'c',name:'Cores',parentId:'a'}]);
+  const projects={one:'a',two:'b',three:'c',loose:''};
+  const view=(filter,q='')=>folderContents(index,filter,Object.keys(projects),projects,q);
+  assert.deepEqual(view('p').folders.map(c=>c.id),['a','b']);
+  assert.equal(view('p').counts.get('p'),3);
+  assert.equal(view('p').counts.get('a'),2);
+  assert.equal(view('p').counts.get(''),1);
+  assert.deepEqual(view('p','three').folders.map(c=>c.id),['a']);
+  assert.equal(view('p','absent').folders.length,0);
+  assert.equal(view('').folders.length,0);
+});

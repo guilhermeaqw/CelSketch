@@ -80,3 +80,17 @@
 @media(prefers-reduced-motion:no-preference){
   .branch-toggle svg,.folder-toggle svg {transition:transform .14s ease}
 }
+
+.library-subfolders {
+  display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,220px),1fr));
+  gap:8px;margin-bottom:16px;
+}
+.library-subfolders button {
+  display:flex;gap:9px;align-items:center;padding:12px;min-width:0;
+  color:var(--text-main);font:inherit;font-size:13px;
+  background:var(--bg-panel);border:1px solid var(--studio-line);border-radius:8px;cursor:pointer;
+}
+.library-subfolders span {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.library-subfolders small {margin-left:auto;color:var(--text-muted);white-space:nowrap}
+.library-subfolders svg {flex:none;color:var(--text-muted)}
+.library-subfolders button:is(:hover,:focus-visible,[data-drop],[data-folder-over=yes]) {border-color:var(--accent)}

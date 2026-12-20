@@ -149,7 +149,7 @@ html:root[data-theme=light] {
     radial-gradient(ellipse at 0% 0%,var(--selection-wash),transparent 60%),var(--bg-panel);
   box-shadow:var(--control-shadow);
 }
-:root .project-library .studio-card { box-shadow:var(--control-shadow); }
+
 :root .project-library .studio-card-open:focus-visible { outline-color:var(--text-main); }
 :root .project-library .studio-actions button:focus-visible { outline-color:var(--signal); }
 :root .project-library .studio-actions button:enabled:is(:hover,:focus-visible) { background:transparent; color:var(--text-main); }

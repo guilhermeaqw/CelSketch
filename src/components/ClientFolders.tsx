@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useFolderDrag } from "./useFolderDrag";
 import { Inbox, ChevronRight, Clock, Files, Folder, FolderOpen, FolderPlus, Pencil, Trash2 } from 'lucide-react';
-import { folderIndex, libraryKey, normalize, readLibrary, updateLibrary, type Action, type Library } from './clientLibrary';
+import { folderContents, folderIndex, libraryKey, normalize, readLibrary, updateLibrary, type Action, type Library } from './clientLibrary';
 import './ClientFolders.css';
 
 export function useClientFolders(recents: string[], search: string) {
@@ -70,11 +70,21 @@ export function useClientFolders(recents: string[], search: string) {
   },[edit]);
 
   const options = [...names].map(([id,label]) => <option key={id} value={id}>{label}</option>);
-  const counts = new Map<string, number>();
-  for (const path of all) {
-    const id = data.projects[path] || '';
-    counts.set(id, (counts.get(id) ?? 0) + 1);
-  }
+  const {counts,folders}=folderContents({paths:names,children,byId},filter,all,data.projects,query);
+  const subfolders=folders.length ? <nav className="library-subfolders" aria-label="Subpastas">
+    {folders.map(({id,name})=><button type="button" key={id} title={name} data-library-folder={id}
+      data-folder-parent={id} onClick={()=>{
+        setExpanded(true);
+        const next=new Set(closed);
+        for(const ancestor of ancestors(id))next.delete(ancestor);
+        setClosed(next);
+        setFilter(id);
+      }}>
+      <Folder size={17} aria-hidden/><span>{name}</span>
+      <small>{counts.get(id)??0} {counts.get(id)===1?'projeto':'projetos'}</small>
+      <ChevronRight size={14} aria-hidden/>
+    </button>)}
+  </nav> : null;
   const title = selected ?? (filter === 'recent' ? 'Recentes' : filter === '' ? 'Sem pasta' : 'Biblioteca');
   const drag=useFolderDrag(byId,id=>{
     setClosed(prev=>{
@@ -187,5 +197,5 @@ export function useClientFolders(recents: string[], search: string) {
     </label>;
   }
   const move = (path:string, id:string) => commit({kind:'move',path,id});
-  return { sidebar, title, parentLink:parent && <button className="folder-back" title={names.get(parent)} onClick={()=>setFilter(parent)}>‹ {byId.get(parent)?.name}</button>, allSelected:filter==='all', actions, move, reset:()=>setFilter('all'), toolbar, picker, paths, forget:(path:string)=>commit({kind:"forget",path}), recentOnly:filter==='recent', sortable:!query && (filter==='all'||filter==='recent') };
+  return { sidebar, subfolders, title, parentLink:parent && <button className="folder-back" title={names.get(parent)} onClick={()=>setFilter(parent)}>‹ {byId.get(parent)?.name}</button>, allSelected:filter==='all', actions, move, reset:()=>setFilter('all'), toolbar, picker, paths, forget:(path:string)=>commit({kind:"forget",path}), recentOnly:filter==='recent', sortable:!query && (filter==='all'||filter==='recent') };
 }
