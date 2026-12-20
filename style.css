@@ -62,7 +62,7 @@ small{font-size:10px;letter-spacing:1px}.cards{grid-template-columns:1fr;gap:12p
 
 @media (prefers-reduced-motion: no-preference) {
   .home .emblem {
-    animation: logo-float 7s ease-in-out 3.3s infinite;
+    animation: logo-float 7s ease-in-out 4.6s infinite;
   }
   @keyframes logo-float {
     0%, 100% { transform: translate(0, 0); }
