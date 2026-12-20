@@ -66,7 +66,9 @@ export class LiveComposition {
   }
 
   draw(target: CanvasRenderingContext2D, layers: DrawingLayer[], activeId: string,
-       live: boolean, eco: boolean, dependencies: unknown[], paint: PaintRange, isolatedStack = false, paper?: {width:number; height:number; globalPost?: boolean; share?: Share}) {
+       live: boolean, eco: boolean, dependencies: unknown[], paint: PaintRange, isolatedStack = false,
+       paper?: {width:number; height:number; globalPost?: boolean; share?: Share},
+       clip?: {x:number;y:number;width:number;height:number}) {
     const lastShare = this.shared;
     this.shared = undefined;
     this.ranges.length = 0;
@@ -277,7 +279,11 @@ export class LiveComposition {
       const spare = budget - (checkpoint ? 3 : Math.min(2, slots)) * width * height * 4;
       const reduced = this.distant && !this.tiles.ownsPixels(ctx) && native && repeat && !isolatedStack && paper.share && slot === 0 && start === 0 &&
         band.shareable && band.revision && this.distant.draw(target, canvas, band.revision, spare);
-      if (!reduced) target.drawImage(canvas, 0, 0);
+      if (clip && isolatedStack && !native && !reduced) {
+        // The target transform is reset. Source and destination are 1:1.
+        const {x,y,width:w,height:h} = clip;
+        target.drawImage(canvas,x,y,w,h,x,y,w,h);
+      } else if (!reduced) target.drawImage(canvas, 0, 0);
       target.restore();
     };
     drawBand(0, below.from, below.from + below.length);

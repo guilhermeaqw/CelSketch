@@ -157,12 +157,14 @@ export function paintStageScene(
         owned ? surfaces.postProcessCanvasRef : undefined, !!region || !!regional);
     }
     const clippedStack = stageCtx !== destination && region;
+    const clip = clippedStack && !inkRegion && !regional && !viewport ? dirtyRect : undefined;
     if (clippedStack || regional) stageCtx.save();
     try {
       if (regional) clipRegional(stageCtx, regional, stageCtx !== destination);
       else if (clippedStack) {
         stageCtx.clip(clippedStack);
-        stageCtx.clearRect(0,0,canvasWidth,canvasHeight);
+        if (clip) stageCtx.clearRect(clip.x,clip.y,clip.width,clip.height);
+        else stageCtx.clearRect(0,0,canvasWidth,canvasHeight);
       }
       const drawRawLayer = createLayerPainter(
         { scene, bucket, gesture, transformState, surfaces, selection },
@@ -198,9 +200,7 @@ export function paintStageScene(
           worldHeight
         }
       );
-      // Preserve static document-space bands across pen-up.
       const nativePost = useLivePostProcess && !viewport && !isThroughCamera && !canUsePlaybackCache;
-      // Cached bands assume only the active layer changes during a gesture.
       const targets = transformState.transformOrigStrokes?.items;
       const repaintAll = transformState.transformActive && (transformState.transformCuts ||
         (targets && (targets.size > 1 || !targets.has(scene.activeLayerId))));
@@ -263,7 +263,7 @@ export function paintStageScene(
           nativeBands && !backdrop ? { width: canvasWidth, height: canvasHeight, globalPost,
             share: scene.lightTable || adjustments ? undefined :
               { layers: scene.layers, frame: scene.currentFrame, ready: (layer,frame) => bandAssetsReady(layer,frame) &&
-                !(hasOnion && hasNeighborInk(layer,frame,scene.onionPrev,scene.onionNext)) } } : undefined
+                !(hasOnion && hasNeighborInk(layer,frame,scene.onionPrev,scene.onionNext)) } } : undefined, clip
         );
       }
     } finally {

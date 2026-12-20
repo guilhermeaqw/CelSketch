@@ -166,12 +166,14 @@ function summarize(pairs, startRound) {
         const data = pair[tool][type];
         const list = moving ? data : [data];
         assert.equal(list.length, moving ? moves : 1);
-        return list.map((event, i) => ({ event, round: startRound + index, move: moving ? i + 1 : undefined }));
+        return list.map((event, i) => ({ event: moving ? {...event, queue:pair[tool].queue[i]} : event,
+          round: startRound + index, move: moving ? i + 1 : undefined }));
       });
       events[type] = { dispatch: stats(samples, 'dispatch'), raf2: stats(samples, 'raf2') };
       if (moving) {
         // Down waits two frames, so exclude down-to-first from inter-move gaps.
         events[type].gap = stats(samples.filter(s => s.move > 1), 'gap');
+        console.log('InputQueueP95ms',layers,tool,stats(samples,'queue').p95);
       }
     }
   }
