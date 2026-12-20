@@ -26,25 +26,9 @@
   .intro h1 { animation: lettering .7s var(--arrive) .05s backwards; }
   .intro p { animation-delay:.17s; }
   .intro .cta { animation-delay:.24s; }
-  .home .art { animation: orbit-in .95s var(--arrive) backwards; }
-  .home .ribbon, .home .second { animation: sweep .95s var(--arrive) .08s backwards; }
   @keyframes lettering {
     from { clip-path:inset(0 100% 0 0); transform:translateY(12px); opacity:.1; }
     to { clip-path:inset(-12% -10%); transform:translateY(0); opacity:1; }
-  }
-  @keyframes orbit-in {
-    from { scale:.76; rotate:-14deg; opacity:0; }
-    65% { opacity:1; }
-    to { scale:1; rotate:0deg; }
-  }
-  @keyframes sweep {
-    from { clip-path:inset(0 100% 0 0); opacity:0; }
-    to { clip-path:inset(-35% -12%); opacity:1; }
-  }
-  .home .second { animation-name:front-arc; }
-  @keyframes front-arc {
-    from { clip-path:inset(68% 100% 0 0); opacity:0; }
-    to { clip-path:inset(68% 0 0 0); opacity:1; }
   }
   @keyframes rise { from { opacity:0; transform:translateY(14px); } }
   .cards article:first-child, .lists>div:first-child { animation-delay:.07s; }
