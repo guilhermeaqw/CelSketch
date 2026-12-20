@@ -3,7 +3,8 @@ const assert = require('node:assert/strict');
 const { cachedLayer, offerLiveAdoption } = require('../src/utils/layerHistoryCache.ts');
 
 // Fake surfaces whose `ids` are the pixels: paint appends a stroke id, a
-// full drawImage copies the id list, a region drawImage marks the tile.
+// All checkpoint strokes lie at (100,100). A regional copy restores
+// their ids only if it covers that pixel.
 // That makes checkpoint ownership and replay counts exact without Electron.
 function fixture(t, capacity = 8) {
   const previous = global.document;
@@ -13,10 +14,18 @@ function fixture(t, capacity = 8) {
     const surface = { width, height, ids: [], addEventListener() {} };
     const ctx = {
       canvas: surface, isContextLost: () => !!surface.lost,
-      clearRect() { surface.ids = []; },
+      clearRect(x,y,w,h) {
+        if (x<=100 && y<=100 && x+w>100 && y+h>100) surface.ids = [];
+        else if (x<=3000 && x+w>3000) surface.ids = surface.ids.filter(id=>id!=='far');
+      },
       drawImage(source, ...args) {
         stats.copies++;
-        surface.ids = args.length === 8 ? [...surface.ids, '<tile>'] : [...source.ids];
+        if (args.length === 8) {
+          const [x,y,w,h,dx,dy,dw,dh] = args;
+          assert.deepEqual([dx,dy,dw,dh],[x,y,w,h]);
+          if (x>100 || y>100 || x+w<=100 || y+h<=100) return;
+        }
+        surface.ids = [...source.ids];
       }
     };
     surface.getContext = () => ctx;
@@ -101,7 +110,7 @@ test('renewal re-enables regional undo for a distant removed stroke', t => {
   strokes = [...strokes, stroke('far', 3000)];
   adopt(prev, strokes);
   stats.paints = []; stats.copies = 0;
-  draw(prev); // undo the distant stroke: tile restore, no stroke replay
+  assert.deepEqual(draw(prev).ids,prev.map(s=>s.id));
   assert.deepEqual(stats.paints, []);
   assert.equal(stats.copies, 1);
 });
