@@ -2,11 +2,13 @@ import { useCallback } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useHarmonyStore } from '../store/useHarmonyStore';
 import { applySelectionFilter } from './applySelectionFilter';
+import { filterTargetIds } from '../store/filterTargets';
 
 export function useFilterTarget(allFrames: boolean) {
   const {
     layers,
     activeLayerId,
+    selectedLayerIds,
     currentFrame,
     canvasWidth,
     canvasHeight,
@@ -18,6 +20,7 @@ export function useFilterTarget(allFrames: boolean) {
     useShallow(s => ({
       layers: s.layers,
       activeLayerId: s.activeLayerId,
+      selectedLayerIds: s.selectedLayerIds,
       currentFrame: s.currentFrame,
       canvasWidth: s.canvasWidth,
       canvasHeight: s.canvasHeight,
@@ -29,6 +32,7 @@ export function useFilterTarget(allFrames: boolean) {
   );
 
   const activeLayer = layers.find(layer => layer.id === activeLayerId);
+  const targetCount = filterTargetIds(layers, activeLayerId, selectedLayerIds).size;
   const hasSelection = Boolean(activeSelectionPoly && activeSelectionPoly.length >= 3 && !allFrames);
   const applySelection = useCallback((
     prefix: Parameters<typeof applySelectionFilter>[1],
@@ -44,5 +48,5 @@ export function useFilterTarget(allFrames: boolean) {
     activeSelectionPoly, activeSelectionPolys, activeSelectionInverted, addStrokesBatch
   ]);
 
-  return { activeLayer, currentFrame, hasSelection, activeSelectionInverted, applySelection };
+  return { activeLayer, targetCount, currentFrame, hasSelection, activeSelectionInverted, applySelection };
 }

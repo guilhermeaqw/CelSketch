@@ -5,6 +5,7 @@ import { applyBlurToCanvas, isNoopBlur } from '../../utils/blurUtils';
 import { traceSelectionPath } from '../../utils/selectionUtils';
 import { applyTonalCurve } from '../../utils/tonalCurve';
 import { getLayerEffectiveOpacity, type getInterpolatedLayerTransform } from '../../utils/canvasRenderer';
+import { filterTargetIds } from '../../store/filterTargets';
 import type { DrawingLayer, Stroke } from '../../types/harmony';
 import type { useStageScene } from './useStageScene';
 import type { useStageSelection } from './useStageSelection';
@@ -18,7 +19,10 @@ export function layerPresentation(
   viewport: DOMMatrix | null, snapshot: boolean
 ) {
   const { layers, currentFrame, lightTable, hsvPreview, levelsPreview, blurPreview } = scene;
-  const { imageTick, hsvPreviewCanvasRef, hsvPreviewKeyRef, hsvPreviewStrokesRef } = surfaces;
+  const { imageTick, hsvPreviewCacheRef } = surfaces;
+  const filterTargets = (hsvPreview || levelsPreview)
+    ? filterTargetIds(layers, scene.activeLayerId, scene.selectedLayerIds)
+    : null;
   const { lassoClosed, selectionPolys, lassoInverted } = selection;
   return function present(
     targetCtx: CanvasRenderingContext2D, layer: DrawingLayer, strokes: Stroke[],
@@ -43,8 +47,8 @@ export function layerPresentation(
         filter += 'drop-shadow(6px 6px 8px rgba(0,0,0,0.45))';
       }
     }
-    const activeHsv = isCurrent && hsvPreview && !isNoopHsv(hsvPreview) ? hsvPreview : null;
-    const activeLevels = isCurrent && levelsPreview && !isNoopLevels(levelsPreview) ? levelsPreview : null;
+    const activeHsv = filterTargets?.has(layer.id) && hsvPreview && !isNoopHsv(hsvPreview) ? hsvPreview : null;
+    const activeLevels = filterTargets?.has(layer.id) && levelsPreview && !isNoopLevels(levelsPreview) ? levelsPreview : null;
     const activeBlur = isCurrent && blurPreview && !isNoopBlur(blurPreview) ? blurPreview : null;
     const activeColorAdj = activeHsv || activeLevels || activeBlur;
     const adjAllFrames = activeHsv
@@ -54,7 +58,7 @@ export function layerPresentation(
         : activeBlur
           ? activeBlur.allFrames
           : false;
-    const hasSelectionHsv = Boolean(activeColorAdj && !adjAllFrames && lassoClosed && selectionPolys.length > 0);
+    const hasSelectionHsv = Boolean(activeColorAdj && !adjAllFrames && lassoClosed && selectionPolys.length > 0 && (filterTargets?.size ?? 0) <= 1);
 
     let hsvFilteredCanvas: HTMLCanvasElement | null = null;
     if (activeBlur && !snapshot && !viewport && canvasWidth * canvasHeight > 4_000_000) {
@@ -68,25 +72,34 @@ export function layerPresentation(
           ? `lvl:${activeLevels.blackPoint},${activeLevels.gamma},${activeLevels.whitePoint},${activeLevels.brightness},${activeLevels.contrast}`
           : `blur:${activeBlur!.mode},${activeBlur!.radius},${activeBlur!.angle},${activeBlur!.direction},${activeBlur!.radialStyle},${activeBlur!.centerX},${activeBlur!.centerY}`;
       const cacheKey = `${viewKey ?? ''}${layer.id}:${currentFrame}:${canvasWidth}x${canvasHeight}:${adjSig}:${strokes.length}:${imageTick}`;
-      if (!hsvPreviewCanvasRef.current) {
-        hsvPreviewCanvasRef.current = document.createElement('canvas');
-      }
-      if (
-        hsvPreviewKeyRef.current !== cacheKey ||
-        hsvPreviewStrokesRef.current !== strokes ||
-        sourceCanvas === layerBuffer
-      ) {
-        if (activeHsv) {
-          applyHslToCanvas(sourceCanvas, hsvPreviewCanvasRef.current, activeHsv);
-        } else if (activeLevels) {
-          applyLevelsToCanvas(sourceCanvas, hsvPreviewCanvasRef.current, activeLevels);
-        } else if (activeBlur) {
-          applyBlurToCanvas(sourceCanvas, hsvPreviewCanvasRef.current, activeBlur);
+      let entry = hsvPreviewCacheRef.current.get(layer.id);
+      if (entry) {
+        hsvPreviewCacheRef.current.delete(layer.id);
+        hsvPreviewCacheRef.current.set(layer.id, entry);
+      } else {
+        entry = { canvas: document.createElement('canvas'), key: '', strokes: null };
+        hsvPreviewCacheRef.current.set(layer.id, entry);
+        // Bound preview surfaces to ~64 MiB total, evicting oldest first.
+        const cap = Math.max(1, Math.floor((64 * 1024 * 1024) / Math.max(1, canvasWidth * canvasHeight * 4)));
+        while (hsvPreviewCacheRef.current.size > cap) {
+          const oldest = hsvPreviewCacheRef.current.keys().next().value as string;
+          const evicted = hsvPreviewCacheRef.current.get(oldest);
+          if (evicted) evicted.canvas.width = evicted.canvas.height = 0;
+          hsvPreviewCacheRef.current.delete(oldest);
         }
-        hsvPreviewKeyRef.current = cacheKey;
-        hsvPreviewStrokesRef.current = strokes;
       }
-      hsvFilteredCanvas = hsvPreviewCanvasRef.current;
+      if (entry.key !== cacheKey || entry.strokes !== strokes || sourceCanvas === layerBuffer) {
+        if (activeHsv) {
+          applyHslToCanvas(sourceCanvas, entry.canvas, activeHsv);
+        } else if (activeLevels) {
+          applyLevelsToCanvas(sourceCanvas, entry.canvas, activeLevels);
+        } else if (activeBlur) {
+          applyBlurToCanvas(sourceCanvas, entry.canvas, activeBlur);
+        }
+        entry.key = cacheKey;
+        entry.strokes = strokes;
+      }
+      hsvFilteredCanvas = entry.canvas;
     }
 
     const clipSelectedRegion = (c: CanvasRenderingContext2D) => {

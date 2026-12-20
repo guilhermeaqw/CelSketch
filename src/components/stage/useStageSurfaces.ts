@@ -126,6 +126,9 @@ export function useStageSurfaces({ scene }: Inputs) {
   const hsvPreviewCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const hsvPreviewKeyRef = useRef<string>('');
   const hsvPreviewStrokesRef = useRef<Stroke[] | null>(null);
+  // One filtered surface per previewed layer (Ctrl+U can preview several
+  // selected layers at once), LRU-bounded in layerPresentation.
+  const hsvPreviewCacheRef = useRef(new Map<string, { canvas: HTMLCanvasElement; key: string; strokes: Stroke[] | null }>());
 
   const clearLayers = useCallback(() => {
     clearLiveAdoption(layerBitmapCacheRef.current);
@@ -154,6 +157,8 @@ export function useStageSurfaces({ scene }: Inputs) {
     }
     eyedropperKeyRef.current = hsvPreviewKeyRef.current = '';
     eyedropperLayersRef.current = hsvPreviewStrokesRef.current = null;
+    for (const entry of hsvPreviewCacheRef.current.values()) entry.canvas.width = entry.canvas.height = 0;
+    hsvPreviewCacheRef.current.clear();
     liveStrokeIdRef.current = liveGeometry.current = null;
     liveStrokeRenderedCountRef.current = 0;
     liveDabStateRef.current = createLiveDabState();
@@ -175,6 +180,7 @@ export function useStageSurfaces({ scene }: Inputs) {
   useEffect(() => {
     eyedropperLayersRef.current = null;
     hsvPreviewStrokesRef.current = null;
+    for (const entry of hsvPreviewCacheRef.current.values()) entry.strokes = null;
   }, [layers]);
 
   return {
@@ -211,6 +217,7 @@ export function useStageSurfaces({ scene }: Inputs) {
     blurJob,
     hsvPreviewKeyRef,
     hsvPreviewStrokesRef,
+    hsvPreviewCacheRef,
     clipBlendScratchRef,
     drawStageRef,
     eyedropperKeyRef,

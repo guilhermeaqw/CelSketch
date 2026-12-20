@@ -17,6 +17,7 @@ export function useStageScene() {
       canvasHeight: s.canvasHeight,
       layers: s.layers,
       activeLayerId: s.activeLayerId,
+      selectedLayerIds: s.selectedLayerIds,
       activeTool: s.activeTool,
       activeBrushPreset: s.activeBrushPreset,
       activeArtLayer: s.activeArtLayer,

@@ -12,15 +12,17 @@ import {
   splitCelDurationsAt
 } from '../storeHelpers';
 import { canEditStrokes } from './strokeSlice';
+import { filterTargetIds } from '../filterTargets';
 
 export const createLayerFilterSlice = (set: HarmonySet) => ({
   applyLayerHsv: (hDelta, sDelta, vDelta, allFrames, colorize = false) =>
     set((s) => {
       if (!colorize && hDelta === 0 && sDelta === 0 && vDelta === 0) return { hsvPreview: null };
-      const targetLayer = s.layers.find((l) => l.id === s.activeLayerId);
-      if (!canEditStrokes(targetLayer) || targetLayer.type !== 'drawing') return { hsvPreview: null };
+      const targetIds = filterTargetIds(s.layers, s.activeLayerId, s.selectedLayerIds);
+      if (!targetIds.size) return { hsvPreview: null };
       const snapshot = makeSnapshot(s);
       const step = { h: hDelta, s: sDelta, v: vDelta, ...(colorize ? { colorize: true } : {}) };
+      const colorCache = new Map<string, string>();
       const adjustStroke = (st: Stroke): Stroke => {
         if (st.tool === 'eraser' || st.tool === 'erase_poly') return st;
         if (st.tool === 'image') {
@@ -35,16 +37,23 @@ export const createLayerFilterSlice = (set: HarmonySet) => ({
             hsvFilters: [...prevList, step]
           };
         }
+        // Many strokes share a color; adjust each distinct hex once.
+        const adjust = (hex: string) => {
+          let next = colorCache.get(hex);
+          if (next === undefined) {
+            next = adjustHexHsl(hex, hDelta, sDelta, vDelta, colorize);
+            colorCache.set(hex, next);
+          }
+          return next;
+        };
         return {
           ...st,
-          color: adjustHexHsl(st.color, hDelta, sDelta, vDelta, colorize),
-          ...(st.secondaryColor
-            ? { secondaryColor: adjustHexHsl(st.secondaryColor, hDelta, sDelta, vDelta, colorize) }
-            : {})
+          color: adjust(st.color),
+          ...(st.secondaryColor ? { secondaryColor: adjust(st.secondaryColor) } : {})
         };
       };
       const layers = s.layers.map((l) => {
-        if (l.id !== s.activeLayerId) return l;
+        if (!targetIds.has(l.id)) return l;
         const updatedFrames: Record<number, Stroke[]> = {};
         for (const [fKey, strokes] of Object.entries(l.frames)) {
           const fNum = Number(fKey);
@@ -78,12 +87,11 @@ export const createLayerFilterSlice = (set: HarmonySet) => ({
   applyLayerLevels: (adj, allFrames) =>
     set((s) => {
       if (isNoopLevels(adj)) return { levelsPreview: null };
-      const targetLayer = s.layers.find((l) => l.id === s.activeLayerId);
-      if (!canEditStrokes(targetLayer)) {
-        return { levelsPreview: null };
-      }
+      const targetIds = filterTargetIds(s.layers, s.activeLayerId, s.selectedLayerIds);
+      if (!targetIds.size) return { levelsPreview: null };
       const snapshot = makeSnapshot(s);
       const step = { ...adj };
+      const colorCache = new Map<string, string>();
       const adjustStroke = (st: Stroke): Stroke => {
         if (st.tool === 'eraser' || st.tool === 'erase_poly') return st;
         if (st.tool === 'image') {
@@ -92,14 +100,22 @@ export const createLayerFilterSlice = (set: HarmonySet) => ({
             levelsFilters: [...(st.levelsFilters || []), step]
           };
         }
+        const adjust = (hex: string) => {
+          let next = colorCache.get(hex);
+          if (next === undefined) {
+            next = adjustHexLevels(hex, step);
+            colorCache.set(hex, next);
+          }
+          return next;
+        };
         return {
           ...st,
-          color: adjustHexLevels(st.color, step),
-          ...(st.secondaryColor ? { secondaryColor: adjustHexLevels(st.secondaryColor, step) } : {})
+          color: adjust(st.color),
+          ...(st.secondaryColor ? { secondaryColor: adjust(st.secondaryColor) } : {})
         };
       };
       const layers = s.layers.map((l) => {
-        if (l.id !== s.activeLayerId) return l;
+        if (!targetIds.has(l.id)) return l;
         const updatedFrames: Record<number, Stroke[]> = {};
         for (const [fKey, strokes] of Object.entries(l.frames)) {
           const fNum = Number(fKey);

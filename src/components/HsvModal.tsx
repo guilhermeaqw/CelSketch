@@ -36,9 +36,11 @@ export const HsvModal: React.FC = () => {
   const { pos, panelRef, handleHeaderPointerDown, handleHeaderPointerMove, handleHeaderPointerUp } =
     useHsvPanel(hsvModalOpen);
 
-  const { activeLayer, currentFrame, hasSelection, activeSelectionInverted, applySelection } =
+  const { activeLayer, targetCount, currentFrame, hasSelection: lassoSelection, activeSelectionInverted, applySelection } =
     useFilterTarget(allFrames);
-  const isBlocked = !activeLayer || activeLayer.locked || activeLayer.type !== 'drawing' || Boolean(activeLayer.adjustment);
+  const isBlocked = targetCount === 0;
+  // Several layers selected: Ctrl+U adjusts all of them, lasso aside.
+  const hasSelection = lassoSelection && targetCount <= 1;
   const isNoop = isNoopHsv({ h: hue, s: sat, v: val });
 
   useEffect(() => {
@@ -190,7 +192,7 @@ export const HsvModal: React.FC = () => {
               ? activeLayer?.type !== 'drawing' || activeLayer.adjustment
                 ? 'Selecione uma camada de desenho'
                 : 'Camada bloqueada — desbloqueie para editar'
-              : `Camada: ${activeLayer?.name || '—'}`}
+              : targetCount > 1 ? `${targetCount} camadas selecionadas` : `Camada: ${activeLayer?.name || '—'}`}
           </span>
           {!isBlocked && (
             <span style={{ color: hasSelection ? 'var(--signal)' : 'var(--text-muted)', fontWeight: 600, flexShrink: 0 }}>
@@ -222,7 +224,7 @@ export const HsvModal: React.FC = () => {
               checked={allFrames}
               onChange={(e) => setAllFrames(e.target.checked)}
             />
-            <span>Aplicar em todos os quadros da camada</span>
+            <span>{targetCount > 1 ? 'Aplicar em todos os quadros das camadas' : 'Aplicar em todos os quadros da camada'}</span>
           </label>
         </div>
 
