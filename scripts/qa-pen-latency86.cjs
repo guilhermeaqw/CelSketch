@@ -212,8 +212,6 @@ async function exercise(app, win) {
     assert.ok(Date.now() < deadline, 'Missing expected canvas dimensions or targets or layers');
     await new Promise(r => setTimeout(r, 120));
   }
-  // Pin the historical 55% stroke scale on both builds. Fit-to-window
-  // otherwise shrinks the test nib below one pixel on the 10K fixture.
   await js("document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'5',code:'Digit5',bubbles:true,cancelable:true}))");
   phase = 'configure';
   if (dense) console.log('Dense phase', phase);
