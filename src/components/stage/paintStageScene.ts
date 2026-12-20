@@ -221,7 +221,9 @@ export function paintStageScene(
         : retainedSurface ? undefined
         : !viewport && !reduced && !snapshot &&
         !scene.isPlaying && !transformState.transformActive ? dirtyRect : undefined;
-      if (regional || repaintAll || snapshot || scene.isPlaying || (!nativePost && (destination !== ctx || useOffscreenStage))) {
+      const bandSafe = regional && !globalPost && stageCtx !== destination && !viewport &&
+        ordered.every((layer, i) => !layer.adjustment || i === ordered.length - 1);
+      if ((regional && !bandSafe) || repaintAll || snapshot || scene.isPlaying || (!nativePost && (destination !== ctx || useOffscreenStage))) {
         paintRange(stageCtx, 0, ordered.length, segmentRegion);
       } else {
         const nativeBands = !viewport && !isThroughCamera && stageCtx === destination && ordered.length >= 3;
