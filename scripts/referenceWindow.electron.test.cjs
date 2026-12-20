@@ -47,6 +47,9 @@ async function check(){
  simulate(a,r.left+30,r.top+40,b.left+30,b.top+40);
  await wait(290);
  verify(find('.ref-group-frame__title').textContent.includes('(2)'),'drag into group');
+ verify(!find('.ref-recent').open,'recent boards should start collapsed on a populated board');
+ find('.ref-recent summary').click();await wait(100);
+ verify(find('.ref-recent').open,'recent boards should open');
  find('.ref-recent button').click();await wait(80);
  button('Visualizar referências').click();await wait(160);
  verify(find('dialog[open]'),'preview');
