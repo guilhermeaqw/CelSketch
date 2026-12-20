@@ -16,6 +16,7 @@ async function exercise() {
       onSelectEraser: id => { erased = id; }
     })));
   }
+  const nextFrame = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
   const button = index => host.querySelector('[title="' + presets[index].label + '"]');
   await Promise.all([lineSutImg, sketchSutImg, sketchPaperImg].map(img => img.decode()));
   window.curveCalls = 0;
@@ -42,6 +43,7 @@ async function exercise() {
     switchCalls: window.curveCalls, switchPaints: paints };
   paints = 0;
   flushSync(() => window.dispatchEvent(new Event('celsketch:image-loaded')));
+  await nextFrame();
   result.unrelatedPaints = paints;
   paints = 0;
   const pen = button(presets.findIndex(p => p.id === 'sai_pen')).querySelector('canvas');
@@ -54,6 +56,7 @@ async function exercise() {
   }
   flushSync(() => editor.render(React.createElement(PressureEditor)));
   flushSync(() => update([0, 0]));
+  await nextFrame();
   result.curvePaints = paints;
   result.penChanged = before !== pen.toDataURL();
   flushSync(() => editor.unmount());
@@ -69,6 +72,7 @@ async function exercise() {
   }
   paints = 0;
   flushSync(() => sketchPaperImg.dispatchEvent(new Event('load')));
+  await nextFrame();
   result.paperPaints = paints;
   // Q mostra os pincéis de borrar; B volta para a pasta Padrão (só 2).
   flushSync(() => window.dispatchEvent(new CustomEvent('celsketch:brush-gallery', { detail: 'borrar' })));
@@ -82,6 +86,7 @@ async function exercise() {
   }
   paints = 0;
   show('eraser');
+  await nextFrame();
   result.eraserPaints = paints;
   button(0).click();
   if (erased !== presets[0].id) throw Error('eraser selection');
