@@ -45,7 +45,7 @@ function compare({StageTiles,localStack,renderStroke}) {
   if (!localStack([{...adjustment,effects:{curveMid:160}}, {...adjustment,postProcess:{enabled:true}}], true) ||
       localStack([{...adjustment,postProcess:{enabled:true,motionBlur:8}}]) ||
       localStack([{...adjustment,effects:{blur:5}}], true)) throw Error('adjustment locality');
-  for(const preset of ['sai_pen','node_sumi','sai_inkpen','sai_binary','sai_airbrush','sai_pencil','node_mina','node_trama','sai_marker','sai_water','sai_brush','sketch_graphite','csp_line','csp_sketch','sai_opacity_pen','blur_smudge','blur_drag','blur_soft']) for(const scale of [.41,1,1.73]){
+  for(const preset of ['sai_pen','node_sumi','sai_inkpen','sai_binary','sai_airbrush','air_soft','sai_pencil','node_mina','node_trama','sai_marker','sai_water','sai_brush','sketch_graphite','csp_line','csp_sketch','sai_opacity_pen','blur_smudge','blur_drag','blur_soft']) for(const scale of [.41,1,1.73]){
     const before = regions;
     // smoothEdges puts the ribbon presets on the segment clip (new segment
     // plus old tail) instead of the cumulative union; the dab presets are
@@ -104,7 +104,7 @@ app.whenReady().then(async()=>{
     'try { ('+compare+')(paint) } catch (e) { ({failure:String(e.stack || e)}) }');
   if (result.failure) throw Error(result.failure);
   console.log(result);
-  assert.equal(result.frames,16*3*21); // 16 presets x 3 scales x 21 frames
+  assert.equal(result.frames,19*3*21); // 19 presets x 3 scales x 21 frames
   // A tile-anchored clip at fractional zoom shifts Skia's sampling phase by
   // a level or three inside the region (measured max 3/255 over 326 channel
   // values in 1008 frames); anchoring at x=0 was exact but repainted the
