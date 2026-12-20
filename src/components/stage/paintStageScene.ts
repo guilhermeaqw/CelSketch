@@ -263,7 +263,7 @@ export function paintStageScene(
           nativeBands && !backdrop ? { width: canvasWidth, height: canvasHeight, globalPost,
             share: scene.lightTable || adjustments ? undefined :
               { layers: scene.layers, frame: scene.currentFrame, ready: (layer,frame) => bandAssetsReady(layer,frame) &&
-                !(hasOnion && hasNeighborInk(layer,frame,scene.onionPrev,scene.onionNext)) } } : undefined, clip
+                !(hasOnion && hasNeighborInk(layer,frame,scene.onionPrev,scene.onionNext)) } } : undefined, regional?.rects.work ?? clip
         );
       }
     } finally {
