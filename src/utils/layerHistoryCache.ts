@@ -1,6 +1,7 @@
 import { heldOrigin } from '../store/heldCel.ts';
 import { isDirectStrokeAppend } from '../store/historyBudget.ts';
 import type { Stroke } from '../types/harmony';
+import { independentOfImages } from './strokeAssets.ts';
 import { strokeBounds } from '../tiles/eligibility.ts';
 import { clearLiveAdoption, pendingLiveAdoption, watchAdoptedCanvas } from './liveAdoption.ts';
 import { nextBitmapAccessTick, noteCacheGrowth } from './layerBitmapGovernor.ts';
@@ -25,7 +26,6 @@ export type LayerBitmapCache = Map<string, Bitmap>;
 
 function createBitmapCanvas(cache: LayerBitmapCache) {
   const canvas = document.createElement('canvas');
-  // A recycled surface may now belong to another cel or a checkpoint.
   canvas.addEventListener?.('contextrestored', () => {
     for (const [key, entry] of cache) {
       if (entry.canvas === canvas) cache.delete(key);
@@ -85,6 +85,8 @@ export function cachedLayer(
 ): HTMLCanvasElement {
   const tick=nextBitmapAccessTick(cache);
   let current = cache.get(key);
+  if (current && current.imgTick !== imgTick && current.strokesRef === strokes &&
+      independentOfImages(strokes)) current.imgTick = imgTick;
   const valid = (entry: Bitmap | undefined): entry is Bitmap =>
     !!entry && entry.width === width && entry.height === height && entry.imgTick === imgTick;
   if (current) cache.delete(key);
@@ -288,8 +290,7 @@ export function cachedLayer(
     }
     paint(ctx, strokes[i]);
   }
-  // A single image copy or a short mark is cheap to reconstruct. Prefer
-  // keeping multi-stroke cels and long paths within the existing slot cap.
+  // Prefer keeping multi-stroke cels and long paths within the slot cap.
   const costly = strokes.length > 1 || (strokes[0]?.points?.length ?? 0) > 128;
   cache.set(key, { canvas, strokesRef: strokes, width, height, imgTick, lastUse:tick,
     reused:allowCheckpoint || !!current, costly });

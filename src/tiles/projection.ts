@@ -199,8 +199,10 @@ export class TileProjection {
       dst.clearRect(0,0,this.width,this.height);
       for(let i=next.length-1;i>=0;i--){
         const {layer,strokes}=next[i];
+        // Each contributing layer clears scratch before painting. Without
+        // a foreground we release scratch below, so no final clear is needed.
+        if(!layer.visible || !layer.opacity || strokes.length === 0)continue;
         tmp.clearRect(0,0,this.width,this.height);
-        if(!layer.visible || !layer.opacity)continue;
         for(const stroke of strokes)renderStroke(tmp,stroke);
         this.stats.strokes+=strokes.length;
         dst.globalAlpha=layer.opacity;

@@ -30,8 +30,17 @@ function compare({StageTiles,localStack,renderStroke}) {
   commit(seed);
   actual.restore();
   const rotated = new StageTiles();
-  if (rotated.begin(actual,initial,null,'rotated',seed.rotate(10)) || rotated.dirty)
-    throw Error('Rotated seed must fall back to a full frame');
+  const view = seed.rotate(10);
+  actual.save();
+  const complete = rotated.begin(actual,initial,null,'rotated',view);
+  const region = rotated.dirty?.documentClip(view);
+  if (!complete || !region || !actual.isPointInPath(region,240,180) ||
+      actual.isPointInPath(region,3000,1800)) throw Error('Incorrect rotated dab clip');
+  complete(view);
+  actual.restore();
+  const singular = new StageTiles();
+  if (singular.begin(actual,initial,null,'singular',seed.scale(0)) || singular.dirty)
+    throw Error('Singular seed must fall back to a full frame');
   const adjustment={type:'drawing',adjustment:true};
   if (!localStack([{...adjustment,effects:{curveMid:160}}, {...adjustment,postProcess:{enabled:true}}], true) ||
       localStack([{...adjustment,postProcess:{enabled:true,motionBlur:8}}]) ||
@@ -91,7 +100,9 @@ app.whenReady().then(async()=>{
   const win=new BrowserWindow({show:false});
   await win.loadURL('about:blank');
   await win.webContents.executeJavaScript(source+'\nPromise.all([paint.lineSutImg,paint.sketchSutImg,paint.sketchPaperImg].map(i=>i.decode()))');
-  const result=await win.webContents.executeJavaScript('\n('+compare+')(paint)');
+  const result=await win.webContents.executeJavaScript(
+    'try { ('+compare+')(paint) } catch (e) { ({failure:String(e.stack || e)}) }');
+  if (result.failure) throw Error(result.failure);
   console.log(result);
   assert.equal(result.frames,16*3*21); // 16 presets x 3 scales x 21 frames
   // A tile-anchored clip at fractional zoom shifts Skia's sampling phase by

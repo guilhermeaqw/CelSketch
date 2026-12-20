@@ -23,9 +23,10 @@ export function* navigatorCelBounds(strokes: readonly Stroke[], matrix: Matrix, 
   const result = { a, b, c, d, e, f, scale, left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity };
   for (let i = 0; i < strokes.length; i++) {
     const stroke = strokes[i];
-    const box = stroke.points.length >= 1024
-      ? yield* measure(stroke, result, scale, expired, reset)
-      : navigatorStrokeBounds(stroke, result, scale);
+    const cached = cache.get(stroke);
+    const box = matches(cached, result, scale)
+      ? cached
+      : yield* measure(stroke, result, scale, expired, reset);
     result.left = Math.min(result.left, box.left);
     result.top = Math.min(result.top, box.top);
     result.right = Math.max(result.right, box.right);
@@ -47,8 +48,6 @@ export function navigatorStrokeBounds(stroke: Stroke, matrix: Matrix, scale: num
 
 function* measure(stroke: Stroke, matrix: Matrix, scale: number,
   expired?: () => boolean, reset?: () => void): Generator<void, Readonly<Extents>> {
-  const hit = cache.get(stroke);
-  if (matches(hit, matrix, scale)) return hit;
   const { a, b, c, d, e, f } = matrix;
   // Rotating a local bounding box would add empty corners to the preview.
   let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;

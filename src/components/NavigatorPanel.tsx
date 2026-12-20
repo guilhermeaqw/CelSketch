@@ -105,14 +105,6 @@ export default function NavigatorPanel(){
         const paper=paperColor(s);
         const inStack=!!paper && !!orderedPaper(s.layers);
         const separatePaper=post && !inStack && hasTransparentPaper(s);
-        let view=new DOMMatrix().scale(scale).translate(-area.x,-area.y);
-        const camera=s.cameraViewMode && getActiveCameraLayer(s.layers);
-        if(camera && !native){
-          const cam=getInterpolatedCamera(camera,s.currentFrame);
-          view=view.translate(s.canvasWidth/2,s.canvasHeight/2)
-            .scale(Math.min(8,Math.max(.2,cam.zoom||1))).rotate(-cam.rotation)
-            .translate(-s.canvasWidth/2-cam.x,-s.canvasHeight/2-cam.y);
-        }
         const processed = !comparing && !s.infiniteCanvas && !s.isPlaying && !s.cameraViewMode &&
           !s.lightTable && !s.hsvPreview && !s.levelsPreview && !s.blurPreview &&
           !(window as Window & {__disableSharedProjection?:boolean}).__disableSharedProjection && borrowPost(s);
@@ -120,12 +112,20 @@ export default function NavigatorPanel(){
           present(processed);
           return;
         }
+        const camera=s.cameraViewMode && getActiveCameraLayer(s.layers);
+        let view=native ? null : new DOMMatrix().scale(scale).translate(-area.x,-area.y);
+        if(camera && view){
+          const cam=getInterpolatedCamera(camera,s.currentFrame);
+          view=view.translate(s.canvasWidth/2,s.canvasHeight/2)
+            .scale(Math.min(8,Math.max(.2,cam.zoom||1))).rotate(-cam.rotation)
+            .translate(-s.canvasWidth/2-cam.x,-s.canvasHeight/2-cam.y);
+        }
         const slices=frameSlices(buffer,s.layers,s.currentFrame,Math.max(1,Math.round(area.w*scale)),Math.max(1,Math.round(area.h*scale)),
           separatePaper?null:paper,native && !!camera,post,undefined,{scale,native,
             share:camera || s.infiniteCanvas || s.isPlaying ? undefined : (ctx,stack,i,paper)=>
               drawSharedBand(ctx,stack,i,s.layers,s.currentFrame,s.canvasWidth,s.canvasHeight,scale,paper),
             painter:layer=>{
-            const paint=native ? renderStroke : viewportLayer(view,s.canvasWidth,s.canvasHeight,
+            const paint=!view ? renderStroke : viewportLayer(view,s.canvasWidth,s.canvasHeight,
               getInterpolatedLayerTransform(layer,s.currentFrame)).paintCommitted;
             return (ctx,stroke)=>{
               if(stroke.imageDataUrl){

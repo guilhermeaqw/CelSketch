@@ -204,8 +204,18 @@ export function useStageLifecycle({ surfaces, feedback, gesture, selection, rule
   }, [clearPlaybackCache, graphics.playbackCache, isEcoMode]);
 
   useEffect(() => {
-    const onImgLoaded = () => setImageTick((t) => t + 1);
+    let pending: number | undefined;
+    const onImgLoaded = () => {
+      if (pending !== undefined) return;
+      pending = requestAnimationFrame(() => {
+        pending = undefined;
+        setImageTick(t => t + 1);
+      });
+    };
     window.addEventListener('celsketch:image-loaded', onImgLoaded);
-    return () => window.removeEventListener('celsketch:image-loaded', onImgLoaded);
+    return () => {
+      window.removeEventListener('celsketch:image-loaded', onImgLoaded);
+      if (pending !== undefined) cancelAnimationFrame(pending);
+    };
   }, []);
 }
