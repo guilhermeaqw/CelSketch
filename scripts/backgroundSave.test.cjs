@@ -14,7 +14,8 @@ function compile(name) {
 }
 
 const codec = {};
-compile('projectCodec')(codec, require);
+const codecRequire = require('node:module').createRequire(require.resolve('../src/utils/projectCodec.ts'));
+compile('projectCodec')(codec, codecRequire);
 const workerScript = compile('projectPack.worker');
 const sender = compile('backgroundSave');
 
