@@ -14,7 +14,6 @@ import { type Point } from '../../types/harmony';
 import {
   renderStroke,
   getEffectiveCelSourceFrame,
-  getEffectiveFrameStrokes,
   isLayerEffectivelyVisible,
   getInterpolatedLayerTransform,
   renderFrameToCanvas
@@ -210,12 +209,13 @@ export function useStageSampling({ scene, ruler, surfaces, feedback }: Inputs) {
       pctx.restore();
       for (const layer of layers) {
         if (!isLayerEffectivelyVisible(layer, layers, hasSolo)) continue;
-        const strokes = getEffectiveFrameStrokes(layer, currentFrame);
+        const frame = getEffectiveCelSourceFrame(layer, currentFrame);
+        if (!frame) continue;
+        const strokes = layer.frames[frame];
         if (strokes.length === 0) continue;
 
         // A layer pick only needs the pixels under the pointer. Reuse the
         // original cel, never a viewport crop, tinted onion skin or stale frame.
-        const frame = getEffectiveCelSourceFrame(layer, currentFrame);
         const cached = !infiniteCanvas && layerBitmapCacheRef.current.get(layer.id + ':' + frame + ':base');
         const animated = layer.keyframes && Object.keys(layer.keyframes).length;
         const nearbyPlain = !animated && !cached ? strokesAtProbe(strokes,plain) : undefined;

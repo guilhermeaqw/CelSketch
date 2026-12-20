@@ -1,14 +1,15 @@
-import { pixelRevision } from '../../store/layerPresentation';
+import { pixelRevision } from '../../store/layerPresentation.ts';
 import type { Inputs } from './useStagePaint';
 
 // The dependency list behind useStagePaint's paint revision: every paint
-// input except the editing target, so switching layers alone never
-// repaints. Color/opacity only count while a live preview can show them.
+// input that describes the retained frame. Draft-only controls schedule
+// paint independently, so touching the pen can seed from the idle frame.
 export function stagePaintRevisionDeps(
   { scene, gesture, surfaces, transformState, studyView, ruler, bucket, selection, crop }: Inputs,
-  detached: boolean,
-  previewInk: boolean
+  detached: boolean
 ) {
+  const previewInk = !!bucket.bucketMask ||
+    (scene.activeTool === 'polylassofill' && selection.lassoPoints.length >= 2);
   return [
     ruler.ellipseRuler.guide,
     scene.infiniteCanvas,
@@ -40,9 +41,6 @@ export function stagePaintRevisionDeps(
     scene.onionNext,
     previewInk ? scene.brushOpacity : null,
     previewInk ? scene.activeColor : null,
-    gesture.isDrawing ? scene.secondaryColor : null,
-    gesture.isDrawing ? scene.gradientToTransparent : null,
-    gesture.isDrawing ? scene.brushSmoothing : null,
     gesture.isPanning,
     selection.lassoPoints.length ? selection.lassoPoints : null,
     !detached && selection.lassoClosed,

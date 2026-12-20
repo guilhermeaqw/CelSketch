@@ -111,16 +111,13 @@ export function useStagePaint({
   // Every paint dependency except the editing target belongs to this revision.
   // The visible canvas itself is reused. No second frame or bitmap is retained.
   const detached = separateSelection(scene, transformState.transformActive);
-  // Color/opacity only reach the canvas via a live preview (bucket mask,
-  // polylasso fill, drawing gesture); switching brush must not repaint.
-  const previewInk = !!bucket.bucketMask || gesture.isDrawing ||
-    (scene.activeTool === 'polylassofill' && selection.lassoPoints.length >= 2);
+  const drawing = gesture.isDrawing;
   const revision = useMemo(() => ({}), stagePaintRevisionDeps(
     { scene, gesture, surfaces, transformState, studyView, ruler, bucket, selection, crop },
-    detached, previewInk));
+    detached));
   // Mask and adjustment pixels depend on the stack and frame, not the editing target.
   useEffect(() => {
-    const targetType = scene.layers.find(layer => layer.id === scene.activeLayerId)?.type;
+    const targetType = drawing ? undefined : scene.layers.find(layer => layer.id === scene.activeLayerId)?.type;
     const stableDrawing = !scene.lightTable && !hasOnion && !scene.isPlaying &&
       !scene.hsvPreview && !scene.levelsPreview && !scene.blurPreview && !bucket.bucketMask &&
       !gesture.isDrawing && !gesture.isPanning && !transformState.transformActive &&
@@ -291,5 +288,7 @@ export function useStagePaint({
       window.addEventListener('celsketch:export-view', exportView);
       return () => window.removeEventListener('celsketch:export-view', exportView);
     }
-  }, [revision, gesture.isDrawing, scene.layers, scene.activeTool, scene.activeLayerId, hasOnion]);
+  }, [revision, drawing, scene.layers, scene.activeTool, scene.activeLayerId, hasOnion,
+    drawing && scene.brushOpacity, drawing && scene.activeColor, drawing && scene.secondaryColor,
+    drawing && scene.gradientToTransparent, drawing && scene.brushSmoothing]);
 }
