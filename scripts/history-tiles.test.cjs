@@ -76,3 +76,25 @@ test('undo leaves the retained middle tile alone between distant strokes', t => 
   draw([...base, pen(30), pen(550)]);
   assert.deepEqual(draw(base), [[0,0,128,128], [512,0,88,128]]);
 });
+
+test('lowering the bitmap budget on a hit releases checkpoints before protected layers', t => {
+  fixture(t);
+  const cache = new Map();
+  const marks = Array.from({length:16},()=>pen(30));
+  let paints = 0;
+  const get = (key, capacity) => cachedLayer(cache,key,marks,3840,2160,0,capacity,
+    key==='a:1:base',()=>paints++,'b:1:base');
+  const a = get('a:1:base',4);
+  const checkpoint = cache.get('a:1:base:history').canvas;
+  const b = get('b:1:base',4);
+  const c = get('c:1:base',4);
+  const before = paints;
+  assert.equal(get('a:1:base',3),a);
+  assert.equal(checkpoint.width,0);
+  assert.equal(cache.size,3);
+  assert.equal(get('a:1:base',2),a);
+  assert.equal(c.width,0);
+  assert.equal(b.width,3840);
+  assert.equal(cache.size,2);
+  assert.equal(paints,before);
+});

@@ -70,6 +70,12 @@ export function cachedLayer(
       break;
     }
   }
+  // A profile change can shrink capacity even on a hit or live adoption.
+  // Reserve the requested surface, already outside the map, before returning.
+  while (current && cache.size && cache.size >= capacity) {
+    const retired = takeSpare(false)!;
+    retired.width = retired.height = 0;
+  }
   if (valid(current) && current.strokesRef === strokes) {
     current.lastUse=tick;
     current.skips=0;
