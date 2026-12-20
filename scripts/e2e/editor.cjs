@@ -39,6 +39,9 @@ module.exports = `(async () => {
     if (b2) { b2.click(); await sleep(400); }
   }
 
+  // Keep fixed screen-space gestures aligned with the fixture.
+  document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'5',code:'Digit5',bubbles:true,cancelable:true}));
+  await sleep(100);
   const workspaceMenu = async (text, category = null) => {
     document.querySelector(category ? '[data-action=view]' : '[data-action=layout]').click();
     await sleep(80);
