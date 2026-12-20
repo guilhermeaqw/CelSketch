@@ -9,6 +9,11 @@ const { outputText } = ts.transpileModule(source, { compilerOptions: {
   target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX
 } });
 
+const filterSource = fs.readFileSync(require.resolve('../src/components/canvas/navigatorFilters.ts'), 'utf8');
+const filterCode = ts.transpileModule(filterSource, {compilerOptions:{
+  target:ts.ScriptTarget.ES2020, module:ts.ModuleKind.CommonJS
+}}).outputText;
+
 function fixture(canvasWidth = 64, canvasHeight = 64) {
   const frames = new Map();
   const timers = new Map();
@@ -42,7 +47,16 @@ function fixture(canvasWidth = 64, canvasHeight = 64) {
       return [value?.vw === 0 ? { w: 100, h: 80, vw: 300, vh: 200 } : value, () => {}];
     }
   };
-  function* frameSlices(buffer, layers, frame, width, height) {
+  const ink = [], applied = [];
+  function* frameSlices(buffer, layers, frame, width, height, bg, camera, post, capture, options) {
+    if(layers[0].frames){
+      const ctx = {canvas:{width,height},save(){},restore(){},clearRect(){},drawImage(src){this.canvas.value=src.value;}};
+      const paint = options.painter(layers[0]);
+      for(const stroke of layers[0].frames[frame]) paint(ctx,stroke);
+      buffer.version=ctx.canvas.value;
+      yield;
+      return;
+    }
     buffer.version = layers[0];
     composed.push([width, height]);
     steps.push(layers[0]);
@@ -73,6 +87,25 @@ function fixture(canvasWidth = 64, canvasHeight = 64) {
     '../utils/frameRenderer': { frameSlices },
     '../utils/canvasPaper': { hasTransparentPaper: () => true, paperColor: () => null }
   };
+  const apply = (src,dst,cfg)=>{
+    applied.push(cfg);
+    dst.value=src.value+(cfg.h ?? cfg.gamma ?? cfg.radius);
+  };
+  const renderStroke = (ctx,stroke)=>{ ink.push(stroke); ctx.canvas.value=stroke.value; };
+  const deps = {
+    '../../store/filterTargets':{filterTargetIds:(_,id)=>new Set([id])},
+    '../../utils/canvasRenderer':{renderStroke,getInterpolatedLayerTransform:()=>({}),getEffectiveFrameStrokes:(l,f)=>l.frames[f]},
+    '../../utils/layerResolver':{bandAssetsReady:()=>true},
+    '../../utils/tonalCurve':{applyTonalCurve:c=>c},
+    '../../utils/hsvUtils':{isNoopHsv:()=>false,applyHslToCanvas:apply},
+    '../../utils/levelsUtils':{isNoopLevels:()=>false,applyLevelsToCanvas:apply},
+    '../../utils/blurUtils':{isNoopBlur:()=>false,applyBlurToCanvas:apply},
+    './infiniteView':{viewportLayer:()=>({paintCommitted:renderStroke})}
+  };
+  require('node:vm').runInNewContext(filterCode,{
+    exports:modules['./canvas/navigatorFilters']={}, require:name=>deps[name],
+    document:{createElement:()=>{const c={getContext:()=>({drawImage:src=>{c.value=src.value;}})};return c;}}
+  });
   require('node:vm').runInNewContext(outputText, {
     exports, require: name => modules[name] ?? {}, window,
     document: { createElement: () => ({}) },
@@ -90,7 +123,7 @@ function fixture(canvasWidth = 64, canvasHeight = 64) {
     return value;
   }
   return {
-    window, presented, steps, composed, frames, timers, dispose,
+    ink, applied, window, presented, steps, composed, frames, timers, dispose,
     update(patch) {
       const previous = state;
       state = { ...state, ...patch };
@@ -220,4 +253,31 @@ test('a 4K page composes at panel supersample size, not a fixed 2MP intermediate
   small.frame();
   assert.deepEqual(small.composed, [[64, 64]], 'small pages still compose native');
   small.dispose();
+});
+
+test('filter changes coalesce, reuse raw ink and cancel an unfinished pass on close',()=>{
+  const f=fixture(1000,800);
+  f.frame(); f.frame();
+  const layers=[{id:'a',frames:{1:[{value:4},{value:10}]}}];
+  f.update({layers,activeLayerId:'a',hsvPreview:{h:1}});
+  f.update({hsvPreview:{h:7}});
+  f.frame(); f.frame();
+  assert.deepEqual(f.presented,[0,17]);
+  assert.equal(f.applied.length,1);
+  f.update({hsvPreview:null,levelsPreview:{gamma:2}});
+  f.frame(); f.frame();
+  assert.deepEqual(f.presented,[0,17,12]);
+  f.update({levelsPreview:null,blurPreview:{mode:'motion',radius:20}});
+  f.frame();
+  assert.ok(Math.abs(f.applied.at(-1).radius-3)<1e-6);
+  f.update({blurPreview:{mode:'radial',radius:20}});
+  f.frame(); f.frame();
+  assert.equal(f.applied.at(-1).radius,20);
+  assert.equal(f.ink.length,2);
+  f.update({blurPreview:null});
+  f.frame(); f.frame();
+  assert.equal(f.presented.at(-1),10);
+  assert.ok(!f.presented.includes(30));
+  f.dispose();
+  assert.equal(f.frames.size+f.timers.size,0);
 });

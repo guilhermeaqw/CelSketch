@@ -1,7 +1,7 @@
 import { startTrace, moveTrace, finishTrace } from './strokeTrace';
 import { ownsPointer } from './pointerOwner';
 import { separateSelection, SelectionOutline } from './SelectionOutline';
-import { moveSelectionVertex } from './selectionVertices';
+import { insertSelectionVertex, removeSelectionVertex, moveSelectionVertex } from './selectionVertices';
 import type { useStageSurfaces } from './useStageSurfaces';
 import type { useStageRulers } from './useStageRulers';
 import type { useStudyPreview } from './useStudyPreview';
@@ -174,6 +174,8 @@ export function renderStage({
             ['lasso', 'polylasso', 'rectselect', 'ellipseselect', 'magicwand'].includes(scene.activeTool)}
           mapPoint={ruler.screenToCanvas}
           onEditing={selection.setEditingVertex}
+          onRemoveVertex={vertex => selection.setSelectionPolys(prev => removeSelectionVertex(prev, vertex))}
+          onInsertVertex={vertex => selection.setSelectionPolys(prev => insertSelectionVertex(prev, vertex))}
           onMoveVertex={(poly, index, point) =>
             selection.setSelectionPolys(prev => moveSelectionVertex(prev, poly, index, point))} />}
 

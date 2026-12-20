@@ -61,7 +61,7 @@ export class StageTiles {
   penUpRefusal = '';
   private previous?: Frame;
 
-  begin(ctx: CanvasRenderingContext2D, stroke: Stroke | null, cursor: Cursor, view: string, seed?: DOMMatrix) {
+  begin(ctx: CanvasRenderingContext2D, stroke: Stroke | null, cursor: Cursor, view: string, seed?: DOMMatrix, halo = 0) {
     this.dirty = undefined;
     const last = this.previous;
     this.previous = undefined;
@@ -105,8 +105,8 @@ export class StageTiles {
     if (matrix) {
       if (![matrix.a,matrix.b,matrix.c,matrix.d,matrix.e,matrix.f].every(Number.isFinite) || !(matrix.a*matrix.d-matrix.b*matrix.c)) return;
       const clipped = seg
-        ? !!seg.rect && runs.includeRect(seg.rect, seg.padSize, matrix, canvas)
-        : runs.include(stroke,cursor,matrix,canvas);
+        ? !!seg.rect && runs.includeRect(seg.rect, seg.padSize + halo/2, matrix, canvas)
+        : runs.include(stroke,cursor,matrix,canvas,halo);
       if (clipped) {
         runs.clip(ctx);
         this.dirty = runs;
@@ -114,7 +114,7 @@ export class StageTiles {
     }
     return (matrix:DOMMatrix) => {
       if(![matrix.a,matrix.b,matrix.c,matrix.d,matrix.e,matrix.f].every(Number.isFinite) || !(matrix.a*matrix.d-matrix.b*matrix.c))return;
-      if (!this.dirty && !seg) runs.include(stroke,cursor,matrix,canvas);
+      if (!this.dirty && !seg) runs.include(stroke,cursor,matrix,canvas,halo);
       let footprint = prior?.footprint;
       const grow = (rect: DocRect | null | undefined) => {
         if (!rect) return;

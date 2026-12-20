@@ -1,4 +1,4 @@
-import { canClipPost, hasActiveAdjustment, stageFeatures } from './stageFeatures';
+import { hasActiveAdjustment, stageFeatures } from './stageFeatures';
 import { stackHalo } from '../../tiles/postHalo';
 import { hasActivePostProcess } from '../../utils/postProcessUtils';
 import { startPaint, finishPaint, notePenUpLocal, notePenUpFallback } from '../../tiles/paintStats';
@@ -159,7 +159,7 @@ export function useStagePaint({
     const penUpLocal = !gesture.isDrawing && !penUpBlocker;
     // Document-space reach of every spatial pass that resumes on
     // release. Comparing post applies no global pass, so it adds none.
-    const penUpHalo = penUpLocal &&
+    const penUpHalo = (local || penUpLocal) &&
       (hasActiveAdjustment(scene.layers) || hasActivePostProcess(scene.postProcess))
       ? stackHalo(scene.layers, scene.comparingPost ? null : scene.postProcess)
       : 0;
@@ -215,14 +215,15 @@ export function useStagePaint({
       ctx.save();
       try {
         if (!snapshot && draftStroke) startPaint();
-        const seed = unchanged && !hasOnion && !hasActivePostProcess(scene.postProcess) &&
-          canClipPost(scene.layers) ? previous.matrix : undefined;
+        // Live post keeps the same effect stack as idle. The padded tile
+        // region covers its reach, including the first dab on the idle view.
+        const seed = unchanged && !hasOnion ? previous.matrix : undefined;
         const view = [rect.width, rect.height, dpr, scene.zoom, scene.panX, scene.panY,
           scene.rotation, scene.flipX, scene.activeLayerId, scene.currentFrame,
           scene.activeSceneId, scene.canvasWidth, scene.canvasHeight].join('/');
         const finish = !snapshot && (local
           ? tiles.begin(ctx, resized || ruler.linePreview.current ? null : draftStroke,
-              stabilizerCursor, view, seed)
+              stabilizerCursor, view, seed, penUpHalo)
           : penUpLocal && !draftStroke && !resized
             ? tiles.beginPenUp(ctx, view, penUpHalo)
             : undefined);

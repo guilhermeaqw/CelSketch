@@ -1,3 +1,4 @@
+import { magnify, fit } from './canvas/navigatorControls';
 import { usePostComparison } from './canvas/postComparison';
 import { originalLayers } from './ComparePost';
 import { hasActivePostProcess } from '../utils/postProcessUtils';
@@ -8,12 +9,12 @@ import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import { Minus, Plus, Scan } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { useHarmonyStore as store } from '../store/useHarmonyStore';
-import { renderStroke, getEffectiveFrameStrokes, getInterpolatedLayerTransform } from '../utils/canvasRenderer';
+import { getEffectiveFrameStrokes } from '../utils/canvasRenderer';
 import { getActiveCameraLayer, getInterpolatedCamera } from '../utils/cameraUtils';
-import { exportImages, getCachedImage } from '../utils/layerResolver';
+import { exportImages } from '../utils/layerResolver';
 import { orderedPaper } from '../utils/orderedPaper';
 import { paperColor, hasTransparentPaper } from '../utils/canvasPaper';
-import { viewportLayer } from './canvas/infiniteView';
+import { NavigatorFilters, navigatorPainter } from './canvas/navigatorFilters';
 import { bounds } from './canvas/navigatorDocumentBounds';
 import { frameSlices } from '../utils/frameRenderer';
 import './NavigatorPanel.css';
@@ -30,7 +31,7 @@ export default function NavigatorPanel(){
   const [box,setBox]=useState<Box>(()=>({x:0,y:0,w:store.getState().canvasWidth,h:store.getState().canvasHeight}));
   const [size,setSize]=useState({w:0,h:0,vw:0,vh:0});
   const {w,h,vw,vh}=size;
-  const {zoom,rotation,flipX,panX,panY}=store(useShallow(s=>({
+  const {zoom,flipX}=store(useShallow(s=>({
     zoom:s.zoom,rotation:s.rotation,flipX:s.flipX,panX:s.panX,panY:s.panY
   })));
   useEffect(()=>{
@@ -55,11 +56,12 @@ export default function NavigatorPanel(){
     let skippedRefresh = false;
     let completedScene:string | undefined;
     const buffer=document.createElement('canvas');
-    let retry=false;
+    let retry=false, live=false, pendingLive=false;
+    let cancelJob:(()=>void)|undefined, filters:NavigatorFilters|undefined;
     let loading:ReturnType<typeof exportImages>|undefined;
     function runPreview(step:()=>void, continuation=false){
       const current=store.getState();
-      if(current.isPlaying || completedScene!==current.activeSceneId || !window.requestIdleCallback){
+      if(live || current.isPlaying || completedScene!==current.activeSceneId || !window.requestIdleCallback){
         if(continuation) raf=requestAnimationFrame(step);
         else step();
         return;
@@ -77,8 +79,7 @@ export default function NavigatorPanel(){
       idle=window.requestIdleCallback(resume,{timeout:100});
     }
     function begin(){
-      timer=0;
-      waitingForEdit=false;
+      timer=0; waitingForEdit=false;
       if(drawing()){timer=window.setTimeout(begin,editDelay);return}
       runPreview(paint);
     }
@@ -91,22 +92,24 @@ export default function NavigatorPanel(){
       let missing=false;
       let partial:(()=>void)|undefined;
       const job=compose();
+      cancelJob=()=>job.return();
+      const adjusting=!!(s.hsvPreview || s.levelsPreview || s.blurPreview);
+      if(!adjusting){filters?.release();filters=undefined}
       function* compose(){
         const area=yield* bounds(s);
         const fitScale=Math.min(640/area.w,480/area.h,w*devicePixelRatio/area.w,h*devicePixelRatio/area.h);
         const width=Math.max(1,Math.round(area.w*fitScale)), height=Math.max(1,Math.round(area.h*fitScale));
-        // Compose before reduction, but the intermediate only needs to
-        // supersample the panel it lands in: 2x the display size keeps the
-        // downscale clean without composing ~2MP for a ~280px panel (the
-        // old fixed 1920x1080 cap) on every edit. Small pages stay native.
-        const scale=s.infiniteCanvas ? fitScale : Math.min(1,Math.sqrt(1920*1080/(area.w*area.h)),8192/Math.max(area.w,area.h),Math.max(2*width/area.w,Math.min(1,1024/area.w)),Math.max(2*height/area.h,Math.min(1,1024/area.h)));
+        const quality=adjusting ? Math.min(1,512/area.w,384/area.h,1.5*fitScale) :
+          Math.min(1,Math.sqrt(1920*1080/(area.w*area.h)),8192/Math.max(area.w,area.h),
+            Math.max(2*width/area.w,Math.min(1,1024/area.w)),Math.max(2*height/area.h,Math.min(1,1024/area.h)));
+        const scale=s.infiniteCanvas ? (adjusting ? Math.min(fitScale,quality) : fitScale) : quality;
         const native=!s.infiniteCanvas && scale===1;
         const post=!comparing && hasActivePostProcess(s.postProcess) ? s.postProcess : null;
         const paper=paperColor(s);
         const inStack=!!paper && !!orderedPaper(s.layers);
         const separatePaper=post && !inStack && hasTransparentPaper(s);
         const processed = !comparing && !s.infiniteCanvas && !s.isPlaying && !s.cameraViewMode &&
-          !s.lightTable && !s.hsvPreview && !s.levelsPreview && !s.blurPreview &&
+          !s.lightTable && !adjusting &&
           !(window as Window & {__disableSharedProjection?:boolean}).__disableSharedProjection && borrowPost(s);
         if (processed) {
           present(processed);
@@ -120,21 +123,13 @@ export default function NavigatorPanel(){
             .scale(Math.min(8,Math.max(.2,cam.zoom||1))).rotate(-cam.rotation)
             .translate(-s.canvasWidth/2-cam.x,-s.canvasHeight/2-cam.y);
         }
-        const slices=frameSlices(buffer,s.layers,s.currentFrame,Math.max(1,Math.round(area.w*scale)),Math.max(1,Math.round(area.h*scale)),
+        const painter=(layer:typeof s.layers[number])=>navigatorPainter(layer,s,view,()=>{missing=true});
+        const stack=adjusting ? (filters??=new NavigatorFilters()).prepare(s,view,scale,painter) : {layers:s.layers,painter};
+        const slices=frameSlices(buffer,stack.layers,s.currentFrame,Math.max(1,Math.round(area.w*scale)),Math.max(1,Math.round(area.h*scale)),
           separatePaper?null:paper,native && !!camera,post,undefined,{scale,native,
-            share:camera || s.infiniteCanvas || s.isPlaying ? undefined : (ctx,stack,i,paper)=>
+            share:adjusting || camera || s.infiniteCanvas || s.isPlaying ? undefined : (ctx,stack,i,paper)=>
               drawSharedBand(ctx,stack,i,s.layers,s.currentFrame,s.canvasWidth,s.canvasHeight,scale,paper),
-            painter:layer=>{
-            const paint=!view ? renderStroke : viewportLayer(view,s.canvasWidth,s.canvasHeight,
-              getInterpolatedLayerTransform(layer,s.currentFrame)).paintCommitted;
-            return (ctx,stroke)=>{
-              if(stroke.imageDataUrl){
-                const image=getCachedImage(stroke.imageDataUrl);
-                if(!image.complete){missing=true;return}
-              }
-              paint(ctx,stroke);
-            };
-          }});
+            painter:stack.painter});
         let lastPreview = performance.now();
         function present(source=buffer) {
           if(el.width!==width)el.width=width;
@@ -144,12 +139,9 @@ export default function NavigatorPanel(){
           if((separatePaper || (source!==buffer && !post)) && paper && !inStack){ctx.fillStyle=paper;ctx.fillRect(0,0,width,height)}
           ctx.imageSmoothingQuality='high';
           ctx.drawImage(source,0,0,width,height);
-          setBox(previous =>
-            previous.x === area.x && previous.y === area.y &&
-            previous.w === area.w && previous.h === area.h ? previous : area
-          );
+          setBox(b=>b.x===area.x && b.y===area.y && b.w===area.w && b.h===area.h ? b : area);
         }
-        if(!post && completedScene!==s.activeSceneId) partial=()=>{
+        if(!live && !adjusting && !post && completedScene!==s.activeSceneId) partial=()=>{
           if(performance.now()-lastPreview>100){present();lastPreview=performance.now()}
         };
         yield* slices;
@@ -166,7 +158,7 @@ export default function NavigatorPanel(){
           artworkLayers(current.layers) !== source;
         const changedComparison = comparing !== (usePostComparison.getState().owner !== null);
         if (changedComparison || current.activeSceneId !== s.activeSceneId || superseded) {
-          job.return();
+          job.return(); cancelJob=undefined;
           skippedRefresh = current.activeSceneId === s.activeSceneId;
           schedule(changedComparison);
           return;
@@ -176,6 +168,9 @@ export default function NavigatorPanel(){
           runPreview(advance,true);
           return;
         }
+        cancelJob=undefined;
+        if(pendingLive){ refreshLive(); return; }
+        live=false;
         skippedRefresh = false;
         completedScene=s.activeSceneId;
         setLoadingPreview(false);
@@ -203,13 +198,9 @@ export default function NavigatorPanel(){
     function drawing(){return (window as Window & {__celsketchDrawing?:boolean}).__celsketchDrawing}
     function schedule(compare = false){
       dirty=true;
-      // The pending callback will read the latest state after the stroke.
       if (raf || idle!==undefined || (timer && (!waitingForEdit || drawing()))) return;
       const current=store.getState();
-      // Coalesce rapid edits even without post effects. Keep the first
-      // preview and playback responsive, and bound the delay during bursts.
       const defer=!current.isPlaying && completedScene===current.activeSceneId;
-      // Never cancel the resume timer of a suspended frame.
       if (timer && waitingForEdit && (defer || compare)) {
         if (!compare && performance.now()-queuedSince>=750) return;
         clearTimeout(timer);
@@ -224,23 +215,46 @@ export default function NavigatorPanel(){
         timer=window.setTimeout(begin,delay);
       }
     }
+    function interrupt(){
+      if(idle!==undefined)window.cancelIdleCallback(idle);
+      idle=undefined;
+      cancelAnimationFrame(raf);clearTimeout(timer);
+      timer=raf=0;
+      cancelJob?.();cancelJob=undefined;
+    }
+    function refreshLive(){
+      interrupt();
+      pendingLive=false; live=true;
+      raf=requestAnimationFrame(()=>{raf=0;begin()});
+    }
     const stopComparison=usePostComparison.subscribe(() => schedule(true));
     const unsub=store.subscribe((s,p)=>{
       const pixelsChanged=s.layers!==p.layers && pixelRevision(s.layers)!==pixelRevision(p.layers);
-      if(s.isPlaying!==p.isPlaying||pixelsChanged||s.currentFrame!==p.currentFrame||s.activeSceneId!==p.activeSceneId||
+      const targetChanged=s.activeLayerId!==p.activeLayerId || s.selectedLayerIds!==p.selectedLayerIds ||
+        s.activeSelectionPolys!==p.activeSelectionPolys || s.activeSelectionInverted!==p.activeSelectionInverted;
+      const preview=s.hsvPreview!==p.hsvPreview || s.levelsPreview!==p.levelsPreview || s.blurPreview!==p.blurPreview ||
+        (targetChanged && (s.hsvPreview || s.levelsPreview || s.blurPreview));
+      const effects=pixelsChanged && s.layers.some((l,i)=>l!==p.layers[i] &&
+        (l.postProcess!==p.layers[i]?.postProcess || l.effects!==p.layers[i]?.effects));
+      if(preview || s.isPlaying!==p.isPlaying||pixelsChanged||s.currentFrame!==p.currentFrame||s.activeSceneId!==p.activeSceneId||
         s.infiniteCanvas!==p.infiniteCanvas||s.postProcess!==p.postProcess||s.cameraViewMode!==p.cameraViewMode||
         s.canvasWidth!==p.canvasWidth||s.canvasHeight!==p.canvasHeight){
           if (s.activeSceneId!==p.activeSceneId) setLoadingPreview(true);
-          retry=false;
-          loading?.release();
-          loading=undefined;
-          schedule();
+          retry=false; loading?.release(); loading=undefined;
+          if(preview || (!s.isPlaying && (effects || (s.postProcess!==p.postProcess && !pixelsChanged)))){
+            // Let one costly pass finish during a drag. Closing or changing
+            // the filter always cancels its unfinished pass immediately.
+            const drag=preview ? (s.hsvPreview && p.hsvPreview) || (s.levelsPreview && p.levelsPreview) ||
+              (s.blurPreview && p.blurPreview) : true;
+            if(live && cancelJob && drag && s.activeSceneId===p.activeSceneId && s.currentFrame===p.currentFrame &&
+              (!preview || (!targetChanged && !pixelsChanged))) pendingLive=true;
+            else refreshLive();
+          } else schedule();
         }
     });
     raf=requestAnimationFrame(()=>{raf=0;begin()});
     return ()=>{
-      if(idle!==undefined)window.cancelIdleCallback(idle);
-      cancelAnimationFrame(raf);clearTimeout(timer);unsub();stopComparison();
+      interrupt();filters?.release();unsub();stopComparison();
       buffer.width=buffer.height=0;loading?.release();loading=undefined;
     };
   },[w,h]);
@@ -255,19 +269,6 @@ export default function NavigatorPanel(){
     const p=viewMatrix().transformPoint({x:box.x+(e.clientX-r.left)*box.w/r.width,y:box.y+(e.clientY-r.top)*box.h/r.height});
     const s=store.getState();
     s.setPan(s.panX-p.x,s.panY-p.y);
-  }
-  function magnify(factor:number){
-    const s=store.getState();
-    s.setZoom(zoom*factor);
-    const actual=store.getState().zoom/zoom;
-    s.setPan(panX*actual,panY*actual);
-  }
-  function fit(){
-    const s=store.getState();
-    const a=rotation*Math.PI/180,c=Math.abs(Math.cos(a)),d=Math.abs(Math.sin(a));
-    s.setZoom(.94*Math.min(vw/(box.w*c+box.h*d),vh/(box.h*c+box.w*d)));
-    const p=viewMatrix().transformPoint({x:box.x+box.w/2,y:box.y+box.h/2});
-    s.setPan(panX-p.x,panY-p.y);
   }
   return <div className="panel-navigator" data-flipped={flipX}>
     <div className="navigator-area">
@@ -287,7 +288,7 @@ export default function NavigatorPanel(){
       <button title="Afastar" onClick={()=>magnify(.8)}><Minus size={14}/></button>
       <button title="Zoom de 100%" onClick={()=>magnify(1/zoom)}>{Number((zoom*100).toPrecision(4))}%</button>
       <button title="Aproximar" onClick={()=>magnify(1.25)}><Plus size={14}/></button>
-      <button title="Enquadrar cena" onClick={fit}><Scan size={15}/></button>
+      <button title="Enquadrar cena" onClick={()=>fit(box,vw,vh,viewMatrix)}><Scan size={15}/></button>
     </footer>
   </div>;
 }

@@ -31,13 +31,13 @@ export class TileRuns {
     return this.used < columns * height * limit;
   }
 
-  include(stroke:Stroke, cursor:{x:number;y:number}|null, matrix:DOMMatrix, canvas:HTMLCanvasElement) {
+  include(stroke:Stroke, cursor:{x:number;y:number}|null, matrix:DOMMatrix, canvas:HTMLCanvasElement, halo = 0) {
     const {a,b,c,d,e,f}=matrix;
     if (![a,b,c,d,e,f].every(Number.isFinite) || !((a*d-b*c)!==0)) return false;
     // Full matrix: rotation/flip used to refuse the clip and repaint the
     // whole 2000x2000 canvas every frame. Transform the segment triple and
     // clip to its screen AABB in tiles; pad scales with the larger axis.
-    const pad=(stroke.size*2+8)*Math.max(Math.hypot(a,b),Math.hypot(c,d))+14;
+    const pad=(stroke.size*2+8+halo)*Math.max(Math.hypot(a,b),Math.hypot(c,d))+14;
     const columns=Math.ceil(canvas.width/64), height=Math.ceil(canvas.height/64);
     const points=stroke.points;
     // Triples cover quadratic bends as well as the straight segment.

@@ -138,7 +138,18 @@ export function beginStackRegional(
     options.draftStroke,
     adjustments && !options.snapshot && !options.hasOnion && !options.globalPost &&
     !options.viewport && !options.useOffscreenStage && hasPostLayer(scene.layers) &&
-    (canClipPost(scene.layers) || !!dirtyRect), !!options.adjustmentClip, options.seeded, !!dirtyRect);
+    (canClipPost(scene.layers) || (!options.draftStroke && !!dirtyRect)), !!options.adjustmentClip, options.seeded, !!dirtyRect);
+  // Keep post visible during the stroke. The screen clip already covers
+  // the effect spread. Read an additional halo for filters near its edge.
+  if (options.draftStroke && (options.globalPost || (adjustments && !canClipPost(scene.layers)))) {
+    const global = options.globalPost ? scene.postProcess : undefined;
+    const rects = dirtyRect && !options.viewport && !options.snapshot && !options.hasOnion &&
+      regionalRects(dirtyRect, stackHalo(scene.layers, global), width, height);
+    return {
+      regional: rects ? { rects, suffixHalo:postHalo(global) } : undefined,
+      partialSurface: !!rects
+    };
+  }
   if (!regional && !options.draftStroke && adjustments && !scene.lightTable &&
       !scene.cameraViewMode && !studyView.study && scene.symmetryMode === 'none') {
     regional = beginAdjustmentRegional(draftRect, dirtyRect, scene.layers, width, height);

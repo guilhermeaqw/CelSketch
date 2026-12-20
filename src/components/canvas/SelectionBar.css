@@ -2,21 +2,16 @@
   position: absolute;
   z-index: 40;
   top: 10px;
-  /* Centre with both insets and auto margins. Offsetting by half the
-     stage width caps the shrink-to-fit width at the remaining half of the
-     stage, so the fixed-size buttons overflowed past the background and
-     the last ones (shrink, X) sat outside the pill. With both insets the
-     full stage width is available and the background covers every button. */
   inset-inline: 0;
   margin-inline: auto;
   display: flex;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
+  justify-content: center;
   align-items: center;
   gap: 2px;
-  /* Fully open, sized by its content and growing to both sides from the
-     centre: never a scrollable strip hiding actions. */
+  /* Explicit child widths keep max-content in sync with the painted controls. */
   width: max-content;
-  max-width: none;
+  max-width: 100%;
   padding: 4px;
   background: var(--bg-panel);
   color: var(--text-main);
@@ -31,7 +26,8 @@
 }
 
 .selection-bar > span {
-  flex: 0 0 1px;
+  flex: none;
+  width: 1px;
   height: 18px;
   margin-inline: 3px;
   background: currentColor;
@@ -41,7 +37,8 @@
 .selection-bar > button {
   display: grid;
   place-items: center;
-  flex: 0 0 32px;
+  flex: none;
+  width: 32px;
   height: 32px;
   padding: 0;
   border: 0;

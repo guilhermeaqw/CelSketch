@@ -13,7 +13,7 @@ import { bitmapAccessTick, trimComposedBases } from '../../utils/layerHistoryCac
 import type { Stroke, DrawingLayer } from '../../types/harmony';
 import { applyPostProcessToCanvas, hasActivePostProcess } from '../../utils/postProcessUtils';
 import { applyCameraTransformToCtx, getInterpolatedCamera } from '../../utils/cameraUtils';
-import { canClipPost, stageFeatures } from './stageFeatures';
+import { stageFeatures } from './stageFeatures';
 import { createLayerBitmapLookup } from './layerBitmapLookup';
 import { capturePlaybackFrame, playbackStageHit } from './playbackStage';
 // Paint the artwork only. The caller owns paper, overlays and presentation.
@@ -62,7 +62,6 @@ export function paintStageScene(
   const globalPost = !scene.comparingPost && hasActivePostProcess(scene.postProcess);
   const useLivePostProcess =
     globalPost &&
-    !draftStroke &&
     !transformState.activeTransformHandle;
   const { hit: playbackHitCanvas, capture: canUsePlaybackCache } = playbackStageHit({
     playback: surfaces.playback,
@@ -109,7 +108,7 @@ export function paintStageScene(
         ppCtx.setTransform(1, 0, 0, 1, 0, 0);
         if (useLivePostProcess && !reduced) {
           ({ regional, postUpdate, restoreRing } = beginGlobalRegional(ppCanvas, inputs,
-            !snapshot && !hasOnion, !snapshot && !hasOnion && !viewport && !isThroughCamera, canvasWidth, canvasHeight));
+            !snapshot && !hasOnion && !draftStroke, !snapshot && !hasOnion && !draftStroke && !viewport && !isThroughCamera, canvasWidth, canvasHeight));
         }
         const clear = regional?.rects.work ?? { x: 0, y: 0, width: canvasWidth, height: canvasHeight };
         ppCtx.clearRect(clear.x, clear.y, clear.width, clear.height);
@@ -148,6 +147,7 @@ export function paintStageScene(
       width: canvasWidth, height: canvasHeight
     });
     regional = stack.regional;
+    if (draftStroke && globalPost && regional) postUpdate = { revision:{}, dirty:regional.rects.dirty };
     partialSurface = stack.partialSurface;
     const { inkRegion, region } = stack;
     if (adjustments) {
@@ -182,8 +182,7 @@ export function paintStageScene(
           layerBuffer
         }
       );
-      const deferPost = !!(draftStroke || transformState.activeTransformHandle) &&
-        !(draftStroke && adjustments && canClipPost(scene.layers));
+      const deferPost = !!transformState.activeTransformHandle;
       const paintRange = createBandPainter(
         { scene, surfaces, deferPost,
           postRegion: regional ? { dirty: regional.rects.dirty, halo: regional.rects.halo, suffixHalo: regional.suffixHalo } : undefined },
@@ -215,7 +214,7 @@ export function paintStageScene(
       // scratch must cover the full canvas or the surface misses
       // masked/clipped content outside dirtyRect on later reuse. The
       // per-pixel inkRegion stack is exempt (partialSurface, no reuse).
-      const retainedSurface = !draftStroke && !!dirtyRect && !regional && !inkRegion &&
+      const retainedSurface = (!draftStroke || globalPost || !region) && !!dirtyRect && !regional && !inkRegion &&
         (useOffscreenStage || adjustments);
       const segmentRegion = regional ? regional.rects.work
         : retainedSurface ? undefined
