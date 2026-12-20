@@ -1,0 +1,38 @@
+name: Linux AppImage
+on:
+  push:
+    branches: [release/linux-1.30.4]
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm run build
+      - run: npx --no-install electron-builder --linux AppImage --publish never
+      - name: Check packaged launcher
+        run: |
+          mv release-celsketch/*.AppImage CelSketch-1.30.4-x86_64.AppImage
+          chmod +x CelSketch*.AppImage
+          ./CelSketch*.AppImage --appimage-extract >/dev/null
+          sudo apt-get update -qq
+          sudo apt-get install -y xvfb xdotool libgtk-3-0 libnss3 libasound2
+          xvfb-run -a bash -ec '
+            ./squashfs-root/AppRun --no-sandbox --disable-gpu &
+            pid=$!
+            timeout 40 xdotool search --sync --onlyvisible --name "[Cc]el[Ss]ketch"
+            sleep 4
+            kill -0 "$pid"
+            kill "$pid"
+          '
+      - uses: actions/upload-artifact@v6
+        with:
+          name: linux
+          path: CelSketch-1.30.4-x86_64.AppImage
