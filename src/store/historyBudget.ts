@@ -10,7 +10,7 @@ export function releaseActiveHistory(tabs: SceneTab[], activeId: string): SceneT
     : tab);
 }
 
-// Per scene and direction. Undo/redo move entries, edits discard redo.
+// Edits discard redo. History steps share this budget in both directions.
 // The newest action is mandatory. HISTORY_BYTES caps additional retained data.
 export const HISTORY_LIMIT = 256;
 export const HISTORY_BYTES = 128 * 1024 * 1024;
@@ -149,9 +149,9 @@ function retained(older: HistorySnapshot, newer: HistorySnapshot) {
   return bytes;
 }
 
-export function pushHistory(stack: readonly HistorySnapshot[], snapshot: HistorySnapshot): HistorySnapshot[] {
+export function pushHistory(stack: readonly HistorySnapshot[], snapshot: HistorySnapshot, budget = HISTORY_BYTES): HistorySnapshot[] {
   let start = stack.length;
-  let remaining = HISTORY_BYTES;
+  let remaining = budget;
   let newer = snapshot;
   while (start > 0 && stack.length - start < HISTORY_LIMIT - 1) {
     const older = stack[start - 1];
@@ -189,8 +189,24 @@ export function tabHistoryBytes(tab: Pick<SceneTab, 'undoStack' | 'redoStack'>):
   return stackBytes(tab.undoStack) + stackBytes(tab.redoStack);
 }
 
+// The remaining source entries are still reachable in order. Give them
+// priority, then spend the balance on the return path. Both directions
+// keep the nearest step even if that step alone exceeds the estimate.
+export function moveHistory(
+  source: HistorySnapshot[], destination: HistorySnapshot[], current: HistorySnapshot
+) {
+  const restored = source[source.length - 1];
+  const remaining = source.slice(0, -1);
+  const nearest = remaining[remaining.length - 1];
+  const mandatory = retained(current, restored) + (nearest ? retained(nearest, restored) : 0);
+  const budget = Number.isSafeInteger(mandatory) ? Math.max(0, HISTORY_BYTES - mandatory) : 0;
+  const { kept, unspent } = fitStack(remaining, budget);
+  const opposite = pushHistory(destination, current, unspent);
+  return { kept, opposite };
+}
+
 // Drop oldest entries until the stack fits, always keeping the newest action.
-function trimStack(stack: HistorySnapshot[], budget: number): HistorySnapshot[] {
+function fitStack(stack: HistorySnapshot[], budget: number) {
   let start = stack.length - 1;
   let remaining = budget;
   let newer = stack[start];
@@ -202,7 +218,7 @@ function trimStack(stack: HistorySnapshot[], budget: number): HistorySnapshot[] 
     newer = older;
     start--;
   }
-  return start > 0 ? stack.slice(start) : stack;
+  return { kept: start > 0 ? stack.slice(start) : stack, unspent: remaining };
 }
 
 // Inactive tabs share HISTORY_INACTIVE_BYTES. Small histories keep everything
@@ -231,8 +247,8 @@ export function trimGlobalHistory(tabs: SceneTab[], activeId: string): SceneTab[
   return tabs.map(tab => {
     const share = shareById.get(tab.id);
     if (share === undefined || tabHistoryBytes(tab) <= share) return tab;
-    const undoStack = trimStack(tab.undoStack, share);
-    const redoStack = trimStack(tab.redoStack, Math.max(0, share - stackBytes(undoStack)));
+    const { kept: undoStack, unspent } = fitStack(tab.undoStack, share);
+    const { kept: redoStack } = fitStack(tab.redoStack, unspent);
     return { ...tab, undoStack, redoStack };
   });
 }

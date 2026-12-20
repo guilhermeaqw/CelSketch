@@ -1,5 +1,5 @@
 import { isLayerEffectivelyVisible } from '../../utils/layerResolver';
-import { pushHistory, releaseActiveHistory, trimGlobalHistory } from '../historyBudget';
+import { moveHistory, pushHistory, releaseActiveHistory, trimGlobalHistory } from '../historyBudget';
 import { readSymmetry } from '../../utils/symmetry';
 import { projectData } from '../projectData';
 import { migratePaper } from '../migratePaper';
@@ -29,9 +29,10 @@ function stepHistory(s: HarmonyState, undo: boolean): Partial<HarmonyState> {
   const nextH = prev.canvasHeight ?? s.canvasHeight;
   const dimsChanged = nextW !== s.canvasWidth || nextH !== s.canvasHeight;
   const nextTotal = prev.totalFrames ?? s.totalFrames;
+  const { kept, opposite } = moveHistory(stack, undo ? s.redoStack : s.undoStack, makeSnapshot(s));
   return {
-    undoStack: undo ? s.undoStack.slice(0, -1) : pushHistory(s.undoStack, makeSnapshot(s)),
-    redoStack: undo ? pushHistory(s.redoStack, makeSnapshot(s)) : s.redoStack.slice(0, -1),
+    undoStack: undo ? kept : opposite,
+    redoStack: undo ? opposite : kept,
     postProcess: prev.postProcess ?? s.postProcess,
     study: prev.study,
     layers: prev.layers,

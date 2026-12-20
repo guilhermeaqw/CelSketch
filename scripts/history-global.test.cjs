@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const vm = require('node:vm');
 const {
-  HISTORY_BYTES, HISTORY_GLOBAL_BYTES, pushHistory, tabHistoryBytes, trimGlobalHistory
+  HISTORY_BYTES, HISTORY_GLOBAL_BYTES, pushHistory, tabHistoryBytes, trimGlobalHistory, moveHistory
 } = require('../src/store/historyBudget.ts');
 
 const MiB = 1024 * 1024;
@@ -19,6 +19,35 @@ function stack(tag, entries) {
 function tab(id, undoStack, redoStack = []) {
   return { id, layers: [], undoStack, redoStack };
 }
+
+test('undo and redo share the active budget including both nearest deltas', () => {
+  const source = stack('older', 47), destination = stack('newer', 44);
+  const current = snapshot('current'), restored = source.at(-1);
+  const { kept, opposite } = moveHistory(source, destination, current);
+  assert.equal(kept.at(-1), source.at(-2));
+  assert.equal(opposite.at(-1), current);
+  assert.ok(opposite.length > 1 && opposite.length < destination.length);
+  assert.ok(tabHistoryBytes(tab('active', [...kept, restored], [...opposite, restored])) <= HISTORY_BYTES);
+  const back = moveHistory(opposite, kept, restored);
+  assert.equal(back.opposite.at(-1), restored);
+  assert.equal(back.kept.at(-1), destination.at(-1));
+  assert.equal(source.length, 47);
+  assert.equal(destination.length, 44);
+});
+
+test('small edits retain the full chain when undoing and redoing', () => {
+  const stack = Array.from({length:256}, (_,i) => ({layers:[],activeLayerId:String(i)}));
+  let current = {layers:[],activeLayerId:'256'}, past = stack, future = [];
+  for (let i=0;i<256;i++) {
+    const step = moveHistory(past, future, current);
+    current = past.at(-1);
+    past = step.kept;
+    future = step.opposite;
+  }
+  assert.equal(current.activeLayerId, '0');
+  assert.equal(future.length, 256);
+  assert.equal(moveHistory(future,past,current).opposite.at(-1),current);
+});
 const inactiveBytes = (tabs, activeId) =>
   tabs.filter(t => t.id !== activeId).reduce((sum, t) => sum + tabHistoryBytes(t), 0);
 
