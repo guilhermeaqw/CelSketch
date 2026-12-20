@@ -47,7 +47,7 @@ test('batched undo replays if the second removed mark overlaps or lacks bounds',
   const base = [pen(400)];
   for (const last of [pen(400), { tool: 'image' }]) {
     draw([...base, pen(30), last]);
-    assert.deepEqual(draw(base), [[0, 0, 600, 512], ...base]);
+    assert.deepEqual(draw(base), last.tool === 'image' ? [[0, 0, 600, 512], ...base] : [[0,0,128,128],[384,0,128,128], ...base]);
   }
 });
 
@@ -58,7 +58,7 @@ test('undo without checkpoint clears only the removed tile', t => {
   assert.deepEqual(draw(base), [[0, 0, 128, 128]]);
 });
 
-test('overlap, unknown bounds, branch, image change and viewport force replay', t => {
+test('overlap replays locally while unknown bounds, branch, image change and viewport force full replay', t => {
   const base = [pen(30)];
   for (const [last, next, tick, key] of [
     [pen(70), base], [{tool:'image'}, base], [pen(300), [pen(30)]],
@@ -66,7 +66,7 @@ test('overlap, unknown bounds, branch, image change and viewport force replay', 
   ]) {
     const draw = fixture(t, key);
     draw([...base, last]);
-    assert.deepEqual(draw(next, tick), [[0, 0, 600, 512], ...next]);
+    assert.deepEqual(draw(next, tick), [last.points?.[0].x === 70 ? [0,0,128,128] : [0,0,600,512], ...next]);
   }
 });
 

@@ -22,13 +22,13 @@ function exercise(cachedLayer, paint) {
     const original = bytes(ctx);
     const reference = document.createElement('canvas');
     reference.width = 3840;
-    reference.height = 128;
+    reference.height = 2160;
     const oracle = reference.getContext('2d');
     for (const s of base) paint(oracle,s);
     calls.length = 0;
     draw(base);
-    if (calls.length!==2 || calls[0]!==base.at(-2) || calls[1]!==base.at(-1))
-      throw Error('Expected only crossing pen and eraser, got '+calls.length);
+    if (calls.length!==(count ? 6 : 3) || calls.some((s,i)=>s!==base[base.length-calls.length+i]))
+      throw Error('Expected ordered replay of connected marks, got '+calls.length);
     const expected = bytes(oracle);
     const diff = bytes(ctx).findIndex((v,i)=>v!==expected[i]);
     if (diff!==-1) throw Error('Undo differs from full replay at '+diff);

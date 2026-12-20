@@ -11,10 +11,9 @@ function bounds(s: Stroke) {
 
 // Sweep the removed rectangles by row, merging adjacent runs horizontally
 // and identical consecutive runs vertically. Never allocate a document grid.
-function regions(removed: Stroke[], width: number, height: number) {
+function regions(removed: ReturnType<typeof bounds>[], width: number, height: number) {
   const rows = new Map<number, [number, number][]>();
-  for (const stroke of removed) {
-    const b = bounds(stroke);
+  for (const b of removed) {
     if (!b) return;
     const left = Math.max(0, Math.floor(b.x / tile) * tile);
     const top = Math.max(0, Math.floor(b.y / tile) * tile);
@@ -57,30 +56,33 @@ function regions(removed: Stroke[], width: number, height: number) {
 export function restoreUndoTiles(ctx: CanvasRenderingContext2D, width: number, height: number,
   before: Stroke[], after: Stroke[], start: number, checkpoint: HTMLCanvasElement | undefined,
   paint: (ctx: CanvasRenderingContext2D, stroke: Stroke) => void) {
-  const rects = regions(before.slice(after.length), width, height);
-  if (!rects?.length) return false;
-  const replay: Stroke[] = [];
-  for (let i = start; i < after.length; i++) {
-    const b = bounds(after[i]);
-    if (!b) return false;
-    if (rects.some(r => b.x < r.x+r.w && b.y < r.y+r.h && b.x+b.width > r.x && b.y+b.height > r.y))
-      replay.push(after[i]);
+  // Clipping a ribbon can change antialiasing. Expand to whole intersecting
+  // strokes instead, including marks that touch a newly added tile.
+  const damage = before.slice(after.length).map(bounds);
+  const retained = after.slice(start).map(bounds);
+  if (retained.some(b => !b)) return false;
+  const replay = new Set<number>();
+  let rects: Rect[] | undefined;
+  for (;;) {
+    rects = regions(damage, width, height);
+    if (!rects?.length) return false;
+    const count = replay.size;
+    for (let i = 0; i < retained.length; i++) {
+      if (replay.has(i)) continue;
+      const b = retained[i]!;
+      if (rects.some(r => b.x < r.x+r.w && b.y < r.y+r.h && b.x+b.width > r.x && b.y+b.height > r.y)) {
+        replay.add(i);
+        damage.push(b);
+      }
+    }
+    if (count === replay.size) break;
   }
-  if (replay.length && typeof ctx.clip !== 'function') return false;
   for (const {x,y,w,h} of rects) {
     ctx.clearRect(x,y,w,h);
     if (checkpoint) ctx.drawImage(checkpoint,x,y,w,h,x,y,w,h);
   }
-  if (replay.length) {
-    const path = new Path2D();
-    for (const {x,y,w,h} of rects) path.rect(x,y,w,h);
-    ctx.save();
-    try {
-      ctx.clip(path);
-      for (const stroke of replay) paint(ctx,stroke);
-    } finally {
-      ctx.restore();
-    }
+  for (let i = 0; i < retained.length; i++) {
+    if (replay.has(i)) paint(ctx,after[start+i]);
   }
   return true;
 }
