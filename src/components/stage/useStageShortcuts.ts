@@ -8,7 +8,8 @@ import { useHarmonyStore } from '../../store/useHarmonyStore';
 import { hasAnyBlockingModal } from '../../store/storeHelpers';
 import { type Point, type Stroke } from '../../types/harmony';
 import { renderStroke, getEffectiveFrameStrokes, getInterpolatedLayerTransform } from '../../utils/canvasRenderer';
-import { getSelectionBounds, traceSelectionPath } from '../../utils/selectionUtils';
+import { paintClipboardSelection } from './paintClipboardSelection';
+import { getSelectionBounds } from '../../utils/selectionUtils';
 type Inputs = {
   gesture: Parameters<typeof useStageHeldKeys>[0]['gesture'];
   feedback: Parameters<typeof useStageHeldKeys>[0]['feedback'];
@@ -162,7 +163,7 @@ export function useStageShortcuts({ transformState, selection, scene, gesture, f
         const activeLayer = layers.find((l) => l.id === activeLayerId);
         if (!activeLayer) return;
         const strokes = getEffectiveFrameStrokes(activeLayer, currentFrame);
-        if (strokes.length === 0) return;
+        if (!activeLayer.background && strokes.length === 0) return;
 
         const bounds = getSelectionBounds(selectionPolys, lassoInverted, canvasWidth, canvasHeight);
         if (!bounds) return;
@@ -180,14 +181,15 @@ export function useStageShortcuts({ transformState, selection, scene, gesture, f
         cropCanvas.height = bh;
         const cctx = cropCanvas.getContext('2d');
         if (!cctx) return;
-        traceSelectionPath(cctx, selectionPolys, lassoInverted, canvasWidth, canvasHeight, bx, by);
-        cctx.clip('evenodd');
-        const transform = getInterpolatedLayerTransform(activeLayer, currentFrame);
-        cctx.translate(canvasWidth / 2 + transform.x - bx, canvasHeight / 2 + transform.y - by);
-        cctx.rotate((transform.rotation * Math.PI) / 180);
-        cctx.scale(transform.scale, transform.scale);
-        cctx.translate(-canvasWidth / 2, -canvasHeight / 2);
-        for (const stroke of strokes) renderStroke(cctx, stroke);
+        paintClipboardSelection(cctx,selectionPolys,lassoInverted,canvasWidth,canvasHeight,bx,by,
+          !!activeLayer.background,()=>{
+            const transform = getInterpolatedLayerTransform(activeLayer, currentFrame);
+            cctx.translate(canvasWidth / 2 + transform.x - bx, canvasHeight / 2 + transform.y - by);
+            cctx.rotate((transform.rotation * Math.PI) / 180);
+            cctx.scale(transform.scale, transform.scale);
+            cctx.translate(-canvasWidth / 2, -canvasHeight / 2);
+            for (const stroke of strokes) renderStroke(cctx, stroke);
+          });
         const png = cropCanvas.toDataURL('image/png');
         if (!png.startsWith('data:image/png')) return;
 

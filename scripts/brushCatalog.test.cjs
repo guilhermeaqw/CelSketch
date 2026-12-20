@@ -15,11 +15,11 @@ const {
 } = require('../src/utils/brushCatalog.ts');
 hook.deregister();
 
-test('Padrão tem só G-Pen Lineart e Aerógrafo Suave', () => {
-  assert.deepEqual(DEFAULT_BRUSHES.map(b => b.id), ['sai_pen', 'air_soft']);
+test('Padrão inclui G-Pen Lineart, Fio de Nanquim e Aerógrafo Suave', () => {
+  assert.deepEqual(DEFAULT_BRUSHES.map(b => b.id), ['sai_pen', 'fio_ink', 'air_soft']);
   assert.ok(!PAINT_BRUSHES.some(b => b.id === 'sai_airbrush'));
   assert.equal(brushLabel('sai_airbrush'), 'Aerógrafo Suave');
-  assert.deepEqual(DEFAULT_BRUSHES.map(b => b.label), ['G-Pen Lineart', 'Aerógrafo Suave']);
+  assert.deepEqual(DEFAULT_BRUSHES.map(b => b.label), ['G-Pen Lineart', 'Fio de Nanquim', 'Aerógrafo Suave']);
 });
 
 test('Antigos guarda todo o restante, sem repetir nem perder pincel', () => {

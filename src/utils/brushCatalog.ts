@@ -2,9 +2,10 @@ import type { BrushPresetId } from '../types/harmony';
 export type BrushEntry = { id: BrushPresetId; label: string; previewSize: number; minRatio: number; opacity: number };
 export type BrushCategory = 'padrao' | 'antigos' | 'borrar';
 
-// Pasta Padrão (tecla B): só os dois pincéis do dia a dia.
+// Pasta Padrão (tecla B): pincéis do dia a dia.
 export const DEFAULT_BRUSHES: BrushEntry[] = [
   { id: 'sai_pen', label: 'G-Pen Lineart', previewSize: 10, minRatio: 0.04, opacity: 1 },
+  { id: 'fio_ink', label: 'Fio de Nanquim', previewSize: 16, minRatio: .025, opacity: 1 },
   { id: 'air_soft', label: 'Aerógrafo Suave', previewSize: 22, minRatio: 0.25, opacity: 0.75 }
 ];
 

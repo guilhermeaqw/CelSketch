@@ -45,6 +45,7 @@ export type BrushPresetId =
   | 'sai_brush'
   | 'sai_water'
   | 'sai_marker'
+  | 'fio_ink'
   | 'node_kuro'
   | 'node_mina'
   | 'node_trama'

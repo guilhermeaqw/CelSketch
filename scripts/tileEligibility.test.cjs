@@ -27,8 +27,8 @@ test('dependent layers and active effects fall back', () => {
   ]) assert.equal(supportsLayer({ ...layer, effects }), false);
 });
 
-test('both pens and bare eraser cover fractional tile edges and negative coordinates', () => {
-  for (const stroke of [pen, { ...pen, preset: 'node_kuro' }, { ...pen, tool: 'eraser', preset: undefined }]) {
+test('line pens and bare eraser cover fractional tile edges and negative coordinates', () => {
+  for (const stroke of [pen, { ...pen, preset: 'fio_ink' }, { ...pen, preset: 'node_kuro' }, { ...pen, tool: 'eraser', preset: undefined }]) {
     assert.deepEqual(strokeBounds(stroke), { x: 242, y: -8, width: 19, height: 21 });
   }
   assert.deepEqual(strokeBounds({ ...pen, size: 0.1, points: [{ x: 0, y: 0 }] }),

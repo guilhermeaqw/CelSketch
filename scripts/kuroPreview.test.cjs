@@ -186,3 +186,12 @@ test('same-frame preview repeat returns the identical stable prefix', () => {
   assert.ok(next.stable > clip.stable);
   assert.deepEqual(next.points, subdivideCurve(smoothPoints(points, 35)));
 });
+
+test('Fio de Nanquim folds its width graph into a curve without procedural ink', () => {
+  const { graph, positions } = dryGraph('fio_ink');
+  assert.equal(positions.length, graph.nodes.length + 4);
+  assert.equal(graph.outputs[1], 2);
+  const linear = [1/3, 2/3];
+  assert.equal(compileProgram(graph, graph.outputs[0], [linear,linear,linear]), undefined);
+  assert.equal(graph.nodes[graph.outputs[0]-3].name, 'Largura da pena');
+});

@@ -1,9 +1,16 @@
 # CelSketch
 
+## Fazendo agora
+
+- [x] Integrar Fio de Nanquim à categoria Padrão e ao desenho por tiles.
+- [x] Copiar e recortar o branco da camada Background dentro da seleção.
+- [x] Comparar a fila gráfica com e sem Navegador em traços de 20 s. Ver [medições](diagnostico-navegador.md).
+- [ ] Investigar o pico após soltar a caneta com o Navegador ativo e repetir em documentos grandes.
+
 ## Pendentes
 
 ### Prioridade · Desempenho
-- [ ] Isolar leituras de pixels no pico de 940 ms e comparar a fila gráfica com e sem Navegador.
+- [ ] Reproduzir o pico de 940 ms e correlacionar leituras de pixels, composição e tarefas longas.
 - [ ] Ampliar QA entre ferramentas e fluxos completos, incluindo seleção de camadas, sessões longas, falhas e uso de memória.
 - [ ] Validar sessões longas com mesa física, borracha e pincéis por nós.
 - [ ] Verificar salvamento e REC em disco físico lento.
@@ -28,7 +35,6 @@
 - [ ] Modelar primitivas e posicionar câmera num espaço de referência 3D.
 - [ ] Construir formas por interseção com destaque, união por arraste, subtração, preenchimento, seleção e novas camadas. Preservar originais e ajustar tolerância.
 - [ ] Simplificar pós-produção, incluir mais presets e ponto focal opcional móvel.
-- [ ] Compactar projetos recentes com cartões retos, pasta discreta e FPS só ao passar sobre animação.
 
 ### Fundamentos de UI/UX · [revisão geral](revisao-uiux.md)
 - [ ] Confirmar salvamento de referências, indicar falha e permitir repetir.
@@ -95,6 +101,8 @@
 ---
 
 ## Concluídas
+
+- [x] Mostrar subpastas, contagens e cartões retos, com FPS ao passar o mouse.
 
 - [x] Liberar imagens e filtros sem uso ao fechar abas e testar a retenção entre projetos.
 

@@ -68,6 +68,7 @@ export const createToolSlice = (set: HarmonySet, get: HarmonyGet) => ({
       sai_brush: { size: 30, minSize: 15, opacity: 0.85 },
       sai_water: { size: 36, minSize: 20, opacity: 0.48 },
       sai_marker: { size: 28, minSize: 65, opacity: 0.58 },
+      fio_ink: { size: 16, minSize: 2.5, opacity: 1 },
       node_kuro: { size: 18, minSize: 1.5, opacity: 1 },
       node_mina: { size: 10, minSize: 13, opacity: .84 },
       node_trama: { size: 44, minSize: 16, opacity: 1 },

@@ -85,7 +85,7 @@ export class StageTiles {
     // screen recompose to the segment instead of the whole canvas.
     // Modulated stamps can offset dabs beyond the pad, so they stay out.
     const ribbonPreset = !stroke.preset || stroke.preset === 'sai_pen' ||
-      stroke.preset === 'sai_inkpen' || stroke.preset === 'node_sumi' || stroke.preset === 'node_kuro';
+      stroke.preset === 'sai_inkpen' || stroke.preset === 'node_sumi' || stroke.preset === 'fio_ink' || stroke.preset === 'node_kuro';
     const fallback = !dabs && !segment && !ribbonPreset &&
       (stroke.tool === 'brush' || stroke.tool === 'pencil' || stroke.tool === 'eraser') &&
       !stroke.mirroredStampWidth && !stroke.extraPolys?.length &&

@@ -110,6 +110,7 @@ function createMeasurement({ app, wc, js, pause, x, y, report, save }) {
     }, 150);
     try {
       await playInput(n, stroke, start);
+      if(process.argv.includes('--read-probe'))await pause(1200);
       end = performance.now();
       endMs = Date.now();
       if (sampleError) throw sampleError;

@@ -48,7 +48,7 @@ app.whenReady().then(async()=>{
   if (selectLayers) {
     const { runLayerSelection } = require('./interaction/select-layers.cjs');
     await win.loadFile(path.join(target, "dist/index.html"), {query:{mode:"reference"}});
-    win.showInactive();
+    if(!process.argv.includes('--hidden'))win.showInactive();
     await runLayerSelection({
       ipcMain, fixture, profile, stack, js, pause,
       load: () => win.loadFile(path.join(target, 'dist/index.html')),
@@ -106,14 +106,13 @@ app.whenReady().then(async()=>{
       requestAnimationFrame(()=>requestAnimationFrame(()=>releases.push(performance.now()-end)));
     },true);
     window.frames=[];window.events=[];window.counts={};
+    const measureRead=${require('./interaction/measureRead.cjs')};
     for(const k of ['getImageData','putImageData','drawImage','clearRect','stroke','fill']){
       const proto=CanvasRenderingContext2D.prototype,fn=proto[k];
       proto[k]=function(...a){
         counts[k]=(counts[k]||0)+1;
-        if (${process.argv.includes('--stress')} && k==='getImageData' && counts[k]<=3) {
-          window.pixelReads.push({at:Date.now(), width:a[2],height:a[3],
-            tool:document.querySelector('.tool-btn.active')?.title,
-            stack:new Error().stack?.split('\\n').slice(1,6).map(s=>s.replace(/file:.*[/\\\\]/,'').trim())});
+        if (${process.argv.includes('--stress')} && k==='getImageData') {
+          return measureRead(this,fn,a,counts[k]);
         }
         return fn.apply(this,a);
       };
@@ -153,7 +152,12 @@ app.whenReady().then(async()=>{
   }
   if (process.argv.includes('--navigator')) {
     await require('./interaction/navigator.cjs')({js, wait, click, pause});
-    if (!process.argv.includes('--session')) { finish(); return; }
+    if (!process.argv.includes('--session') && !process.argv.includes('--read-probe')) { finish(); return; }
+  }
+  if (process.argv.includes('--read-probe')) {
+    if(!process.argv.includes('--stress') || !process.argv.includes('--pen'))throw Error('Use --stress --pen');
+    await require('./interaction/readProbe.cjs')({run,wc,pause,js});
+    finish();return;
   }
   if (process.argv.includes('--monitor')) {
     await require('./interaction/monitor.cjs')({js, wait, stack, pause});

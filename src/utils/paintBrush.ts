@@ -10,16 +10,15 @@ import { paintCommittedDabs } from './paintCommittedDabs';
 import { strokeCurve } from './strokeCurve';
 import { liveBrushPreview } from './kuroPreview';
 import { paintOpacityPen } from './opacityPen';
-
 // Shared nib radius for ribbon presets: full and append-only painters must
 // build identical capsules.
 export function makeRibbonRadius(stroke:Stroke,curvePts:{x:number;y:number;pressure?:number;elapsedMs?:number}[]) {
   const minRatio = stroke.minSizeRatio ?? 0.05;
   const preset = stroke.preset || 'sai_pen';
+  const curveExp = preset === 'sai_inkpen' ? 1.68 : preset === 'sai_pen' ? 1.35 : preset === 'fio_ink' ? 1.55 : 1.25;
   return (pressure: number, _idx: number, _total: number, point=curvePts[_idx]) => {
     if (minRatio >= 0.99) return Math.max(0.4, stroke.size / 2);
     const p = Math.max(0.02, Math.min(1, sizePressure(stroke,pressure,point)));
-    const curveExp = preset === 'sai_inkpen' ? 1.68 : preset === 'sai_pen' ? 1.35 : 1.25;
     const width = stroke.size * (minRatio + (1 - minRatio) * Math.pow(p, curveExp));
     return Math.max(0.35, width / 2);
   };
@@ -78,7 +77,7 @@ if(!pts.length)return;
 
     const calcRadius = makeRibbonRadius(stroke, curvePts);
 
-    if (stroke.pressureMapping && ['sai_pen','sai_inkpen','node_sumi','node_kuro'].includes(preset)) {
+    if (stroke.pressureMapping && ['sai_pen','sai_inkpen','node_sumi','fio_ink','node_kuro'].includes(preset)) {
       ribbonInk(ctx,curvePts,stroke.size,tipColor,stroke.pressureMapping,liveInk);
       const radius = preview?.cacheRadius?.(calcRadius) ?? calcRadius;
       renderVariableWidthRibbon(ctx,curvePts,radius, undefined, stroke.smoothEdges, liveInk);

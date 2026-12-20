@@ -123,12 +123,12 @@ app.whenReady().then(async () => {
   });
   const result = await win.webContents.executeJavaScript(bundle.outputFiles[0].text + '\nwindow.exercise()');
   console.log(result);
-  assert.equal(result.count, 2, JSON.stringify(result));
+  assert.equal(result.count, 3, JSON.stringify(result));
   assert.ok(result.initialCalls > 0, JSON.stringify(result));
   assert.deepEqual(result.tabs, [true, true, false], JSON.stringify(result));
   assert.equal(result.oldCount, 11, JSON.stringify(result));
   assert.equal(result.blurShown, true, JSON.stringify(result));
-  assert.equal(result.defaultCount, 2, JSON.stringify(result));
+  assert.equal(result.defaultCount, 3, JSON.stringify(result));
   assert.equal(result.switchCalls, 0, JSON.stringify(result));
   assert.equal(result.switchPaints, 0, JSON.stringify(result));
   assert.equal(result.unrelatedPaints, 0, JSON.stringify(result));

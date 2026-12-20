@@ -2,8 +2,8 @@ import type { BrushNode, Graph } from '../store/pressureCurves';
 import { linear } from './responseCurve';
 
 export const dryIds=['node_kuro','node_mina','node_trama'] as const;
-export function dryPreset(id:string){return dryIds.find(p=>id===p)}
-export function dryGraph(preset:typeof dryIds[number]){
+export function dryPreset(id:string){if(id==='fio_ink')return id;return dryIds.find(p=>id===p)}
+export function dryGraph(preset:typeof dryIds[number] | 'fio_ink'){
   const ink=preset==='node_kuro', pencil=preset==='node_mina';
   const nodes:BrushNode[]=[];
   const positions=[{x:0,y:520},{x:307,y:0},{x:307,y:1020},{x:2120,y:490}];
@@ -16,6 +16,14 @@ export function dryGraph(preset:typeof dryIds[number]){
   }
   function math(x:number,y:number,label:string,a:number,b:number,op:BrushNode['op']='multiply'){
     return put(x,y,label,{kind:'math',op,inputs:[a,b]});
+  }
+  if (preset==='fio_ink') {
+    // Direct pressure response keeps slow corners stable at a fixed load.
+    const fine=put(635,235,'Fio fino',{kind:'curve',curve:[.13,.31]});
+    const flex=put(635,600,'Flexão da pena',{kind:'curve',curve:[.27,.96]});
+    const weight=mix(1130,420,'Peso do contorno',fine,flex,58);
+    const graph:Graph={nodes,outputs:[mix(1580,300,'Largura da pena',weight,1,20),2]};
+    return {positions,graph};
   }
   const taper=put(307,245,ink?'Ponta fina':pencil?'Toque leve':'Comprimento',
     {kind:'curve',curve:ink?[.07,.6]:pencil?[.56,.91]:[.8,1]});

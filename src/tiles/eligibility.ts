@@ -19,7 +19,7 @@ export function supportsLayer(layer: DrawingLayer): boolean {
 }
 
 export function strokeBounds(stroke: Stroke): { x: number; y: number; width: number; height: number } | null {
-  const pen = stroke.tool === 'brush' && (stroke.preset === 'sai_pen' || stroke.preset === 'node_kuro');
+  const pen = stroke.tool === 'brush' && (stroke.preset === 'sai_pen' || stroke.preset === 'fio_ink' || stroke.preset === 'node_kuro');
   const eraser = stroke.tool === 'eraser' && stroke.preset === undefined;
   if (!pen && !eraser) return null;
 
@@ -64,7 +64,7 @@ export function strokeBounds(stroke: Stroke): { x: number; y: number; width: num
 
 // Round erasers have the same footprint for live restoration. Do not widen
 // the set of presets accepted by the offline tile compositor.
-const ribbonPresets = new Set(['sai_pen', 'sai_inkpen', 'node_sumi', 'node_kuro']);
+const ribbonPresets = new Set(['sai_pen', 'sai_inkpen', 'node_sumi', 'fio_ink', 'node_kuro']);
 export function liveBounds(stroke: Stroke) {
   // Every ribbon preset has the same capsule footprint for live restoration,
   // whichever tool carries it.
