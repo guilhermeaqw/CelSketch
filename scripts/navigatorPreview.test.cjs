@@ -64,7 +64,8 @@ function fixture(canvasWidth = 64, canvasHeight = 64) {
     steps.push(layers[0]);
   }
   class Matrix {
-    scale() { return this; }
+    a=1; b=0;
+    scale(n) { this.a*=n; return this; }
     translate() { return this; }
     rotate() { return this; }
     inverse() { return this; }
@@ -94,7 +95,7 @@ function fixture(canvasWidth = 64, canvasHeight = 64) {
   const renderStroke = (ctx,stroke)=>{ ink.push(stroke); ctx.canvas.value=stroke.value; };
   const deps = {
     '../../store/filterTargets':{filterTargetIds:(_,id)=>new Set([id])},
-    '../../utils/canvasRenderer':{renderStroke,getInterpolatedLayerTransform:()=>({}),getEffectiveFrameStrokes:(l,f)=>l.frames[f]},
+    '../../utils/canvasRenderer':{renderStroke,getInterpolatedLayerTransform:()=>({x:0,y:0,scale:1,rotation:0}),getEffectiveFrameStrokes:(l,f)=>l.frames[f]},
     '../../utils/layerResolver':{bandAssetsReady:()=>true},
     '../../utils/tonalCurve':{applyTonalCurve:c=>c},
     '../../utils/hsvUtils':{isNoopHsv:()=>false,applyHslToCanvas:apply},
@@ -273,6 +274,7 @@ test('filter changes coalesce, reuse raw ink and cancel an unfinished pass on cl
   f.update({blurPreview:{mode:'radial',radius:20}});
   f.frame(); f.frame();
   assert.equal(f.applied.at(-1).radius,20);
+  assert.deepEqual(f.presented,[0,17,12]);
   assert.equal(f.ink.length,2);
   f.update({blurPreview:null});
   f.frame(); f.frame();

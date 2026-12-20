@@ -3,6 +3,13 @@ const assert = require('node:assert/strict');
 const { commandsForScene } = require('../src/commands/editorCommands.ts');
 const { wheelActions, wheelCatalog, normalizeWheels } = require('../src/utils/toolWheels.ts');
 
+test('rodas preservam Esfumar Suave apenas em atalhos salvos', () => {
+  const items=['blur_soft','blur_drag','blur_smudge'];
+  const saved=normalizeWheels({wheels:[{id:'old',name:'Borrar',items}]});
+  assert.deepEqual(saved.wheels[0].items,items);
+  assert.deepEqual(wheelActions.filter(a=>items.includes(a.id)).map(a=>a.id),items.slice(1));
+});
+
 test('wheel dispatches each saved ID exactly once without loading the store', () => {
   const methods = {
     undo: 'undo', redo: 'redo', layer: 'addLayer', play: 'togglePlay',

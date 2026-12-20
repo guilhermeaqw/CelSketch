@@ -1,5 +1,6 @@
 import { followsDraft, strokeIdentity } from '../store/historyBudget';
 import type { Stroke } from '../types/harmony';
+import { isSmudge } from '../utils/brushCatalog';
 import { liveBounds } from './eligibility';
 import type { Rect } from './grid';
 
@@ -164,7 +165,7 @@ export function segmentDraft(
   const preset = stroke.preset;
   if (!last || last.viewKey || last.tick !== tick || last.width !== width || last.height !== height ||
       !preset ||
-      preset === 'blur_smudge' || preset.startsWith('smudge:') ||
+      isSmudge(preset) ||
       (preset === 'blur_soft' && stroke.tool !== 'eraser') ||
       stroke.mirroredStampWidth || stroke.extraPolys?.length ||
       stroke.pressureMapping?.shapeCode || stroke.pressureMapping?.stamp?.modulation)

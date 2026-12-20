@@ -5,7 +5,7 @@ export type BrushCategory = 'padrao' | 'antigos' | 'borrar';
 // Pasta Padrão (tecla B): só os dois pincéis do dia a dia.
 export const DEFAULT_BRUSHES: BrushEntry[] = [
   { id: 'sai_pen', label: 'G-Pen Lineart', previewSize: 10, minRatio: 0.04, opacity: 1 },
-  { id: 'sai_airbrush', label: 'Aerógrafo Suave', previewSize: 22, minRatio: 0.25, opacity: 0.75 }
+  { id: 'air_soft', label: 'Aerógrafo Suave', previewSize: 22, minRatio: 0.25, opacity: 0.75 }
 ];
 
 // Pasta Antigos: todo o restante dos pincéis de pintar, na ordem de antes.
@@ -28,18 +28,20 @@ export const PAINT_BRUSHES: BrushEntry[] = [...DEFAULT_BRUSHES, ...OLD_BRUSHES];
 
 // Pincéis de borrar: sem pasta própria, aparecem ao apertar Q.
 export const BLUR_BRUSHES: BrushEntry[] = [
-  { id: 'blur_soft', label: 'Esfumar Suave', previewSize: 24, minRatio: 0.3, opacity: 0.7 },
-  { id: 'blur_smudge', label: 'Borrar / Misturar', previewSize: 20, minRatio: 0.2, opacity: 0.8 }
+  { id: 'blur_drag', label: 'Arrasto', previewSize: 24, minRatio: 0.3, opacity: 0.7 },
+  { id: 'blur_smudge', label: 'Nuvem', previewSize: 20, minRatio: 0.2, opacity: 0.8 }
 ];
 
 export function brushLabel(preset: BrushPresetId) {
+  if (preset === 'blur_soft') return 'Esfumar Suave';
+  if (preset === 'sai_airbrush') return 'Aerógrafo Suave';
   const known = [...PAINT_BRUSHES, ...BLUR_BRUSHES].find(b => b.id === preset);
   return known?.label || ({sketch_graphite: 'Grafite', sai_brush: 'Pincel', sai_marker: 'Marcador'} as Partial<Record<BrushPresetId, string>>)[preset] || preset;
 }
 
 const customKey='studio.smudgePresets.v1';
 export function isSmudge(id?:string){
-  return id==='blur_smudge'||id?.startsWith('smudge:')===true;
+  return id==='blur_drag'||id==='blur_smudge'||id?.startsWith('smudge:')===true;
 }
 export function isBlurBrush(id:BrushPresetId){
   return id==='blur_soft'||isSmudge(id);

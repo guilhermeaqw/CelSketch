@@ -1,3 +1,4 @@
+import { usePostComparison } from './canvas/postComparison';
 import { PostProcessModal } from './PostProcessModal';
 import { useEffect, useMemo, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -16,6 +17,17 @@ function AdjustmentPreview({ id, draft }: { id: string; draft: LayerEffects }) {
   const width = useHarmonyStore(s => s.canvasWidth);
   const height = useHarmonyStore(s => s.canvasHeight);
   const [revision, refresh] = useState(0);
+  useLayoutEffect(() => {
+    if (original) return;
+    const target = layers.find(l => l.id === id);
+    if (!target) return;
+    const preview = (stack: typeof layers) =>
+      stack.map(l => l === target ? { ...l, effects: draft } : l);
+    usePostComparison.setState({preview});
+    return () => {
+      if (usePostComparison.getState().preview === preview) usePostComparison.setState({preview:undefined});
+    };
+  }, [original, id, draft, layers]);
 
   useEffect(() => {
     let disposed = false;
@@ -76,7 +88,7 @@ export function LayerAdjustments({ id, close }: { id: string; close: () => void 
   }, [editable]);
 
 
-  const table = tonalTable(128, knots);
+  const table = useMemo(()=>tonalTable(128, knots),[knots]);
   const points = Array.from(table, (y,x) => x + ',' + (255-y)).join(' ');
   const active = knots[selected];
   const legacy = knots.length === 1 && knots[0][0] === 128;

@@ -78,7 +78,9 @@ async function exercise() {
   result.paperPaints = paints;
   // Q mostra os pincéis de borrar; B volta para a pasta Padrão (só 2).
   flushSync(() => window.dispatchEvent(new CustomEvent('celsketch:brush-gallery', { detail: 'borrar' })));
-  result.blurShown = Boolean(host.querySelector('[title="Borrar / Misturar"]'));
+  if (tab('Padrão') || tab('Antigos')) throw Error('Painting categories visible while smudging');
+  result.blurShown = ['Arrasto','Nuvem'].every(label => host.querySelector('[title="'+label+'"]')) &&
+    !host.querySelector('[title="Esfumar Suave"]');
   flushSync(() => window.dispatchEvent(new CustomEvent('celsketch:brush-gallery', { detail: 'padrao' })));
   result.defaultCount = host.querySelectorAll('canvas').length;
   for (const canvas of host.querySelectorAll('canvas')) {

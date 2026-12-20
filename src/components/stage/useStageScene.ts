@@ -113,8 +113,9 @@ export function useStageScene() {
   } = useHarmonyStore.getState();
 
   const comparingPost = usePostComparison((s) => s.owner !== null);
-  const layers = useMemo(() => comparingPost ? originalLayers(values.layers) : values.layers,
-    [comparingPost, values.layers]);
+  const preview = usePostComparison(s=>s.preview);
+  const layers = useMemo(() => comparingPost ? originalLayers(values.layers) : preview?.(values.layers) ?? values.layers,
+    [comparingPost, preview, values.layers]);
 
   const orderedPaperId = useMemo(() => orderedPaper(layers)?.id, [layers]);
   const paperAlpha = useHarmonyStore(s => orderedPaperId ? 0 : paperOpacity(s));

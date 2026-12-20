@@ -13,7 +13,7 @@ async function checkSmudge({ wc, pause, js, draw }) {
   const original=await name();
   await draw(1);
   await key('Q');
-  if(await name()!=='Borrar / Misturar')throw Error('Q did not select smudge');
+  if(await name()!=='Arrasto')throw Error('Q did not select Arrasto');
   await click('.active-brush-sample');
   await click('[data-new-smudge]');
   await js("(()=>{const b=document.querySelector('input[placeholder^=Nome][aria-label$=borrar]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(b,'Teste 28');b.dispatchEvent(new Event('input',{bubbles:true}))})()");

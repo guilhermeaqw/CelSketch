@@ -1,4 +1,4 @@
-import { PAINT_BRUSHES, BLUR_BRUSHES } from './brushCatalog.ts';
+import { PAINT_BRUSHES, BLUR_BRUSHES, brushLabel } from './brushCatalog.ts';
 import {
   Paintbrush, Pencil, Eraser, PaintBucket, Pipette, Hand, ZoomIn, Lasso, Wand2, Waves,
   Minus, Square, Circle, Pentagon, Star, MoveUpRight, Type, Blend, ScanLine, Spline, SquareDashed, CircleDashed,
@@ -35,6 +35,8 @@ export const wheelActions: Action[] = [
   ...[...PAINT_BRUSHES,...BLUR_BRUSHES].map(({id,label}):Action=>({kind:"preset",id,label:"Pincel · "+label,icon:Paintbrush}))
 ];
 export const wheelCatalog = new Map<string, Action>(wheelActions.map(item => [item.id,item]));
+// Resolve saved slots without offering the retired brush in the picker.
+wheelCatalog.set('blur_soft', {kind:'preset',id:'blur_soft',label:'Pincel · '+brushLabel('blur_soft'),icon:Paintbrush});
 export interface Wheel { id: string; name: string; items: string[] }
 const defaults: Wheel[] = [
   {id:'drawing',name:'Desenho',items:['brush','eraser','eyedropper','paint','undo','lasso','hand','pencil']},

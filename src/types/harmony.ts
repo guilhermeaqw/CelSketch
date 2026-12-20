@@ -43,7 +43,7 @@ export type BrushPresetId =
   | 'sai_pen'
   | 'sketch_graphite'
   | 'sai_pencil'
-  | 'sai_airbrush'
+  | 'air_soft' | 'sai_airbrush'
   | 'sai_brush'
   | 'sai_water'
   | 'sai_marker'
@@ -55,7 +55,7 @@ export type BrushPresetId =
   | 'sai_binary'
   | 'sai_opacity_pen'
   | 'blur_soft'
-  | 'blur_smudge'
+  | 'blur_drag' | 'blur_smudge'
   | `smudge:${string}`;
 
 export interface SymmetrySettings {

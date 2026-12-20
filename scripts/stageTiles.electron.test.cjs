@@ -45,7 +45,7 @@ function compare({StageTiles,localStack,renderStroke}) {
   if (!localStack([{...adjustment,effects:{curveMid:160}}, {...adjustment,postProcess:{enabled:true}}], true) ||
       localStack([{...adjustment,postProcess:{enabled:true,motionBlur:8}}]) ||
       localStack([{...adjustment,effects:{blur:5}}], true)) throw Error('adjustment locality');
-  for(const preset of ['sai_pen','node_sumi','sai_inkpen','sai_binary','sai_airbrush','sai_pencil','node_mina','node_trama','sai_marker','sai_water','sai_brush','sketch_graphite','csp_line','csp_sketch','sai_opacity_pen','blur_smudge']) for(const scale of [.41,1,1.73]){
+  for(const preset of ['sai_pen','node_sumi','sai_inkpen','sai_binary','sai_airbrush','sai_pencil','node_mina','node_trama','sai_marker','sai_water','sai_brush','sketch_graphite','csp_line','csp_sketch','sai_opacity_pen','blur_smudge','blur_drag','blur_soft']) for(const scale of [.41,1,1.73]){
     const before = regions;
     // smoothEdges puts the ribbon presets on the segment clip (new segment
     // plus old tail) instead of the cumulative union; the dab presets are

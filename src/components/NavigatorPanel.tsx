@@ -56,7 +56,7 @@ export default function NavigatorPanel(){
     let skippedRefresh = false;
     let completedScene:string | undefined;
     const buffer=document.createElement('canvas');
-    let retry=false, live=false, pendingLive=false;
+    let retry=false, live=false, pendingLive=false, droppedLive=false;
     let cancelJob:(()=>void)|undefined, filters:NavigatorFilters|undefined;
     let loading:ReturnType<typeof exportImages>|undefined;
     function runPreview(step:()=>void, continuation=false){
@@ -88,12 +88,13 @@ export default function NavigatorPanel(){
       dirty=false; queuedSince=0;
       const currentScene=store.getState(), source=artworkLayers(currentScene.layers);
       const comparing=usePostComparison.getState().owner !== null;
-      const s={...currentScene, layers:comparing ? originalLayers(source) : source};
+      const preview=usePostComparison.getState().preview;
+      const s={...currentScene, layers:comparing ? originalLayers(source) : preview?.(source) ?? source};
       let missing=false;
       let partial:(()=>void)|undefined;
       const job=compose();
       cancelJob=()=>job.return();
-      const adjusting=!!(s.hsvPreview || s.levelsPreview || s.blurPreview);
+      const adjusting=!!(preview || s.hsvPreview || s.levelsPreview || s.blurPreview);
       if(!adjusting){filters?.release();filters=undefined}
       function* compose(){
         const area=yield* bounds(s);
@@ -145,7 +146,8 @@ export default function NavigatorPanel(){
           if(performance.now()-lastPreview>100){present();lastPreview=performance.now()}
         };
         yield* slices;
-        present();
+        if(pendingLive && !droppedLive) droppedLive=true;
+        else { present(); droppedLive=false; }
       }
       function advance() {
         raf=timer=0;
@@ -170,7 +172,7 @@ export default function NavigatorPanel(){
         }
         cancelJob=undefined;
         if(pendingLive){ refreshLive(); return; }
-        live=false;
+        live=droppedLive=false;
         skippedRefresh = false;
         completedScene=s.activeSceneId;
         setLoadingPreview(false);
@@ -196,6 +198,7 @@ export default function NavigatorPanel(){
       advance();
     }
     function drawing(){return (window as Window & {__celsketchDrawing?:boolean}).__celsketchDrawing}
+    // Never cancel the resume timer of a suspended stroke.
     function schedule(compare = false){
       dirty=true;
       if (raf || idle!==undefined || (timer && (!waitingForEdit || drawing()))) return;
@@ -227,7 +230,11 @@ export default function NavigatorPanel(){
       pendingLive=false; live=true;
       raf=requestAnimationFrame(()=>{raf=0;begin()});
     }
-    const stopComparison=usePostComparison.subscribe(() => schedule(true));
+    const stopComparison=usePostComparison.subscribe((s,p) => {
+      if (s?.preview===p?.preview) schedule(true);
+      else if(s.preview && p.preview && live && cancelJob) pendingLive=true;
+      else refreshLive();
+    });
     const unsub=store.subscribe((s,p)=>{
       const pixelsChanged=s.layers!==p.layers && pixelRevision(s.layers)!==pixelRevision(p.layers);
       const targetChanged=s.activeLayerId!==p.activeLayerId || s.selectedLayerIds!==p.selectedLayerIds ||
@@ -235,15 +242,13 @@ export default function NavigatorPanel(){
       const preview=s.hsvPreview!==p.hsvPreview || s.levelsPreview!==p.levelsPreview || s.blurPreview!==p.blurPreview ||
         (targetChanged && (s.hsvPreview || s.levelsPreview || s.blurPreview));
       const effects=pixelsChanged && s.layers.some((l,i)=>l!==p.layers[i] &&
-        (l.postProcess!==p.layers[i]?.postProcess || l.effects!==p.layers[i]?.effects));
+        (l.postProcess || p.layers[i]?.postProcess || l.effects!==p.layers[i]?.effects));
       if(preview || s.isPlaying!==p.isPlaying||pixelsChanged||s.currentFrame!==p.currentFrame||s.activeSceneId!==p.activeSceneId||
         s.infiniteCanvas!==p.infiniteCanvas||s.postProcess!==p.postProcess||s.cameraViewMode!==p.cameraViewMode||
         s.canvasWidth!==p.canvasWidth||s.canvasHeight!==p.canvasHeight){
           if (s.activeSceneId!==p.activeSceneId) setLoadingPreview(true);
           retry=false; loading?.release(); loading=undefined;
           if(preview || (!s.isPlaying && (effects || (s.postProcess!==p.postProcess && !pixelsChanged)))){
-            // Let one costly pass finish during a drag. Closing or changing
-            // the filter always cancels its unfinished pass immediately.
             const drag=preview ? (s.hsvPreview && p.hsvPreview) || (s.levelsPreview && p.levelsPreview) ||
               (s.blurPreview && p.blurPreview) : true;
             if(live && cancelJob && drag && s.activeSceneId===p.activeSceneId && s.currentFrame===p.currentFrame &&

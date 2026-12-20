@@ -60,7 +60,7 @@ if(!pts.length)return;
     if (
       (stroke.tool !== 'eraser' || stroke.dabErase) &&
       (preset === 'node_trama' || preset === 'node_mina' || preset === 'csp_line' ||
-        preset === 'sai_airbrush' ||
+        preset === 'air_soft' || preset === 'sai_airbrush' ||
         preset === 'sai_water' ||
         preset === 'sai_brush' ||
         preset === 'sai_marker' ||

@@ -117,7 +117,7 @@ function drag(ctx:CanvasRenderingContext2D, stroke:Stroke, dabs:Dab[], radius:nu
       mask.restore();
       selection=mask.getImageData(0,0,w,h).data;
     }
-    if (mixDabs(dabs,start,end,area,half,image.data,!!stroke.alphaLock,selection)) {
+    if (mixDabs(dabs,start,end,area,half,image.data,!!stroke.alphaLock,stroke.preset==='blur_drag',selection)) {
       work.putImageData(image,0,0);
       ctx.save();
       ctx.resetTransform();
@@ -142,7 +142,7 @@ function mixRGB(from:number, to:number, amount:number) {
 }
 
 function mixDabs(dabs:Dab[], start:number, end:number, area:ReturnType<typeof bounds>,
-  half:number, pixels:Uint8ClampedArray, locked:boolean, selection?:Uint8ClampedArray) {
+  half:number, pixels:Uint8ClampedArray, locked:boolean, gentle:boolean, selection?:Uint8ClampedArray) {
   const {x,y,w,h}=area;
   const paint=reservoir, touched=visits, stride=2*half+1;
   const pigment=new Int32Array(paint.buffer), rgba=new Int32Array(pixels.buffer);
@@ -183,7 +183,8 @@ function mixDabs(dabs:Dab[], start:number, end:number, area:ReturnType<typeof bo
         if (pigment[index]===rgba[pos]) continue;
         const q=((u-fx)*(u-fx)+dy2)*invR2;
         const alpha=pixels[j+3], load=paint[k+3];
-        const weight=dab.strength*(1-q)*(1-q)*(selection ? selection[j+3]/255 : 1);
+        const feather=gentle ? Math.max(0,1-q) : 1;
+        const weight=dab.strength*(1-q)*(1-q)*feather*(selection ? selection[j+3]/255 : 1);
         if (alpha===load && !locked) {
           const from=rgba[pos], to=pigment[index];
           pigment[index]=mixRGB(to,from,refreshByte);
@@ -218,6 +219,7 @@ function mixDabs(dabs:Dab[], start:number, end:number, area:ReturnType<typeof bo
 export function smudgeRegion(ctx:CanvasRenderingContext2D, points:Point[], stroke:Stroke, opacity:number, eco:number) {
   if (!points.length || opacity<=0 || stroke.size<=0) return;
   const soft=stroke.preset==='blur_soft';
+  const gentle=stroke.preset==='blur_drag';
   const m=ctx.getTransform();
   const scale=Math.sqrt(Math.abs(m.a*m.d-m.b*m.c));
   if (!scale) return;
@@ -227,17 +229,22 @@ export function smudgeRegion(ctx:CanvasRenderingContext2D, points:Point[], strok
   let radius=0;
   const samples=resampleByDistance(points,spacing);
   const dabs:Dab[]=[];
+  let travel=0;
   for (const pt of samples) {
     const p=pt.pressure??1;
     const size=min>=.99 ? 1 : min+(1-min)*sizePressure(stroke,p,pt);
     const r=Math.max(1,maxRadius*Math.max(0,Math.min(1,size)));
     const x=m.a*pt.x+m.c*pt.y+m.e, y=m.b*pt.x+m.d*pt.y+m.f;
     const last=dabs[dabs.length-1];
-    const step=soft ? .38*eco : Math.min(.72,(.46+Math.min(.16,r/400))*eco);
-    if (last && pt.t!==1 && Math.hypot(x-last.x,y-last.y)<Math.min(r,last.radius)*step) continue;
+    const step=gentle ? Math.min(.5,.25*eco) : soft ? .38*eco : Math.min(.72,(.46+Math.min(.16,r/400))*eco);
+    const distance=last ? Math.hypot(x-last.x,y-last.y) : 0;
+    if (last && pt.t!==1 && distance<Math.min(r,last.radius)*step) continue;
     radius=Math.max(radius,r);
     const pressure=inkPressure(stroke,p,min>=.99 ? 1 : .4+.6*p,pt);
-    const strength=Math.max(0,Math.min(1,opacity*pressure*(soft ? 1.2 : 1.08)));
+    // Ramp up over the first diameter, independent of input event frequency.
+    if (gentle) travel+=distance/r;
+    const gain=gentle ? .32*Math.min(1,travel/2) : soft ? 1.2 : 1.08;
+    const strength=Math.max(0,Math.min(1,opacity*pressure*gain));
     dabs.push({x,y,radius:r,strength});
   }
   if (!dabs.some(d=>d.strength>0)) return;

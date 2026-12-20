@@ -147,7 +147,7 @@ export const BrushGalleryTab: React.FC<BrushGalleryTabProps> = ({
 
   return (
     <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-      <div style={{ display: 'flex', gap: 4, padding: '8px 8px 4px 8px' }}>
+      {brushCategory !== 'borrar' && <div style={{ display: 'flex', gap: 4, padding: '8px 8px 4px 8px' }}>
         <button
           onClick={() => setBrushCategory('padrao')}
           className={`icon-btn ${brushCategory === 'padrao' ? 'active' : ''}`}
@@ -162,7 +162,7 @@ export const BrushGalleryTab: React.FC<BrushGalleryTabProps> = ({
         >
           Antigos
         </button>
-      </div>
+      </div>}
 
       {activeTool === 'eraser' && (
         <div style={{ padding: '4px 10px 0 10px', fontSize: 10.5, color: '#93c5fd', fontWeight: 600 }}>

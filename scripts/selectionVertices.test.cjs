@@ -37,6 +37,7 @@ test('dots only appear with a selection tool and no lasso in progress', () => {
   const outline = read('src/components/stage/SelectionOutline.tsx');
   assert.match(outline, /data-selection-vertex/);
   assert.match(outline, /setPointerCapture/);
-  // Modified clicks stay add/subtract (or colour-pick) gestures, not drags.
-  assert.match(outline, /event\.shiftKey \|\| event\.altKey/);
+  // Alt on an existing point deletes it. The edge keeps the subtract gesture.
+  assert.match(outline, /event\.shiftKey \|\| event\.metaKey \|\| event\.ctrlKey/);
+  assert.match(outline, /if \(event\.altKey\)[\s\S]*if \(!existing \|\| !onRemoveVertex\) return;/);
 });

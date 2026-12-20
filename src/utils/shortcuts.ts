@@ -60,7 +60,7 @@ export interface ShortcutDefinition {
 
 export const SHORTCUT_DEFINITIONS: ShortcutDefinition[] = [
   // Ferramentas
-  { id: 'tool_smudge', label: 'Borrar / Misturar', category: 'Ferramentas', defaultKey: 'q' },
+  { id: 'tool_smudge', label: 'Borrar (Arrasto / Nuvem)', category: 'Ferramentas', defaultKey: 'q' },
   { id: 'tool_brush', label: 'Pincel (Brush)', category: 'Ferramentas', defaultKey: 'b' },
   { id: 'tool_eraser', label: 'Borracha (Eraser)', category: 'Ferramentas', defaultKey: 'e' },
   { id: 'tool_pencil', label: 'Lápis (Pencil)', category: 'Ferramentas', defaultKey: 'p' },

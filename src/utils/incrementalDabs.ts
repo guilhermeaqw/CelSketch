@@ -1,3 +1,4 @@
+import { paintSoftAirbrush } from './softAirbrush';
 import { evaluate } from './brushProgram';
 import { sizePressure, inkPressure } from './pressureInk';
 import { type Stroke } from '../types/harmony';
@@ -25,6 +26,11 @@ export function renderIncrementalDabsWithState(
   const spacing = dabSpacingFor(preset, stroke.size, ecoMult);
   const alphaFactor = dabSpacingFactor(preset);
   const srcPts = finalize ? trimEndpointHooks(stroke.points) : stroke.points;
+
+  if (preset === 'air_soft') {
+    paintSoftAirbrush(ctx, stroke, srcPts, state, tipColor, baseOpacity, spacing, finalize);
+    return;
+  }
 
   // Compare the mapped pressure, since a brush program may vary by position or time.
   let lastPressure = NaN;

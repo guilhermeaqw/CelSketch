@@ -15,6 +15,7 @@ import { MAX_SEGMENT_DABS } from './brushGeometry';
  */
 export const DAB_SPACING_FACTOR: Record<string, number> = {
   csp_line: 1.4,
+  air_soft: 1,
   sai_airbrush: 1.4,
   sai_water: 1.4,
   sai_brush: 1.4,
@@ -36,6 +37,7 @@ export function baseDabSpacing(preset: string, size: number, ecoMult: number): n
     case 'node_trama': return Math.max(3, size * .19);
     case 'node_mina': return Math.max(.7, size * .085);
     case 'csp_line': return Math.max(1.1, size * 0.11) * ecoMult;
+    case 'air_soft': return Math.max(.65, size * .12 * ecoMult);
     case 'sai_airbrush': return Math.max(1.6, size * 0.16) * ecoMult;
     case 'sai_water': return Math.max(1.2, size * 0.11) * ecoMult;
     case 'sai_brush': return Math.max(1.0, size * 0.10) * ecoMult;
@@ -109,6 +111,7 @@ export function dabBudgetSpacingMultiplier(dabIndex: number): number {
 }
 
 interface SteppedDab {
+  distance?: number;
   elapsedMs?:number;
   x: number;
   y: number;
@@ -238,6 +241,7 @@ export function stepDabsIncremental(
       const f = limited ? n / segCap : d / segLen;
       emit({
         x: a.x + dx * f,
+        distance: limited ? segLen / segCap : segStep,
         y: a.y + dy * f,
         elapsedMs:b.elapsedMs===undefined?undefined:(a.elapsedMs??0)*(1-f)+b.elapsedMs*f,
         pressure: pa + (pb - pa) * f,
@@ -266,6 +270,7 @@ export function stepDabsIncremental(
     } else if (state.carry > step * 0.18) {
       emit({
         x: last.x,
+        distance: state.carry,
         y: last.y,
         elapsedMs:last.elapsedMs,
         pressure: last.pressure ?? 1,

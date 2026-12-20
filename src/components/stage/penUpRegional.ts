@@ -138,7 +138,7 @@ export function beginStackRegional(
     options.draftStroke,
     adjustments && !options.snapshot && !options.hasOnion && !options.globalPost &&
     !options.viewport && !options.useOffscreenStage && hasPostLayer(scene.layers) &&
-    (canClipPost(scene.layers) || (!options.draftStroke && !!dirtyRect)), !!options.adjustmentClip, options.seeded, !!dirtyRect);
+    (canClipPost(scene.layers) || !!dirtyRect), !!options.adjustmentClip, options.seeded, !!dirtyRect);
   // Keep post visible during the stroke. The screen clip already covers
   // the effect spread. Read an additional halo for filters near its edge.
   if (options.draftStroke && (options.globalPost || (adjustments && !canClipPost(scene.layers)))) {

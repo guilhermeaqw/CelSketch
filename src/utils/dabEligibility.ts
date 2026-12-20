@@ -1,7 +1,7 @@
 import type { Stroke } from '../types/harmony';
 
 const DAB_PRESETS = new Set([
-  'node_trama', 'node_mina', 'csp_line', 'sai_airbrush', 'sai_water',
+  'node_trama', 'node_mina', 'csp_line', 'air_soft', 'sai_airbrush', 'sai_water',
   'sai_brush', 'sai_marker', 'sai_binary', 'sketch_graphite', 'sai_pencil'
 ]);
 

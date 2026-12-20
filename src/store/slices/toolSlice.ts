@@ -14,7 +14,7 @@ export function switchBrushMode(store: { getState: HarmonyGet; setState: Harmony
     lastBrush[current?'smudge':'paint']={activeBrushPreset,brushSize,brushMinSize,brushOpacity};
     const previous=lastBrush[smudge?'smudge':'paint'];
     if(previous)store.setState(previous);
-    else s.selectBrushPreset(smudge?'blur_smudge':'sai_pen');
+    else s.selectBrushPreset(smudge?'blur_drag':'sai_pen');
   }
   s.setTool('brush');
   if(s.rightTab==='brushes')s.setRightTab('properties');
@@ -63,6 +63,7 @@ export const createToolSlice = (set: HarmonySet, get: HarmonyGet) => ({
       sai_pen: { size: 14, minSize: 5, opacity: 1 },
       sketch_graphite: { size: 12, minSize: 15, opacity: 0.65 },
       sai_pencil: { size: 10, minSize: 18, opacity: 0.78 },
+      air_soft: { size: 52, minSize: 25, opacity: 0.35 },
       sai_airbrush: { size: 52, minSize: 25, opacity: 0.35 },
       sai_brush: { size: 30, minSize: 15, opacity: 0.85 },
       sai_water: { size: 36, minSize: 20, opacity: 0.48 },
@@ -75,6 +76,7 @@ export const createToolSlice = (set: HarmonySet, get: HarmonyGet) => ({
       sai_binary: { size: 6, minSize: 100, opacity: 1 },
       sai_opacity_pen: { size: 18, minSize: 8, opacity: 0.82 },
       blur_soft: { size: 42, minSize: 30, opacity: 0.22 },
+      blur_drag: { size: 42, minSize: 30, opacity: 0.3 },
       blur_smudge: { size: 32, minSize: 20, opacity: 0.35 }
     };
     const {activeBrushPreset,brushSize,brushMinSize,brushOpacity}=get();

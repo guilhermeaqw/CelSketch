@@ -16,7 +16,9 @@ const {
 hook.deregister();
 
 test('Padrão tem só G-Pen Lineart e Aerógrafo Suave', () => {
-  assert.deepEqual(DEFAULT_BRUSHES.map(b => b.id), ['sai_pen', 'sai_airbrush']);
+  assert.deepEqual(DEFAULT_BRUSHES.map(b => b.id), ['sai_pen', 'air_soft']);
+  assert.ok(!PAINT_BRUSHES.some(b => b.id === 'sai_airbrush'));
+  assert.equal(brushLabel('sai_airbrush'), 'Aerógrafo Suave');
   assert.deepEqual(DEFAULT_BRUSHES.map(b => b.label), ['G-Pen Lineart', 'Aerógrafo Suave']);
 });
 
@@ -31,6 +33,7 @@ test('Antigos guarda todo o restante, sem repetir nem perder pincel', () => {
 
 test('categoria de cada pincel: padrão, antigos ou borrar', () => {
   assert.equal(brushCategoryFor('sai_pen'), 'padrao');
+  assert.equal(brushCategoryFor('air_soft'), 'padrao');
   assert.equal(brushCategoryFor('sai_airbrush'), 'padrao');
   assert.equal(brushCategoryFor('node_kuro'), 'antigos');
   assert.equal(brushCategoryFor('csp_sketch'), 'antigos');
@@ -38,6 +41,14 @@ test('categoria de cada pincel: padrão, antigos ou borrar', () => {
   assert.equal(brushCategoryFor('blur_smudge'), 'borrar');
   assert.equal(brushLabel('node_kuro'), 'Kuro · Mangá');
   assert.ok(BLUR_BRUSHES.length >= 2);
+});
+
+test('borrar oferece Arrasto e Nuvem e reconhece o nome legado', () => {
+  assert.deepEqual(BLUR_BRUSHES.slice(0,2).map(b=>[b.id,b.label]),
+    [['blur_drag','Arrasto'],['blur_smudge','Nuvem']]);
+  assert.equal(brushCategoryFor('blur_drag'),'borrar');
+  assert.ok(!BLUR_BRUSHES.some(b=>b.id==='blur_soft'));
+  assert.equal(brushLabel('blur_soft'),'Esfumar Suave');
 });
 
 test('galeria tem abas Padrão e Antigos, sem pasta Borrar; B/Q trocam a lista', () => {

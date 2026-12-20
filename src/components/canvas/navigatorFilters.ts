@@ -15,15 +15,15 @@ type Context = CanvasRenderingContext2D;
 type Paint = (ctx:Context, stroke:Stroke)=>void;
 
 export function navigatorPainter(layer:DrawingLayer, s:Scene, view:DOMMatrix|null, missing:()=>void):Paint {
-    const paint = !view ? renderStroke : viewportLayer(view,s.canvasWidth,s.canvasHeight,
-      getInterpolatedLayerTransform(layer,s.currentFrame)).paintCommitted;
-    return (ctx,stroke)=>{
-      if(stroke.imageDataUrl && !getCachedImage(stroke.imageDataUrl).complete){
-        missing();
-        return;
-      }
-      paint(ctx,stroke);
-    };
+  const paint = !view ? renderStroke : viewportLayer(view,s.canvasWidth,s.canvasHeight,
+    getInterpolatedLayerTransform(layer,s.currentFrame)).paintCommitted;
+  return (ctx,stroke)=>{
+    if(stroke.imageDataUrl && !getCachedImage(stroke.imageDataUrl).complete){
+      missing();
+      return;
+    }
+    paint(ctx,stroke);
+  };
 }
 
 // Keep only reduced, unfiltered pixels. Never retain the renderer's scratch
@@ -67,7 +67,21 @@ export class NavigatorFilters {
       const dst=this.output;
       if(color && hsv) applyHslToCanvas(src,dst,hsv);
       else if(color && levels) applyLevelsToCanvas(src,dst,levels);
-      else if(blur) applyBlurToCanvas(src,dst,blur.mode==='radial' ? blur : {...blur,radius:blur.radius*scale});
+      else if(blur){
+        // viewportLayer already baked the camera and layer transform into
+        // the ink. Map distances and direction, but keep radial strength.
+        const k=getInterpolatedLayerTransform(layer,s.currentFrame);
+        const x=s.canvasWidth/2,y=s.canvasHeight/2;
+        const matrix=view?.translate(x+k.x,y+k.y).rotate(k.rotation).scale(k.scale).translate(-x,-y);
+        if(!matrix) applyBlurToCanvas(src,dst,blur);
+        else if(blur.mode==='radial'){
+          const center=matrix.transformPoint({x:blur.centerX*s.canvasWidth,y:blur.centerY*s.canvasHeight});
+          applyBlurToCanvas(src,dst,{...blur,centerX:center.x/src.width,centerY:center.y/src.height});
+        } else {
+          applyBlurToCanvas(src,dst,{...blur,radius:blur.radius*Math.hypot(matrix.a,matrix.b),
+            angle:blur.angle+Math.atan2(matrix.b,matrix.a)*180/Math.PI});
+        }
+      }
       const polys=s.activeSelectionPolys;
       ctx.save();
       if(!adjustment.allFrames && polys?.length && (!color || targets.size<=1)){
