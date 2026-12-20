@@ -78,8 +78,10 @@ export function useReferenceViewport({
       const speed = e.ctrlKey && Math.abs(e.deltaY * unit) < 20 ? 0.01 : 0.0012;
       targetZoom = Math.max(0.01, Math.min(12, base * Math.exp(-e.deltaY * unit * speed)));
       if (!frame && targetZoom !== base) {
-        lastTime = performance.now();
-        frame = requestAnimationFrame(animate);
+        // Show the first zoom step even when the compositor delays its next frame.
+        const now = performance.now();
+        lastTime = now - 8;
+        animate(now);
       }
     };
     board.addEventListener('wheel', onWheel, { passive: false });
