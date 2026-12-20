@@ -1,3 +1,4 @@
+import { Readable } from 'node:stream';
 import { randomUUID } from 'node:crypto';
 import { lstat, readFile, realpath } from 'node:fs/promises';
 import * as path from 'node:path';
@@ -30,16 +31,31 @@ async function readBoard(file: string, hydrate: boolean) {
   const board = scene?.referenceBoard;
   if (!Array.isArray(scene?.layers) || !Array.isArray(board?.items) || !board.items.length) return null;
 
+  let cover: string | undefined;
   const cache = new Map<string, string>();
   for (const item of board.items) {
     if (!item || typeof item.id !== 'string' || typeof item.kind !== 'string') return null;
     if (item.src != null && typeof item.src !== 'string') return null;
+    if (!hydrate && !cover && item.kind==='image' && item.src?.length < 2800000 &&
+        /^data:image\/(png|jpeg|webp);base64,/i.test(item.src)) cover=item.src;
     if (!item.src || /^data:(image\/|video\/|application\/octet-stream;)/i.test(item.src)) continue;
     const match = /^@asset:(assets\/[\w-]+\.([a-z0-9]+))$/i.exec(item.src);
     const type = match && mime.get(match[2].toLowerCase());
     const entry = match && zip?.file(match[1]);
     if (!entry || !type) return null;
-    if (!hydrate) continue;
+    if (!hydrate) {
+      if (!cover && item.kind==='image' && ['image/png','image/jpeg','image/webp'].includes(type)) {
+        const chunks:Buffer[]=[];
+        let size=0;
+        for await (const chunk of new Readable().wrap(entry.nodeStream())) {
+          size+=chunk.length;
+          if(size>2*1024*1024) break;
+          chunks.push(chunk);
+        }
+        if(size && size<=2*1024*1024) cover='data:'+type+';base64,'+Buffer.concat(chunks).toString('base64');
+      }
+      continue;
+    }
     let url = cache.get(item.src);
     if (!url) {
       url = 'data:' + type + ';base64,' + await entry.async('base64');
@@ -47,21 +63,21 @@ async function readBoard(file: string, hydrate: boolean) {
     }
     item.src = url;
   }
-  return { items: board.items, groups: Array.isArray(board.groups) ? board.groups : [],
+  return { cover, items: board.items, groups: Array.isArray(board.groups) ? board.groups : [],
     view: board.view, grayscale: board.grayscale };
 }
 
-type Entry = { id:string; name:string; count:number };
+type Entry = { id:string; name:string; count:number;cover?:string };
 type Job = { files:string[] } | { file:string };
 async function run(job:Job) {
   if ('file' in job) return readBoard(job.file,true);
-  const matches: { file:string; count:number }[] = [];
+  const matches: { file:string; count:number;cover?:string }[] = [];
   for(const file of job.files) {
     const board = await readBoard(file,false).catch(error=>{
       console.warn('Recent reference read failed', error.code ?? error.name);
       return null;
     });
-    if (board) matches.push({file,count:board.items.length});
+    if (board) matches.push({file,count:board.items.length,cover:board.cover});
     if (matches.length===3) break;
   }
   return matches;
@@ -97,12 +113,12 @@ export async function listRecentProjects(owner: WebContents, current?:string | n
   const candidates = [...new Set(history.filter((v):v is string=>typeof v==='string' &&
     !!v && (!current || !!path.relative(current,v))))].slice(0,32);
   if (!candidates.length || lists.get(owner)!==files) return result;
-  const matches = await offload<{file:string;count:number}[]>({files:candidates});
+  const matches = await offload<{file:string;count:number;cover?:string}[]>({files:candidates});
   if (lists.get(owner)!==files) return result;
-  for (const {file,count} of matches ?? []) {
+  for (const {file,count,cover} of matches ?? []) {
     const id = randomUUID();
     files.set(id,file);
-    result.push({id,name:path.parse(file).name,count});
+    result.push({id,name:path.parse(file).name,count,cover});
   }
   return result;
 }

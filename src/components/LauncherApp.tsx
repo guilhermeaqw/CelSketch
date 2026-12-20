@@ -95,6 +95,14 @@ export const LauncherApp: React.FC = () => {
             <ReleaseNotesBody notes={updateInfo?.releaseNotes || ''} />
             <button onClick={() => window.harmonyAPI?.openExternal?.(updateInfo?.htmlUrl || RELEASES_URL)}>Ver lançamento no GitHub <ExternalLink size={13} /></button>
           </section>),
+    preferences: (<label className="launcher-pref">
+        <input
+          type="checkbox"
+          data-auto-update
+          checked={autoUpdate}
+          onChange={e => changeAutoUpdate(e.target.checked)}
+        />Atualizar automaticamente
+      </label>),
     controls: <>
       <StudioNav launcher label="Seções do launcher" value={activeTab} onChange={tab=>setActiveTab(tab)} choices={[
         {id:'general',label:'Biblioteca',icon:House},{id:'news',label:'Novidades',icon:Newspaper},
@@ -122,14 +130,7 @@ export const LauncherApp: React.FC = () => {
 
               {phase === 'ready' && !editorOpen && <button className="launcher-update-action" onClick={() => handleInstallNow(false)}>Instalar agora</button>}
             </section>
-      <label className="launcher-pref">
-        <input
-          type="checkbox"
-          data-auto-update
-          checked={autoUpdate}
-          onChange={e => changeAutoUpdate(e.target.checked)}
-        />Atualizar automaticamente
-      </label>
+
     </footer>
   }}/>
     <LazyNewProjectModal onCreate={settings => handleLaunchEditor(null, settings)} />

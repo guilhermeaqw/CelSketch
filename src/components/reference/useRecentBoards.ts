@@ -4,7 +4,7 @@ import { appendBoard, cloneBoard } from './importBoard';
 import type { useReferenceBoardSync } from './useReferenceBoardSync';
 
 type Board = ReturnType<typeof useReferenceBoardSync>;
-type Entry = { id:string; name:string; count:number };
+type Entry = { id:string; name:string; count:number; cover?:string };
 
 export function useRecentBoards(board:Board, visible:boolean, fit:()=>void,
   reset:()=>void, notify:(message:string)=>void) {

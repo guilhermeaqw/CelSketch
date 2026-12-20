@@ -89,7 +89,7 @@
 .version-ok svg { color:#86c7a7; }
 .library-activity { flex:none; margin:0 0 14px; container-type:inline-size; }
 .library-activity .activity-summary {
-  display:flex; width:100%; align-items:center; flex-wrap:wrap; gap:8px 22px;
+  display:flex; width:100%; align-items:center; flex-wrap:wrap; gap:8px 18px;
   padding:5px 0; color:var(--text-muted); font-size:12px; font-variant-numeric:tabular-nums;
   background:transparent; border:0; cursor:pointer;
 }
@@ -97,8 +97,7 @@
 .activity-summary strong { color:var(--text-main); font-weight:500; }
 .activity-summary span:last-child { margin-left:auto; }
 .activity-summary:is(:hover,:focus-visible) span:last-child { color:var(--text-main); }
-.activity-summary[aria-expanded=true] svg { transform:rotate(180deg); }
-.library-activity .activity-view { margin-block:12px; }
+
 @container (max-width:500px) {
   .library-activity .activity-summary { display:grid; grid-template-columns:1fr 1fr; column-gap:6px; }
   .activity-summary span:last-child { margin-left:0; }

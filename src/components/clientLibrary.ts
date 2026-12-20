@@ -1,5 +1,5 @@
 export const libraryKey = 'celsketch_library_v1';
-export type Client = { id: string; name: string };
+export type Client = { id: string; name: string; parentId?: string };
 export type Library = { clients: Client[]; projects: Record<string, string> };
 export const normalize = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 
@@ -13,13 +13,43 @@ export function readLibrary(): Library {
     !Object.values(data.projects).every(id => typeof id === 'string')) {
     throw Error('Não foi possível ler as pastas salvas.');
   }
+  folderIndex(data.clients);
   return data;
+}
+
+export function folderIndex(clients: Client[]) {
+  const byId = new Map(clients.map(c => [c.id,c]));
+  const children = new Map<string,Client[]>();
+  if (byId.size !== clients.length) throw Error('Há pastas duplicadas na biblioteca.');
+  for (const c of clients) {
+    const parent = c.parentId ?? '';
+    if (!c.id || typeof parent !== 'string' || (parent && !byId.has(parent)))
+      throw Error('Pasta de origem inválida.');
+    const list = children.get(parent) ?? [];
+    list.push(c);
+    children.set(parent,list);
+  }
+  const paths = new Map<string,string>();
+  const stack = [...(children.get('') ?? [])].reverse();
+  while (stack.length) {
+    const c = stack.pop()!;
+    paths.set(c.id,c.parentId ? paths.get(c.parentId) + ' / ' + c.name : c.name);
+    const list = children.get(c.id) ?? [];
+    for (let i=list.length-1;i>=0;i--) stack.push(list[i]);
+  }
+  if (paths.size !== clients.length) throw Error('Uma pasta não pode ficar dentro de si mesma.');
+  return {byId,children,paths};
+}
+
+function folder(id:string,name:string,parentId:string):Client {
+  return parentId ? {id,name,parentId} : {id,name};
 }
 
 export type Action =
   | { kind: 'sync' }
   | { kind: 'forget'; path: string }
-  | { kind: 'create' | 'rename'; id: string; name: string }
+  | { kind: 'create' | 'rename'; id: string; name: string; parentId?: string }
+  | { kind: 'reparent'; id:string; parentId:string }
   | { kind: 'remove'; id: string }
   | { kind: 'move'; id: string; path: string };
 
@@ -38,15 +68,25 @@ export function updateLibrary(data: Library, paths: string[], action: Action): L
     if (kind === 'move') {
       projects = { ...projects, [action.path]: id };
     } else if (kind === 'remove') {
-      clients = clients.filter(c => c.id !== id);
-      projects = Object.fromEntries(Object.entries(projects).map(([path, folder]) => [path, folder === id ? '' : folder]));
+      const parent = clients.find(c=>c.id===id)?.parentId ?? '';
+      const siblings = new Set(clients.filter(c=>c.id!==id && (c.parentId??'')===parent).map(c=>normalize(c.name)));
+      clients = clients.filter(c => c.id !== id).map(c=>{
+        if(c.parentId!==id) return c;
+        if(siblings.has(normalize(c.name))) throw Error('Renomeie a subpasta “'+c.name+'” antes de remover. Já existe outra com esse nome no destino.');
+        return folder(c.id,c.name,parent);
+      });
+      projects = Object.fromEntries(Object.entries(projects).map(([path, folder]) => [path, folder === id ? parent : folder]));
     } else {
-      const name = action.name.trim();
+      const name = kind==='reparent' ? clients.find(c=>c.id===id)!.name : action.name.trim();
       if (!normalize(name)) throw Error('Informe o nome da pasta.');
-      if (clients.some(c => c.id !== id && normalize(c.name) === normalize(name))) {
+      const existing = clients.find(c=>c.id===id);
+      if(kind==='create' && existing) throw Error('A pasta já existe.');
+      const parent = action.parentId ?? existing?.parentId ?? '';
+      if (clients.some(c => c.id !== id && (c.parentId??'')===parent && normalize(c.name) === normalize(name))) {
         throw Error('Já existe uma pasta com esse nome.');
       }
-      clients = kind === 'create' ? [...clients, { id, name }] : clients.map(c => c.id === id ? { id, name } : c);
+      clients = kind === 'create' ? [...clients, folder(id,name,parent)] : clients.map(c => c.id === id ? folder(id,name,parent) : c);
+      folderIndex(clients);
       clients.sort((a,b) => a.name.localeCompare(b.name, 'pt-BR'));
     }
   }

@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, ChevronRight, ChevronDown, Search } from 'lucide-react';
+import { useEffect, useRef, useMemo, useState } from 'react';
+import { ArrowLeft, ChevronRight, X, Search } from 'lucide-react';
 import { activityKey, dayKey, duration, readActivity } from '../utils/activity';
 import './ActivityPanel.css';
 
@@ -104,18 +104,24 @@ export function ActivityPanel() {
     ? projects.filter(([, project]) => normalize(project.name).includes(term))
     : projects.slice(0, 3);
   const week = recentWeek(data.days);
-  const [expanded, setExpanded] = useState(false);
+  const details = useRef<HTMLDialogElement>(null);
   const current = projects.find(([id]) => id === selected);
   return (
     <section className="library-activity" aria-label="Atividade">
-      <button type="button" className="activity-summary" aria-expanded={expanded}
-        onClick={() => setExpanded(!expanded)}>
+      <button type="button" className="activity-summary" aria-haspopup="dialog"
+        onClick={() => details.current?.showModal()}>
         <span>Hoje <strong>{duration(week[6].ms)}</strong></span>
         <span>Últimos 7 dias <strong>{duration(week.reduce((sum,d) => sum+d.ms,0))}</strong></span>
-        <span>Total nos projetos <strong>{duration(total)}</strong></span>
-        <span>{expanded ? 'Recolher' : 'Detalhes'} <ChevronDown size={14} aria-hidden /></span>
+        <span>Total <strong>{duration(total)}</strong></span>
+        <span>Detalhes <ChevronRight size={14} aria-hidden /></span>
       </button>
-      {expanded && <div className="activity-view">
+      <dialog ref={details} className="activity-dialog" aria-labelledby="activity-heading"
+        onClose={()=>{setSelected(null);setShowAll(false);setQuery('')}}>
+      <div className="activity-view">
+      <div className="activity-heading">
+        <h2 id="activity-heading">Atividade</h2>
+        <button type="button" aria-label="Fechar detalhes" onClick={()=>details.current?.close()}><X size={17}/></button>
+      </div>
       {(current || showAll) && (
         <button className="activity-link" onClick={() => current ? setSelected(null) : setShowAll(false)}>
           <ArrowLeft size={15} /> {current && showAll ? 'Todos os projetos' : 'Resumo'}
@@ -163,7 +169,8 @@ export function ActivityPanel() {
           <p>            Pausa automática após 1 min 30 s sem interação ou ao sair do editor.</p>
         </>
       )}
-      </div>}
+      </div>
+      </dialog>
     </section>
   );
 }

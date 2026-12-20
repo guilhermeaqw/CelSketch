@@ -243,7 +243,7 @@ const ReferenceBoard: React.FC<{ standalone: boolean }> = ({ standalone }) => {
         <button type="button" onClick={board.retry}>Tentar novamente</button>
       </div>}
       <BoardSyncNotice status={board.status}/>
-      <RecentReferenceBoards {...recent}/>
+      <RecentReferenceBoards {...recent} onReadFiles={readFiles}/>
       {recent.preview && <BoardPreview source={recent.preview} merge={recent.mergePreview} close={recent.close}/> }
       <ReferenceSurface
         board={board}

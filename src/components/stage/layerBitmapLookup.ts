@@ -46,7 +46,7 @@ const getCachedLayerBitmap = (
       key.startsWith(scene.activeLayerId + ':'),
     (target, stroke) =>
       view ? view.paintCommitted(target, stroke, tint) : renderStroke(target, stroke, tint, 1),
-    protectedKey
+    protectedKey, view?.offscreenBlocks(strokes,canvasWidth,canvasHeight)
   );
   return { capacity, getCachedLayerBitmap };
 }

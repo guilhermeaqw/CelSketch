@@ -1,4 +1,6 @@
 import './WelcomeScreen.css';
+import './LauncherRail.css';
+import {Settings, CircleHelp} from 'lucide-react';
 import { projectDrop } from './projectImageDrop';
 import type { LibraryAction } from '../../electron/libraryAction';
 import { SidebarHighlight } from './SidebarHighlight';
@@ -27,6 +29,7 @@ interface LibraryHost {
   create:(action:LibraryAction)=>void;
   busy:boolean;
   controls:React.ReactNode;
+  preferences?:React.ReactNode;
   status:React.ReactNode;
   news:React.ReactNode;
   activity?:React.ReactNode;
@@ -109,6 +112,7 @@ export const WelcomeScreen: React.FC<{host?:LibraryHost}> = ({host}) => {
           />
           <span style={{ fontWeight: 600, color: '#e5e7eb', fontSize: 12 }}>CelSketch</span>
         </div>
+        {host && <div className="launch-links no-drag">{host.controls}</div>}
         <div style={{ display: 'flex' }} className="no-drag">
           <button className="win-ctrl-btn" onClick={() => window.harmonyAPI?.minimize()} title="Minimizar">
             <Minus size={13} />
@@ -133,14 +137,21 @@ export const WelcomeScreen: React.FC<{host?:LibraryHost}> = ({host}) => {
             <button data-welcome-open="true" disabled={host?.busy} onClick={handleOpenExisting}>
               <FolderOpen size={16} />Abrir projeto<kbd>Ctrl+O</kbd>
             </button>
+            {!host && <button data-welcome-warmup="true" onClick={launchWarmup}>
+              <Flame size={16} />Aquecimento
+            </button>}
+          </div>
+
+          {!host?.showNews && library.sidebar}
+          <div className="studio-utilities">
+            {host && <>
             <button data-welcome-warmup="true" disabled={host?.busy} onClick={launchWarmup}>
               <Flame size={16} />Aquecimento
             </button>
-          </div>
-          {host?.controls}
-          {!host?.showNews && library.sidebar}
-          <div className="studio-utilities">
-            <SidebarHighlight/>
+              <details><summary><Settings size={15}/>Configurações</summary>{host.preferences}</details>
+            </>}
+            <details open={!host || undefined}>
+              <summary hidden={!host}><CircleHelp size={15}/>Ajuda</summary>
             <button aria-haspopup="dialog" onClick={e => {
               // Native close restores the element focused before showModal, even on pointer activation.
               e.currentTarget.focus({ preventScroll: true });
@@ -151,11 +162,12 @@ export const WelcomeScreen: React.FC<{host?:LibraryHost}> = ({host}) => {
               : window.harmonyAPI?.openPath('https://github.com/guilhermeaqw/CelSketch')}>
               <Code2 size={15} />GitHub
             </button>
+            </details>
           </div>
         </aside>
         <main className="studio-gallery">
           {host?.showNews ? host.news : <>
-          <header><div className="folder-title"><h1 title={library.title}>{library.title}</h1>{library.actions}</div>
+          <header><div className="folder-title">{library.parentLink}<h1 title={library.title}>{host && library.allSelected ? 'Todos os projetos' : library.title}</h1>{library.actions}</div>
             <label className="library-search">
               <Search size={15} aria-hidden="true" />
               <input ref={searchInput} type="search" aria-label="Buscar projetos" placeholder="Buscar projeto ou pasta" value={search} onChange={e => setSearch(e.target.value)} />

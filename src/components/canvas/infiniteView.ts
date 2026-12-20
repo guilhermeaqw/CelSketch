@@ -111,5 +111,39 @@ export function viewportLayer(view:DOMMatrix,width:number,height:number,k:Transf
   function paintLive(ctx:CanvasRenderingContext2D, stroke:Stroke) {
     paint(ctx,stroke,undefined,undefined,true);
   }
-  return { matrix, key, paint, paintCommitted, paintLive };
+  function offscreenBlocks(strokes:Stroke[],width:number,height:number) {
+    if(strokes.length<128) return;
+    const index=spatialBlocks.get(strokes) ?? [];
+    if(!index.length) spatialBlocks.set(strokes,index);
+    return (i:number)=>{
+      if(i%blockSize || i+blockSize>strokes.length) return 0;
+      const slot=i/blockSize;
+      if(index[slot]===undefined) index[slot]=measureBlock(strokes,i);
+      const box=index[slot];
+      if(!box) return 0;
+      const pad=33+scale*box.margin;
+      const dx=Math.abs(a*box.x+c*box.y+e-width/2);
+      const dy=Math.abs(b*box.x+d*box.y+f-height/2);
+      return dx>width/2+aa*box.rx+ac*box.ry+pad ||
+        dy>height/2+ab*box.rx+ad*box.ry+pad ? blockSize : 0;
+    };
+  }
+  return { matrix, key, paint, paintCommitted, paintLive, offscreenBlocks };
+}
+
+const blockSize=32;
+type Block={x:number;y:number;rx:number;ry:number;margin:number};
+const spatialBlocks=new WeakMap<Stroke[],(Block|null)[]>();
+function measureBlock(strokes:Stroke[],start:number):Block|null {
+  let left=Infinity,top=Infinity,right=-Infinity,bottom=-Infinity,margin=0;
+  for(let i=start;i<start+blockSize;i++){
+    const stroke=strokes[i];
+    if(!stroke.points.length ||
+       (stroke.tool!=='brush' && stroke.tool!=='pencil' && stroke.tool!=='eraser')) return null;
+    const {x,y,rx,ry}=committedBounds(stroke);
+    left=Math.min(left,x-rx);right=Math.max(right,x+rx);
+    top=Math.min(top,y-ry);bottom=Math.max(bottom,y+ry);
+    margin=Math.max(margin,stroke.size*(stroke.pressureMapping?.stamp?8:3));
+  }
+  return {x:(left+right)/2,y:(top+bottom)/2,rx:(right-left)/2,ry:(bottom-top)/2,margin};
 }

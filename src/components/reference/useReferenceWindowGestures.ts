@@ -13,7 +13,7 @@ export function useReferenceWindowGestures(
   const [winSize, setWinSize] = useState({ w: 460, h: 480 });
 
   const startWindowDrag = (e: React.PointerEvent) => {
-    if (e.button !== 2 && (standalone || e.button !== 0)) return;
+    if (e.button !== 2 && e.button !== 0) return;
     e.preventDefault();
     const { pointerId, screenX, screenY } = e;
     const left = window.screenX, top = window.screenY;

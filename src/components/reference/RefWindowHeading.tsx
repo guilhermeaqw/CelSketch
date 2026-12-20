@@ -18,7 +18,7 @@ export function RefWindowHeading({
 }: WindowHeadingProps) {
   return (
     <div
-      className={standalone ? 'ref-heading drag-region' : 'ref-heading'}
+      className="ref-heading"
       onPointerDown={onStartWindowDrag}
     >
       <strong>Referências</strong>

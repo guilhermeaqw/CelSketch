@@ -1,9 +1,11 @@
 import React, { useState } from 'react';
+import { Images, ImagePlus } from 'lucide-react';
 import './RecentReferenceBoards.css';
 
 type Props = {
-  entries: { id: string; name: string; count: number }[];
+  entries: { id: string; name: string; count: number; cover?: string }[];
   onChoose: (id: string, mode: 'open' | 'merge') => void;
+  onReadFiles: (files: FileList) => void;
   busy: boolean;
   empty: boolean;
 };
@@ -12,23 +14,38 @@ export function RecentReferenceBoards(props: Props) {
   return <RecentList key={String(props.empty)} {...props} />;
 }
 
-function RecentList({ entries, onChoose, busy, empty }: Props) {
-  const [expanded, setExpanded] = useState(true);
+function RecentList({ entries, onChoose, busy, empty, onReadFiles }: Props) {
+  const [expanded, setExpanded] = useState(empty);
   const [selected, setSelected] = useState<string | null>(null);
   const recent = entries.slice(0, 3);
   const board = recent.find(entry => entry.id === selected);
 
-  if (!recent.length) return null;
+  if (!recent.length && !empty) return null;
+  function browse(accept:string) {
+    const input=document.createElement('input');
+    input.type='file';
+    input.accept=accept;
+    input.multiple=accept.includes('*');
+    input.onchange=()=>{ if(input.files) onReadFiles(input.files); };
+    input.click();
+  }
 
   function choose(mode: 'open' | 'merge') {
     if (busy || !board) return;
     setSelected(null);
-    setExpanded(false);
+    if (!empty) setExpanded(false);
     onChoose(board.id, mode);
   }
 
   return (
-    <details
+    <div className={empty ? 'ref-start' : 'ref-history'}>
+    {empty && <button className="ref-drop" onClick={()=>browse('image/*,video/*,.pur,.celsketch')}>
+      <ImagePlus size={56} strokeWidth={1.1}/>
+      Arraste imagens aqui
+      <small>ou clique para escolher arquivos</small>
+    </button>}
+    <section className="ref-library">
+    {!!recent.length && <details
       className="ref-recent"
       open={expanded}
       onToggle={event => {
@@ -49,7 +66,8 @@ function RecentList({ entries, onChoose, busy, empty }: Props) {
               setSelected(entry.id);
             }}
           >
-            {entry.name} · {entry.count} {entry.count === 1 ? 'referência' : 'referências'}
+            {entry.cover ? <img src={entry.cover} decoding="async" alt=""/> : <Images size={24}/>}
+            <strong title={entry.name}>{entry.name}</strong><small>{entry.count} {entry.count === 1 ? 'referência' : 'referências'}</small>
           </button>
         ))}
         {board && (
@@ -62,6 +80,12 @@ function RecentList({ entries, onChoose, busy, empty }: Props) {
           </div>
         )}
       </fieldset>
-    </details>
+    </details>}
+    {empty && <div className="ref-import">
+      <button onClick={()=>browse('.celsketch')}>Importar projeto</button>
+      <button onClick={()=>browse('.pur')}>Importar PureRef</button>
+    </div>}
+    </section>
+    </div>
   );
 }

@@ -50,3 +50,13 @@ test('rotated reflected clipping preserves pressure and timing at reduced scale'
   assert.deepEqual(run[0],{x:1,y:0,pressure:.005,elapsedMs:50});
   assert.deepEqual(run.at(-1),{x:1,y:25,pressure:.015,elapsedMs:150});
 });
+
+test('offscreen batches follow pan, retain stamps, mixed tools and partial groups',()=>{
+  const strokes=Array.from({length:130},()=>({tool:'brush',points:[{x:-500,y:50}],size:2}));
+  strokes[32]={...strokes[32],tool:'eraser',points:[{x:20,y:10}]};
+  strokes[64]={...strokes[64],tool:'image'};
+  strokes[96]={...strokes[96],size:80,pressureMapping:{stamp:true}};
+  const skip=layer().offscreenBlocks(strokes,100,100);
+  assert.deepEqual([0,1,32,64,96,128].map(skip),[32,0,0,0,0,0]);
+  assert.equal(layer(550).offscreenBlocks(strokes,100,100)(0),0);
+});

@@ -29,3 +29,39 @@ test('remover uma pasta devolve todos os seus projetos à raiz e preserva os dem
     projects: { 'um.cel': '', 'dois.cel': '', 'tres.cel': 'b', 'solto.cel': '' }
   });
 });
+
+const {folderIndex}=require('../src/components/clientLibrary.ts');
+const add=(data,id,name,parentId)=>updateLibrary(data,[],{kind:'create',id,name,parentId});
+test('sibling names are unique, matching names in separate branches are allowed',()=>{
+  const data=add(add(library(),'x','Personagens','a'),'y','Personagens','b');
+  assert.equal(folderIndex(data.clients).paths.get('x'),'Arte / Personagens');
+  assert.throws(()=>add(data,'z',' personagens ','a'));
+  assert.throws(()=>add(data,'z','Teste','missing'));
+});
+test('moving a branch preserves projects and rejects cycles',()=>{
+  const data=add(add(library(),'x','Serie','a'),'y','Cena','x');
+  const move=parentId=>updateLibrary(data,[],{kind:'rename',id:'x',name:'Serie',parentId});
+  assert.throws(()=>move('x'));
+  assert.throws(()=>move('y'));
+  assert.equal(folderIndex(move('b').clients).paths.get('y'),'Estudos / Serie / Cena');
+  assert.equal(folderIndex(move('').clients).paths.get('y'),'Serie / Cena');
+});
+test('removal promotes descendants and projects without merging duplicate folders',()=>{
+  const data=add(add(library(),'x','Serie','a'),'y','Cena','x');
+  data.projects['test.cel']='x';
+  const remove=d=>updateLibrary(d,[],{kind:'remove',id:'x'});
+  assert.equal(remove(data).projects['test.cel'],'a');
+  assert.equal(folderIndex(remove(data).clients).paths.get('y'),'Arte / Cena');
+  assert.throws(()=>remove(add(data,'z','Cena','a')));
+});
+
+test('dragging keeps the current name, child hierarchy and assignments',()=>{
+  const data=add(library(),'x','Cena','a');
+  const move=(d,parentId)=>updateLibrary(d,[],{kind:'reparent',id:'a',parentId});
+  const moved=move(data,'b');
+  assert.equal(folderIndex(moved.clients).paths.get('x'),'Estudos / Arte / Cena');
+  assert.deepEqual(moved.projects,data.projects);
+  assert.throws(()=>move(data,'x'));
+  assert.throws(()=>move(data,'missing'));
+  assert.equal(folderIndex(move(moved,'').clients).paths.get('x'),'Arte / Cena');
+});

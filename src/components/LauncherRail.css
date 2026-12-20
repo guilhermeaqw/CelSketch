@@ -1,0 +1,50 @@
+[data-launcher-shell] .title-bar { min-height:40px; gap:12px }
+
+[data-launcher-shell] .title-bar>div:first-child {visibility:hidden}
+.launch-links {display:flex;align-items:center;gap:12px;margin-inline:auto}
+:root .launch-links nav.studio-nav {
+ display:flex;align-items:center;gap:20px;padding:0;margin:0;
+ background:none;border:none;box-shadow:none;width:auto;
+}
+.launch-links .studio-nav :is(i,svg) {display:none}
+:root .launch-links nav.studio-nav button {
+ position:relative;display:flex;align-items:center;font-size:12px;
+ background:none;border:0;box-shadow:none;color:var(--text-muted);
+ padding:0 3px;height:36px;cursor:pointer;white-space:nowrap;width:auto;
+}
+:root .launch-links nav.studio-nav button:is(:hover,[aria-pressed=true]) {color:var(--text-main)}
+.launch-links button[aria-pressed=true]::after {
+ content:"";position:absolute;inset:auto 3px 0;height:2px;background:#8ca9ff;border-radius:2px;
+}
+.launch-links .library-return {margin:0;width:auto;font-size:12px}
+[data-launcher-shell] .studio-sidebar {
+  background:radial-gradient(ellipse 165px 115px at 28% 0%,#6d63ed1a,transparent);
+  overflow-y:auto; scrollbar-width:thin; gap:18px;
+}
+:root .project-library[data-launcher-shell] .studio-sidebar .studio-actions button[data-welcome-new],
+:root .project-library[data-launcher-shell] .studio-sidebar .studio-actions button[data-welcome-new]:enabled:is(:hover,:focus-visible) {
+  background:linear-gradient(110deg,#275fd0,#6449c2); color:white;
+  border-radius:9px; min-height:38px; font-weight:550;
+}
+[data-launcher-shell] .studio-actions button[data-welcome-new]:enabled:is(:hover,:focus-visible) {filter:brightness(1.12)}
+:root .project-library[data-launcher-shell] .studio-sidebar button[data-welcome-new] kbd {color:#fff}
+:root .project-library[data-launcher-shell] .studio-sidebar .studio-actions button[data-welcome-new]:enabled:is(:hover,:focus-visible) svg {transform:none;filter:none}
+[data-launcher-shell] .studio-actions button:not(:hover,:focus-visible) kbd {opacity:0}
+[data-launcher-shell] .studio-actions kbd {transition:opacity .15s}
+.library-folders .folder-heading {padding-left:0}
+.library-folders .folder-heading .folder-toggle {flex:1;justify-content:flex-start;font-size:12px}
+.folder-toggle[aria-expanded=true] svg {transform:rotate(90deg)}
+[data-launcher-shell] .studio-utilities summary {
+ display:flex;align-items:center;gap:8px;cursor:pointer;font-size:12px;
+ padding:8px 9px;border-radius:7px;list-style:none;
+}
+[data-launcher-shell] .studio-utilities summary:hover {background:#ffffff0b;color:var(--text-main)}
+[data-launcher-shell] .studio-utilities details button {width:100%;padding-left:20px}
+[data-launcher-shell] .studio-utilities .launcher-pref {
+ display:flex;gap:6px;padding:8px;font-size:11px;white-space:normal;align-items:center;
+}
+@media(max-width:800px){
+ .launch-links nav.studio-nav button {padding:6px}
+ .launch-links nav.studio-nav svg {display:none}
+ [data-launcher-shell] .title-bar>div:first-child span {display:none}
+}

@@ -157,9 +157,9 @@ app.whenReady().then(async () => {
     };
     await clickLauncher('.activity-summary');
     await waitUntil(() => launcherWin.webContents.executeJavaScript(
-      "!!document.querySelector('.library-activity .activity-week') && !document.querySelector('[data-launcher-tab=activity]')"));
-    await clickLauncher('.activity-summary');
-    await waitUntil(() => launcherWin.webContents.executeJavaScript("!document.querySelector('.library-activity .activity-view')"));
+      "document.querySelectorAll('.activity-summary strong').length===3 && !!document.querySelector('.activity-dialog:modal .activity-week') && !document.querySelector('[data-launcher-tab=activity]')"));
+    await clickLauncher('.activity-heading button');
+    await waitUntil(() => launcherWin.webContents.executeJavaScript("!document.querySelector('.activity-dialog[open]')"));
     await clickLauncher('[data-welcome-new]');
     await clickLauncher('.project-form footer button[type=button]');
     if (requestedScene || await launcherWin.webContents.executeJavaScript("!!document.querySelector('.project-form')")) {

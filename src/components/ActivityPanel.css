@@ -116,3 +116,13 @@
 }
 .activity-dates dt { color: var(--text-muted); }
 .activity-dates dd { margin: 0; text-align: right; }
+.activity-dialog {
+  box-sizing:border-box; margin:auto; width:min(640px,92vw); max-height:84vh;
+  border:1px solid var(--studio-line);border-radius:16px; padding:22px;
+  background:var(--bg-panel); color:var(--text-main); box-shadow:0 16px 70px #0005;
+  overflow:auto; scrollbar-width:thin;
+}
+.activity-dialog::backdrop {background:#06071070}
+.activity-heading {display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+.activity-heading h2 {font-size:18px}
+.activity-heading button {padding:6px}

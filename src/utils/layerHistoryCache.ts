@@ -51,7 +51,7 @@ export function cachedLayer(
   cache: LayerBitmapCache, key: string, strokes: Stroke[], width: number, height: number,
   imgTick: number, capacity: number, allowCheckpoint: boolean,
   paint: (ctx: CanvasRenderingContext2D, stroke: Stroke) => void,
-  protectedKey?: string
+  protectedKey?: string, skipBlock?: (index:number)=>number
 ): HTMLCanvasElement {
   const tick=nextBitmapAccessTick(cache);
   let current = cache.get(key);
@@ -279,6 +279,11 @@ export function cachedLayer(
         cache.set(checkpointKey, { canvas: copy, strokesRef: strokes.slice(0, i),
           width, height, imgTick, checkpoint: true });
       }
+    }
+    const skip = skipBlock?.(i);
+    if (skip) {
+      i = Math.min(i + skip, refresh && i < saveAt ? saveAt : strokes.length) - 1;
+      continue;
     }
     paint(ctx, strokes[i]);
   }

@@ -1,16 +1,31 @@
 import { useEffect, useRef, useState } from 'react';
-import { Clock, Files, Folder, FolderOpen, FolderPlus, Pencil, Trash2 } from 'lucide-react';
-import { libraryKey, normalize, readLibrary, updateLibrary, type Action, type Library } from './clientLibrary';
+import { useFolderDrag } from "./useFolderDrag";
+import { Inbox, ChevronRight, Clock, Files, Folder, FolderOpen, FolderPlus, Pencil, Trash2 } from 'lucide-react';
+import { folderIndex, libraryKey, normalize, readLibrary, updateLibrary, type Action, type Library } from './clientLibrary';
 import './ClientFolders.css';
 
 export function useClientFolders(recents: string[], search: string) {
   const [data,setData] = useState<Library>({ clients: [], projects: {} });
   const [error,setError] = useState('');
+  const [expanded,setExpanded]=useState(true);
   const [filter,setFilter] = useState('all');
   const [edit,setEdit] = useState<'create'|'rename'|'remove'>();
   const dialog = useRef<HTMLDialogElement>(null);
-  const names = new Map(data.clients.map(c => [c.id,c.name]));
-  const selected = names.get(filter);
+  const [closed,setClosed]=useState(new Set<string>());
+  const [destination,setDestination]=useState('');
+  const {paths:names,children,byId}=folderIndex(data.clients);
+  const selected = byId.get(filter)?.name;
+  const parent = byId.get(filter)?.parentId ?? '';
+  function begin(id:string) {
+    setExpanded(true);
+    setDestination(id);
+    setEdit('create');
+  }
+  function ancestors(id:string) {
+    const chain:string[]=[];
+    for(let p=byId.get(id)?.parentId;p;p=byId.get(p)?.parentId) chain.push(p);
+    return chain;
+  }
   const query = normalize(search);
   const all = [...new Set([...recents, ...Object.keys(data.projects)])];
   const paths = (filter === 'recent' ? recents : all).filter(path => {
@@ -54,18 +69,37 @@ export function useClientFolders(recents: string[], search: string) {
     if (edit) dialog.current?.showModal();
   },[edit]);
 
-  const options = data.clients.map(c => <option key={c.id} value={c.id}>{c.name}</option>);
+  const options = [...names].map(([id,label]) => <option key={id} value={id}>{label}</option>);
   const counts = new Map<string, number>();
   for (const path of all) {
     const id = data.projects[path] || '';
     counts.set(id, (counts.get(id) ?? 0) + 1);
   }
   const title = selected ?? (filter === 'recent' ? 'Recentes' : filter === '' ? 'Sem pasta' : 'Biblioteca');
+  const drag=useFolderDrag(byId,id=>{
+    setClosed(prev=>{
+      if(!prev.has(id))return prev;
+      const next=new Set(prev);
+      next.delete(id);
+      return next;
+    });
+  },(id,parentId)=>{
+    if(commit({kind:'reparent',id,parentId})) {
+      setExpanded(true);
+      setClosed(prev=>{
+        const next=new Set(prev);
+        next.delete(parentId);
+        return next;
+      });
+    }
+  });
   function row(id: string, name: string, count: number) {
     const active = filter === id;
-    const Icon = id === 'all' ? Files : id === 'recent' ? Clock : active ? FolderOpen : Folder;
-    return <button key={id} type="button" aria-pressed={active} title={name}
-      data-library-folder={id === 'all' || id === 'recent' ? undefined : id} onClick={() => setFilter(id)}>
+    const Icon = !id ? Inbox : id === 'all' ? Files : id === 'recent' ? Clock : active ? FolderOpen : Folder;
+    return <button key={id} type="button" aria-pressed={active} title={names.get(id) ?? name}
+      data-folder-parent={byId.has(id)?id:undefined}
+      onPointerDown={e=>drag.start(e,id)}
+      data-library-folder={id === 'all' || id === 'recent' ? undefined : id} onClick={e => {if(!byId.has(id)||!e.detail||!drag.suppressed.current)setFilter(id)}}>
       <Icon size={15} aria-hidden/><span>{name}</span><small>{count}</small>
     </button>;
   }
@@ -73,14 +107,30 @@ export function useClientFolders(recents: string[], search: string) {
     {row('all','Todos',all.length)}
     {row('recent','Recentes',recents.length)}
     {row('','Sem pasta',counts.get('') ?? 0)}
-    <div className="folder-heading">Pastas
-      <button title="Nova pasta" aria-label="Nova pasta" onClick={()=>setEdit('create')}><FolderPlus size={16}/></button>
+    <div className="folder-heading" data-folder-parent="">
+      <button className="folder-toggle" aria-expanded={expanded} onClick={()=>setExpanded(!expanded)}><ChevronRight size={13}/>{drag.dragging?'Mover para raiz':'Pastas'}</button>
+      <button title="Nova pasta" aria-label="Nova pasta" onClick={()=>begin('')}><FolderPlus size={16}/></button>
     </div>
-    {data.clients.map(c => row(c.id,c.name,counts.get(c.id) ?? 0))}
-    {!data.clients.length && <button onClick={()=>setEdit('create')}>Criar pasta</button>}
+    {expanded && <>
+    {[...names.keys()].map(id=>{
+      const chain=ancestors(id);
+      if(chain.some(p=>closed.has(p))) return null;
+      const name=byId.get(id)!.name;
+      return <div key={id} className="folder-node" data-folder-parent={id} data-child={!!chain.length} style={{marginLeft:Math.min(48,chain.length*15)}}>
+        {children.has(id) ? <button className="branch-toggle" aria-label={'Subpastas de '+name}
+          aria-expanded={!closed.has(id)} onClick={()=>{
+            const next=new Set(closed);
+            if(!next.delete(id)) next.add(id);
+            setClosed(next);
+          }}><ChevronRight size={13}/></button> : <span/>}
+        {row(id,name,counts.get(id) ?? 0)}
+      </div>;
+    })}
+    </>}
   </nav>;
   const actions = selected && <div className="folder-actions">
-    <button title="Renomear pasta" aria-label="Renomear pasta" onClick={()=>setEdit('rename')}><Pencil size={15}/></button>
+    <button title="Nova subpasta" aria-label="Nova subpasta" onClick={()=>begin(filter)}><FolderPlus size={16}/></button>
+    <button title="Renomear ou mover pasta" aria-label="Renomear ou mover pasta" onClick={()=>setEdit('rename')}><Pencil size={15}/></button>
     <button title="Remover pasta" aria-label="Remover pasta" onClick={()=>setEdit('remove')}><Trash2 size={15}/></button>
   </div>;
   const toolbar = <>
@@ -91,13 +141,28 @@ export function useClientFolders(recents: string[], search: string) {
         e.preventDefault();
         const id = edit === 'create' ? crypto.randomUUID() : filter;
         const name = String(new FormData(e.currentTarget).get('client') || '');
-        if (!commit(edit === 'remove' ? {kind:edit,id} : {kind:edit,id,name})) return;
-        if (edit === 'remove') setFilter('all');
+        const parentId=String(new FormData(e.currentTarget).get('parent') || '');
+        if (!commit(edit === 'remove' ? {kind:edit,id} : {kind:edit,id,name,parentId})) return;
+        if (edit === 'remove') setFilter(parent || 'all');
+        else {
+          const next=new Set(closed);
+          next.delete(parentId);
+          ancestors(parentId).forEach(p=>next.delete(p));
+          setClosed(next);
+          setExpanded(true);
+          setFilter(id);
+        }
         setEdit(undefined);
       }}>
-        <h2 id="client-title">{edit==='create'?'Nova pasta':edit==='rename'?'Renomear pasta':'Remover pasta?'}</h2>
-        {edit === 'remove' ? <p>Os projetos de “{selected}” ficarão em “Sem pasta”. Nenhum arquivo será apagado.</p> :
+        <h2 id="client-title">{edit==='create'?(destination?'Nova subpasta':'Nova pasta'):edit==='rename'?'Editar pasta':'Remover pasta?'}</h2>
+        {edit === 'remove' ? <p>Os projetos de “{selected}” irão para “{names.get(parent) || 'Sem pasta'}”. As subpastas subirão um nível. Nenhum arquivo será apagado.</p> :
           <label>Nome da pasta<input autoFocus required name="client" maxLength={80} defaultValue={edit==='rename'?selected:''}/></label>}
+        {edit!=='remove' && <label>Local
+          <select name="parent" defaultValue={edit==='create'?destination:parent}>
+            <option value="">Raiz da biblioteca</option>
+            {options.filter(o=>edit==='create' || (o.props.value!==filter && !ancestors(o.props.value).includes(filter)))}
+          </select>
+        </label>}
         {edit==='create' && <p>Arraste projetos para a pasta na lateral. Os arquivos continuam no local original.</p>}
         {error && <p role="alert">{error}</p>}
         <footer>
@@ -122,5 +187,5 @@ export function useClientFolders(recents: string[], search: string) {
     </label>;
   }
   const move = (path:string, id:string) => commit({kind:'move',path,id});
-  return { sidebar, title, actions, move, reset:()=>setFilter('all'), toolbar, picker, paths, forget:(path:string)=>commit({kind:"forget",path}), recentOnly:filter==='recent', sortable:!query && (filter==='all'||filter==='recent') };
+  return { sidebar, title, parentLink:parent && <button className="folder-back" title={names.get(parent)} onClick={()=>setFilter(parent)}>‹ {byId.get(parent)?.name}</button>, allSelected:filter==='all', actions, move, reset:()=>setFilter('all'), toolbar, picker, paths, forget:(path:string)=>commit({kind:"forget",path}), recentOnly:filter==='recent', sortable:!query && (filter==='all'||filter==='recent') };
 }

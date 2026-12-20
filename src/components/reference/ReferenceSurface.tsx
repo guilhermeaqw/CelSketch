@@ -1,7 +1,6 @@
 import { annotate, eraseMarks } from './annotations';
 import { ReferenceEraser } from './ReferenceEraser';
 import React from 'react';
-import { ImagePlus } from 'lucide-react';
 import { Connections, InkSurface } from './BoardTools';
 import { groupFrames, usedGroups } from './groupTree';
 import { RefGroupFrame } from './RefGroupFrame';
@@ -107,14 +106,7 @@ export function ReferenceSurface({
           eraseRef.current = clean;
           setItems(clean);
         }}/>}
-      {items.length === 0 && (
-        <div className="ref-empty">
-          <ImagePlus size={26} strokeWidth={1.5} />
-          <strong>Arraste imagens, GIFs ou vídeos</strong>
-          <span>Use Ctrl+V para colar ou clique em Adicionar.</span>
-          <small>Espaço + arrastar para mover · F para enquadrar</small>
-        </div>
-      )}
+
 
       <div
         style={{
