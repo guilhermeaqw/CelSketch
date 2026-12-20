@@ -1,3 +1,5 @@
+import { pushHistory } from '../historyBudget';
+import { makeSnapshot } from '../storeHelpers';
 import { isBlurBrush } from '../../utils/brushCatalog';
 import type { BrushPresetId, ToolId } from '../../types/harmony';
 import type { HarmonyGet, HarmonySet, HarmonyState } from '../types';
@@ -116,7 +118,7 @@ export const createToolSlice = (set: HarmonySet, get: HarmonyGet) => ({
   setTextFontSize: (textFontSize) => set({ textFontSize: Math.max(8, Math.min(400, Math.round(textFontSize))) }),
   setTextBold: (textBold) => set({ textBold }),
   setTextItalic: (textItalic) => set({ textItalic }),
-  setActiveSelectionPoly: (activeSelectionPoly, activeSelectionInverted = false, polys) =>
+  setActiveSelectionPoly: (activeSelectionPoly, activeSelectionInverted = false, polys, record = true) =>
     set((s) => {
       const valid = activeSelectionPoly && activeSelectionPoly.length >= 3;
       const nextPolys = polys?.length ? polys : valid ? [activeSelectionPoly] : null;
@@ -126,7 +128,9 @@ export const createToolSlice = (set: HarmonySet, get: HarmonyGet) => ({
         s.activeSelectionPolys === nextPolys &&
         s.activeSelectionInverted === inverted
       ) return s;
-      return { activeSelectionPoly, activeSelectionPolys: nextPolys, activeSelectionInverted: inverted };
+      const selection = { activeSelectionPoly, activeSelectionPolys: nextPolys, activeSelectionInverted: inverted };
+      if (!record) return selection;
+      return { ...selection, undoStack:pushHistory(s.undoStack,{...makeSnapshot(s),selectionOnly:true}), redoStack:[] };
     }),
   requestInvertSelection: () =>
     set((s) => (s.activeSelectionPoly && s.activeSelectionPoly.length >= 3 ? { invertSelectionTrigger: s.invertSelectionTrigger + 1 } : s)),

@@ -173,6 +173,7 @@ export function renderStage({
           editable={!gesture.isDrawing && selection.lassoPoints.length === 0 &&
             ['lasso', 'polylasso', 'rectselect', 'ellipseselect', 'magicwand'].includes(scene.activeTool)}
           mapPoint={ruler.screenToCanvas}
+          onEditing={selection.setEditingVertex}
           onMoveVertex={(poly, index, point) =>
             selection.setSelectionPolys(prev => moveSelectionVertex(prev, poly, index, point))} />}
 

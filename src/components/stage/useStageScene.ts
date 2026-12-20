@@ -85,6 +85,7 @@ export function useStageScene() {
       performanceMode: s.performanceMode,
       customGraphics: s.customGraphics,
       showBrushSizeHud: s.showBrushSizeHud,
+      selectionRevision: s.selectionRevision,
       invertSelectionTrigger: s.invertSelectionTrigger
     }))
   );
@@ -130,6 +131,7 @@ export function useStageScene() {
 
   return {
     ...values,
+    readSelection: useHarmonyStore.getState,
     layers,
     isEcoMode,
     graphics,

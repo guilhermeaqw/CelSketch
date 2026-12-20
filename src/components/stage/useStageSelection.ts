@@ -42,14 +42,36 @@ export function useStageSelection({ scene }: Inputs) {
   const [isDraggingSelection, setIsDraggingSelection] = useState(false);
   const [dragLastPt, setDragLastPt] = useState<Point | null>(null);
 
+  const [editingVertex,setEditingVertex] = useState(false);
+  const revision = useRef(scene.selectionRevision);
+  const transforming = useRef<Point[][] | null>(null);
+  const drafting = lassoPoints.length > 0;
   useEffect(() => {
+    if (revision.current !== scene.selectionRevision) {
+      revision.current = scene.selectionRevision;
+      const restored = scene.readSelection();
+      const polys = restored.activeSelectionPolys ?? [];
+      freeLasso.current = null;
+      setSelectionPolys(polys);
+      setLassoClosed(polys.length > 0);
+      setLassoInverted(restored.activeSelectionInverted);
+      setLassoPoints([]);
+      setLassoCursor(null);
+      setSelectedStrokeIds([]);
+      return;
+    }
+    if (drafting || editingVertex) return;
+    const temporary = !!transformSavedLassoRef.current;
+    const record = !temporary && transforming.current !== selectionPolys && !isDraggingSelection;
+    transforming.current = transformSavedLassoRef.current;
     const hasClosed = lassoClosed && selectionPolys.length > 0;
     setActiveSelectionPoly(
       hasClosed ? selectionPolys[0] : null,
       hasClosed ? lassoInverted : false,
-      hasClosed ? selectionPolys : null
+      hasClosed ? selectionPolys : null, record
     );
-  }, [lassoClosed, selectionPolys, lassoInverted, setActiveSelectionPoly]);
+  }, [lassoClosed, selectionPolys, lassoInverted, setActiveSelectionPoly,
+    drafting, editingVertex, isDraggingSelection, scene.selectionRevision]);
 
   // Respond to Invert Selection button / Ctrl+Shift+I shortcut
   useEffect(() => {
@@ -225,6 +247,7 @@ export function useStageSelection({ scene }: Inputs) {
   }, [lassoClosed, selectionPolys, lassoInverted, activeArtLayer, activeSwatch.id, addStroke]);
 
   return {
+    setEditingVertex,
     setSelectionPolys,
     setLassoPoints,
     setLassoCursor,

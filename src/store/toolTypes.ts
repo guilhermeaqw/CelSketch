@@ -27,6 +27,7 @@ export interface EditorToolState {
   activeSelectionPoly: Point[] | null;
   activeSelectionPolys: Point[][] | null;
   activeSelectionInverted: boolean;
+  selectionRevision?: number;
   invertSelectionTrigger: number;
   shapeFilled: boolean;
   polygonSides: number;
@@ -74,7 +75,7 @@ export interface EditorToolState {
   setTextFontSize: (size: number) => void;
   setTextBold: (bold: boolean) => void;
   setTextItalic: (italic: boolean) => void;
-  setActiveSelectionPoly: (poly: Point[] | null, inverted?: boolean, polys?: Point[][] | null) => void;
+  setActiveSelectionPoly: (poly: Point[] | null, inverted?: boolean, polys?: Point[][] | null, record?: boolean) => void;
   requestInvertSelection: () => void;
   setShapeFilled: (filled: boolean) => void;
   setPolygonSides: (sides: number) => void;

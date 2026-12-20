@@ -18,6 +18,17 @@ function stepHistory(s: HarmonyState, undo: boolean): Partial<HarmonyState> {
   const stack = undo ? s.undoStack : s.redoStack;
   if (!stack.length) return s;
   const prev = stack[stack.length - 1];
+  const current = makeSnapshot(s);
+  const restore = prev.selection && (prev.selection.polys !== s.activeSelectionPolys || prev.selection.inverted !== s.activeSelectionInverted) ? {
+    activeSelectionPolys:prev.selection.polys,
+    activeSelectionPoly:prev.selection.polys?.[0] ?? null,
+    activeSelectionInverted:prev.selection.inverted,
+    selectionRevision:(s.selectionRevision ?? 0)+1
+  } : {};
+  if (prev.selectionOnly) {
+    const {kept,opposite} = moveHistory(stack,undo ? s.redoStack : s.undoStack,{...current,selectionOnly:true});
+    return { ...restore, undoStack:undo ? kept : opposite, redoStack:undo ? opposite : kept };
+  }
   const layerIds = new Set(prev.layers.map((l) => l.id));
   const fallbackActive = prev.layers.find((l) => l.type !== 'folder')?.id || prev.layers[0]?.id || '';
   const validActive =
@@ -29,7 +40,7 @@ function stepHistory(s: HarmonyState, undo: boolean): Partial<HarmonyState> {
   const nextH = prev.canvasHeight ?? s.canvasHeight;
   const dimsChanged = nextW !== s.canvasWidth || nextH !== s.canvasHeight;
   const nextTotal = prev.totalFrames ?? s.totalFrames;
-  const { kept, opposite } = moveHistory(stack, undo ? s.redoStack : s.undoStack, makeSnapshot(s));
+  const { kept, opposite } = moveHistory(stack, undo ? s.redoStack : s.undoStack, current);
   return {
     undoStack: undo ? kept : opposite,
     redoStack: undo ? opposite : kept,
@@ -45,7 +56,8 @@ function stepHistory(s: HarmonyState, undo: boolean): Partial<HarmonyState> {
     playEnd: Math.min(nextTotal, prev.playEnd ?? s.playEnd),
     currentFrame: Math.min(nextTotal, s.currentFrame),
     bucketReference: sanitizeBucketReference(prev.layers, s.bucketReference),
-    ...(dimsChanged
+    ...restore,
+    ...(dimsChanged && !prev.selection
       ? { activeSelectionPoly: null, activeSelectionPolys: null, activeSelectionInverted: false }
       : {}),
     isDirty: true

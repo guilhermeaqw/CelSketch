@@ -1,4 +1,5 @@
 import type {
+  Point,
   ColourSwatch,
   DrawingLayer,
   PostProcessSettings,
@@ -9,6 +10,8 @@ import type {
 import type { SavedStudy } from '../types/study';
 
 export interface HistorySnapshot {
+  selectionOnly?: boolean;
+  selection?: { polys: Point[][] | null; inverted: boolean };
   postProcess?: PostProcessSettings;
   study?: SavedStudy;
   layers: DrawingLayer[];

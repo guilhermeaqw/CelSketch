@@ -91,10 +91,16 @@ export const createLayerSlice = (set: HarmonySet, get: HarmonyGet) => ({
   addLayer: (name) =>
     set((s) => {
       const idx = s.layers.length + 1;
+      const index = s.layers.findIndex(l => l.id === s.activeLayerId);
+      const above = s.layers[index-1];
+      const below = s.layers[index];
+      const insideClip = above?.clippingMask && above.type === 'drawing' && below.type === 'drawing' &&
+        (above.parentId ?? null) === (below.parentId ?? null);
       const colors = ['#4f9cf9', '#f59e0b', '#10b981', '#ec4899', '#8b5cf6', '#06b6d4'];
       const newLayer: DrawingLayer = {
         id: `layer-${Date.now()}`,
         name: name || `Drawing_${idx}`,
+        ...(insideClip ? { clippingMask:true } : {}),
         type: 'drawing',
         visible: true,
         locked: false,

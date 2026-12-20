@@ -68,6 +68,7 @@ export function cloneStrokesWithNewIds(strokes: Stroke[], prefix = 'st-copy'): S
 
 export function makeSnapshot(s: HarmonyState): HistorySnapshot {
   return {
+    selection: { polys:s.activeSelectionPolys, inverted:s.activeSelectionInverted },
     postProcess: s.postProcess,
     study: s.study,
     // Store edits replace layers and their metadata. Share the immutable version

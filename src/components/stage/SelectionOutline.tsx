@@ -18,10 +18,11 @@ interface SelectionOutlineProps {
   // in progress, so they never steal paint strokes or add/subtract drags.
   editable?: boolean;
   mapPoint?: (clientX: number, clientY: number) => Point;
+  onEditing?: (value:boolean) => void;
   onMoveVertex?: (poly: number, index: number, point: Point) => void;
 }
 
-export function SelectionOutline({ scene, polygons, inverted, editable, mapPoint, onMoveVertex }: SelectionOutlineProps) {
+export function SelectionOutline({ scene, polygons, inverted, editable, mapPoint, onMoveVertex, onEditing }: SelectionOutlineProps) {
   const { canvasWidth: w, canvasHeight: h, zoom, rotation, flipX, panX, panY } = scene;
   const dragging = useRef<{ poly: number; index: number; pointerId: number } | null>(null);
   const d = useMemo(() => {
@@ -50,6 +51,7 @@ export function SelectionOutline({ scene, polygons, inverted, editable, mapPoint
                 if (event.button !== 0 || event.shiftKey || event.altKey || event.metaKey || event.ctrlKey) return;
                 event.preventDefault();
                 event.stopPropagation();
+                onEditing?.(true);
                 dragging.current = { poly, index, pointerId: event.pointerId };
                 event.currentTarget.setPointerCapture(event.pointerId);
               }}
@@ -58,6 +60,7 @@ export function SelectionOutline({ scene, polygons, inverted, editable, mapPoint
                 if (!drag || drag.pointerId !== event.pointerId || !mapPoint || !onMoveVertex) return;
                 onMoveVertex(drag.poly, drag.index, mapPoint(event.clientX, event.clientY));
               }}
+              onLostPointerCapture={() => { dragging.current = null; onEditing?.(false); }}
               onPointerUp={event => {
                 if (dragging.current?.pointerId === event.pointerId) dragging.current = null;
               }}
