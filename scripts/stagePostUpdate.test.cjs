@@ -23,6 +23,25 @@ function session(){
   return {scene,input,append,draw:(eligible=true)=>stagePostUpdate(canvas,input,eligible)};
 }
 
+test('partial projection tracks the release area without narrowing live screen clips',()=>{
+  const {scene,input,append}=session();
+  scene.symmetryMode='none';
+  const surface={width:scene.canvasWidth=1920,height:scene.canvasHeight=1080};
+  const step=(draft,clip=true)=>api.exports.finishDraftRect(surface,input,draft,true,!!draft,false,clip);
+  const mark=x=>({tool:'brush',preset:'sai_pen',size:5,points:[{x,y:250,pressure:.7}]});
+  assert.equal(step(mark(140)),undefined);
+  assert.equal(step(mark(420)),undefined);
+  append();
+  assert.deepEqual(step(null),{x:0,y:128,width:640,height:256});
+  step(mark(140));
+  append();
+  assert.equal(step(null,false),undefined);
+  step(mark(420));
+  append();
+  input.surfaces.imageTick++;
+  assert.equal(step(null),undefined);
+});
+
 test('only the next local pen mark can reuse a committed post result',()=>{
   const {scene,append,draw}=session();
   const first=draw(), old=scene.layers;

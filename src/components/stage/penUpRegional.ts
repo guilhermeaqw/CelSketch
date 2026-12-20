@@ -138,13 +138,13 @@ export function beginStackRegional(
     options.draftStroke,
     adjustments && !options.snapshot && !options.hasOnion && !options.globalPost &&
     !options.viewport && !options.useOffscreenStage && hasPostLayer(scene.layers) &&
-    (canClipPost(scene.layers) || !!dirtyRect), !!options.adjustmentClip, options.seeded);
+    (canClipPost(scene.layers) || !!dirtyRect), !!options.adjustmentClip, options.seeded, !!dirtyRect);
   if (!regional && !options.draftStroke && adjustments && !scene.lightTable &&
       !scene.cameraViewMode && !studyView.study && scene.symmetryMode === 'none') {
     regional = beginAdjustmentRegional(draftRect, dirtyRect, scene.layers, width, height);
     partialSurface = !!regional;
   }
-  const inkRegion = draftRect && !regional && canClipPost(scene.layers)
+  const inkRegion = draftRect && !regional && (options.draftStroke || !dirtyRect) && canClipPost(scene.layers)
     ? rectPath(draftRect) : undefined;
   const region = inkRegion ?? (options.draftStroke && !options.useOffscreenStage &&
     !options.viewport ? options.adjustmentClip : undefined);

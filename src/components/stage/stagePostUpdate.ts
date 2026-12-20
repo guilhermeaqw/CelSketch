@@ -50,7 +50,7 @@ export function stagePostUpdate(canvas:HTMLCanvasElement, input:Input, eligible:
   return update;
 }
 
-type Preview = { layers: WeakRef<DrawingLayer[]>; key: unknown[]; area: NonNullable<ReturnType<typeof draftTiles>> };
+type Preview = { layers: WeakRef<DrawingLayer[]>; key: unknown[]; area: NonNullable<ReturnType<typeof draftTiles>>; screenOnly: boolean };
 const drafts = new WeakMap<HTMLCanvasElement, Preview>();
 
 // Only keep metadata. A shortened final stroke must also erase the old preview tip.
@@ -66,7 +66,7 @@ export function finishDraftRegion(canvas: HTMLCanvasElement | null, input: Input
 // Same pen-up dirty detection as finishDraftRegion, as a rectangle: the
 // union of the draft footprint and the committed stroke footprint.
 export function finishDraftRect(canvas: HTMLCanvasElement | null, input: Input,
-  draft: Stroke | null, eligible: boolean, clipped: boolean, seeded = false) {
+  draft: Stroke | null, eligible: boolean, clipped: boolean, seeded = false, screenClip = false) {
   if (!canvas) return;
   const prior = drafts.get(canvas);
   drafts.delete(canvas);
@@ -84,7 +84,12 @@ export function finishDraftRect(canvas: HTMLCanvasElement | null, input: Input,
   if (!mark) return;
   const area = draftTiles(mark,canvas.width,canvas.height);
   if (!area) return;
-  if (draft && clipped && !seeded && (!match || before !== s.layers)) return;
+  // A previous regional commit can leave a valid screen but a partial
+  // offscreen projection. Track the ink for release without authorizing
+  // a narrower document clip during the stroke.
+  const screenOnly = !!draft && clipped && !seeded &&
+    (!match || before !== s.layers || !!prior?.screenOnly);
+  if ((screenOnly || (!draft && prior?.screenOnly)) && !screenClip) return;
   if (prior && match && (!draft || clipped)) {
     const a = prior.area;
     const right = Math.max(a.x+a.width,area.x+area.width);
@@ -95,10 +100,10 @@ export function finishDraftRect(canvas: HTMLCanvasElement | null, input: Input,
     area.height = bottom-area.y;
   }
   if (draft) {
-    drafts.set(canvas,{layers:new WeakRef(s.layers),key,area});
+    drafts.set(canvas,{layers:new WeakRef(s.layers),key,area,screenOnly});
     // The screen clip is anchored at zero at fractional zoom. The owned
     // projection is already in document pixels, so only repaint the ink.
-    if (!clipped) return;
+    if (!clipped || screenOnly) return;
   }
   return area;
 }
