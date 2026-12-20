@@ -6,7 +6,7 @@ const hook = registerHooks({
     return next(spec.startsWith('.') && !spec.endsWith('.ts') ? spec + '.ts' : spec, context);
   }
 });
-const { paintSoftAirbrush } = require('../src/utils/softAirbrush.ts');
+const { paintSoftAirbrush, deferredAirbrush } = require('../src/utils/softAirbrush.ts');
 const { createLiveDabState, dabSpacingFor } = require('../src/utils/dabSpacing.ts');
 const { canRenderLiveIncremental } = require('../src/utils/dabEligibility.ts');
 hook.deregister();
@@ -14,10 +14,12 @@ hook.deregister();
 const stroke = { tool: 'brush', preset: 'air_soft', size: 50, minSizeRatio: 1 };
 const point = (x, pressure = 1) => ({ x, y: 0, pressure });
 
-function draw(points, split = false, eco = 1) {
+function draw(points, split = false, eco = 1, options = {}, result = {}) {
   const state = createLiveDabState();
   const marks = [];
   const ctx = {
+    save(){}, restore(){}, getTransform(){return {}}, setTransform(){},
+    ...options,
     drawImage(tip, x, y, width) {
       marks.push({ tip, x: x + width / 2, alpha: this.globalAlpha });
     }
@@ -37,8 +39,17 @@ function draw(points, split = false, eco = 1) {
     })
   };
   try {
-    if (split) for (let i = 1; i < points.length; i++) paint(points.slice(0, i), false);
+    const queue=[];
+    if (split==="zoom") deferredAirbrush.set(ctx,queue);
+    else if (split) for (let i = 1; i < points.length; i++) paint(points.slice(0, i), false);
     paint(points, true);
+    deferredAirbrush.delete(ctx);
+    if (split==="zoom") {
+      assert.equal(marks.length,0);
+      assert.equal(queue.length,1);
+      for(let n=0;!queue[0]();n++) assert.ok(n<points.length);
+    }
+    Object.assign(result, { state, alpha: ctx.globalAlpha });
     return marks;
   } finally {
     if (previous === undefined) delete global.document;
@@ -77,4 +88,33 @@ test('fluxo por distância independe dos eventos e pondera o trecho final', () =
   const full = marks[1].alpha;
   const half = marks[3].alpha;
   assert.ok(Math.abs(1 - (1 - half) ** 2 - full) < 1e-12);
+});
+
+test('zoom replay preserves dab positions and flow across pressure and segment boundaries',()=>{
+  for(const length of [1,2,11,12,13,24,25,200]){
+    const pts=Array.from({length},(_,i)=>point((i%7)*129,(i%11)/10));
+    assert.deepEqual(draw(pts,'zoom'),draw(pts));
+  }
+});
+
+test('offscreen dabs retain spacing and alpha through re-entry and zoom replay', t => {
+  const pts = Array.from({ length: 41 }, (_, i) => point(Math.abs(i - 20) * 100 - 1000, .2 + i / 50));
+  const options = {
+    canvas: { width: 100, height: 200 },
+    globalCompositeOperation: 'source-over',
+    getTransform: () => ({ a: 0, b: -2, c: 1, d: .5, e: 50, f: 100 })
+  };
+  for (const split of [false, true, 'zoom']) {
+    const before = {}, after = {};
+    const all = draw(pts, split, 1, {}, before);
+    const kept = draw(pts, split, 1, options, after);
+    // Half-height = 35 * (2 + .5), plus one device pixel.
+    assert.deepEqual(kept, all.filter(mark => Math.abs(mark.x) <= 94.25));
+    assert.deepEqual(after, before);
+    if (!split) t.diagnostic('Discarded ' + (all.length - kept.length) + ' of ' + all.length);
+  }
+  for (const effect of [{ filter: 'blur(20px)' }, { shadowOffsetX: 100 }, { globalCompositeOperation: 'copy' }]) {
+    const tap = [point(500)];
+    assert.deepEqual(draw(tap, false, 1, { ...options, ...effect }), draw(tap));
+  }
 });

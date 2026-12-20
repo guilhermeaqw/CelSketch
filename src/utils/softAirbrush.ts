@@ -33,11 +33,41 @@ function softTip(color: string) {
   return canvas;
 }
 
+type Slice = () => boolean;
+export const deferredAirbrush = new WeakMap<CanvasRenderingContext2D, Slice[]>();
+
 export function paintSoftAirbrush(
   ctx: CanvasRenderingContext2D, stroke: Stroke, points: Point[], state: LiveDabState,
-  color: string, opacity: number, spacing: number, finalize: boolean
+  color: string, opacity: number, spacing: number, finalize: boolean, end = points.length
 ) {
+  const queue = deferredAirbrush.get(ctx);
+  if (queue && finalize && points.length > 0) {
+    const matrix = ctx.getTransform();
+    const mode = ctx.globalCompositeOperation;
+    let cursor = 0;
+    queue.push(() => {
+      cursor = Math.min(points.length, cursor + 12);
+      ctx.save();
+      try {
+        ctx.setTransform(matrix);
+        ctx.globalCompositeOperation = mode;
+        ctx.globalAlpha = opacity;
+        paintSoftAirbrush(ctx, stroke, points, state, color, opacity, spacing, cursor===points.length, cursor);
+      } finally { ctx.restore(); }
+      return cursor===points.length;
+    });
+    return;
+  }
   const tip = softTip(color);
+  // Filters and shadows can extend the footprint. Some composite modes
+  // also affect destination pixels outside the source rectangle.
+  const m = ctx.canvas && (!ctx.filter || ctx.filter === 'none') &&
+    !ctx.shadowBlur && !ctx.shadowOffsetX && !ctx.shadowOffsetY &&
+    (ctx.globalCompositeOperation === 'source-over' ||
+     ctx.globalCompositeOperation === 'destination-out')
+    ? ctx.getTransform?.() : undefined;
+  const right = m && ctx.canvas.width + 1;
+  const bottom = m && ctx.canvas.height + 1;
   const min = stroke.minSizeRatio ?? .25;
   const size = Math.max(2, stroke.size);
   let lastAlpha = -1;
@@ -57,6 +87,15 @@ export function paintSoftAirbrush(
       ctx.globalAlpha = alpha;
       lastAlpha = alpha;
     }
+    // Advance spacing and alpha even for skipped marks. Project the full
+    // square onto both device axes, allowing one pixel for edge coverage.
+    if (m && right && bottom) {
+      const x = m.a * pt.x + m.c * pt.y + m.e;
+      const y = m.b * pt.x + m.d * pt.y + m.f;
+      const dx = r * (Math.abs(m.a) + Math.abs(m.c));
+      const dy = r * (Math.abs(m.b) + Math.abs(m.d));
+      if (x + dx < -1 || x - dx > right || y + dy < -1 || y - dy > bottom) return;
+    }
     ctx.drawImage(tip, pt.x - r, pt.y - r, 2 * r, 2 * r);
-  }, finalize);
+  }, finalize, false, end);
 }

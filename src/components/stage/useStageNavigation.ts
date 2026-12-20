@@ -1,3 +1,4 @@
+import { prepareZoom } from './prepareZoom';
 import { stepView, wheelPreview } from './wheelPreview';
 import type { useStageSurfaces } from './useStageSurfaces';
 import type { useStageScene } from './useStageScene';
@@ -5,12 +6,14 @@ import { useLayoutEffect, useRef, useEffect, useCallback } from 'react';
 import { useHarmonyStore } from '../../store/useHarmonyStore';
 import { stageViewFrame } from './viewFrame';
 type Inputs = {
-  surfaces: Pick<ReturnType<typeof useStageSurfaces>, 'containerRef' | 'canvasRef' | 'canvasRecoveryKey'>;
-  scene: Pick<ReturnType<typeof useStageScene>, 'infiniteCanvas' | 'zoom'>;
+  surfaces: Pick<ReturnType<typeof useStageSurfaces>, 'containerRef' | 'canvasRef' | 'canvasRecoveryKey' | 'imageTick' | 'containerRectRef' | 'layerBitmapCacheRef'>;
+  scene: Pick<ReturnType<typeof useStageScene>, 'infiniteCanvas' | 'zoom' | 'graphics' | 'isEcoMode'>;
 };
 
 export function useStageNavigation({ surfaces, scene }: Inputs) {
   const { containerRef, canvasRef, canvasRecoveryKey } = surfaces;
+  const latest=useRef({surfaces,scene});
+  latest.current={surfaces,scene};
   const { infiniteCanvas, zoom } = scene;
 
   const sceneId = useHarmonyStore(s => s.activeSceneId);
@@ -85,7 +88,7 @@ export function useStageNavigation({ surfaces, scene }: Inputs) {
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const preview = containerRef.current && wheelPreview(canvas,containerRef.current);
+    const preview = containerRef.current && wheelPreview(canvas,containerRef.current,(target,done,current)=>prepareZoom(latest,canvas,target,done,current));
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
       const infinite = useHarmonyStore.getState().infiniteCanvas;

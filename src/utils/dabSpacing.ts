@@ -133,7 +133,8 @@ export function stepDabsIncremental(
   state: LiveDabState,
   emit: (dab: SteppedDab) => void,
   finalize = false,
-  hatch = false
+  hatch = false,
+  endExclusive = pts.length
 ): void {
   if (pts.length === 0) return;
   const step = Number.isFinite(spacing) ? Math.max(0.65, spacing) : 0.65;
@@ -178,7 +179,7 @@ export function stepDabsIncremental(
     if (!initialEnd && !finalize) return;
   }
 
-  for (let i = Math.max(1, state.lastPtIdx + 1); i < pts.length; i++) {
+  for (let i = Math.max(1, state.lastPtIdx + 1); i < endExclusive; i++) {
     const a = pts[i - 1];
     const b = pts[i];
     const dx = b.x - a.x;

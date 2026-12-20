@@ -9,35 +9,59 @@ export function stepView(s:View, x:number, y:number, factor:number) {
 
 // Reproject the existing display during a burst. Never make the temporary
 // transform part of the document, history, brush input or a saved project.
-export function wheelPreview(canvas: HTMLCanvasElement, panel: HTMLElement) {
+export function wheelPreview(canvas: HTMLCanvasElement, panel: HTMLElement, prepare?: (target:View,done:()=>void,current:()=>boolean)=>void) {
   let origin: ReturnType<typeof store.getState> | undefined;
   let view: View | undefined;
   let timer: number | undefined;
+  let applied = '';
   const reset = () => {
     if (!origin) return;
     window.clearTimeout(timer);
-    canvas.style.removeProperty('transform');
+    if (canvas.style.transform === applied) canvas.style.removeProperty('transform');
     origin=undefined;
     view=undefined;
   };
   const commit = () => {
     if (!origin || !view) return;
     const target=view;
+    const initial=origin;
     reset();
-    store.setState(target);
+    if (target.zoom !== initial.zoom || target.panX !== initial.panX ||
+        target.panY !== initial.panY) store.setState(target);
   };
   const unsubscribe=store.subscribe(s=>{
-    if (origin && (s.activeSceneId!==origin.activeSceneId || s.zoom!==origin.zoom ||
+    if (origin && (s.infiniteCanvas!==origin.infiniteCanvas || s.activeSceneId!==origin.activeSceneId || s.zoom!==origin.zoom ||
         s.panX!==origin.panX || s.panY!==origin.panY || s.rotation!==origin.rotation ||
         s.canvasWidth!==origin.canvasWidth || s.canvasHeight!==origin.canvasHeight)) reset();
   });
   const events=['pointerdown','keydown','blur','resize'] as const;
   for(const event of events) window.addEventListener(event,commit,true);
-  return {
-    step(e:WheelEvent, factor:number){
+  // Zooming out exposes the panel underneath the transformed canvas.
+  // Only continue an existing burst on bare panel space, never over controls.
+  const onGapWheel = (e: WheelEvent) => {
+    if (origin && e.target === panel && e.deltaY &&
+        session.step(e, e.deltaY < 0 ? 1.1 : 1 / 1.1)) e.preventDefault();
+  };
+  const onMove = (e: PointerEvent) => {
+    if (origin && (e.buttons || e.target === panel)) commit();
+  };
+  panel.addEventListener('wheel', onGapWheel, { passive: false });
+  window.addEventListener('pointermove', onMove, true);
+  const canTransform = () => {
+    if (origin) return canvas.style.transform === applied;
+    if (canvas.style.transform) return false;
+    const css = window.getComputedStyle(canvas);
+    const [x,y] = css.transformOrigin.split(' ').map(parseFloat);
+    return css.transform === 'none' && Math.abs(x - canvas.offsetWidth/2) < .5 &&
+      Math.abs(y - canvas.offsetHeight/2) < .5;
+  };
+  const session = {
+    step(e:WheelEvent, factor:number): boolean {
       const s=store.getState();
       if(s.infiniteCanvas || s.isPlaying || s.activeSelectionPolys?.length || s.symmetryMode!=='none' || e.buttons || s.canvasWidth*s.canvasHeight<8000000 ||
-          !s.zoom || (!origin && canvas.style.transform)) {
+          !(s.zoom > 0) || !Number.isFinite(s.zoom) ||
+          (window as Window & {__celsketchDrawing?:boolean}).__celsketchDrawing ||
+          !canTransform()) {
         commit();
         return false;
       }
@@ -47,14 +71,22 @@ export function wheelPreview(canvas: HTMLCanvasElement, panel: HTMLElement) {
       const scale=view.zoom/origin.zoom;
       const x=view.panX-origin.panX*scale, y=view.panY-origin.panY*scale;
       canvas.style.transform='translate('+x+'px,'+y+'px) scale('+scale+')';
+      applied = canvas.style.transform;
       window.clearTimeout(timer);
-      timer=window.setTimeout(commit,120);
+      const target=view;
+      timer=window.setTimeout(()=>{
+        if (!prepare || (origin && target.zoom===origin.zoom && target.panX===origin.panX && target.panY===origin.panY)) return commit();
+        prepare(target,()=>{if(view===target) commit()},()=>view===target);
+      },prepare ? 60 : 120);
       return true;
     },
     dispose(){
+      panel.removeEventListener('wheel', onGapWheel);
+      window.removeEventListener('pointermove', onMove, true);
       unsubscribe();
       reset();
       for(const event of events) window.removeEventListener(event,commit,true);
     }
   };
+  return session;
 }

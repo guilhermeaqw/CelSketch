@@ -13,7 +13,12 @@ test('large document wheel bursts commit once, flush before pen and cancel on ta
   const {wheelPreview}=h.load('../src/components/stage/wheelPreview.ts',{
     '../../store/useHarmonyStore':{useHarmonyStore:store}});
   const style={removeProperty(k){delete style[k]}};
-  const session=wheelPreview({style},{getBoundingClientRect:()=>({left:0,top:0,width:800,height:600})});
+  let computed='none';
+  let center='400px 300px';
+  h.sandbox.getComputedStyle=()=>({transform:computed,transformOrigin:center});
+  const panel={addEventListener:h.sandbox.addEventListener,removeEventListener:h.sandbox.removeEventListener,
+    getBoundingClientRect:()=>({left:0,top:0,width:800,height:600})};
+  const session=wheelPreview({style,offsetWidth:800,offsetHeight:600},panel);
   const step=()=>session.step({clientX:500,clientY:300},1.1);
   step();h.advance(80);step();h.advance(80);
   assert.equal(writes,0);
@@ -26,6 +31,61 @@ test('large document wheel bursts commit once, flush before pen and cancel on ta
   assert.equal(style.transform,undefined);
   step();store.setState({activeSceneId:'another'});h.advance(200);
   assert.equal(writes,3);
+  computed='matrix(1,0,0,1,2,3)';
+  assert.equal(step(),false);
+  computed='none';
+  center='0px 0px';
+  assert.equal(step(),false);
+  center='400px 300px';
+  h.sandbox.__celsketchDrawing=true;
+  assert.equal(step(),false);
+  h.sandbox.__celsketchDrawing=false;
+  const before=state.zoom;
+  session.step({clientX:500,clientY:300},1/1.1);
+  let prevented=0;
+  const wheel={clientX:500,clientY:300,deltaY:1,preventDefault(){prevented++}};
+  handlers.wheel({...wheel,target:{}});
+  handlers.wheel({...wheel,target:panel});
+  assert.equal(prevented,1);
+  assert.equal(writes,3);
+  handlers.pointermove({target:panel,buttons:0});
+  h.advance(200);
+  assert.equal(writes,4);
+  assert.ok(Math.abs(state.zoom-before/1.21)<1e-9);
+  step();
+  style.transform='rotate(5deg)';
   session.dispose();
+  h.advance(200);
+  assert.equal(style.transform,'rotate(5deg)');
+  assert.equal(writes,4);
   assert.equal(Object.keys(handlers).length,0);
+});
+
+test('late zoom results never overwrite the next wheel gesture or pen-down',()=>{
+  const h=harness(), handlers={}, pending=[];
+  h.sandbox.addEventListener=(k,fn)=>handlers[k]=fn;
+  h.sandbox.removeEventListener=k=>delete handlers[k];
+  h.sandbox.getComputedStyle=()=>({transform:'none',transformOrigin:'400px 300px'});
+  const state={zoom:.1,panX:0,panY:0,canvasWidth:7335,canvasHeight:2606,symmetryMode:'none'};
+  const writes=[];
+  const store={getState:()=>state,subscribe:()=>()=>{},setState:v=>writes.push(v)};
+  const {wheelPreview}=h.load('../src/components/stage/wheelPreview.ts',{
+    '../../store/useHarmonyStore':{useHarmonyStore:store}});
+  const panel={addEventListener(){},removeEventListener(){},
+    getBoundingClientRect:()=>({left:0,top:0,width:800,height:600})};
+  const style={removeProperty(k){delete style[k]}};
+  const view=wheelPreview({style,offsetWidth:800,offsetHeight:600},panel,
+    (target,finish,current)=>pending.push({target,finish,current}));
+  const step=()=>{view.step({clientX:500,clientY:300},1.1);h.advance(70)};
+  step();step();
+  assert.equal(pending[0].current(),false);
+  pending[0].finish();
+  assert.equal(writes.length,0);
+  assert.ok(pending[1].current());
+  handlers.pointerdown();
+  assert.equal(pending[1].current(),false);
+  pending[1].finish();
+  assert.deepEqual(writes,[pending[1].target]);
+  assert.equal(style.transform,undefined);
+  view.dispose();
 });

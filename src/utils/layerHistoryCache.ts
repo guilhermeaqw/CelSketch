@@ -25,7 +25,7 @@ interface Bitmap {
 
 export type LayerBitmapCache = Map<string, Bitmap>;
 
-function createBitmapCanvas(cache: LayerBitmapCache) {
+export function createBitmapCanvas(cache: LayerBitmapCache) {
   const canvas = document.createElement('canvas');
   canvas.addEventListener?.('contextrestored', () => {
     for (const [key, entry] of cache) {

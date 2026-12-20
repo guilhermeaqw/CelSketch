@@ -40,3 +40,17 @@ test('borrow only identical viewport pixels and replay the changed tail', () => 
     assert.deepEqual(painted,[1,3,2,2]);
   } finally {global.document=prior}
 });
+
+test('editing a borrowed copy replays only the new ink, invalidates on replacement',()=>{
+  const {appendCel}=require('../src/store/heldCel.ts');
+  const {linkCopy,pixelPrefix}=require('../src/utils/celIdentity.ts');
+  const a=[{id:1}],b=[{id:2}];
+  linkCopy(a,b);
+  const edit=appendCel(b,[{id:3}]);
+  const more=appendCel(edit,[{id:4}]);
+  assert.ok(pixelPrefix(a,edit));
+  assert.ok(pixelPrefix(a,more));
+  assert.ok(!samePixels(a,edit));
+  assert.ok(!pixelPrefix(a,[{id:5},...edit.slice(1)]));
+  assert.ok(!pixelPrefix(edit,more));
+});
