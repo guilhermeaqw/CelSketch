@@ -44,9 +44,6 @@ async function exercise() {
   flushSync(() => window.dispatchEvent(new Event('celsketch:image-loaded')));
   result.unrelatedPaints = paints;
   paints = 0;
-  flushSync(() => sketchPaperImg.dispatchEvent(new Event('load')));
-  result.paperPaints = paints;
-  paints = 0;
   const pen = button(presets.findIndex(p => p.id === 'sai_pen')).querySelector('canvas');
   const before = pen.toDataURL();
   const editor = createRoot(document.createElement('div'));
@@ -60,6 +57,29 @@ async function exercise() {
   result.curvePaints = paints;
   result.penChanged = before !== pen.toDataURL();
   flushSync(() => editor.unmount());
+  // Pasta Antigos guarda o restante (inclui o Sketch com papel); sem pasta Borrar.
+  const tab = label => [...host.querySelectorAll('button')].find(b => b.textContent.trim() === label);
+  result.tabs = ['Padrão', 'Antigos', 'Borrar'].map(label => Boolean(tab(label)));
+  flushSync(() => tab('Antigos').click());
+  result.oldCount = host.querySelectorAll('canvas').length;
+  for (const canvas of host.querySelectorAll('canvas')) {
+    const ctx = canvas.getContext('2d');
+    const clear = ctx.clearRect.bind(ctx);
+    ctx.clearRect = (...args) => { paints++; clear(...args); };
+  }
+  paints = 0;
+  flushSync(() => sketchPaperImg.dispatchEvent(new Event('load')));
+  result.paperPaints = paints;
+  // Q mostra os pincéis de borrar; B volta para a pasta Padrão (só 2).
+  flushSync(() => window.dispatchEvent(new CustomEvent('celsketch:brush-gallery', { detail: 'borrar' })));
+  result.blurShown = Boolean(host.querySelector('[title="Borrar / Misturar"]'));
+  flushSync(() => window.dispatchEvent(new CustomEvent('celsketch:brush-gallery', { detail: 'padrao' })));
+  result.defaultCount = host.querySelectorAll('canvas').length;
+  for (const canvas of host.querySelectorAll('canvas')) {
+    const ctx = canvas.getContext('2d');
+    const clear = ctx.clearRect.bind(ctx);
+    ctx.clearRect = (...args) => { paints++; clear(...args); };
+  }
   paints = 0;
   show('eraser');
   result.eraserPaints = paints;
@@ -93,7 +113,12 @@ app.whenReady().then(async () => {
   });
   const result = await win.webContents.executeJavaScript(bundle.outputFiles[0].text + '\nwindow.exercise()');
   console.log(result);
-  assert.ok(result.count > 1 && result.initialCalls > 0);
+  assert.equal(result.count, 2);
+  assert.ok(result.initialCalls > 0);
+  assert.deepEqual(result.tabs, [true, true, false]);
+  assert.equal(result.oldCount, 11);
+  assert.equal(result.blurShown, true);
+  assert.equal(result.defaultCount, 2);
   assert.equal(result.switchCalls, 0);
   assert.equal(result.switchPaints, 0);
   assert.equal(result.unrelatedPaints, 0);

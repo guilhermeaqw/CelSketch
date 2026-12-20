@@ -1,7 +1,7 @@
 const {app,BrowserWindow}=require('electron');
 async function compare(){ await new Promise(resolve=>setTimeout(resolve,350));
   const stats=[];
-  for(const zoom of [.55,1,2])for(const {id:preset} of qa.DEFAULT_BRUSHES){
+  for(const zoom of [.55,1,2])for(const {id:preset} of qa.PAINT_BRUSHES){
     const errors=[];
     for(const smoothEdges of [false,true]){
       const canvas=document.createElement('canvas');
@@ -32,7 +32,7 @@ async function compare(){ await new Promise(resolve=>setTimeout(resolve,350));
   return stats;
 }
 app.whenReady().then(async()=>{
-  const code=require('esbuild').buildSync({stdin:{contents:"export {renderStroke} from './src/utils/canvasRenderer';export {DEFAULT_BRUSHES} from './src/utils/brushCatalog';export {refineSample} from './src/components/canvas/refineSample'",resolveDir:process.cwd()},bundle:true,write:false,format:'iife',globalName:'qa',define:{'import.meta.env.DEV':'false'}}).outputFiles[0].text;
+  const code=require('esbuild').buildSync({stdin:{contents:"export {renderStroke} from './src/utils/canvasRenderer';export {PAINT_BRUSHES} from './src/utils/brushCatalog';export {refineSample} from './src/components/canvas/refineSample'",resolveDir:process.cwd()},bundle:true,write:false,format:'iife',globalName:'qa',define:{'import.meta.env.DEV':'false'}}).outputFiles[0].text;
   const w=new BrowserWindow({show:false});
   await w.loadFile(__filename);
   const rows=await w.webContents.executeJavaScript('try{'+code+'\n('+compare+')()}catch(e){String(e.stack)}');if(typeof rows==='string')throw Error(rows);

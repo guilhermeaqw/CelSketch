@@ -16,6 +16,9 @@ export function switchBrushMode(store: { getState: HarmonyGet; setState: Harmony
   }
   s.setTool('brush');
   if(s.rightTab==='brushes')s.setRightTab('properties');
+  // B mostra a pasta Padrão na galeria; Q mostra os pincéis de borrar.
+  if(typeof window!=='undefined')
+    window.dispatchEvent(new CustomEvent('celsketch:brush-gallery',{detail:smudge?'borrar':'padrao'}));
 }
 
 export const createToolSlice = (set: HarmonySet, get: HarmonyGet) => ({

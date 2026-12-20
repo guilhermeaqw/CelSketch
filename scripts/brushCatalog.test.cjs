@@ -1,0 +1,51 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { registerHooks } = require('node:module');
+
+const hook = registerHooks({
+  resolve(spec, context, next) {
+    return next(spec.startsWith('.') && !spec.endsWith('.ts') ? spec + '.ts' : spec, context);
+  }
+});
+const {
+  DEFAULT_BRUSHES, OLD_BRUSHES, PAINT_BRUSHES, BLUR_BRUSHES,
+  brushCategoryFor, brushLabel
+} = require('../src/utils/brushCatalog.ts');
+hook.deregister();
+
+test('Padrão tem só G-Pen Lineart e Aerógrafo Suave', () => {
+  assert.deepEqual(DEFAULT_BRUSHES.map(b => b.id), ['sai_pen', 'sai_airbrush']);
+  assert.deepEqual(DEFAULT_BRUSHES.map(b => b.label), ['G-Pen Lineart', 'Aerógrafo Suave']);
+});
+
+test('Antigos guarda todo o restante, sem repetir nem perder pincel', () => {
+  assert.equal(OLD_BRUSHES.length, 11);
+  const ids = PAINT_BRUSHES.map(b => b.id);
+  assert.equal(new Set(ids).size, ids.length);
+  for (const id of ['node_kuro', 'csp_line', 'csp_sketch', 'sai_pencil', 'sai_water', 'sai_binary'])
+    assert.ok(OLD_BRUSHES.some(b => b.id === id), id);
+  assert.ok(!OLD_BRUSHES.some(b => b.id === 'sai_pen' || b.id === 'sai_airbrush'));
+});
+
+test('categoria de cada pincel: padrão, antigos ou borrar', () => {
+  assert.equal(brushCategoryFor('sai_pen'), 'padrao');
+  assert.equal(brushCategoryFor('sai_airbrush'), 'padrao');
+  assert.equal(brushCategoryFor('node_kuro'), 'antigos');
+  assert.equal(brushCategoryFor('csp_sketch'), 'antigos');
+  assert.equal(brushCategoryFor('blur_soft'), 'borrar');
+  assert.equal(brushCategoryFor('blur_smudge'), 'borrar');
+  assert.equal(brushLabel('node_kuro'), 'Kuro · Mangá');
+  assert.ok(BLUR_BRUSHES.length >= 2);
+});
+
+test('galeria tem abas Padrão e Antigos, sem pasta Borrar; B/Q trocam a lista', () => {
+  const gallery = fs.readFileSync(path.join(__dirname, '../src/components/rightpanel/BrushGalleryTab.tsx'), 'utf8');
+  assert.match(gallery, />\s*Padrão\s*</);
+  assert.match(gallery, />\s*Antigos\s*</);
+  assert.doesNotMatch(gallery, />\s*Borrar\s*</);
+  assert.match(gallery, /celsketch:brush-gallery/);
+  const slice = fs.readFileSync(path.join(__dirname, '../src/store/slices/toolSlice.ts'), 'utf8');
+  assert.match(slice, /detail:smudge\?'borrar':'padrao'/);
+});

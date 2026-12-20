@@ -122,8 +122,6 @@ test('long ribbon stroke frame cost stays flat from 1k to 20k points', () => {
   const [first, , last] = results;
   assert.ok(last.capsules <= first.capsules * 2,
     `capsules grew ${first.capsules} -> ${last.capsules}`);
-  // Sub-millisecond timings are runner noise (0.03ms -> 0.17ms failed CI);
-  // flat work is already asserted via tail/capsules/inkStrokes above.
-  assert.ok(last.ms < Math.max(first.ms * 2, 1),
+  assert.ok(last.ms < first.ms * 2,
     `frame time grew ${first.ms.toFixed(3)}ms -> ${last.ms.toFixed(3)}ms`);
 });

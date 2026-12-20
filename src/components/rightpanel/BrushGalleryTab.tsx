@@ -7,7 +7,7 @@ import type { BrushPresetId, Stroke, ToolId } from '../../types/harmony';
 
 import { useStudio } from '../../store/illustration';
 
-import { DEFAULT_BRUSHES, BLUR_BRUSHES, isSmudge, createSmudge } from '../../utils/brushCatalog';
+import { DEFAULT_BRUSHES, OLD_BRUSHES, PAINT_BRUSHES, BLUR_BRUSHES, brushCategoryFor, isSmudge, createSmudge, type BrushCategory } from '../../utils/brushCatalog';
 export { brushLabel } from '../../utils/brushCatalog';
 
 // Repaint sharp source pixels before each stroke so edits never accumulate.
@@ -125,10 +125,17 @@ export const BrushGalleryTab: React.FC<BrushGalleryTabProps> = ({
   const favorites = useStudio(s => s.favorites);
   const [draft,setDraft]=useState<string|null>(null);
   const [failure,setFailure]=useState('');
-  const [brushCategory, setBrushCategory] = useState<'padrao' | 'borrar'>(() => {
-    const selected = activeTool === 'eraser' ? eraserPreset : activeBrushPreset;
-    return BLUR_BRUSHES.some(brush => brush.id === selected) ? 'borrar' : 'padrao';
-  });
+  const [brushCategory, setBrushCategory] = useState<BrushCategory>(() =>
+    brushCategoryFor(activeTool === 'eraser' ? eraserPreset : activeBrushPreset));
+  // B mostra a pasta Padrão; Q mostra os pincéis de borrar (sem pasta própria).
+  useEffect(() => {
+    const show = (e: Event) => {
+      const category = (e as CustomEvent<BrushCategory>).detail;
+      if (category === 'padrao' || category === 'borrar') setBrushCategory(category);
+    };
+    window.addEventListener('celsketch:brush-gallery', show);
+    return () => window.removeEventListener('celsketch:brush-gallery', show);
+  }, []);
 
   return (
     <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
@@ -141,11 +148,11 @@ export const BrushGalleryTab: React.FC<BrushGalleryTabProps> = ({
           Padrão
         </button>
         <button
-          onClick={() => setBrushCategory('borrar')}
-          className={`icon-btn ${brushCategory === 'borrar' ? 'active' : ''}`}
+          onClick={() => setBrushCategory('antigos')}
+          className={`icon-btn ${brushCategory === 'antigos' ? 'active' : ''}`}
           style={{ flex: 1, justifyContent: 'center', height: 24 }}
         >
-          Borrar
+          Antigos
         </button>
       </div>
 
@@ -162,7 +169,7 @@ export const BrushGalleryTab: React.FC<BrushGalleryTabProps> = ({
             e.preventDefault();
             const name=draft.trim();
             if(!name)return;
-            if([...DEFAULT_BRUSHES,...BLUR_BRUSHES].some(b=>b.label.toLowerCase()===name.toLowerCase())){
+            if([...PAINT_BRUSHES,...BLUR_BRUSHES].some(b=>b.label.toLowerCase()===name.toLowerCase())){
               setFailure('Esse nome já está em uso.');return;
             }
             try{onSelectBrush(createSmudge(name))}
@@ -177,7 +184,7 @@ export const BrushGalleryTab: React.FC<BrushGalleryTabProps> = ({
             </div>
             {failure&&<small role="alert">{failure}</small>}
           </form>)}
-        {(brushCategory === 'padrao' ? DEFAULT_BRUSHES : BLUR_BRUSHES).map((brush) => {
+        {(brushCategory === 'padrao' ? DEFAULT_BRUSHES : brushCategory === 'antigos' ? OLD_BRUSHES : BLUR_BRUSHES).map((brush) => {
           const active = activeTool === 'eraser' ? eraserPreset === brush.id : activeBrushPreset === brush.id;
           return (
             <div key={brush.id} style={{ display: 'flex', gap: 4 }}>

@@ -12,8 +12,9 @@ const base=process.argv[2]?require('node:child_process').execFileSync('git',['sh
 const current=fs.readFileSync(file,'utf8');
 const sources={};
 // Topological order: each module's imports must already be loaded below.
-// brushTips -> brushTipCache -> memoryGovernor -> renderQuality.
-for(const name of ['brushColor','renderQuality','memoryGovernor','brushTipCache','brushTips','variableRibbon','brushGeometry','responseCurve','brushProgram']){
+// brushTips -> brushTipCache -> memoryGovernor -> memoryBudget/memoryIdle
+// -> renderQuality.
+for(const name of ['brushColor','renderQuality','memoryBudget','memoryIdle','memoryGovernor','brushTipCache','brushTips','variableRibbon','brushGeometry','responseCurve','brushProgram']){
   sources[name]=fs.readFileSync('src/utils/'+name+'.ts','utf8');
 }
 sources.base=base;
