@@ -1,14 +1,9 @@
 import { drawnStack } from './drawnStack.ts';
 import { getEffectiveFrameStrokes } from './frameIndex.ts';
-import { memorySliceBytes, registerGovernedCache, requestMemoryEnforce } from './memoryGovernor.ts';
+import { memoryBudgetBytes, memorySliceBytes, registerGovernedCache, requestMemoryEnforce } from './memoryGovernor.ts';
 import type { DrawingLayer, Stroke } from '../types/harmony';
 
-// Cache LRU de imagens decodificadas (derivado: a fonte é o dataUrl do
-// documento). O teto principal é em BYTES decodificados (largura*altura*4)
-// dentro da fatia 'image' do governador (48 MiB no perfil normal); a
-// contagem máxima continua como teto secundário para muitas imagens pequenas.
-// Uma única imagem maior que a fatia é mantida sozinha: ela é a superfície
-// de trabalho atual e despejá-la só forçaria um novo decode imediato.
+// LRU por bytes decodificados. Uma imagem grande pode ocupar a fatia sozinha.
 const MAX_IMAGE_CACHE = 480;
 interface Entry { img: HTMLImageElement; bytes: number }
 const imageCache = new Map<string, Entry>();
@@ -35,10 +30,37 @@ function drop(url: string) {
   return entry.bytes;
 }
 
+// Visible imports can exceed the idle LRU slice. Borrow from the global
+// budget while displayed, still allowing the governor to reclaim them.
+let visible = new Set<string>();
+export function trackVisibleImages(layers: DrawingLayer[], frame: number) {
+  const urls = new Set<string>();
+  for (const { layer, maskSource } of drawnStack(layers, frame)) {
+    collectImageUrls(getEffectiveFrameStrokes(layer, frame), urls);
+    if (maskSource) collectImageUrls(getEffectiveFrameStrokes(maskSource, frame), urls);
+  }
+  visible = urls;
+  trimImageCache();
+  return () => {
+    if (visible === urls) visible = new Set();
+  };
+}
+
+function imageLimit() {
+  const idle = memorySliceBytes('image');
+  return visible.size > 1 ? Math.max(idle, Math.floor(memoryBudgetBytes() * .35)) : idle;
+}
+
 function trimImageCache() {
-  const cap = memorySliceBytes('image');
+  const cap = imageLimit();
   while (imageCache.size > 1 && (imageCache.size > MAX_IMAGE_CACHE || imageBytes > cap)) {
-    drop(imageCache.keys().next().value!);
+    let oldest = imageCache.keys().next().value!;
+    if (visible.has(oldest)) {
+      for (const key of imageCache.keys()) {
+        if (!visible.has(key)) { oldest = key; break; }
+      }
+    }
+    drop(oldest);
   }
 }
 
@@ -51,7 +73,7 @@ function evictImageBytes(bytesToFree: number) {
 }
 
 export function imageCacheStats() {
-  return { count: imageCache.size, bytes: imageBytes, capBytes: memorySliceBytes('image') };
+  return { count: imageCache.size, bytes: imageBytes, capBytes: imageLimit() };
 }
 
 // Keep freshly cropped pixels available only until the matching PNG decodes.

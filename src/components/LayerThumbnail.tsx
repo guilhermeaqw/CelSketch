@@ -213,7 +213,7 @@ function DrawingThumbnail({ layer }: { layer: DrawingLayer }) {
         schedule(60);
         return;
       }
-      const view = infinite ? viewportLayer(ctx.getTransform(),width,height,{x:0,y:0,rotation:0,scale:1}) : null;
+      const view = infinite || scale < .2 ? viewportLayer(ctx.getTransform(),width,height,{x:0,y:0,rotation:0,scale:1}) : null;
       // Yield between marks when a scrolled row has no resident bitmap.
       const until = performance.now() + 1;
       for (let i = append ? last.strokes.length : resume; i < strokes.length; i++) {

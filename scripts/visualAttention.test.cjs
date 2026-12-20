@@ -1,7 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { attentionPixels, attentionSize, attentionLayer } = require('../src/utils/visualAttention.ts');
-const { getEffectiveFrameStrokes } = require('../src/utils/frameIndex.ts');
+const { attentionPixels, attentionSize } = require('../src/utils/visualAttention.ts');
 
 test('limita a amostra, preserva proporções e não amplia imagens pequenas', () => {
   assert.deepEqual(attentionSize(7680, 4320), { width: 384, height: 216, scale: .05 });
@@ -12,7 +11,8 @@ test('limita a amostra, preserva proporções e não amplia imagens pequenas', (
 test('áreas uniformes ficam frias e RGB invisível não gera um foco', () => {
   const hidden = new Uint8ClampedArray([255, 0, 0, 0, 0, 255, 0, 0]);
   const heat = attentionPixels(hidden, 2, 1);
-  assert.deepEqual(heat, attentionPixels(new Uint8ClampedArray(8).fill(255), 2, 1));
+  assert.deepEqual(heat, attentionPixels(new Uint8ClampedArray(8), 2, 1));
+  assert.equal(heat[3], 0);
   assert.ok(heat[2] > heat[0]);
 });
 
@@ -35,18 +35,7 @@ for (const [name, rgb] of [
     const heat = attentionPixels(pixels, 33, 33);
     const center = (16 * 33 + 16) * 4;
     assert.ok(heat[center] > heat[0]);
-    assert.ok(heat[center + 3] > heat[3]);
+    assert.equal(heat[center + 3], 255); assert.equal(heat[3], 255);
     assert.deepEqual(pixels, original);
   });
 }
-
-test('imagem cobre o quadro original e não se propaga na animação', () => {
-  const layer = attentionLayer('map', 'data:image/png;base64,AA==', 5, 4096, 2048, false);
-  assert.equal(layer.visible, true);
-  assert.equal(layer.locked, false);
-  assert.equal(getEffectiveFrameStrokes(layer, 4).length, 0);
-  assert.equal(getEffectiveFrameStrokes(layer, 6).length, 0);
-  const [image] = getEffectiveFrameStrokes(layer, 5);
-  assert.equal(image.tool, 'image');
-  assert.deepEqual([image.imageX, image.imageY, image.imageW, image.imageH], [0, 0, 4096, 2048]);
-});

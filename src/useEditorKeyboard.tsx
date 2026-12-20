@@ -50,7 +50,7 @@ export function useEditorKeyboard(pointer: React.RefObject<{x:number;y:number}>,
         } else if (k === 'y') {
           if (e.repeat) return;
           e.preventDefault();
-          s.toggleGrayscaleMode();
+          if (e.shiftKey) s.toggleAttentionMode(); else s.toggleGrayscaleMode();
         } else if (k === 'u') {
           if (e.repeat) return;
           e.preventDefault();

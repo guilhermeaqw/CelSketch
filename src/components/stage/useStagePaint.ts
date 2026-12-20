@@ -24,7 +24,8 @@ import { paintStageScene } from './paintStageScene';
 import { stagePaintRevisionDeps } from './stagePaintRevision';
 import { createIdleStabilizer } from './idleStabilizer';
 import { compositionOrder } from '../../utils/adjustmentStack';
-import { useMemo, useEffect, useRef } from 'react';
+import { trackVisibleImages } from "../../utils/imageCache";
+import { useLayoutEffect, useMemo, useEffect, useRef } from 'react';
 export type Inputs = {
   scene: ReturnType<typeof useStageScene>;
   gesture: Pick<
@@ -83,6 +84,7 @@ export function useStagePaint({
   // Only rendering consumes this view. Input and document edits use the live list.
   const layers = artworkLayers(current.layers);
   const scene = layers === current.layers ? current : { ...current, layers };
+  useLayoutEffect(() => trackVisibleImages(layers, scene.currentFrame), [layers, scene.currentFrame]);
   const ordered = useMemo(
     () => compositionOrder(scene.layers.filter((l) => l.type !== 'camera').reverse()),
     [scene.layers]

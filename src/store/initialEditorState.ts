@@ -117,6 +117,7 @@ export const createInitialEditorState = (set: HarmonySet) => ({
   rotation: 0,
   flipX: false,
   grayscaleMode: false,
+  attentionMode: false,
   hsvModalOpen: false,
   hsvPreview: null,
   levelsModalOpen: false,

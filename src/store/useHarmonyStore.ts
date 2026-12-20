@@ -48,7 +48,7 @@ export const useHarmonyStore = create<HarmonyState>((set, get) => ({
 
   setZoom: (zoom) =>
     set((s) => ({
-      zoom: Number.isFinite(zoom) ? (s.infiniteCanvas ? (zoom > 0 ? zoom : s.zoom) : Math.max(0.1, Math.min(8, zoom))) : s.zoom
+      zoom: Number.isFinite(zoom) ? (s.infiniteCanvas ? (zoom > 0 ? zoom : s.zoom) : Math.max(0.01, Math.min(8, zoom))) : s.zoom
     })),
   setShowWelcome: (showWelcome) =>
     set((s) => ({ showWelcome, isPlaying: showWelcome ? false : s.isPlaying })),
@@ -78,7 +78,8 @@ export const useHarmonyStore = create<HarmonyState>((set, get) => ({
     })),
   resetRotation: () => set({ rotation: 0 }),
   toggleFlipX: () => set((s) => ({ flipX: !s.flipX })),
-  toggleGrayscaleMode: () => set((s) => ({ grayscaleMode: !s.grayscaleMode })),
+  toggleGrayscaleMode: () => set((s) => ({ grayscaleMode: !s.grayscaleMode, attentionMode: false })),
+  toggleAttentionMode: () => set(s => ({ attentionMode: !s.attentionMode, grayscaleMode: false })),
   setHsvModalOpen: (hsvModalOpen) => set((s) => ({ hsvModalOpen, hsvPreview: hsvModalOpen ? s.hsvPreview : null })),
   setHsvPreview: (hsvPreview) => set({ hsvPreview }),
   setExportModalOpen: (exportModalOpen) => set({ exportModalOpen }),

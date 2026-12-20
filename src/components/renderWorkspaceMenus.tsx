@@ -1,6 +1,4 @@
 import { TitleMenu } from './TitleMenu';
-import { addVisualAttention } from './addVisualAttention';
-import { attentionLabel } from '../utils/visualAttention';
 import { useHarmonyStore } from '../store/useHarmonyStore';
 import type { useTitleBarStatus } from './useTitleBarStatus';
 import type { TitleMenuBindings } from './titleMenuBindings';
@@ -167,15 +165,6 @@ export function renderWorkspaceMenus(
             <span>Desfoque…</span><span className="filter-shortcut">Ctrl+Shift+B</span>
           </button>
 
-          <button role="menuitem" className="dropdown-item"
-            {...bindCommand('menu:visualAttention', attentionLabel, () => {
-              setOpenMenu(null);
-              void addVisualAttention();
-            })}>
-            <span title="Vermelho indica maior atenção estimada. Oculte a camada para ver a arte original.">
-              {attentionLabel}
-            </span>
-          </button>
           <button role="menuitem" className="dropdown-item" {...bindCommand('menu:post', 'Pós-produção', () => { showPost(true); setOpenMenu(null); })}>
             <span>Pós-produção</span>
             <span style={{ color: postProcessActive ? '#60a5fa' : '#888', fontWeight: postProcessActive ? 600 : 400 }}>

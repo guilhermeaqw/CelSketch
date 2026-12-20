@@ -1,9 +1,9 @@
-import type { DrawingLayer, Stroke } from '../types/harmony';
+import { compositionField } from './attentionComposition.ts';
 
 export const attentionLabel = 'Mapa de calor de atenção visual';
 
-export function attentionSize(width: number, height: number) {
-  const scale = Math.min(1, 384 / Math.max(width, height));
+export function attentionSize(width: number, height: number, limit = 384) {
+  const scale = Math.min(1, limit / Math.max(width, height));
   return {
     width: Math.max(1, Math.round(width * scale)),
     height: Math.max(1, Math.round(height * scale)),
@@ -11,83 +11,129 @@ export function attentionSize(width: number, height: number) {
   };
 }
 
-// Compare each pixel with its immediate neighbors and a wider surround.
-// Composite transparent pixels over white so hidden RGB cannot attract attention.
-export function attentionPixels(input: Uint8ClampedArray, width: number, height: number) {
+// Compare both sides of a feature at several scales. A single boundary
+// has strong contrast on one side only. A compact highlight, texture
+// or junction differs from its surroundings along several directions.
+export function attentionField(input: Uint8ClampedArray, width: number, height: number) {
   const count = width * height;
+  const alpha = new Float32Array(count);
   const light = new Float32Array(count);
   const redGreen = new Float32Array(count);
   const blueYellow = new Float32Array(count);
   for (let i = 0; i < count; i++) {
     const p = i * 4;
-    const alpha = input[p + 3] / 255;
+    alpha[i] = input[p + 3] / 255;
     const r = input[p], g = input[p + 1], b = input[p + 2];
-    light[i] = 255 + alpha * (.213 * r + .715 * g + .072 * b - 255);
-    redGreen[i] = alpha * (r - g);
-    blueYellow[i] = alpha * (b - (r + g) / 2);
+    light[i] = .213 * r + .715 * g + .072 * b;
+    redGreen[i] = r - g;
+    blueYellow[i] = b - (r + g) / 2;
   }
 
-  const radius = Math.max(2, Math.round(Math.max(width, height) / 32));
+  // A pair of neutral, flat bands can be baked into an opaque image.
+  // Only treat them as paper if a broad, abrupt transition separates
+  // them from the art. Keep isolated details touching an edge.
+  function margin(vertical: boolean, reverse: boolean) {
+    const length = vertical ? height : width, span = vertical ? width : height;
+    for (let d = 0; d < length / 3; d++) {
+      let different = 0;
+      for (let k = 0; k < span; k++) {
+        const a = reverse ? length - d - 1 : d;
+        const i = vertical ? a * width + k : k * width + a;
+        if (alpha[i] > .05 && light[i] < 249) different++;
+      }
+      if (different) return different > span * .6 ? d : 0;
+    }
+    return 0;
+  }
+  for (const vertical of [true, false]) {
+    const start = margin(vertical, false), end = margin(vertical, true);
+    if (start < 2 || end < 2) continue;
+    for (let i = 0; i < count; i++) {
+      const p = vertical ? Math.floor(i / width) : i % width;
+      if (p < start || p >= (vertical ? height : width) - end) alpha[i] = 0;
+    }
+  }
+  let x0 = width, y0 = height, x1 = 0, y1 = 0;
+  for (let i = 0; i < count; i++) {
+    if (alpha[i] < .1) continue;
+    const x = i % width, y = Math.floor(i / width);
+    x0 = Math.min(x0, x); y0 = Math.min(y0, y);
+    x1 = Math.max(x1, x); y1 = Math.max(y1, y);
+  }
+  const radius = Math.max(2, Math.round(Math.max(x1-x0+1, y1-y0+1) / 32));
   const scores = new Float32Array(count);
-  const steps = [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, 1], [-1, 1], [1, -1]];
+  const axes = [[1, 0], [0, 1], [1, 1], [1, -1]];
   const clamp = (v: number, size: number) => Math.max(0, Math.min(size - 1, v));
+  function delta(i: number, j: number) {
+    const opacity = alpha[j];
+    return opacity * (.68 * Math.abs(light[i] - light[j]) +
+      .16 * (Math.abs(redGreen[i] - redGreen[j]) + Math.abs(blueYellow[i] - blueYellow[j])));
+  }
+  function contrast(x: number, y: number, i: number, distance: number) {
+    let total = 0, strongest = 0;
+    for (const [dx, dy] of axes) {
+      const u = x + dx * distance, v = y + dy * distance;
+      const a = clamp(v, height) * width + clamp(u, width);
+      const b = clamp(y - dy * distance, height) * width + clamp(x - dx * distance, width);
+      const left = delta(i, a), right = delta(i, b);
+      const paired = .86 * Math.min(left, right) + .14 * Math.max(left, right);
+      total += paired;
+      strongest = Math.max(strongest, paired);
+    }
+    return (total - .55 * strongest) / 3.45;
+  }
+  const medium = Math.max(2, Math.round(radius * .55));
+  const wide = Math.max(4, Math.round(radius * 1.75));
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
       const i = y * width + x;
-      let surround = 0, color = 0, detail = 0;
-      for (const [dx, dy] of steps) {
-        const near = clamp(y + dy, height) * width + clamp(x + dx, width);
-        const far = clamp(y + dy * radius, height) * width + clamp(x + dx * radius, width);
-        surround += light[far];
-        color += Math.abs(redGreen[i] - redGreen[far]) + Math.abs(blueYellow[i] - blueYellow[far]);
-        detail += Math.abs(light[i] - light[near]);
-      }
-      scores[i] = .45 * Math.abs(light[i] - surround / 8) + .2 * color / 8 + .35 * detail / 8;
+      if (!alpha[i]) continue;
+      scores[i] = alpha[i] * (.16 * contrast(x, y, i, 1) +
+        .36 * contrast(x, y, i, medium) + .48 * contrast(x, y, i, wide));
     }
   }
 
   // Separable triangular smoothing groups fine edges into regions.
-  const spread = Math.max(1, Math.floor(radius / 2));
-  function smooth(values: Float32Array, vertical: boolean) {
+  const spread = Math.max(1, Math.floor(radius / 3));
+  function smooth(values: Float32Array, vertical: boolean, extent = spread) {
     const result = new Float32Array(count);
     for (let i = 0; i < count; i++) {
       const x = i % width, y = Math.floor(i / width);
       let sum = 0;
-      for (let d = -spread; d <= spread; d++) {
+      for (let d = -extent; d <= extent; d++) {
         const j = vertical ? clamp(y + d, height) * width + x : y * width + clamp(x + d, width);
-        sum += values[j] * (spread + 1 - Math.abs(d));
+        sum += values[j] * (extent + 1 - Math.abs(d));
       }
-      result[i] = sum / ((spread + 1) ** 2);
+      result[i] = sum / ((extent + 1) ** 2);
     }
     return result;
   }
   const heat = smooth(smooth(scores, false), true);
-  let peak = 4; // Avoid amplifying rounding noise in nearly uniform frames.
+  // Give clusters of detail more weight than isolated edge pixels. Keep
+  // a fine component so the hottest point stays on the actual feature.
+  const extent = Math.max(2, Math.round(radius * 1.12));
+  const scene = compositionField(light, redGreen, blueYellow, alpha, width, height, radius);
+  const field = smooth(smooth(heat, false, extent), true, extent);
+  for (let i = 0; i < count; i++) heat[i] = .21 * heat[i] + .35 * field[i] + .8 * scene[i];
+  let peak = 14; // Avoid amplifying rounding noise in nearly uniform frames.
   for (const value of heat) peak = Math.max(peak, value);
+  for (let i = 0; i < count; i++) heat[i] = (heat[i] / peak) ** 1.12;
+  return heat;
+}
+
+export function attentionPixels(input: Uint8ClampedArray, width: number, height: number) {
+  const heat = attentionField(input, width, height);
+  const count = width * height;
   const output = new Uint8ClampedArray(count * 4);
-  const palette = [[24, 38, 164], [0, 196, 255], [255, 231, 40], [255, 32, 0]];
+  const palette = [[11, 21, 86], [0, 196, 255], [255, 231, 40], [255, 32, 0]];
   for (let i = 0; i < count; i++) {
-    const t = Math.sqrt(heat[i] / peak) * 3;
+    const t = heat[i] * 3;
     const stop = Math.min(2, Math.floor(t));
     for (let c = 0; c < 3; c++) {
       const start = palette[stop][c];
       output[i * 4 + c] = start + (palette[stop + 1][c] - start) * (t - stop);
     }
-    output[i * 4 + 3] = 90 + 50 * t;
+    output[i * 4 + 3] = input[i * 4 + 3] ? 255 : 0;
   }
   return output;
-}
-
-export function attentionLayer(id: string, imageDataUrl: string, frame: number,
-  width: number, height: number, solo: boolean): DrawingLayer {
-  const image: Stroke = {
-    id: 'st-' + id, tool: 'image', artLayer: 'LA', swatchId: 'sw-black',
-    color: '#ffffff', size: 1, opacity: 1, smoothing: 0, points: [{ x: 0, y: 0 }],
-    imageDataUrl, imageX: 0, imageY: 0, imageW: width, imageH: height
-  };
-  return {
-    id, name: attentionLabel, type: 'drawing', visible: true, locked: false, solo,
-    holdFrames: false, frames: { [frame]: [image] }, opacity: .8,
-    tagColor: '#f97316', nodeX: 120, nodeY: 110
-  };
 }

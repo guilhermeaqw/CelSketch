@@ -1,5 +1,6 @@
+import { attentionLabel } from '../../utils/visualAttention';
 import { useRef, useState } from 'react';
-import { ArrowLeftRight, Contrast, Settings } from 'lucide-react';
+import { ArrowLeftRight, Contrast, ScanEye, Settings } from 'lucide-react';
 import { useHarmonyStore } from '../../store/useHarmonyStore';
 import { ColorSliders } from './ColorSliders';
 import { ColorWheel } from '../ColorWheel';
@@ -20,6 +21,7 @@ export function ColorPanelTab({
   onPushRecentColor,
   onSwapColors
 }: ColorPanelTabProps) {
+  const attention = useHarmonyStore(s => s.attentionMode);
   const grayscale = useHarmonyStore(s => s.grayscaleMode);
   const [expanded, setExpanded] = useState(false);
   const settings = useRef<HTMLButtonElement>(null);
@@ -45,6 +47,12 @@ export function ColorPanelTab({
         title="Conferir valores · Ctrl+Y"
         onClick={() => useHarmonyStore.getState().toggleGrayscaleMode()}>
         <Contrast size={15} />
+      </button>
+      <button type="button" className="cs-color-action cs-color-attention"
+        aria-pressed={attention} aria-label={attentionLabel} aria-keyshortcuts="Control+Shift+Y"
+        title="Mapa de calor · Ctrl+Shift+Y"
+        onClick={() => useHarmonyStore.getState().toggleAttentionMode()}>
+        <ScanEye size={15} aria-hidden="true" />
       </button>
       <button type="button" ref={settings} className="cs-color-action cs-color-settings"
         aria-expanded={expanded} aria-label="Configurar seletor de cores"

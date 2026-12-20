@@ -30,7 +30,7 @@ export function committedBounds(stroke:Stroke) {
 
 // Rasterize each stroke once in viewport coordinates, before alpha masks,
 // clipping groups and layer effects are combined in screen space.
-export function viewportLayer(view:DOMMatrix,width:number,height:number,k:Transform) {
+export function viewportLayer(view:DOMMatrix,width:number,height:number,k:Transform, analysis=false) {
   const matrix = view.translate(width/2+k.x,height/2+k.y)
     .rotate(k.rotation).scale(k.scale).translate(-width/2,-height/2);
   const {a,b,c,d,e,f}=matrix;
@@ -39,7 +39,7 @@ export function viewportLayer(view:DOMMatrix,width:number,height:number,k:Transf
   // The renderer spaces dabs in input units. Below 20%, use two input
   // units per backing pixel and cancel that scale in the draw transform.
   const scale = Math.max(Math.hypot(a,b), Math.hypot(c,d));
-  const factor = scale < .2 ? scale*2 : 1;
+  const factor = analysis ? Math.min(1, scale) : scale < .2 ? scale*2 : 1;
   const raster = factor > 0 && factor < 1 ? matrix.scale(1/factor) : matrix;
 
   function paint(ctx:CanvasRenderingContext2D, stroke:Stroke, tint?:string, knownLong?:boolean, live=false) {

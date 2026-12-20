@@ -214,7 +214,7 @@ async function run() {
     // A focus change makes the editor consult the simulated system clipboard.
     await evaluate(() => { window.dispatchEvent(new Event('blur')); window.dispatchEvent(new Event('focus')); });
     await ctrl('v');
-    assert.deepEqual(await layers(),initial);
+    await pasted(initial[0]);
     assert.ok(await evaluate(() => window.qaPaste.reads > 0), 'PNG simulado não foi lido');
     await until('PNG magenta no centro da tela', () => evaluate(selector => {
       const c = document.querySelector(selector);
@@ -247,7 +247,7 @@ async function run() {
       dt.items.add(new File([png],'Brilho.png',{type:'image/png'}));
       c.dispatchEvent(new DragEvent('drop',{bubbles:true,dataTransfer:dt,clientX:r.left+r.width/2,clientY:r.top+r.height/2}));
     },stage);
-    await until('imagem em camada própria',async()=>{const l=await layers();return l.length===2&&l[0].name==='Brilho'&&l[0].active});
+    await until('imagem em camada própria',async()=>{const l=await layers();return l.length===3&&l[0].name==='Brilho'&&l[0].active});
     console.log('PASS drop');
     await evaluate(async()=>{
       const png=await (await navigator.clipboard.read())[0].getType('image/png');

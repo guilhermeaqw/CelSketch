@@ -88,6 +88,7 @@ export interface HarmonyState extends EditorToolState {
   rotation: number;
   flipX: boolean;
   grayscaleMode: boolean;
+  attentionMode: boolean;
   hsvModalOpen: boolean;
   hsvPreview: { h: number; s: number; v: number; allFrames: boolean; colorize?: boolean } | null;
   levelsModalOpen: boolean;
@@ -143,6 +144,7 @@ export interface HarmonyState extends EditorToolState {
   resetRotation: () => void;
   toggleFlipX: () => void;
   toggleGrayscaleMode: () => void;
+  toggleAttentionMode: () => void;
   setHsvModalOpen: (open: boolean) => void;
   setHsvPreview: (preview: { h: number; s: number; v: number; allFrames: boolean; colorize?: boolean } | null) => void;
   setLevelsModalOpen: (open: boolean) => void;

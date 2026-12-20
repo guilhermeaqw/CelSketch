@@ -1,6 +1,6 @@
 import type { useStageSurfaces } from './useStageSurfaces';
 import type { useStageScene } from './useStageScene';
-import { useRef, useEffect, useCallback } from 'react';
+import { useLayoutEffect, useRef, useEffect, useCallback } from 'react';
 import { useHarmonyStore } from '../../store/useHarmonyStore';
 import { stageViewFrame } from './viewFrame';
 type Inputs = {
@@ -11,6 +11,24 @@ type Inputs = {
 export function useStageNavigation({ surfaces, scene }: Inputs) {
   const { containerRef, canvasRef, canvasRecoveryKey } = surfaces;
   const { infiniteCanvas, zoom } = scene;
+
+  const sceneId = useHarmonyStore(s => s.activeSceneId);
+  useLayoutEffect(() => {
+    const panel = containerRef.current;
+    const s = useHarmonyStore.getState();
+    if (!panel || !sceneId || s.infiniteCanvas || s.activeSceneId !== sceneId) return;
+    const fit = () => {
+      if (!panel.clientWidth || !panel.clientHeight) return false;
+      const zoom = Math.min(.55, .94 * panel.clientWidth / s.canvasWidth,
+        .94 * panel.clientHeight / s.canvasHeight);
+      useHarmonyStore.setState({ zoom, panX: 0, panY: 0, rotation: 0 });
+      return true;
+    };
+    if (fit()) return;
+    const observer = new ResizeObserver(() => { if (fit()) observer.disconnect(); });
+    observer.observe(panel);
+    return () => observer.disconnect();
+  }, [sceneId, containerRef]);
 
   const zoomAnchor = useRef<{
     mx: number;
@@ -30,7 +48,7 @@ export function useStageNavigation({ surfaces, scene }: Inputs) {
     const requested = s.zoom * factor;
     if (!s.infiniteCanvas) {
       zoomAnchor.current = null;
-      const next = Math.max(0.1, Math.min(8, requested));
+      const next = Math.max(0.01, Math.min(8, requested));
       const ratio = next / s.zoom;
       if (next === s.zoom || !Number.isFinite(next)) return;
       const clampPan = (n: number) => Math.max(-20000, Math.min(20000, n));

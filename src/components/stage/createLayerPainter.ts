@@ -11,7 +11,7 @@ import { layerPresentation } from './layerPresentation';
 import { type Stroke, type DrawingLayer } from '../../types/harmony';
 import {
   renderStroke,
-  getEffectiveCelSourceFrame,
+  getLayerEffectiveOpacity, getEffectiveCelSourceFrame,
   getEffectiveFrameStrokes,
   getInterpolatedLayerTransform
 } from '../../utils/canvasRenderer';
@@ -135,6 +135,18 @@ export function createLayerPainter(
 
     const kf = getInterpolatedLayerTransform(layer, currentFrame);
     const view = viewport ? viewportLayer(viewport, worldWidth, worldHeight, kf) : undefined;
+    // A single opaque-opacity image needs no viewport-sized intermediate bitmap.
+    // Keep isolated composition for masks, group blending and active edits.
+    if (view && !snapshot && !scene.infiniteCanvas && !asMask && compositeOp === 'source-over' &&
+        !scene.lightTable && !layer.effects && !layer.maskLayerId && !layer.clippingMask &&
+        layer.id !== scene.orderedPaperId && !transformActive && !preview &&
+        !(isCurrent && (draftStroke || liquifySessionRef.current)) &&
+        strokes.length === 1 && strokes[0].tool === 'image' && !strokes[0].alphaLock &&
+        !strokes[0].imageQuad && !strokes[0].clipPolys?.length &&
+        getLayerEffectiveOpacity(layer, scene.layers, currentFrame, kf.opacity) === 1) {
+      view.paint(targetCtx, strokes[0]);
+      return;
+    }
     const paint = view?.paint ?? renderStroke;
     const base = () => getCachedLayerBitmap(baseCacheKey, strokes, undefined, view);
     let sourceCanvas: HTMLCanvasElement;

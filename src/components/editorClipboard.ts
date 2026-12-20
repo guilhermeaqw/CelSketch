@@ -1,5 +1,4 @@
 import {imageURL,imageSize,viewCenter} from './canvasImages';
-import {canEditStrokes} from '../store/slices/celAndStrokeSlice';
 import {useHarmonyStore as store} from '../store/useHarmonyStore';
 import {getCachedImage} from '../utils/layerResolver';
 import type { DrawingLayer, Stroke } from '../types/harmony';
@@ -45,14 +44,10 @@ export async function pasteLayer(){
       const {w,h}=await imageSize(url);
       const now=store.getState();
       if(now.activeSceneId!==s.activeSceneId||now.currentFrame!==s.currentFrame||now.activeLayerId!==s.activeLayerId)return;
-      if(!canEditStrokes(now.layers.find(l=>l.id===now.activeLayerId))){
-        window.alert('Selecione uma camada de desenho desbloqueada para colar.');
-        return;
-      }
       const p=viewCenter(s);
       const x=Math.round(p.x-w/2),y=Math.round(p.y-h/2);
-      now.addStroke({id:crypto.randomUUID(),tool:'image',artLayer:'LA',swatchId:'sw-black',color:'#fff',size:1,
-        opacity:1,smoothing:0,points:[{x,y}],imageDataUrl:url,imageX:x,imageY:y,imageW:w,imageH:h});
+      now.pasteLayer([{id:crypto.randomUUID(),tool:'image',artLayer:'LA',swatchId:'sw-black',color:'#fff',size:1,
+        opacity:1,smoothing:0,points:[{x,y}],imageDataUrl:url,imageX:x,imageY:y,imageW:w,imageH:h}]);
       return;
     }else strokes=s.clipboardStrokes;
   }

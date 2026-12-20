@@ -4,13 +4,13 @@
   min-width: 0;
   overflow: auto;
   display: grid;
-  grid-template-columns: auto minmax(72px, 1fr) auto auto;
+  grid-template-columns: auto minmax(0, 1fr) auto auto auto;
   grid-template-areas:
-    "swap hex values settings"
-    "shape shape shape shape"
-    "model model model model"
-    "wheel wheel wheel wheel"
-    "channels channels channels channels";
+    "swap hex values attention settings"
+    "shape shape shape shape shape"
+    "model model model model model"
+    "wheel wheel wheel wheel wheel"
+    "channels channels channels channels channels";
   align-content: start;
   align-items: center;
   column-gap: 3px;
@@ -44,6 +44,7 @@
   outline: 2px solid var(--accent-blue);
   outline-offset: 1px;
 }
+.cs-color-attention { grid-area: attention; }
 .cs-color-values { grid-area: values; }
 .cs-color-settings { grid-area: settings; }
 .cs-color-panel .cs-color-swap {
@@ -146,7 +147,10 @@
 }
 .cs-color-panel[data-expanded=false] [role=group] { display: none !important; }
 
-@container (max-width: 198px) {
+@container (max-width: 212px) {
+  .cs-color-panel .cs-color-action:not(.cs-color-swap) { width: 23px; }
+  .cs-color-wheel canvas + div > input.harmony-input { padding-inline: 1px; }
+
   .cs-color-panel [role=group]::before, .cs-color-swap svg { display: none; }
   .cs-color-panel .cs-color-swap { width: 32px; }
 }

@@ -1,3 +1,4 @@
+import { AttentionOverlay } from './AttentionOverlay';
 import { startTrace, moveTrace, finishTrace } from './strokeTrace';
 import { ownsPointer } from './pointerOwner';
 import { separateSelection, SelectionOutline } from './SelectionOutline';
@@ -167,6 +168,7 @@ export function renderStage({
         }}
       />
 
+      <AttentionOverlay scene={scene} drawing={gesture.isDrawing} />
       {selection.lassoClosed && selection.selectionPolys.length > 0 &&
         separateSelection(scene, transformState.transformActive) &&
         <SelectionOutline scene={scene} polygons={selection.selectionPolys} inverted={selection.lassoInverted}

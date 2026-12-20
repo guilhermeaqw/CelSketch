@@ -94,6 +94,7 @@ export const TitleBar: React.FC<{
   bindCommand('menu:extend','Estender exposição',()=>useHarmonyStore.getState().extendExposureF5());
   bindCommand('menu:reduce','Reduzir exposição',()=>useHarmonyStore.getState().reduceExposureShiftF5());
   bindCommand('menu:gray','Escala de cinza',()=>useHarmonyStore.getState().toggleGrayscaleMode());
+  bindCommand('menu:visualAttention','Mapa de calor',()=>useHarmonyStore.getState().toggleAttentionMode());
   const bindings = { openMenu, setOpenMenu, bindCommand };
   return (
     <>
