@@ -99,7 +99,7 @@ export default function NavigatorPanel(){
         // supersample the panel it lands in: 2x the display size keeps the
         // downscale clean without composing ~2MP for a ~280px panel (the
         // old fixed 1920x1080 cap) on every edit. Small pages stay native.
-        const scale=s.infiniteCanvas ? fitScale : Math.min(1,Math.sqrt(1920*1080/(area.w*area.h)),8192/Math.max(area.w,area.h),2*width/area.w,2*height/area.h);
+        const scale=s.infiniteCanvas ? fitScale : Math.min(1,Math.sqrt(1920*1080/(area.w*area.h)),8192/Math.max(area.w,area.h),Math.max(2*width/area.w,Math.min(1,1024/area.w)),Math.max(2*height/area.h,Math.min(1,1024/area.h)));
         const native=!s.infiniteCanvas && scale===1;
         const post=!comparing && hasActivePostProcess(s.postProcess) ? s.postProcess : null;
         const paper=paperColor(s);

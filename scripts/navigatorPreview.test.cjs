@@ -209,9 +209,9 @@ test('a 4K page composes at panel supersample size, not a fixed 2MP intermediate
   f.frame();
   f.frame();
   // Panel is 100x80 at DPR 1: display preview is 100x56, so the
-  // intermediate stays within 2x that instead of 1920x1080.
+  // intermediate stays within 1024px wide instead of 1920x1080.
   assert.equal(f.composed.length, 1);
-  assert.ok(f.composed[0][0] <= 200 && f.composed[0][1] <= 112, 'bounded: ' + f.composed);
+  assert.ok(f.composed[0][0] <= 1024 && f.composed[0][1] <= 576, 'bounded: ' + f.composed);
   assert.deepEqual(f.presented, [0]);
   f.dispose();
 
