@@ -11,6 +11,8 @@ async function exercise(){
     throw Error(selector);
   }
   await wait('.layer-entry');
+  document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'5',code:'Digit5',bubbles:true,cancelable:true}));
+  await sleep(100);
   const toggle=(repeat=false)=>document.body.dispatchEvent(new KeyboardEvent('keydown',{
     key:'F9',code:'F9',bubbles:true,cancelable:true,repeat
   }));
