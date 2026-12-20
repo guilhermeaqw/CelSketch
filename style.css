@@ -61,3 +61,13 @@ small{font-size:10px;letter-spacing:1px}.cards{grid-template-columns:1fr;gap:12p
 
 @media(max-height:690px) and (max-width:730px){.art{display:none}}
 @media(max-height:580px) and (min-width:731px){.home h1{font-size:60px;margin:16px 0}.intro p{margin-bottom:16px}}
+
+@media (prefers-reduced-motion: no-preference) {
+  .home .art img {
+    animation: logo-float 7s ease-in-out infinite;
+  }
+  @keyframes logo-float {
+    0%, 100% { transform: translate(0, 0) rotate(12deg); }
+    50% { transform: translate(3px, -7px) rotate(12deg); }
+  }
+}
