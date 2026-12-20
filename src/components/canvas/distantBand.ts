@@ -3,22 +3,29 @@ type Projection = {
   scale: number;
   smoothing: boolean;
   quality: ImageSmoothingQuality;
-  ctx?: CanvasRenderingContext2D;
+  ctx: CanvasRenderingContext2D;
 };
 
 // Filtered reductions round differently on GPU even with opaque source pixels.
 // Keep native filtering and never force synchronous alpha readback.
 export class DistantBand {
-  private entry?: Projection;
+  private levels: Projection[] = [];
+
+  private release(entry: Projection) {
+    const index = this.levels.indexOf(entry);
+    if (index < 0) return;
+    this.levels.splice(index,1);
+    entry.ctx.canvas.width = 0;
+  }
 
   clear() {
-    if (this.entry?.ctx) this.entry.ctx.canvas.width = 0;
-    this.entry = undefined;
+    while (this.levels.length) this.release(this.levels[0]);
   }
 
   bytes() {
-    const canvas = this.entry?.ctx?.canvas;
-    return canvas ? canvas.width * canvas.height * 4 : 0;
+    let bytes = 0;
+    for (const {ctx:{canvas}} of this.levels) bytes += canvas.width * canvas.height * 4;
+    return bytes;
   }
 
   // Caller saves/restores the destination, including its existing clip.
@@ -29,22 +36,31 @@ export class DistantBand {
     const smoothing = target.imageSmoothingEnabled;
     const quality = target.imageSmoothingQuality;
     const bytes = width * height * 4;
+    const budget = Number.isFinite(spareBytes) ? Math.min(1024 * 1024, spareBytes) : 0;
+    if (this.levels[0]?.revision !== revision) this.clear();
+    while (this.levels.length && this.bytes() > budget) this.release(this.levels[0]);
     if (b !== 0 || c !== 0 || a !== d ||
         // Exact binary reductions keep nearest-neighbor samples aligned under integer pans.
         ![1/2, 1/4, 1/8, 1/16, 1/32].includes(a) ||
         ![width,height,e,f].every(Number.isSafeInteger) || width < 1 || height < 1 ||
-        bytes > 1024 * 1024 || !Number.isFinite(spareBytes) || bytes > spareBytes || smoothing ||
+        bytes > budget || smoothing ||
         target.globalAlpha !== 1 || target.globalCompositeOperation !== 'source-over' ||
         target.filter !== 'none' || target.shadowBlur || target.shadowOffsetX || target.shadowOffsetY ||
         target.getContextAttributes().colorSpace !== 'srgb' || target.isContextLost()) {
-      this.clear();
+      // A fractional pan can return to aligned pixels on the next frame.
+      if (smoothing || target.isContextLost() || a >= 1) this.clear();
       return false;
     }
-    let entry = this.entry;
-    if (!entry || entry.revision !== revision || entry.scale !== a ||
-        entry.smoothing !== smoothing || entry.quality !== quality ||
-        entry.ctx?.isContextLost()) {
-      this.clear();
+    let entry = this.levels.find(level => level.scale === a);
+    if (entry && (entry.ctx.isContextLost() || entry.quality !== quality)) {
+      this.release(entry);
+      entry = undefined;
+    }
+    if (entry) {
+      this.levels.splice(this.levels.indexOf(entry),1);
+    } else {
+      // Evict before allocating. Both levels together share the old single-level cap.
+      while (this.levels.length >= 2 || this.bytes() + bytes > budget) this.release(this.levels[0]);
       const canvas = document.createElement('canvas');
       canvas.width = 0;
       canvas.height = height;
@@ -62,14 +78,11 @@ export class DistantBand {
         canvas.width = 0;
         return false;
       }
-      entry = this.entry = {revision, scale:a, smoothing, quality};
-
-      entry.ctx = ctx;
-      canvas.addEventListener('contextrestored', () => {
-        if (this.entry?.ctx === ctx) this.clear();
-      });
+      const created = { revision, scale:a, smoothing, quality, ctx };
+      canvas.addEventListener('contextrestored', () => this.release(created));
+      entry = created;
     }
-    if (!entry.ctx) return false;
+    this.levels.push(entry);
     target.resetTransform();
     target.imageSmoothingEnabled = false;
     target.drawImage(entry.ctx.canvas,e,f);

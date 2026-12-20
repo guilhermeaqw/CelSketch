@@ -2,7 +2,7 @@ import { heldOrigin } from '../store/heldCel.ts';
 import { isDirectStrokeAppend } from '../store/historyBudget.ts';
 import type { Stroke } from '../types/harmony';
 import { independentOfImages } from './strokeAssets.ts';
-import { strokeBounds } from '../tiles/eligibility.ts';
+import { restoreUndoTiles } from './undoTiles.ts';
 import { clearLiveAdoption, pendingLiveAdoption, watchAdoptedCanvas } from './liveAdoption.ts';
 import { nextBitmapAccessTick, noteCacheGrowth } from './layerBitmapGovernor.ts';
 import { noteAdoptionTaken, noteAdoptionReplay, noteAdoptionReplayOnce } from '../tiles/paintStats.ts';
@@ -41,38 +41,6 @@ function matchesPrefix(prefix: Stroke[], strokes: Stroke[]) {
     if (prefix[i] !== strokes[i]) return false;
   }
   return true;
-}
-
-// Only restore tiles whose retained pixels already match the checkpoint.
-function undoRegion(current: Bitmap, strokes: Stroke[], start: number) {
-  const { strokesRef, width, height } = current;
-  if (strokesRef.length <= strokes.length || strokesRef.length - start > 17 ||
-      !matchesPrefix(strokes, strokesRef)) return;
-  const bounds = (s: Stroke) => {
-    const ratio = s.minSizeRatio ?? 0;
-    return ratio >= 0 && ratio <= 1 ? strokeBounds(s) : null;
-  };
-  // Several undos can land before the next paint. Cover every removed mark.
-  let left = width, top = height, maxX = 0, maxY = 0;
-  for (let i = strokes.length; i < strokesRef.length; i++) {
-    const box = bounds(strokesRef[i]);
-    if (!box) return;
-    left = Math.min(left, box.x);
-    top = Math.min(top, box.y);
-    maxX = Math.max(maxX, box.x + box.width);
-    maxY = Math.max(maxY, box.y + box.height);
-  }
-  const tile = 128;
-  const x = Math.max(0, Math.floor(left / tile) * tile);
-  const y = Math.max(0, Math.floor(top / tile) * tile);
-  const right = Math.min(width, Math.ceil(maxX / tile) * tile);
-  const bottom = Math.min(height, Math.ceil(maxY / tile) * tile);
-  if (right <= x || bottom <= y || (right-x)*(bottom-y) > width*height/2) return;
-  for (let i = start; i < strokes.length; i++) {
-    const b = bounds(strokes[i]);
-    if (!b || (b.x < right && b.y < bottom && b.x+b.width > x && b.y+b.height > y)) return;
-  }
-  return { x, y, w: right-x, h: bottom-y };
 }
 
 // Keep a short replay tail for the active cel. Checkpoints share the ordinary
@@ -253,13 +221,12 @@ export function cachedLayer(
     checkpoint = undefined;
   }
   if (!append) {
-    const region = allowCheckpoint && key.endsWith(':base') && valid(current) &&
-      !ctx.isContextLost?.() && !checkpoint?.canvas.getContext('2d')?.isContextLost?.() &&
-      undoRegion(current, strokes, checkpoint?.strokesRef.length ?? 0);
-    if (region) {
-      const { x, y, w, h } = region;
-      ctx.clearRect(x, y, w, h);
-      if (checkpoint) ctx.drawImage(checkpoint.canvas, x, y, w, h, x, y, w, h);
+    const prefix = checkpoint?.strokesRef.length ?? 0;
+    if (allowCheckpoint && key.endsWith(':base') && valid(current) &&
+        current.strokesRef.length > strokes.length && current.strokesRef.length - prefix <= 17 &&
+        !ctx.isContextLost?.() && !checkpoint?.canvas.getContext('2d')?.isContextLost?.() &&
+        matchesPrefix(strokes, current.strokesRef) &&
+        restoreUndoTiles(ctx, width, height, current.strokesRef, strokes, prefix, checkpoint?.canvas, paint)) {
       start = strokes.length;
     } else {
       ctx.clearRect(0, 0, width, height);

@@ -69,3 +69,10 @@ test('overlap, unknown bounds, branch, image change and viewport force replay', 
     assert.deepEqual(draw(next, tick), [[0, 0, 600, 512], ...next]);
   }
 });
+
+test('undo leaves the retained middle tile alone between distant strokes', t => {
+  const draw = fixture(t);
+  const base = [pen(300)];
+  draw([...base, pen(30), pen(550)]);
+  assert.deepEqual(draw(base), [[0,0,128,128], [512,0,88,128]]);
+});

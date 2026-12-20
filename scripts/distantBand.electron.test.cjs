@@ -119,6 +119,17 @@ function exercise(LiveComposition) {
   compare(false,.25); // More than 1 MiB.
   compare(true,.0625);
   compare(true,.0625,14);
+  const small = last;
+  if (trial.distant.bytes() !== 648000) throw Error('Both levels must fit the 4K budget');
+  compare(true,.125);
+  const larger = last;
+  compare(false,.125,3.5);
+  compare(true,.0625);
+  if (last !== small) throw Error('Lost smaller level across pan');
+  compare(true,.125);
+  if (last !== larger) throw Error('Lost larger level across zoom');
+  trial.evict(1);
+  if (small.width || larger.width || trial.distant.bytes()) throw Error('Leaked reduced levels');
   compare(false,1/32); // 2160 rows do not divide evenly.
   compare(false,1/64);
   compare(false,.5); // Above the projection budget.
@@ -173,6 +184,6 @@ app.whenReady().then(async()=>{
   `},bundle:true,write:false}).outputFiles[0].text;
   const result = await win.webContents.executeJavaScript('try {'+code+'\nwindow.result} catch(e){String(e.stack)}');
   console.log(result);
-  assert.deepEqual(result,{checks:63,hits:9});
+  assert.deepEqual(result,{checks:67,hits:9});
   app.exit(0);
 }).catch(error=>{console.error(error);app.exit(1)});
