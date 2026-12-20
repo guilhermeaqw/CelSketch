@@ -1,3 +1,5 @@
+import { isWarmup } from '../isWarmup';
+import { guideId, selectSheetLayer, exercises, sheetId } from '../warmupSheets';
 import { blankInsertion, toggleDisclosure } from '../layerPresentation';
 import { pushHistory } from '../historyBudget';
 import { layerTree } from '../layerMove';
@@ -16,6 +18,10 @@ import { createLayerImportSlice } from './layerImportSlice';
 
 function removeLayers(s: HarmonyState, ids: string[]): Partial<HarmonyState> {
   const removed = new Set(ids);
+  if (isWarmup(s)) {
+    removed.delete(guideId);
+    exercises.forEach((_,i)=>removed.delete(sheetId(i+1)));
+  }
   const layers = s.layers.filter(l => !removed.has(l.id));
   if (layers.length === s.layers.length) return s;
 
@@ -193,7 +199,7 @@ export const createLayerSlice = (set: HarmonySet, get: HarmonyGet) => ({
   deleteSelectedLayers: () =>
     set(s => removeLayers(s, s.selectedLayerIds.length ? s.selectedLayerIds : [s.activeLayerId])),
 
-  setActiveLayer: (activeLayerId) => set({ activeLayerId, selectedLayerIds: [activeLayerId] }),
+  setActiveLayer: id => set(s=>selectSheetLayer(s,id)),
   toggleSelectLayer: (id, multi, range = false) =>
     set((s) => {
       if (range) {
@@ -205,21 +211,21 @@ export const createLayerSlice = (set: HarmonySet, get: HarmonyGet) => ({
           const start = Math.min(anchorIdx, targetIdx);
           const end = Math.max(anchorIdx, targetIdx);
           const rangeIds = visibleLayers.slice(start, end + 1).map((l) => l.id);
-          return { activeLayerId: id, selectedLayerIds: rangeIds };
+          return { ...selectSheetLayer(s,id), selectedLayerIds: rangeIds };
         }
       }
       if (!multi) {
         if (s.activeLayerId === id && s.selectedLayerIds.length === 1 && s.selectedLayerIds[0] === id) return s;
-        return { activeLayerId: id, selectedLayerIds: [id] };
+        return selectSheetLayer(s,id);
       }
       const exists = s.selectedLayerIds.includes(id);
       if (exists) {
         if (s.selectedLayerIds.length <= 1) return s;
         const next = s.selectedLayerIds.filter((x) => x !== id);
         const nextActive = s.activeLayerId === id ? next[next.length - 1] : s.activeLayerId;
-        return { activeLayerId: nextActive, selectedLayerIds: next };
+        return { ...selectSheetLayer(s,nextActive), selectedLayerIds: next };
       }
-      return { activeLayerId: id, selectedLayerIds: [...s.selectedLayerIds, id] };
+      return { ...selectSheetLayer(s,id), selectedLayerIds: [...s.selectedLayerIds, id] };
     }),
   setLayerBlendMode: (id, blendMode) =>
     set((s) => ({

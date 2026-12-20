@@ -200,7 +200,7 @@ export interface DrawingLayer {
   cameraEffects?: CameraEffect[];
   // Exposure duration per drawing start frame (e.g. { 1: 3 } means frame 1 holds across frames 1, 2, 3)
   celDurations?: Record<number, number>;
-  // Pose tags per frame ('key' | 'breakdown' | 'inbetween')
+  completedSheets?: number[];
   frameTags?: Record<number, PoseTag>;
   tagColor: string;
   // Map of frame number (1-based) to array of strokes

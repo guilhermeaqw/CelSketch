@@ -1,3 +1,4 @@
+import { isWarmup } from '../isWarmup';
 import { pushHistory } from '../historyBudget';
 import type { HarmonySet, HarmonyState } from '../types';
 import { cloneStrokesWithNewIds, makeSnapshot, resolveEffectiveStrokes, splitCelDurationsAt } from '../storeHelpers';
@@ -6,6 +7,7 @@ import { canEditStrokes } from './strokeSlice';
 export const createCelExposureSlice = (set: HarmonySet) => ({
   setCelDuration: (layerId, startFrame, duration) =>
     set((s) => {
+      if (isWarmup(s)) return s;
       const target = s.layers.find((l) => l.id === layerId);
       if (!target || target.adjustment || target.locked || target.type === 'folder') return s;
       return {
@@ -32,6 +34,7 @@ export const createCelExposureSlice = (set: HarmonySet) => ({
     }),
   moveCelFrame: (layerId, fromFrame, toFrame) =>
     set((s) => {
+      if (isWarmup(s)) return s;
       if (fromFrame === toFrame || toFrame < 1 || toFrame > s.totalFrames) return s;
       const target = s.layers.find((l) => l.id === layerId);
       if (!target || target.adjustment || target.locked || target.type === 'folder' || target.frames[fromFrame] === undefined) return s;
@@ -83,6 +86,7 @@ export const createCelExposureSlice = (set: HarmonySet) => ({
     }),
   splitExposure: (layerId, frame) =>
     set((s) => {
+      if (isWarmup(s)) return s;
       const layer = s.layers.find(l => l.id === layerId);
       if (!canEditStrokes(layer) || layer.type !== 'drawing' || layer.frames[frame] !== undefined ||
           !Number.isInteger(frame) || frame < 1 || frame > s.totalFrames) return s;
@@ -102,6 +106,7 @@ export const createCelExposureSlice = (set: HarmonySet) => ({
     }),
   substituteCel: (layerId, targetFrame, sourceFrame) =>
     set((s) => {
+      if (isWarmup(s)) return s;
       const target = s.layers.find((l) => l.id === layerId);
       if (!target || target.adjustment || target.locked || target.type === 'folder' || !target.frames[sourceFrame]) return s;
       const snapshot = makeSnapshot(s);

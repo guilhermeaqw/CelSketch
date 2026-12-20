@@ -21,11 +21,13 @@ export function handleFrameShortcut(
       return;
     }
     case 'f5':
+      if (warmup) { e.preventDefault(); return; }
       e.preventDefault();
       if (e.shiftKey) s.reduceExposureShiftF5();
       else s.extendExposureF5();
       break;
     case 'f6':
+      if (warmup) { e.preventDefault(); return; }
       e.preventDefault();
       s.duplicateFrameToNext();
       break;

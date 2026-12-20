@@ -135,7 +135,6 @@ export const createSceneTabSlice = (set: HarmonySet, get: HarmonyGet) => ({
         playStart: 1,
         playEnd: 5,
         totalFrames: 5,
-        isPlaying: false,
         timelineMarkers: {},
         audioTrack: null,
         referenceBoard: newTab.referenceBoard,
@@ -155,11 +154,8 @@ export const createSceneTabSlice = (set: HarmonySet, get: HarmonyGet) => ({
         panY: 0,
         rotation: 0,
         flipX: false,
-        cameraViewMode: false,
         postProcess: { ...DEFAULT_POST_PROCESS },
-        hsvPreview: null,
-        levelsPreview: null,
-        blurPreview: null,
+        ...resetTransientEditorState(warmupLayers,s.bucketReference),
         showWelcome: false
       };
     }),

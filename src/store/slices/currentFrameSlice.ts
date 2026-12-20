@@ -1,3 +1,4 @@
+import { isWarmup } from '../isWarmup';
 import { pushHistory } from '../historyBudget';
 import type { HarmonySet, HarmonyState } from '../types';
 import {
@@ -12,6 +13,7 @@ import { canEditStrokes } from './strokeSlice';
 export const createCurrentFrameSlice = (set: HarmonySet) => ({
   insertFrameAfterCurrent: () =>
     set((s) => {
+      if (isWarmup(s)) return s;
       const activeLayer = s.layers.find((l) => l.id === s.activeLayerId);
       if (!canEditStrokes(activeLayer)) return s;
       const snapshot = makeSnapshot(s);
@@ -97,6 +99,7 @@ export const createCurrentFrameSlice = (set: HarmonySet) => ({
 
   duplicateFrameToNext: () =>
     set((s) => {
+      if (isWarmup(s)) return s;
       const targetLayer = s.layers.find((l) => l.id === s.activeLayerId);
       if (!canEditStrokes(targetLayer)) return s;
       const next = Math.min(1000, s.currentFrame + 1);

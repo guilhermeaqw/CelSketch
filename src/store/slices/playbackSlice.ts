@@ -1,3 +1,5 @@
+import { changeSheet } from '../warmupSheets';
+import { isWarmup } from '../isWarmup';
 import type { HarmonySet, HarmonyState } from '../types';
 import { pushHistory } from '../historyBudget';
 import { makeSnapshot } from '../storeHelpers';
@@ -18,6 +20,7 @@ type PlaybackActions = Pick<HarmonyState,
 >;
 
 function adjacentDrawing(state: HarmonyState, direction: 1 | -1) {
+  if (isWarmup(state)) return changeSheet(state,state.currentFrame+direction);
   const layer = state.layers.find(item => item.id === state.activeLayerId);
   if (!layer) return state;
   const { drawn } = indexFrames(layer.frames);
@@ -29,11 +32,12 @@ function adjacentDrawing(state: HarmonyState, direction: 1 | -1) {
 
 export const playbackSlice = (set: HarmonySet): PlaybackActions => ({
   setCurrentFrame: (frame) =>
-    set((s) => ({
+    set((s) => isWarmup(s) ? changeSheet(s,frame) : ({
       currentFrame: Math.max(1, Math.min(s.totalFrames, frame))
     })),
   nextFrame: () =>
     set((s) => {
+      if (isWarmup(s)) return changeSheet(s,s.currentFrame+1);
       if (s.isPlaying) {
         const next = s.currentFrame + 1;
         if (next > s.playEnd) {
@@ -48,7 +52,7 @@ export const playbackSlice = (set: HarmonySet): PlaybackActions => ({
   jumpToNextDrawing: () => set(s => adjacentDrawing(s, 1)),
   jumpToPrevDrawing: () => set(s => adjacentDrawing(s, -1)),
   prevFrame: () =>
-    set((s) => ({
+    set((s) => isWarmup(s) ? changeSheet(s,s.currentFrame-1) : ({
       currentFrame: s.currentFrame <= 1 ? (s.loopPlayback ? s.totalFrames : 1) : s.currentFrame - 1
     })),
   setFps: (fps) =>
@@ -58,7 +62,7 @@ export const playbackSlice = (set: HarmonySet): PlaybackActions => ({
     }),
   setTotalFrames: (totalFrames) =>
     set((s) => {
-      if (!Number.isFinite(totalFrames)) return s;
+      if (isWarmup(s) || !Number.isFinite(totalFrames)) return s;
       const clamped = Math.max(1, Math.min(1000, Math.round(totalFrames)));
       if (s.totalFrames === clamped) return s;
       return {
@@ -80,6 +84,7 @@ export const playbackSlice = (set: HarmonySet): PlaybackActions => ({
     }),
   togglePlay: () =>
     set((s) => {
+      if (isWarmup(s)) return s;
       if (!s.isPlaying) {
         const outOfRange =
           s.currentFrame < s.playStart ||
@@ -89,6 +94,6 @@ export const playbackSlice = (set: HarmonySet): PlaybackActions => ({
       }
       return { isPlaying: false };
     }),
-  setIsPlaying: (isPlaying) => set({ isPlaying }),
+  setIsPlaying: (isPlaying) => set(s=>isPlaying && isWarmup(s) ? s : { isPlaying }),
   toggleLoop: () => set((s) => ({ loopPlayback: !s.loopPlayback })),
 });

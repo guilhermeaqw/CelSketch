@@ -1,3 +1,4 @@
+import { exercises, sheetId } from '../store/warmupSheets';
 import { W } from './warmupSize';
 import { type DrawingLayer, type Stroke } from '../types/harmony';
 import { drawHeader, drawPanelFrame, drawStraightLinesBlock, drawConnectDotsBlock, drawEllipsesBlock, drawCurvesBlock } from './warmupExercises';
@@ -111,9 +112,9 @@ export function buildWarmupLayers(): DrawingLayer[] {
   drawCurvesBlock(ctx5, 56, 108, W - 112, H - 148, 8);
 
   return [
-    {
-      id: 'layer-warmup-draw',
-      name: 'Seu Traço',
+    ...exercises.map((name,index):DrawingLayer=>({
+      id: sheetId(index+1),
+      name: (index+1)+' · '+name,
       type: 'drawing',
       visible: true,
       locked: false,
@@ -121,10 +122,10 @@ export function buildWarmupLayers(): DrawingLayer[] {
       holdFrames: false,
       opacity: 1,
       tagColor: '#4f9cf9',
-      frames: { 1: [], 2: [], 3: [], 4: [], 5: [] },
+      frames: { [index+1]: [] },
       nodeX: 160,
-      nodeY: 110
-    },
+      nodeY: 110 + index*140
+    })),
     {
       id: 'layer-warmup-guide',
       name: 'Guia_Aquecimento',

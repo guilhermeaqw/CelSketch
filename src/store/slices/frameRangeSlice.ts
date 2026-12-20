@@ -1,3 +1,4 @@
+import { isWarmup } from '../isWarmup';
 import { pushHistory } from '../historyBudget';
 import type { LayerTransformKeyframe, PoseTag, Stroke } from '../../types/harmony';
 import type { HarmonySet, HarmonyState } from '../types';
@@ -6,6 +7,7 @@ import { makeSnapshot, normalizeCelDurations, splitCelDurationsAt } from '../sto
 export const createFrameRangeSlice = (set: HarmonySet) => ({
   reverseFrameRange: (layerId, startFrame, endFrame) =>
     set((s) => {
+      if (isWarmup(s)) return s;
       const a = Math.min(startFrame, endFrame);
       const b = Math.max(startFrame, endFrame);
       if (a === b) return s;
@@ -75,6 +77,7 @@ export const createFrameRangeSlice = (set: HarmonySet) => ({
     }),
   deleteFrameRange: (layerId, startFrame, endFrame) =>
     set((s) => {
+      if (isWarmup(s)) return s;
       const a = Math.min(startFrame, endFrame);
       const b = Math.max(startFrame, endFrame);
       const target = s.layers.find((l) => l.id === layerId);
@@ -120,6 +123,7 @@ export const createFrameRangeSlice = (set: HarmonySet) => ({
     }),
   moveFrameRange: (layerId, startFrame, endFrame, delta) =>
     set((s) => {
+      if (isWarmup(s)) return s;
       if (delta === 0) return s;
       const a = Math.min(startFrame, endFrame);
       const b = Math.max(startFrame, endFrame);

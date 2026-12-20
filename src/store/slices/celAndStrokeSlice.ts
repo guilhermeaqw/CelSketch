@@ -1,3 +1,4 @@
+import { isWarmup } from '../isWarmup';
 import { pushHistory } from '../historyBudget';
 import { getInterpolatedLayerTransform } from '../../utils/layerResolver';
 import { readSymmetry } from '../../utils/symmetry';
@@ -15,9 +16,7 @@ import { createFrameRangeSlice } from './frameRangeSlice';
 import { canEditStrokes, createStrokeSlice } from './strokeSlice';
 import { createCurrentFrameSlice } from './currentFrameSlice';
 import { createCelExposureSlice } from './celExposureSlice';
-
 export { canEditStrokes };
-
 export const createCelAndStrokeSlice = (set: HarmonySet, _get: HarmonyGet) => ({
   ...createCelExposureSlice(set),
   setFrameTag: (layerId, frame, tag) =>
@@ -143,6 +142,7 @@ export const createCelAndStrokeSlice = (set: HarmonySet, _get: HarmonyGet) => ({
     }),
   extendExposureF5: () =>
     set((s) => {
+      if (isWarmup(s)) return s;
       const targetLayer = s.layers.find((l) => l.id === s.activeLayerId);
       if (!canEditStrokes(targetLayer)) return s;
       const snapshot = makeSnapshot(s);
@@ -180,6 +180,7 @@ export const createCelAndStrokeSlice = (set: HarmonySet, _get: HarmonyGet) => ({
     }),
   reduceExposureShiftF5: () =>
     set((s) => {
+      if (isWarmup(s)) return s;
       const targetLayer = s.layers.find((l) => l.id === s.activeLayerId);
       if (!canEditStrokes(targetLayer)) return s;
       const removeAt = s.currentFrame;
@@ -284,7 +285,6 @@ export const createCelAndStrokeSlice = (set: HarmonySet, _get: HarmonyGet) => ({
       layers: s.layers.map((l) => (l.id === id ? { ...l, nodeX, nodeY } : l)),
       isDirty: true
     })),
-
   pushUndoSnapshot: () =>
     set((s) => ({
       undoStack: pushHistory(s.undoStack, makeSnapshot(s)),
