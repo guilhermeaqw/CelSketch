@@ -49,7 +49,7 @@ export function diagnosticLine(name:unknown,values:unknown):Detail|undefined {
     }
     case 'sample':{
       const [w,h,infinite,zoom,frame,layers,masks,effects,undo,redo,fps,gap,block,step,peak,tiles,unique,full,cached,updated,bytes,budget,freed,post,rec,adopted,replays]=v;
-      return {message:(infinite?'Tela infinita':w+' × '+h)+' · zoom '+Number((zoom*100).toFixed(2))+'% · quadro '+frame+
+      return {message:(infinite?'Tela infinita':w+' × '+h)+' · zoom '+String(Number((zoom*100).toFixed(2))).replace('.',',')+'% · quadro '+frame+
         ' · '+layers+' camadas · '+masks+' com máscara · '+effects+' ajustes ativos · desfazer/refazer '+undo+'/'+redo+
         ' · pós '+(post?'ligada':'desligada')+' · REC '+(rec?'ligado':'desligado')+
         '\r\n                '+fps+' FPS · intervalo '+ms(gap)+' · tarefa longa '+ms(block)+' · etapa mais lenta '+
@@ -67,9 +67,9 @@ export function diagnosticLine(name:unknown,values:unknown):Detail|undefined {
     }
     case 'view':{
       const [zoom,from,to,count,duration,gap]=v;
-      const pct=(scale:number)=>Number((scale*100).toFixed(2))+'%';
+      const pct=(scale:number)=>String(Number((scale*100).toFixed(2))).replace('.',',')+'%';
       const name=zoom?'Zoom '+pct(from)+' → '+pct(to):'Deslocamento a '+pct(to);
-      return {message:name+' · '+count+' alterações · gesto '+ms(duration)+' · maior intervalo até estabilizar '+ms(gap),
+      return {message:name+(count===1?' · 1 alteração':' · '+count+' alterações em '+ms(duration))+' · maior intervalo até estabilizar '+ms(gap),
         slow:gap>=50,rank:gap,group:'Navegação'};
     }
     case 'fault':{

@@ -4,13 +4,20 @@ import {readFile} from 'node:fs/promises';
 import {join} from 'node:path';
 
 const memory=(bytes:number)=>Math.round(bytes/1048576)+' MiB';
+function status(value?:string){
+  if(!value)return 'n/d';
+  if(value==='enabled')return 'acelerado';
+  if(value.includes('software'))return 'por software';
+  if(value.includes('off'))return 'desativado';
+  return value;
+}
 export function systemSummary(){
   const gpu=app.getGPUFeatureStatus?.() as {canvas?:string;'2d_canvas'?:string;gpu_compositing?:string;webgl?:string}|undefined;
   return [
-    process.platform+' '+release()+' · '+process.arch+' · '+cpus().length+' CPUs lógicas · RAM '+memory(totalmem()),
+    (process.platform==='win32'?'Windows':process.platform)+' '+release()+' · '+process.arch+' · '+cpus().length+' CPUs lógicas · RAM '+memory(totalmem()),
     'Electron '+(process.versions.electron??'n/d')+' · Chromium '+(process.versions.chrome??'n/d')+
-      ' · canvas '+(gpu?.canvas??gpu?.['2d_canvas']??'n/d')+' · composição GPU '+(gpu?.gpu_compositing??'n/d')+
-      ' · WebGL '+(gpu?.webgl??'n/d')
+      ' · canvas '+status(gpu?.canvas??gpu?.['2d_canvas'])+' · compositor gráfico '+status(gpu?.gpu_compositing)+
+      ' · WebGL '+status(gpu?.webgl)
   ];
 }
 

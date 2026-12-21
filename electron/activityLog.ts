@@ -40,8 +40,8 @@ const clock=new Intl.DateTimeFormat('pt-BR',{hour:'2-digit',minute:'2-digit',sec
 const date=new Intl.DateTimeFormat('pt-BR',{dateStyle:'short'});
 function describe(event:string,data:Record<string,unknown>={}):string{
   if(event==='stroke'||event==='detail')return String(data.message);
-  if(event.startsWith('penup:')) return 'Pen-up em quadro inteiro — '+event.slice(6);
-  if(event.startsWith('adoption:')) return 'Replay no pen-up — '+event.slice(9);
+  if(event.startsWith('penup:')) return 'Redesenho completo ao soltar — '+event.slice(6);
+  if(event.startsWith('adoption:')) return 'Traço recalculado ao soltar — '+event.slice(9);
   if(event==='tiles:live') return Number(data.ms)<0?'Traço em quadro inteiro':'Tiles do traço — '+data.ms;
   if(event==='tiles:cached') return Number(data.ms) < 0 ? 'Sem projeção por tiles' : 'Tiles em cache — '+data.ms;
   if(event==='tiles:updated') return 'Tiles na última atualização — '+data.ms;
@@ -62,7 +62,7 @@ export function installActivityLog() {
   const file = join(app.getPath('userData'),'atividade.txt');
   const buffer:string[] = [];
   const peaks=sessionPeaks(),resources=resourceSnapshot();
-  const system=systemSummary(),started=new Date().toLocaleString('pt-BR');
+  const started=new Date().toLocaleString('pt-BR');
   let context='', lost=0,strokes=0,slowStrokes=0;
   const windows=new WeakMap<WebContents,number>();
   let serial=0;
@@ -121,7 +121,8 @@ export function installActivityLog() {
     if(snapshot)buffer.push('                '+snapshot+'\r\n');
   }
   record('Início');
-  buffer.push('                '+system.join('\r\n                ')+'\r\n');
+  // Chromium can report software rendering until the GPU process is ready.
+  app.once('gpu-info-update',()=>record('detail',undefined,{message:'Inicialização gráfica · '+systemSummary()[1]}));
   ipcMain.on('log:diagnostic',(e,name,values)=>{
     const detail=diagnosticLine(name,values);
     if(detail)record('detail',e.sender,detail);
@@ -178,7 +179,7 @@ export function installActivityLog() {
         'Erros registrados     '+errors,
         'Avisos de lentidão    '+alerts,
         ...(lost?['Registros perdidos    '+lost]:[]),
-        '', 'SISTEMA', ...system,
+        '', 'SISTEMA AO ABRIR O REGISTRO', ...systemSummary(),
         ...(context?['','ÚLTIMA AMOSTRA DA CENA',context]:[]),
         ...(latest?[latest]:[]),
         '', 'MAIORES TEMPOS DA SESSÃO', ...peaks.lines(),
