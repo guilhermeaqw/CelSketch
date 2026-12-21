@@ -20,7 +20,7 @@ export function renderThermal(image: ImageData, field: Float32Array, w: number, 
       const bottom = field[next + a] * (1 - fx) + field[next + b] * fx;
       const focus = top * (1 - fy) + bottom * fy;
       const value = (.213 * data[p] + .715 * data[p + 1] + .072 * data[p + 2]) / 255;
-      const t = Math.min(1, .79 * focus + .29 * value) * (palette.length - 1);
+      const t = Math.min(1, focus + .18 * value * (1 - focus)) * (palette.length - 1);
       const i = Math.min(palette.length - 2, Math.floor(t));
       for (let c = 0; c < 3; c++) {
         data[p + c] = palette[i][c] + (palette[i + 1][c] - palette[i][c]) * (t - i);

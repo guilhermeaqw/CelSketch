@@ -76,7 +76,7 @@ export function attentionField(input: Uint8ClampedArray, width: number, height: 
       const a = clamp(v, height) * width + clamp(u, width);
       const b = clamp(y - dy * distance, height) * width + clamp(x - dx * distance, width);
       const left = delta(i, a), right = delta(i, b);
-      const paired = .86 * Math.min(left, right) + .14 * Math.max(left, right);
+      const paired = .97 * Math.min(left, right) + .03 * Math.max(left, right);
       total += paired;
       strongest = Math.max(strongest, paired);
     }
@@ -112,12 +112,21 @@ export function attentionField(input: Uint8ClampedArray, width: number, height: 
   // Give clusters of detail more weight than isolated edge pixels. Keep
   // a fine component so the hottest point stays on the actual feature.
   const extent = Math.max(2, Math.round(radius * 1.12));
-  const scene = compositionField(light, redGreen, blueYellow, alpha, width, height, radius);
   const field = smooth(smooth(heat, false, extent), true, extent);
-  for (let i = 0; i < count; i++) heat[i] = .21 * heat[i] + .35 * field[i] + .8 * scene[i];
-  let peak = 14; // Avoid amplifying rounding noise in nearly uniform frames.
-  for (const value of heat) peak = Math.max(peak, value);
-  for (let i = 0; i < count; i++) heat[i] = (heat[i] / peak) ** 1.12;
+  const scene = compositionField(light, redGreen, blueYellow, alpha, width, height, radius, field);
+  // Normalise against both peak and scene density. A busy field with no
+  // dominant region should not be forced to white by its strongest pixel.
+  let peak = 0, total = 0, area = 0;
+  for (let i = 0; i < count; i++) {
+    const local = Math.min(heat[i], field[i] * 2 + 6);
+    const score = alpha[i] * (.15 * local + .24 * field[i] + scene[i]);
+    heat[i] = score;
+    peak = Math.max(peak, score);
+    total += score;
+    area += alpha[i];
+  }
+  const ceiling = Math.max(19, peak, 2.15 * total / Math.max(1, area));
+  for (let i = 0; i < count; i++) heat[i] = (heat[i] / ceiling) ** .92;
   return heat;
 }
 
