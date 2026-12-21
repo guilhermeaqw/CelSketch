@@ -114,7 +114,8 @@ export function RightPanel() {
 }
 
 function ToolContents({ onOpen }: { onOpen: () => void }) {
-  const showPicker = useStudio(s => s.workspace === 'illustration' || s.favorites.length > 0);
+  const hasFavorites = useStudio(s => s.favorites.length > 0);
+  const illustration = useStudio(s => s.workspace === 'illustration');
   const [showEffectPicker, setShowEffectPicker] = useState(false);
   const fonts = useFontBrowser();
   const activeTool = useHarmonyStore(s => s.activeTool);
@@ -148,7 +149,7 @@ function ToolContents({ onOpen }: { onOpen: () => void }) {
 
   return (
     <>
-      {showPicker && <BrushPicker onOpen={onOpen} />}
+      {(hasFavorites || (illustration && activeTool !== 'brush' && activeTool !== 'pencil')) && <BrushPicker onOpen={onOpen} />}
       <div style={{ flex: 1, overflowY: 'auto' }}>{controls()}</div>
     </>
   );

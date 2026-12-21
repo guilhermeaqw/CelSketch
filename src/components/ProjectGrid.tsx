@@ -10,15 +10,16 @@ interface ProjectGridProps {
   recents: Omit<ReturnType<typeof useWelcomeRecents>, 'handleClearRecents' | 'rememberRecent' | 'moveRecent'>;
   drag: ReturnType<typeof useRecentDrag>;
   busy?: boolean;
+  featured?: number;
   handleOpenRecent: (filePath: string) => void;
 }
 
-function formatProjectTitle(fp: string): string {
+export function formatProjectTitle(fp: string): string {
   const base = fp.split(/[\\/]/).pop() || fp;
   return base.replace(/\.(celsketch|nexo|hrm)$/i, '');
 }
 
-export function ProjectGrid({ library, recents, drag, busy, handleOpenRecent }: ProjectGridProps) {
+export function ProjectGrid({ library, recents, drag, busy, featured=0, handleOpenRecent }: ProjectGridProps) {
   const {
     recentProjects, recentThumbs, recentAnimData, hoveredPath, setHoveredPath,
     loadingHoverPath, hoverFrameIdx, handleRemoveRecent
@@ -40,14 +41,11 @@ export function ProjectGrid({ library, recents, drag, busy, handleOpenRecent }: 
     },{rootMargin:'180px'});
     root.querySelectorAll('[data-card-index]').forEach(el=>observer.observe(el));
     return ()=>{observer.disconnect();visible.clear()};
-  },[signature,ensureCover]);
+  },[signature,ensureCover,featured]);
   const [selected, select] = useState<string | null>(null);
   const { draggingIdx, dragOverIdx, cardRefs, startRecentDrag } = drag;
 
-  return (
-    <div className="studio-scroll">
-      <div className="studio-grid" ref={grid}>
-        {library.paths.map((fp, idx) => {
+  const cards = library.paths.map((fp, idx) => {
           const activate = () => {
             if (busy || drag.didDragRef.current) return;
             handleOpenRecent(fp);
@@ -80,6 +78,7 @@ export function ProjectGrid({ library, recents, drag, busy, handleOpenRecent }: 
               onMouseEnter={() => setHoveredPath(fp)}
               onMouseLeave={() => setHoveredPath(null)}
               title={title + '\nClique para abrir • Botão direito para ver atividade' + (draggable ? ' • Arraste para reorganizar' : '')}
+              style={idx<featured ? {animationDelay:idx*28+'ms'}:undefined}
               data-card-index={idx} className="studio-card" {...library.boards.target("",fp)}
               data-dragged={isBeingDragged}
               data-target={isDropTarget}
@@ -151,8 +150,15 @@ export function ProjectGrid({ library, recents, drag, busy, handleOpenRecent }: 
               </div>
             </div>
           );
-        })}
-      </div>
+        });
+  return (
+    <div className="studio-scroll" ref={grid}>
+      {featured>0 && <>
+        <h2 className="panorama-label">Recentes</h2>
+        <div className="panorama-strip">{cards.slice(0,featured)}</div>
+        {cards.length>featured && <h2 className="panorama-label">Outros projetos</h2>}
+      </>}
+      <div className="studio-grid">{cards.slice(featured)}</div>
       {selected && <ProjectActivityDialog path={selected} title={formatProjectTitle(selected)}
         close={() => select(null)} />}
     </div>

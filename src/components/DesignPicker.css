@@ -1,0 +1,21 @@
+.project-library[data-launcher-shell] .title-bar .design-trigger {
+  display:flex;gap:7px;align-items:center;align-self:center;height:32px;
+  margin-right:12px;padding:0 11px;background:transparent;border:0;color:var(--text-main);
+  border-radius:4px;cursor:pointer;font:500 13px 'Segoe UI',sans-serif;
+  &:hover,&[aria-expanded=true] {background:var(--studio-selected);color:var(--signal)}
+}
+#design-list {
+  position:fixed;inset:auto;margin:0;width:208px;padding:6px;
+  background:var(--bg-panel);color:var(--text-main);border:1px solid var(--studio-line);
+  border-radius:8px;box-shadow:0 12px 38px #0006;-webkit-app-region:no-drag;
+  & button {display:flex;align-items:center;gap:12px;width:100%;padding:10px 12px;
+    border:0;border-radius:4px;background:transparent;color:inherit;font:500 14px 'Segoe UI',sans-serif;cursor:pointer}
+  & button:is(:hover,:focus-visible) {background:var(--studio-selected)}
+  & button svg {margin-left:auto;color:var(--signal)}
+  & i {width:38px;height:24px;border:1px solid #ffffff32;border-radius:3px}
+  & [data-swatch=corte] {background:linear-gradient(110deg,#151512 31%,#f4f1e4 32% 62%,#363733 63%)}
+  & [data-swatch=prisma] {background:linear-gradient(90deg,#1c272c 32%,#65f7d9 33% 63%,#455561 64%)}
+  & [data-swatch=eclipse] {background:radial-gradient(circle,#e0edf8 12%,#313945 15% 35%,#b6c2cf 37%,#14161c 42%)}
+  & [data-swatch=classic] {background:linear-gradient(#232329 65%,#3785e8 65% 76%,#38383c 76%)}
+}
+@media(max-width:1020px){.design-trigger span{display:none}}

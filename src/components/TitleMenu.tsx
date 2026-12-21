@@ -1,5 +1,6 @@
 import React, { useLayoutEffect, useRef, useState } from 'react';
 import './TitleMenu.css';
+import './CorteMenus.css';
 
 type Props = {
   label: string;

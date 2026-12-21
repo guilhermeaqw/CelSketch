@@ -1,5 +1,9 @@
 import './WelcomeScreen.css';
 import './LauncherRail.css';
+import './CorteLibrary.css';
+import { useDesignPreview } from '../designPreview';
+import { DesignPicker } from './DesignPicker';
+import { ProjectSpotlight } from './ProjectSpotlight';
 import {Settings, CircleHelp} from 'lucide-react';
 import { projectDrop } from './projectImageDrop';
 import type { LibraryAction } from '../../electron/libraryAction';
@@ -36,6 +40,8 @@ interface LibraryHost {
   showNews:boolean;
 }
 export const WelcomeScreen: React.FC<{host?:LibraryHost}> = ({host}) => {
+  const design = useDesignPreview();
+  const concept = host && design;
   const [search,setSearch] = useState('');
   const searchInput = useRef<HTMLInputElement>(null);
   const launchWarmup = () => host ? host.create('warmup') : createWarmupScene();
@@ -47,6 +53,7 @@ export const WelcomeScreen: React.FC<{host?:LibraryHost}> = ({host}) => {
   const { didDragRef } = drag;
   const library = useClientFolders(recentProjects, search);
   const searching = search.trim().length > 0;
+  const panorama = concept==='corte' && library.allSelected && !searching && !host?.showNews;
   const filtered = searching || library.recentOnly || !library.sortable;
   const clearFilters = () => {
     setSearch('');
@@ -108,7 +115,7 @@ export const WelcomeScreen: React.FC<{host?:LibraryHost}> = ({host}) => {
   }, [host,setNewProjectModalOpen,library.destination?.id,library.destination?.name]);
 
   return (
-    <div {...projectDrop(host?.create,undefined,host?.busy)} data-welcome-screen="true" data-launcher-shell={host ? "true" : undefined} className="studio-home project-library">
+    <div {...projectDrop(host?.create,undefined,host?.busy)} data-design={concept} data-welcome-screen="true" data-launcher-shell={host ? "true" : undefined} className="studio-home project-library">
       <div className="title-bar drag-region">
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <img
@@ -120,6 +127,7 @@ export const WelcomeScreen: React.FC<{host?:LibraryHost}> = ({host}) => {
         </div>
         {host && <div className="launch-links no-drag">{host.controls}</div>}
         <div style={{ display: 'flex' }} className="no-drag">
+          {host && <DesignPicker />}
           <button className="win-ctrl-btn" onClick={() => window.harmonyAPI?.minimize()} title="Minimizar">
             <Minus size={13} />
           </button>
@@ -173,12 +181,15 @@ export const WelcomeScreen: React.FC<{host?:LibraryHost}> = ({host}) => {
             </details>
           </div>
         </aside>}
-        <main className="studio-gallery">
+        <main className="studio-gallery" data-panorama={panorama || undefined}>
           {host?.showNews ? host.news : <>
-          <header><div className="folder-title">{library.parentLink}<h1 title={library.title}>{host && library.allSelected ? 'Todos os projetos' : library.title}</h1>{library.actions}</div>
+          {concept && concept!=='corte' && library.allSelected && !searching && recentProjects.length > 0 &&
+            <ProjectSpotlight design={concept} paths={recentProjects} covers={recents.recentThumbs} ensureCover={recents.ensureCover}
+              open={handleOpenRecent} busy={host?.busy} />}
+          <header><div className="folder-title">{library.parentLink}<h1 title={library.title}>{panorama ? 'Projetos' : host && library.allSelected ? 'Todos os projetos' : library.title}</h1>{library.actions}</div>
             <label className="library-search">
               <Search size={15} aria-hidden="true" />
-              <input ref={searchInput} type="search" title={host ? "Buscar projetos (Ctrl+F)" : undefined} aria-keyshortcuts={host ? "Control+F Meta+F" : undefined} aria-label="Buscar projetos" placeholder={library.destination?"Buscar nesta pasta":"Buscar projetos"} value={search} onChange={e => setSearch(e.target.value)} />
+              <input ref={searchInput} type="search" title={host ? "Buscar projetos (Ctrl+F)" : undefined} aria-keyshortcuts={host ? "Control+F Meta+F" : undefined} aria-label="Buscar projetos" placeholder={library.destination?(concept?"Buscar na pasta":"Buscar nesta pasta"):"Buscar projetos"} value={search} onChange={e => setSearch(e.target.value)} />
             </label>
             {host && <div className="project-commands">
               <button data-welcome-open="true" disabled={host.busy} onClick={handleOpenExisting} title="Abrir projeto (Ctrl+O)" aria-label="Abrir projeto"><FolderOpen size={17}/><span>Abrir</span></button>
@@ -214,6 +225,7 @@ export const WelcomeScreen: React.FC<{host?:LibraryHost}> = ({host}) => {
             </div>
           )}
           <ProjectGrid
+            featured={panorama ? Math.min(5,recentProjects.length) : 0}
             library={library}
             recents={recents}
             drag={drag}

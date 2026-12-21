@@ -1,3 +1,4 @@
+import { corteDesk } from './corteDesk';
 import { create } from 'zustand';
 import { preference, remember, useStudio, type Workspace } from './illustration';
 import {
@@ -9,6 +10,7 @@ export { movePanel, names, panels, redock } from './panelDock';
 export type { Group, Layout, Panel, Side } from './panelDock';
 
 function defaults(space:Workspace, migrate=false):Layout {
+  if(space==='illustration' && isCorte())return corteDesk();
   const read=(key:string)=>migrate?preference<LegacyPanel>(space+'.'+key,{}):undefined;
   return factoryLayout(space,{
     width:typeof window==='undefined'?1200:window.innerWidth,
@@ -54,8 +56,13 @@ function validate(space:Workspace,value:Layout) {
   }catch{ /* Ignore a damaged layout, never the project. */ }
   return defaults(space);
 }
+const isCorte=()=>typeof document!=='undefined' && document.documentElement.dataset.concept==='corte';
+function layoutKey(space:Workspace){
+  return space==='illustration' && isCorte()?'layout.corte.illustration':'layout.v2.'+space;
+}
+export const layoutForTheme=()=>load('illustration');
 function load(space:Workspace) {
-  const value=validate(space,preference('layout.v2.'+space,defaults(space,true)));
+  const value=validate(space,preference(layoutKey(space),defaults(space,true)));
   // Migrate only the untouched old factory arrangement (Propriedades/Pincéis
   // now dock left by default). Customized layouts and named profiles, which
   // bypass load(), keep the arrangement the user chose.
@@ -145,7 +152,7 @@ export const useLayoutStore=create<State>((set,get)=>({
       set({[space]:next,profiles:revised,saveError:!writeProfiles({active,profiles:revised})});
     }else{
       set({[space]:next});
-      if(save)remember('layout.v2.'+space,next);
+      if(save)remember(layoutKey(space),next);
     }
   },
   reset:space=>get().update(space,()=>defaults(space)),

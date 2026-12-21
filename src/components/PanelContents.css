@@ -58,7 +58,7 @@
       overflow-wrap: anywhere;
     }
     button > canvas { height: 30px !important; object-fit: contain; }
-    button[aria-pressed] { min-width: 28px; height: 32px; font-size: 16px; }
+    button.preset-pin { min-width: 28px; height: 32px; font-size: 16px; }
     button[aria-pressed=true] { color: var(--signal); }
     button:focus-visible { outline: 2px solid var(--signal); outline-offset: 1px; }
   }

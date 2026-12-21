@@ -97,8 +97,8 @@ export function useClientFolders(recents: string[], search: string) {
       next.delete(id);
       return next;
     });
-  },(id,parentId)=>{
-    if(commit({kind:'reparent',id,parentId})) {
+  },(id,parentId,placement)=>{
+    if(commit({kind:'reparent',id,parentId,placement})) {
       setExpanded(true);
       setClosed(prev=>{
         const next=new Set(prev);
@@ -112,6 +112,16 @@ export function useClientFolders(recents: string[], search: string) {
     const Icon = !id ? Inbox : id === 'all' ? Files : id === 'recent' ? Clock : active ? FolderOpen : Folder;
     return <button key={id} type="button" {...(byId.has(id)||!id?boards.target(id):{})} aria-pressed={active} title={names.get(id) ?? name}
       data-folder-parent={byId.has(id)?id:undefined}
+      aria-keyshortcuts={byId.has(id)?'Alt+ArrowUp Alt+ArrowDown':undefined}
+      onKeyDown={e=>{
+        if(!byId.has(id)||!e.altKey||!['ArrowUp','ArrowDown'].includes(e.key))return;
+        e.preventDefault();
+        const parentId=byId.get(id)?.parentId??'';
+        const peers=children.get(parentId)??[];
+        const up=e.key==='ArrowUp';
+        const anchor=peers[peers.findIndex(c=>c.id===id)+(up?-1:1)]?.id;
+        if(anchor)commit({kind:'reparent',id,parentId,placement:{anchor,side:up?'before':'after'}});
+      }}
       onPointerDown={e=>drag.start(e,id)}
       data-library-folder={id === 'all' || id === 'recent' ? undefined : id} onClick={e => {if(!byId.has(id)||!e.detail||!drag.suppressed.current)setFilter(id)}}>
       <Icon size={15} aria-hidden/><span>{name}</span>{boards.progress.has(id)?<Progress count={boards.progress.get(id)}/>:<small>{count}</small>}

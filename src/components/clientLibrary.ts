@@ -1,7 +1,7 @@
 export const libraryKey = 'celsketch_library_v1';
 import type { Commission } from './commissionModel';
 export type Client = { commission?:Commission; id: string; name: string; parentId?: string };
-export type Library = { clients: Client[]; projects: Record<string, string> };
+export type Library = { manualOrder?:boolean; clients: Client[]; projects: Record<string, string> };
 export const normalize = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 
 export function readLibrary(): Library {
@@ -46,13 +46,14 @@ function folder(id:string,name:string,parentId:string):Client {
   return parentId ? {id,name,parentId} : {id,name};
 }
 
+export type FolderPlacement = { anchor:string; side:'before'|'after' };
 export type Action =
   | { kind: 'sync' }
   | { kind: 'forget'; path: string }
   | { kind:'price'; id:string; path:string; price:number|null }
   | { kind:'complete'; id:string; path:string }
   | { kind: 'create' | 'rename'; commission?:Omit<Commission,'completed'>|null; id: string; name: string; parentId?: string }
-  | { kind: 'reparent'; id:string; parentId:string }
+  | { kind: 'reparent'; id:string; parentId:string; placement?:FolderPlacement }
   | { kind: 'remove'; id: string }
   | { kind: 'move'; id: string; path: string };
 
@@ -63,7 +64,7 @@ export function updateLibrary(data: Library, paths: string[], action: Action): L
   if (action.kind === 'forget') {
     const copy = { ...projects };
     delete copy[action.path];
-    return {clients, projects:copy};
+    return {...data,clients, projects:copy};
   }
   if (action.kind !== 'sync') {
     const { id, kind } = action;
@@ -117,10 +118,18 @@ export function updateLibrary(data: Library, paths: string[], action: Action): L
       }
       clients = kind === 'create' ? [...clients,next] : clients.map(c => c.id === id ? next : c);
       folderIndex(clients);
-      clients.sort((a,b) => a.name.localeCompare(b.name, 'pt-BR'));
+      if(kind==='reparent' && action.placement) {
+        const {anchor,side}=action.placement;
+        const ordered=clients.filter(c=>c.id!==id);
+        const index=ordered.findIndex(c=>c.id===anchor && (c.parentId??'')===parent);
+        if(index<0) throw Error('O destino mudou. Tente arrastar a pasta novamente.');
+        ordered.splice(index+(side==='after'?1:0),0,next);
+        return {...data,clients:ordered,projects,manualOrder:true};
+      }
+      if(!data.manualOrder) clients.sort((a,b) => a.name.localeCompare(b.name, 'pt-BR'));
     }
   }
-  return clients === data.clients && projects === data.projects ? data : { clients, projects };
+  return clients === data.clients && projects === data.projects ? data : { ...data, clients, projects };
 }
 
 export function folderContents(index:ReturnType<typeof folderIndex>,filter:string,

@@ -1,3 +1,4 @@
+import { CorteSample } from './CorteSample';
 import { useOutputCurve } from '../../store/pressureCurves';
 import { response } from '../../utils/responseCurve';
 import React, { useEffect, useRef, useState } from 'react';
@@ -165,12 +166,17 @@ export const BrushGalleryTab: React.FC<BrushGalleryTabProps> = ({
       </div>}
 
       {activeTool === 'eraser' && (
-        <div style={{ padding: '4px 10px 0 10px', fontSize: 10.5, color: '#93c5fd', fontWeight: 600 }}>
-          Modo Borracha (E) — escolha a ponta da borracha:
+        <div style={{ padding: '4px 10px 0 10px', fontSize: 10.5, color: 'var(--signal)', fontWeight: 600 }}>
+          Escolha a ponta da borracha
         </div>
       )}
 
-      <div style={{ flex: 1, overflowY: 'auto', padding: 8, display: 'flex', flexDirection: 'column', gap: 6 }}>
+      <div onWheel={event=>{
+        const el=event.currentTarget;
+        if(!event.deltaY || event.deltaX || event.ctrlKey || el.scrollWidth<=el.clientWidth ||
+           !el.closest('[data-concept=corte] .rail-bottom [data-group=brushes]')) return;
+        el.scrollLeft+=event.deltaY*(event.deltaMode===1?20:1);
+      }} style={{ flex: 1, overflowY: 'auto', padding: 8, display: 'flex', flexDirection: 'column', gap: 6 }}>
         {brushCategory==='borrar'&&activeTool!=='eraser'&&(draft===null?
           <button className="icon-btn" data-new-smudge onClick={()=>{setDraft('');setFailure('')}}>+ Novo pincel de borrar</button>:
           <form onSubmit={e=>{
@@ -195,22 +201,15 @@ export const BrushGalleryTab: React.FC<BrushGalleryTabProps> = ({
         {(brushCategory === 'padrao' ? DEFAULT_BRUSHES : brushCategory === 'antigos' ? OLD_BRUSHES : BLUR_BRUSHES).map((brush) => {
           const active = activeTool === 'eraser' ? eraserPreset === brush.id : activeBrushPreset === brush.id;
           return (
-            <div key={brush.id} style={{ display: 'flex', gap: 4 }}>
-            <button
+            <div key={brush.id} className="preset-row">
+            <CorteSample
               onClick={() => (activeTool === 'eraser' ? onSelectEraser(brush.id) : onSelectBrush(brush.id))}
               title={brush.label}
-              style={{
-                flex: 1, padding: '4px 6px 2px 6px',
-                borderRadius: 5,
-                cursor: 'pointer',
-                background: active ? '#284a7a' : '#202020',
-                border: `1.5px solid ${active ? '#5b93e6' : '#353535'}`,
-                position: 'relative',
-                overflow: 'hidden',
-                textAlign: 'left'
-              }}
+              className="preset-sample"
+              data-ink={activeTool !== 'eraser' && brush.id !== 'blur_soft' && !isSmudge(brush.id)}
+              aria-pressed={active}
             >
-              <div style={{ fontSize: 10, fontWeight: 600, color: active ? '#e0f2fe' : '#a8a8a8', marginBottom: 1 }}>
+              <div>
                 {brush.label}
               </div>
               <ListThumbnail listPreview
@@ -220,8 +219,8 @@ export const BrushGalleryTab: React.FC<BrushGalleryTabProps> = ({
                 minRatio={brush.minRatio}
                 opacity={brush.opacity}
               />
-            </button>
-            <button className="icon-btn" aria-pressed={favorites.includes(brush.id)} title={'Favoritar ' + brush.label} disabled={!favorites.includes(brush.id) && favorites.length >= 6} onClick={() => useStudio.getState().pin(brush.id)}>{favorites.includes(brush.id) ? '★' : '☆'}</button>
+            </CorteSample>
+            <button className="icon-btn preset-pin" aria-pressed={favorites.includes(brush.id)} title={'Favoritar ' + brush.label} disabled={!favorites.includes(brush.id) && favorites.length >= 6} onClick={() => useStudio.getState().pin(brush.id)}>{favorites.includes(brush.id) ? '★' : '☆'}</button>
             </div>
           );
         })}

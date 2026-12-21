@@ -18,6 +18,7 @@ import type { RecoveryEntry } from './types/harmony';
 import { useStudio } from './store/illustration';
 import { IllustrationShelf } from './components/IllustrationShelf';
 import { FocusBrushControls } from './components/FocusBrushControls';
+import './styles/editorStudio.css';
 import React, { Suspense, lazy, useEffect, useState } from 'react';
 import './DrawingChrome.css';
 import { Maximize2 } from 'lucide-react';

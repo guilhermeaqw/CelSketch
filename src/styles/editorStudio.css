@@ -1,0 +1,108 @@
+/* Editor chrome only. Keep paint surfaces and color samples untouched. */
+:root .app-shell[data-workspace] {
+  --desk-edge: color-mix(in srgb,var(--text-main) 9%,transparent);
+  --desk-fill: color-mix(in srgb,var(--text-main) 5%,transparent);
+  --desk-active: color-mix(in srgb,var(--signal) 14%,var(--bg-panel));
+
+  & .title-bar .layout-trigger .menu-btn {
+    background:var(--desk-fill);
+    color:var(--text-main);
+    box-shadow:none;
+  }
+  & .panel-rail:not(.rail-float) > .panel-unit:not(.expanded) {
+    border-radius:10px;
+    box-shadow:inset 0 0 0 1px var(--desk-edge);
+  }
+  & .panel-unit:not(.compact) > .panel-handle {
+    background:transparent;
+    border-color:var(--desk-edge);
+    box-shadow:none;
+  }
+  & .panel-labels button[aria-pressed=true] {
+    color:var(--text-main);
+    font-weight:600;
+    letter-spacing:.01em;
+  }
+  & .panel-resize[role=separator]:not(:focus-visible,:active,:hover)::after {opacity:.34}
+  & .tools-rail .tool-rail-indicator .rail-seat {fill:var(--desk-active)}
+  & .tools-rail .tools-section button.tool-btn.active > svg {color:var(--signal)}
+  & .tools-rail .tools-section button.tool-btn:not(:disabled,:hover,.active) > svg {color:var(--text-muted);opacity:1}
+  & .tools-section + .tools-section {border-color:var(--desk-edge)}
+  & .panel-body :is(.harmony-slider,.layer-opacity input[type=range]) {accent-color:var(--signal)}
+  & .panel-body .prop-label {color:var(--text-muted);font-size:12px}
+  & .prop-label span:last-child {font-variant-numeric:tabular-nums}
+  & .pressure-preview > .curve-open {color:var(--text-main);background:var(--desk-fill);box-shadow:none;border:0;border-radius:7px}
+  & .pressure-preview:has(button.active-brush-sample) {
+    position:relative;container-type:inline-size;
+  }
+  & .pressure-preview > button.active-brush-sample {
+    display:flex;flex-direction:column;align-items:stretch;gap:8px;
+    background:none;box-shadow:none;border:0;padding:0;text-align:left;
+  }
+  & button.active-brush-sample strong {
+    order:-1;line-height:26px;font-size:13px;color:var(--text-main);
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  }
+  & button.active-brush-sample:hover strong {color:var(--signal)}
+  @container (min-width:225px) {
+    & button.active-brush-sample strong {padding-right:110px}
+    & button.active-brush-sample + .curve-open {
+      position:absolute;top:0;right:0;width:104px;height:26px;font-size:11px;
+    }
+  }
+  & .pressure-preview > .curve-open:hover {background:var(--desk-active)}
+  & .panel-layers .layer-stack .layer-highlight {background:var(--desk-active);box-shadow:inset 3px 0 var(--signal);border-radius:6px}
+  & .panel-layers .layer-stack .layer-entry[data-active=true] .layer-name,
+  & .panel-layers .layer-stack .layer-entry[data-active=true] .layer-name span {color:var(--text-main)}
+  & .panel-layers .layer-entry[data-active=true] .icon-btn:not(:disabled) {color:var(--signal)}
+  & .selection-bar {
+    border-color:var(--desk-edge);
+    background:var(--bg-panel);
+    box-shadow:0 0 0 1px #0001,0 4px 14px #0003;
+  }
+  & .selection-bar > button:enabled:is(:hover,:focus-visible):not(.selection-delete) {
+    background:var(--desk-active);
+    color:var(--signal);
+  }
+  & .selection-bar > span {opacity:.16}
+}
+.preset-row {
+  flex:none;
+  display:flex;
+  align-items:center;
+  gap:4px;
+  min-width:0;
+}
+.preset-sample {
+  min-width:0;
+  flex:1;
+  overflow:hidden;
+  background:transparent;
+  border:1px solid transparent;
+  color:var(--text-muted);
+  border-radius:8px;
+  text-align:left;
+  font-family:inherit;
+  padding:5px 9px 2px;
+  cursor:pointer;
+}
+.preset-sample > div {
+  font-size:12px;
+  font-weight:500;
+  line-height:16px;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}
+.preset-sample:hover {background:var(--desk-fill);color:var(--text-main)}
+.preset-sample[aria-pressed=true] {
+  background:var(--desk-active);
+  border-color:color-mix(in srgb,var(--signal) 28%,transparent);
+  color:var(--text-main);
+}
+.preset-sample[aria-pressed=true] > div {font-weight:600}
+.preset-row .preset-pin {color:var(--text-muted)}
+.preset-row .preset-pin[aria-pressed=true] {color:var(--signal)}
+.preset-row:not(:hover,:focus-within) .preset-pin[aria-pressed=false] {opacity:.55}
+:root[data-theme=light] .preset-sample[data-ink=true] canvas {filter:invert(1)}
+.preset-sample[data-ink=false] canvas {background:#353842;border-radius:5px}

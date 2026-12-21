@@ -1,0 +1,161 @@
+/* Corte | mesa de ilustração */
+:root[data-concept=corte] .app-shell[data-workspace=illustration] {
+  --stock:#f2efe4;
+  --paper:#0c0d0b;
+  --plate:#1b1c19;
+  --high:#393a33;
+  --quiet:#c9c8bf;
+  --angle:polygon(12px 0,100% 0,calc(100% - 12px) 100%,0 100%);
+  --stripe:linear-gradient(108deg,var(--stock) 0 calc(100% - 18px),transparent calc(100% - 18px) calc(100% - 14px),var(--stock) calc(100% - 14px) calc(100% - 10px),transparent calc(100% - 10px));
+  & .workspace-main {background:#10110f;gap:0}
+  & .title-bar {height:40px;background:#090a09;border:0}
+  & .title-bar .menu-btn {font:500 13px var(--type);padding-inline:13px}
+  & .title-bar .scene-title {opacity:.68}
+  & .center-pane .scene-header {
+    height:42px;background:#1d1e1a;align-items:center;padding:0 12px 0 0;
+    border-bottom:1px solid #ffffff0e;
+  }
+  & .center-pane .scene-header .panel-tab.active {
+    background:var(--stripe);color:#11120f;font:700 13px var(--type);
+    min-height:32px;padding:0 26px 0 16px;clip-path:none
+  }
+  & .scene-header .quick-brush {gap:10px}
+  & .scene-header .quick-scrub {border-radius:0;background:transparent;box-shadow:none}
+  & .panel-rail {--divider:9px}
+  & .panel-rail:not(.rail-float) > .panel-unit:not(.expanded) {
+    border-radius:0;box-shadow:none;background:#181917;
+  }
+  & .rail-tools:has(> .compact:only-child) {
+    align-self:stretch;margin-inline:0 var(--divider);
+    & > .panel-unit.compact:not(.expanded) {
+      background:transparent;box-shadow:none;border:0;
+      & > .panel-handle,& > .panel-body {background:transparent;border:0;box-shadow:none}
+      & .tools-rail {background:transparent;align-content:safe center}
+    }
+    & .compact .panel-handle {background:transparent}
+    & .compact .panel-labels button[aria-pressed=true] {background:none;color:#abaea5;padding:0;clip-path:none}
+    & .tools-rail {gap:9px}
+    & .tools-section {gap:6px}
+    & .tools-section .tool-btn {width:40px;height:36px;border-radius:0}
+    & .tools-section .tool-btn.active {clip-path:var(--angle);background:var(--stock)}
+    & .tools-section .tool-btn.active svg {transform:none}
+    & .tool-rail-indicator {opacity:0}
+  }
+  & .rail-right.rail-panels {margin-right:8px;--divider:8px}
+  & .rail-right > .panel-unit:not(.expanded) {
+    & > .panel-handle {
+      min-height:38px;padding-inline:10px 3px;background:#191a18;
+      border:0;border-bottom:1px solid #ffffff0e
+    }
+    & .panel-labels {align-items:center;gap:16px}
+    & .panel-handle .panel-labels button[data-panel-tab] {
+      text-transform:none;font:500 13px 'Segoe UI',sans-serif;letter-spacing:0;
+      background:transparent;color:#a6a69e;padding:0 2px;border:0;clip-path:none
+    }
+    & .panel-handle .panel-labels button[data-panel-tab][aria-pressed=true] {
+      background:transparent;color:var(--stock);clip-path:none;
+      padding:0 2px;font:600 13px 'Segoe UI',sans-serif;letter-spacing:0;height:32px;
+      box-shadow:inset 0 -2px var(--stock)
+    }
+    & .panel-handle .panel-labels button[data-panel-tab]:hover {color:white}
+    & .panel-body, & .panel-contents, & .panel-layers {background:#191a18;border:0}
+    & .prop-group {background:transparent}
+    & .active-brush-sample strong {font:600 14px/26px var(--type)}
+    & .pressure-preview .curve-open {border-radius:3px;background:#ffffff09}
+    & .layer-stack .layer-highlight {background:#353631;box-shadow:inset 2px 0 var(--stock);border-radius:2px}
+  }
+  & .rail-bottom {container-type:inline-size}
+  & .corte-zoom {
+    display:flex;align-self:center;align-items:center;gap:4px;padding:0 20px 0 16px;
+    border-left:1px solid #ffffff26;
+    & button {
+      background:none;color:var(--stock);border:0;cursor:pointer;min-width:36px;height:36px;
+      display:grid;place-items:center;font:600 15px var(--type);font-variant-numeric:tabular-nums;
+    }
+    & button:nth-child(2) {min-width:70px}
+    & button:hover {background:#ffffff18}
+  }
+  @container (max-width:1100px) { & .corte-zoom {display:none} }
+  & .rail-bottom > [data-group=brushes][data-single=true]:not(.expanded) {
+    flex-direction:row;align-items:stretch;gap:0;
+    background:linear-gradient(108deg,#090a08 0%,#21221e 47%,#10110e);
+    & > .panel-handle {
+      width:120px;flex:none;position:relative;align-items:center;padding:0 0 0 12px;
+      background:#090a08;border:0
+    }
+    & .panel-handle .panel-labels button[data-panel-tab][aria-pressed=true] {
+      color:var(--stock);background:none;clip-path:none;font:italic 700 19px var(--type);padding:0;
+    }
+    & .panel-hide {position:absolute;top:3px;right:0}
+    & .panel-body, & .panel-contents {background:none;overflow:hidden}
+    & [data-inspector=brushes] > div {
+      flex-direction:row!important;align-items:stretch;min-height:0;
+      & > div:first-child:not(:last-child) {
+        flex-direction:column;align-self:center;width:95px;margin-block:0!important;flex:none;gap:5px!important;
+        margin:0 16px 0 0;background:transparent;
+        & button {min-height:26px;border:0;box-shadow:none;clip-path:var(--angle);border-radius:0}
+        & button.active {background:var(--stock);color:#141512}
+      }
+      & > div:nth-child(2):not(:last-child) {max-width:100px;align-self:center}
+      & > div:last-child {
+        flex-direction:row!important;overflow:auto hidden!important;gap:6px!important;align-items:stretch;
+        counter-reset:preset;scrollbar-width:thin;scrollbar-color:#78786d transparent;
+        background:none;margin:0;padding:6px 12px!important
+      }
+      & form {min-width:240px}
+    }
+    & .preset-row {
+      position:relative;counter-increment:preset;min-width:0;flex:0 0 clamp(208px,12vw,250px);
+      transition:none
+    }
+    & .preset-row .preset-pin {
+      position:absolute;right:13px;top:50%;translate:0 -50%;font-size:17px;min-width:26px;height:25px;color:var(--stock);background:none
+    }
+    & .preset-row .preset-sample {
+      display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;grid-template-rows:1fr;
+      padding:4px 26px!important;column-gap:8px;height:86%;border:0;border-radius:0!important;
+      background:linear-gradient(120deg,#383933,#21231f);clip-path:polygon(23px 0,100% 0,calc(100% - 23px) 100%,0 100%);
+      box-shadow:none;color:#e1e0d7
+    }
+    & .preset-row .preset-sample::before {
+      content:counter(preset,decimal-leading-zero);font:22px/1 Impact,'Bahnschrift',sans-serif;
+      color:inherit;opacity:.7;letter-spacing:-.02em
+    }
+    & .preset-row .preset-sample > div {color:inherit;font:600 italic 13px var(--type);padding-right:13px}
+
+    & .preset-row .preset-sample:is(:hover,:focus-visible) {background:#484942;height:94%}
+    & .preset-row .preset-sample[aria-pressed=true] {
+      background:linear-gradient(109deg,#f8f6ed,#e0ddd1 85%,#b8b5aa 85% 86%,#f3f1e9 86%);
+      color:#10110f;height:100%
+    }
+
+    & .preset-row:has([aria-pressed=true].preset-sample) .preset-pin {color:#10110f}
+    & .preset-row .preset-pin[aria-pressed=true] {opacity:1}
+  }
+}
+@media(max-height:895px) {
+  :root[data-concept=corte] .app-shell[data-workspace=illustration] {
+    & .rail-tools:has(> .compact:only-child) .tools-section {gap:2px}
+    & .rail-tools:has(> .compact:only-child) .tools-section .tool-btn {height:29px}
+    & .center-pane .scene-header {height:34px}
+    & .rail-right > .panel-unit:not(.expanded) > .panel-handle {min-height:31px}
+  }
+}
+@media(prefers-reduced-motion:no-preference) {
+  :root[data-concept=corte] .app-shell[data-workspace=illustration] {
+    & .rail-bottom [data-group=brushes] .preset-row {
+      animation:ink-arrive .32s cubic-bezier(.18,.76,.18,1) backwards
+    }
+    & .preset-row:nth-child(2) {animation-delay:50ms}
+    & .preset-row:nth-child(3) {animation-delay:100ms}
+    & .preset-row:nth-child(n+4) {animation-delay:140ms}
+    & .rail-bottom .preset-row button.preset-sample[aria-pressed=true] {animation:ink-press .29s ease-out}
+    & .rail-right .panel-body > .panel-contents, & .rail-right .panel-navigator {animation:ink-arrive .22s ease-out}
+    & .rail-right .layer-highlight {animation:ink-mark .24s ease-out}
+    & .rail-tools .tools-section .tool-btn.active {animation:ink-press .22s ease-out}
+    & .rail-bottom .preset-sample {transition:height .16s ease-out}
+  }
+}
+@keyframes ink-arrive {from{opacity:0;translate:22px 0}to{opacity:1;translate:0}}
+@keyframes ink-press {from{scale:.88;translate:6px 0}55%{scale:1.035}to{scale:1;translate:0}}
+@keyframes ink-mark {from{clip-path:polygon(0 0,5% 0,0 100%,0 100%)}to{clip-path:polygon(0 0,105% 0,100% 100%,0 100%)}}

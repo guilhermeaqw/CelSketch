@@ -14,6 +14,9 @@ import { Divider, measureDivider, resizeDivider } from './PanelDivider';
 import { useStudio, type Workspace } from '../store/illustration';
 import { useHarmonyStore } from '../store/useHarmonyStore';
 import './PanelWorkspace.css';
+import { CorteShelf } from './rightpanel/CorteSample';
+import { CorteZoom } from './CorteZoom';
+import { useCorteLayout } from './useCorteLayout';
 
 const clamp=(v:number,max:number,min=0)=>Math.max(min,Math.min(v,max));
 
@@ -67,6 +70,7 @@ function destination(x:number,y:number,id:Panel,ctx:DropContext){
 export function PanelWorkspace({workspace,focused,contents,children,notes}:{
   workspace:Workspace;focused:boolean;contents:Record<Panel,ReactNode>;children:ReactNode;notes:ReactNode;
 }){
+  const corte = useCorteLayout(workspace);
   const layout=useLayoutStore(s=>s[workspace]);
   useEffect(()=>{
     function group(event: KeyboardEvent) {
@@ -190,7 +194,8 @@ export function PanelWorkspace({workspace,focused,contents,children,notes}:{
   function column(side:Side,kind:ColumnKind,groups:Group[]){
     const floating=side==='float', bottom=side==='bottom';
     const key=widthKey(side,kind);
-    return <div key={kind} data-column={side+'-'+kind} className={'panel-rail rail-'+side+' rail-'+kind}
+    return <div key={kind} data-column={side+'-'+kind}
+      data-brush-shelf={corte && bottom && groups.length===1 && groups[0].tabs.length===1 && groups[0].active==='brushes' || undefined} className={'panel-rail rail-'+side+' rail-'+kind}
       style={{display:focused?'none':undefined,flexBasis:floating?undefined:columnWidth(layout,side,kind)}}>
       {groups.map((g,i)=>{
         const tabs=g.tabs.filter(t=>!layout.hidden.includes(t));
@@ -199,6 +204,7 @@ export function PanelWorkspace({workspace,focused,contents,children,notes}:{
         const w=clamp(g.w,innerWidth,48),h=clamp(g.h,innerHeight-68,80);
         const compact=tabs.length===1 && id==='tools';
         const next=groups[i+1];
+        const shelf=corte && bottom && id==='brushes' && tabs.length===1 && !big;
         return <section key={g.tabs.join('-')} data-single={tabs.length===1} data-group={id} data-tabs={tabs.join(',')} data-side={side}
           data-dragging={preview&&tabs.includes(preview.id)?true:undefined} aria-label={names[id]}
           className={'panel-unit'+(big?' expanded':'')+(compact?' compact':'')}
@@ -225,7 +231,8 @@ export function PanelWorkspace({workspace,focused,contents,children,notes}:{
                 reveal(workspace,id,true);
               }}><X size={14} aria-hidden="true"/></button>}
           </div>
-          <div className="panel-body">{contents[id]}</div>
+          <div className="panel-body">{shelf?<CorteShelf.Provider value>{contents[id]}</CorteShelf.Provider>:contents[id]}</div>
+          {shelf && <CorteZoom />}
           {!big&&floating&&<div className="panel-resize float" onPointerDown={e=>gesture(e,g,id,'corner')}/>}
           {!big&&!floating&&<Divider side={side} split={false}
             label={(bottom?'Altura':'Largura')+' do painel · '+names[id]}

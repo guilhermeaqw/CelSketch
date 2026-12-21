@@ -6,6 +6,7 @@ import './studio.css';
 import './themes.css';
 import './graphite.css';
 import './theme';
+import './designPreview';
 
 // Lazy-split the 3 Electron window entrypoints so Launcher & Reference Window boot near-instantly!
 const App = lazy(() => import('./App'));

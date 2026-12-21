@@ -7,6 +7,8 @@ import { useMenuCommands } from './useCommandShortcuts';
 import { useLayoutStore,type ProfileEdit } from '../store/panelLayout';
 import './SceneActions.css';
 import { RecentProjectsDialog } from './RecentProjectsDialog';
+import { choices as designs } from './DesignPicker';
+import { useDesignPreview, selectDesign } from '../designPreview';
 import { TitleMenu } from './TitleMenu';
 import { CommandPalette } from './CommandPalette';
 import React, { useState, useEffect } from 'react';
@@ -36,6 +38,7 @@ export const TitleBar: React.FC<{
   actionsHost: HTMLDivElement | null;
   commandsBlocked: boolean;
 }> = ({ onOpenWheel, onToggleFocus, commandsBlocked, actionsHost }) => {
+  const design = useDesignPreview() ?? 'classic';
   const shortcuts = useHarmonyStore(s => s.customShortcuts);
   const hasStudy = useHarmonyStore(s => Boolean(s.study));
   const [editingLayout,setEditingLayout] = useState<ProfileEdit>();
@@ -125,6 +128,13 @@ export const TitleBar: React.FC<{
             wheel={onOpenWheel} focus={onToggleFocus}/>
           <div ref={layoutRef} className="layout-trigger">
             <TitleMenu name="layout" label="Layout" openMenu={openMenu} setOpenMenu={setOpenMenu} width={224}>
+              <TitleMenu label="Temas" width={175}>
+                {designs.map(([id,name])=><button className="dropdown-item" role="menuitemradio"
+                  key={id} aria-checked={design===id} onClick={()=>{selectDesign(id);setOpenMenu(null)}}>
+                  <span>{name}</span>{design===id&&<Check size={14}/>}
+                </button>)}
+              </TitleMenu>
+              <div className="dropdown-sep" />
               {(['animation','illustration'] as const).map(space => <button role="menuitemradio" key={space}
                 aria-checked={!activeLayout&&workspace===space} data-layout-id={space}
                 className="dropdown-item" {...bindCommand('menu:'+space, space==='animation'?'Animação':'Ilustração', () => {

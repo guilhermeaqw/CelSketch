@@ -1,8 +1,8 @@
 import {useEffect, useRef, useState, type PointerEvent as ReactPointer} from 'react';
-import type {Client} from './clientLibrary';
+import type {Client,FolderPlacement} from './clientLibrary';
 
 export function useFolderDrag(byId: Map<string, Client>, reveal:(id:string)=>void,
-  move:(id:string,parentId:string)=>void) {
+  move:(id:string,parentId:string,placement?:FolderPlacement)=>void) {
   const cleanup=useRef<()=>void>(()=>{});
   const suppressed=useRef(false);
   const [dragging,setDragging]=useState(false);
@@ -21,22 +21,31 @@ export function useFolderDrag(byId: Map<string, Client>, reveal:(id:string)=>voi
     const options={signal:controller.signal};
     let target:HTMLElement|null=null;
     let timer=0,frame=0,px=x,py=y;
+    let drop:{parent:string;placement?:FolderPlacement}|undefined;
     function allowed(parent:string) {
-      if(parent===(byId.get(id)?.parentId??'')) return false;
       for(let p=parent;p;p=byId.get(p)?.parentId??'') if(p===id)return false;
       return true;
     }
     function locate(){
-      const over=document.elementFromPoint(px,py)?.closest<HTMLElement>('[data-folder-parent]')??null;
-      if(over===target) return;
+      const hit=document.elementFromPoint(px,py);
+      const over=hit?.closest<HTMLElement>('.folder-node') ?? hit?.closest<HTMLElement>('[data-folder-parent]') ?? null;
+      const dest=over?.dataset.folderParent;
+      const rect=over?.classList.contains('folder-node') ? over.getBoundingClientRect() : null;
+      const ratio=rect ? (py-rect.top)/rect.height : .5;
+      const side=ratio<.27?'before':ratio>.73?'after':undefined;
+      const parent=side ? byId.get(dest??'')?.parentId??'' : dest;
+      const valid=dest!==undefined && dest!==id && parent!==undefined && allowed(parent) &&
+        (side!==undefined || parent!==(byId.get(id)?.parentId??''));
+      const mark=valid ? side??'yes' : 'no';
+      if(over===target && target?.dataset.folderOver===mark)return;
       target?.removeAttribute('data-folder-over');
       clearTimeout(timer);
       target=over;
-      const dest=target?.dataset.folderParent;
-      const valid=dest!==undefined && allowed(dest);
-      ghost.textContent=byId.get(id)!.name+(valid?' → '+(byId.get(dest)?.name??'Raiz'):'');
-      if(target)target.dataset.folderOver=valid?'yes':'no';
-      if(valid && dest)timer=window.setTimeout(()=>reveal(dest),500);
+      drop=valid?{parent,placement:side?{anchor:dest,side}:undefined}:undefined;
+      if(target)target.dataset.folderOver=mark;
+      const label=side==='before'?'Acima de':side==='after'?'Abaixo de':'Dentro de';
+      ghost.textContent=valid ? (dest ? label+' '+byId.get(dest)?.name : 'Mover para a raiz') : byId.get(id)!.name;
+      if(valid && dest && !side)timer=window.setTimeout(()=>reveal(dest),500);
     }
     function scroll(){
       if(!rail)return;
@@ -81,9 +90,8 @@ export function useFolderDrag(byId: Map<string, Client>, reveal:(id:string)=>voi
       if(ev.pointerId!==pointerId)return;
       px=ev.clientX;py=ev.clientY;
       if(suppressed.current)locate();
-      const dest=target?.dataset.folderParent;
       cancel();
-      if(dest!==undefined && allowed(dest))move(id,dest);
+      if(drop)move(id,drop.parent,drop.placement);
     },options);
     window.addEventListener('pointercancel',ev=>{if(ev.pointerId===pointerId)cancel()},options);
     window.addEventListener('blur',cancel,options);

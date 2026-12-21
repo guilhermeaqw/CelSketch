@@ -80,3 +80,17 @@ test('parent without direct projects lists its children and counts nested projec
   assert.equal(view('p','absent').folders.length,0);
   assert.equal(view('').folders.length,0);
 });
+
+test('ordem manual persiste após reabrir, renomear e criar outra pasta', () => {
+  const data=library();
+  data.clients.push({id:'c',name:'Filha',parentId:'a'});
+  const moved=updateLibrary(data,[],{kind:'reparent',id:'a',parentId:'',placement:{anchor:'b',side:'after'}});
+  const renamed=updateLibrary(JSON.parse(JSON.stringify(moved)),[],{kind:'rename',id:'a',name:'Aquarela'});
+  const result=updateLibrary(renamed,[],{kind:'create',id:'d',name:'Desenho'});
+  const {folderIndex}=require('../src/components/clientLibrary.ts');
+  assert.deepEqual([...folderIndex(result.clients).paths.keys()],['b','a','c','d']);
+  assert.deepEqual(result.projects,data.projects);
+  const nested=updateLibrary(result,[],{kind:'reparent',id:'d',parentId:'a',placement:{anchor:'c',side:'before'}});
+  assert.deepEqual([...folderIndex(nested.clients).paths.keys()],['b','a','d','c']);
+  assert.throws(()=>updateLibrary(nested,[],{kind:'reparent',id:'a',parentId:'',placement:{anchor:'c',side:'after'}}));
+});

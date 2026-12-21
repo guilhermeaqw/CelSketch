@@ -22,7 +22,7 @@ export function EraserControls() {
 
   return (
     <div className="prop-group">
-      <div style={{ fontSize: 11, fontWeight: 600, color: '#eee', marginBottom: 8 }}>
+      <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-main)', marginBottom: 8 }}>
         Borracha Independente (E)
       </div>
 
@@ -161,7 +161,7 @@ export function DrawingControls({ onOpen }: { onOpen: () => void }) {
           <CurveOpenButton key={activeBrushPreset} preset={activeBrushPreset} />
         </div>
       ) : (
-      <div style={{ fontSize: 11, fontWeight: 600, color: '#eee', marginBottom: 8, textTransform: 'uppercase' }}>
+      <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-main)', marginBottom: 8, textTransform: 'uppercase' }}>
         {activeTool === 'line'
               ? 'Linha (Shift = 45°)'
               : activeTool === 'rectangle'

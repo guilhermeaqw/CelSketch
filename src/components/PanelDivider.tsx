@@ -11,7 +11,9 @@ export function measureDivider(section:Element,side:Side,split:boolean){
   const axis=vertical?'width':'height';
   const size=section.getBoundingClientRect()[axis];
   const total=size+(split ? section.nextElementSibling?.getBoundingClientRect()[axis]??0 : 0);
-  const min=split?Math.min(64,total/2):vertical?46:110;
+  // A single horizontal brush shelf is shorter than the timeline.
+  const shelf=side==='bottom' && section.parentElement?.hasAttribute('data-brush-shelf');
+  const min=split?Math.min(64,total/2):vertical?46:shelf?72:110;
   const max=split?total-min:Math.max(min,vertical?innerWidth*.42:innerHeight*.62);
   return {vertical,size,total,min,max,sign:split||side==='left'?1:-1};
 }
