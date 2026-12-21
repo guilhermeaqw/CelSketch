@@ -27,8 +27,7 @@ async function configure({ post, navigator, binary }) {
   const find = (selector, label) => [...document.querySelectorAll(selector)]
     .find(el => (el.firstElementChild || el).textContent.trim() === label);
   async function click(button) {
-    button.click();
-    await new Promise(requestAnimationFrame);
+    button.click(); await new Promise(requestAnimationFrame);
   }
   const paper = document.querySelector('[data-move-layer="background"] .layer-name');
   if (paper && post && document.querySelector('[data-move-layer=effects]')) await click(paper);
@@ -54,6 +53,8 @@ async function configure({ post, navigator, binary }) {
     if(!brush) throw Error([...document.querySelectorAll('button')].filter(e=>/Pinc|Canet|Brush/.test(e.title+e.textContent)).map(e=>e.outerHTML.slice(0,120)).join('|').slice(0,500));
     await click(brush);
   }
+  const navTab = document.querySelector('[data-panel-tab="navigator"][aria-pressed="false"]');
+  if (navigator && navTab) await click(navTab);
   const deadline = performance.now() + 15000;
   while (true) {
     const nav = document.querySelector('.panel-navigator canvas');
