@@ -9,7 +9,7 @@ test('activity logs distinguish windows, rotate and only reveal the diagnostics 
   let open,revealed
   ipcMain.handle=(name,fn)=>{if(name==='log:open')open=fn}
   const shell={openPath:async p=>{revealed=p;return ''}}
-  const code=require('esbuild').transformSync(fs.readFileSync('electron/activityLog.ts','utf8'),{loader:'ts',format:'cjs'}).code
+  const code=require('esbuild').buildSync({entryPoints:['electron/activityLog.ts'],bundle:true,external:['electron'],platform:'node',write:false,format:'cjs'}).outputFiles[0].text
   const mod={exports:{}}
   new Function('module','require','setInterval',code)(mod,id=>id==='electron'?{app,ipcMain,shell}:require(id),()=>({unref(){}}))
   mod.exports.installActivityLog()
@@ -20,11 +20,21 @@ test('activity logs distinguish windows, rotate and only reveal the diagnostics 
   }
   ipcMain.emit('log:stroke',{sender},'start',[7,2,14,.8],'brush','pen')
   ipcMain.emit('log:stroke',{sender},'end',[7,2,30,4,5,16,850])
+  ipcMain.emit('log:diagnostic',{sender},'sample',[7680,4320,0,.14,1,13,2,1,70,0,120,16,0,2,11,4,12,1,5,1,0,0,0,1,0,5,1])
+  ipcMain.emit('log:diagnostic',{sender},'save',[4,1,100,30,1048576,3,1])
+  ipcMain.emit('log:diagnostic',{sender},'fault',[1,'secret',0,0,0])
+  fs.writeFileSync(path.join(folder,'incidentes.txt'),'[test] CelSketch test | GPU | Encerramento inesperado | crashed')
   assert.equal(await open({sender}),true)
   assert.equal(revealed,path.join(folder,'CelSketch - Registro.txt'))
   const report=fs.readFileSync(revealed,'utf8')
   assert.match(report,/Traço #7 · Pincel com caneta · 14 px · opacidade 80%/)
   assert.match(report,/30 movimentos/)
+  assert.match(report,/MAIORES TEMPOS DA SESSÃO/)
+  assert.match(report,/Salvamento automático #4 · recuperação/)
+  assert.match(report,/7680 × 4320 · zoom 14%/)
+  assert.match(report,/GPU \| Encerramento inesperado/)
+  assert.match(report,/\d\d:\d\d:\d\d,\d{3}/)
+  assert.ok(!report.includes('secret'))
   assert.match(report,/Avisos de lentidão +3/)
   assert.match(report,/\[LENTIDÃO\] Tarefa longa/)
   assert.ok(report.indexOf('RESUMO') < report.indexOf('HISTÓRICO'))

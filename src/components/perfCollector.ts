@@ -1,4 +1,5 @@
-import { liveTiles } from '../tiles/paintStats';
+import { memoryGovernorStats, memoryReport } from '../utils/memoryGovernor';
+import { liveTiles, penUpStats } from '../tiles/paintStats';
 import { readBackdropTiles } from './canvas/tileBackdrop';
 import { useHarmonyStore } from '../store/useHarmonyStore';
 import { observeStage } from '../utils/stageMeter';
@@ -8,7 +9,7 @@ import { observeStage } from '../utils/stageMeter';
 // starting from zero. Closed mode is cheap by design: it measures in 1s
 // bursts every 4s instead of holding a perpetual rAF loop (the only one in
 // an idle editor, waking the compositor at refresh rate forever), with no
-// log writes and no monitorSample IPC, so the GPU PowerShell worker in the
+// per-frame logging and no monitorSample IPC, so the GPU PowerShell worker in the
 // main process is never spawned (and expires within seconds of closing).
 // Long-task and stage peaks keep accumulating between bursts, so the worst
 // stall still surfaces on open. CPU/GPU/RAM samples and continuous 1s
@@ -50,6 +51,8 @@ export function startPerfCollector() {
   let request = 0, pending = false, sleepTimer = 0;
   let start = performance.now(), last = start, frames = 0, gap = 0;
   let block = 0, pauses = 0;
+  let nextContext=0, lastScene:string|undefined;
+  const steps=['','Cena','Composição','Pincel','Borracha','Reprodução de traços','Sobreposições'];
   const observer = new PerformanceObserver(list => {
     for (const task of list.getEntries()) if (!document.hidden) block = Math.max(block, task.duration);
   });
@@ -69,8 +72,9 @@ export function startPerfCollector() {
     start = now;
     const hot = meter.take().sort((a,b)=>b.peak-a.peak)[0];
     const state = useHarmonyStore.getState();
-    let layers=0, masks=0;
+    let layers=0, masks=0, effects=0;
     for (const layer of state.layers) {
+      if(layer.visible && layer.adjustment)effects++;
       if (layer.type!=='drawing') continue;
       layers++;
       if (layer.maskLayerId || layer.clippingMask) masks++;
@@ -78,6 +82,20 @@ export function startPerfCollector() {
     const size=state.infiniteCanvas?'Tela infinita':state.canvasWidth+' × '+state.canvasHeight;
     const scene=size+' · '+layers+(layers===1?' camada':' camadas')+(masks?' · '+masks+' com máscara':'');
     const log=window.harmonyAPI?.logEvent;
+    // Reuse existing sampling windows. With F9 closed, keep context only on
+    // scene changes, stalls or a slow 30-second heartbeat.
+    const detail=window.harmonyAPI?.logDiagnostic;
+    if(detail && (now>=nextContext || state.activeSceneId!==lastScene || worst>=50 || longest>=100 || (hot?.peak??0)>=50)){
+      nextContext=now+(monitorOpen?4000:30000);
+      lastScene=state.activeSceneId;
+      const memory=memoryReport(), tiles=readBackdropTiles();
+      const ink=liveTiles.scene===state.activeSceneId && liveTiles.time && now-liveTiles.time<1200;
+      detail('sample',[state.canvasWidth,state.canvasHeight,Number(!!state.infiniteCanvas),state.zoom,state.currentFrame,
+        layers,masks,effects,state.undoStack.length,state.redoStack.length,fps,worst,longest,
+        hot?steps.indexOf(hot.step):0,hot?.peak??-1,ink?liveTiles.count:-1,liveTiles.unique,liveTiles.full,
+        tiles?.cached??-1,tiles?.updated??-1,memory.totalBytes,memory.budgetBytes,memoryGovernorStats().totalEvictedBytes,
+        Number(!!state.postProcess?.enabled),Number(!!state.timelapseRecording),penUpStats.adopted,penUpStats.replay]);
+    }
     if (monitorOpen) {
       if (hot) log?.('stage:'+hot.step.normalize('NFD').replace(/[^a-zA-Z]/g,''),hot.peak);
       log?.('frame:gap',worst);
@@ -130,6 +148,7 @@ export function startPerfCollector() {
   wakeCollector = () => {
     if (!sleepTimer) return;
     clearTimeout(sleepTimer);
+    nextContext=0;
     sleepTimer = 0;
     beginWindow();
     request = requestAnimationFrame(tick);

@@ -131,8 +131,9 @@ export function renderStage({
         onPointerUp={e=>{
           const owned=ownsPointer(gesture.activePointer.current,e);
           const at=performance.now();
+          const draft=gesture.draftStrokeRef.current;
           release.handlePointerUp(e);
-          if(owned)finishTrace(e.currentTarget,'end',performance.now()-at);
+          if(owned)finishTrace(e.currentTarget,'end',performance.now()-at,draft?.points.length);
         }}
         onPointerCancel={e=>{
           release.handlePointerCancel(e);

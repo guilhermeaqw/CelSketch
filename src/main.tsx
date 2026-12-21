@@ -1,3 +1,4 @@
+import { observeRendererDiagnostics } from './utils/rendererDiagnostics';
 import React, { Suspense, lazy } from 'react';
 import ReactDOM from 'react-dom/client';
 import './index.css';
@@ -41,8 +42,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
   </React.StrictMode>
 );
 
-window.addEventListener('error',()=>window.harmonyAPI?.logEvent?.('renderer:error',0));
-window.addEventListener('unhandledrejection',()=>window.harmonyAPI?.logEvent?.('renderer:rejection',0));
+observeRendererDiagnostics();
 if(PerformanceObserver.supportedEntryTypes.includes('longtask')){
   // Log every long task (not just the batch's worst) with its context, so the
   // registro can tell drawing stalls from alt-tab repaint and hidden-window

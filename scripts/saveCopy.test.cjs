@@ -48,6 +48,7 @@ function setup(path, target, ok = true, psdOk = true) {
     clearRecovery: async () => { log.push(['clear']); return { ok: true } }
   };
   const modules = {
+    './saveTrace':require('../src/utils/saveTrace.ts'),
     '../store/useHarmonyStore': { useHarmonyStore: { getState: () => state } },
     '../store/projectData': require('../src/store/projectData.ts'),
     './canvasPaper': { paperColor: () => null },

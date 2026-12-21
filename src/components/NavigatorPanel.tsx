@@ -1,3 +1,4 @@
+import { traceNavigator } from './canvas/navigatorTrace';
 import { magnify, fit } from './canvas/navigatorControls';
 import { usePostComparison } from './canvas/postComparison';
 import { originalLayers } from './ComparePost';
@@ -95,6 +96,7 @@ export default function NavigatorPanel(){
       const job=compose();
       cancelJob=()=>job.return();
       const adjusting=!!(preview || s.hsvPreview || s.levelsPreview || s.blurPreview);
+      const trace=traceNavigator(job,el,completedScene!==s.activeSceneId?0:adjusting?2:s.isPlaying?3:1);
       if(!adjusting){filters?.release();filters=undefined}
       function* compose(){
         const area=yield* bounds(s);
@@ -152,7 +154,7 @@ export default function NavigatorPanel(){
       function advance() {
         raf=timer=0;
         if (drawing()) {
-          timer=window.setTimeout(resumeStrokePreview,editDelay);
+          trace.pause(); timer=window.setTimeout(resumeStrokePreview,editDelay);
           return;
         }
         const current=store.getState();
@@ -165,7 +167,7 @@ export default function NavigatorPanel(){
           schedule(changedComparison);
           return;
         }
-        if (!job.next().done) {
+        if (!trace.done()) {
           partial?.();
           runPreview(advance,true);
           return;
@@ -198,7 +200,6 @@ export default function NavigatorPanel(){
       advance();
     }
     function drawing(){return (window as Window & {__celsketchDrawing?:boolean}).__celsketchDrawing}
-    // Never cancel the resume timer of a suspended stroke.
     function schedule(compare = false){
       dirty=true;
       if (raf || idle!==undefined || (timer && (!waitingForEdit || drawing()))) return;

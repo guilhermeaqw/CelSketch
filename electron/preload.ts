@@ -13,6 +13,9 @@ async function invoke(channel:string,...args:unknown[]) {
   }
 }
 contextBridge.exposeInMainWorld('harmonyAPI', {
+  logDiagnostic:(event:string,values:number[])=>{
+    try{ipcRenderer.send('log:diagnostic',event,values);}catch{/* Window already closing. */}
+  },
   logStroke:(phase:string,values:number[],tool?:string,input?:string)=>ipcRenderer.send('log:stroke',phase,values,tool,input),
   logEvent:(name:string,ms:number)=>ipcRenderer.send('log:event',name,ms),
   openLogs: () => invoke('log:open'),

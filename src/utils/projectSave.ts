@@ -1,3 +1,4 @@
+import { saveTrace } from './saveTrace';
 import { paperColor } from './canvasPaper';
 import { exportImages } from './layerResolver';
 import { withPngDensity } from './pngDensity';
@@ -138,10 +139,16 @@ export async function saveProject(mode: SaveMode): Promise<SaveResult> {
     await pending.get(scene)?.catch(() => {});
     if (useHarmonyStore.getState().activeSceneId !== scene) return { status: 'canceled' };
   }
-  const task = writeScene(mode);
+  const trace = saveTrace(mode==='auto');
+  const task = writeScene(mode,trace);
   pending.set(scene, task);
   try {
-    return await task;
+    const result=await task;
+    trace.finish(result);
+    return result;
+  } catch(error){
+    trace.finish();
+    throw error;
   } finally {
     pending.delete(scene);
   }
@@ -188,7 +195,7 @@ async function saveCopy(state: State, filePath: string, format: 'png' | 'jpeg' |
   }
 }
 
-async function writeScene(mode: SaveMode): Promise<SaveResult> {
+async function writeScene(mode: SaveMode,trace:ReturnType<typeof saveTrace>): Promise<SaveResult> {
   const api = window.harmonyAPI;
   if (!api) return { status: 'canceled' };
   const state = useHarmonyStore.getState();
@@ -205,11 +212,13 @@ async function writeScene(mode: SaveMode): Promise<SaveResult> {
     if (target.format !== 'project') return saveCopy(state, target.filePath, target.format);
     destination = target.filePath;
   }
+  trace.begin(typeof Worker !== 'undefined');
   const data = typeof Worker !== 'undefined'
     ? await import('./backgroundSave').then(m => m.packInBackground(snapshot.data))
-        .catch(() => packProjectToZip(snapshot.data))
+        .catch(() => {trace.fallback();return packProjectToZip(snapshot.data);})
     : await packProjectToZip(snapshot.data);
 
+  trace.ready(data.byteLength);
   let path: string;
   let name = projectName;
   if (mode === 'auto') {
@@ -217,7 +226,7 @@ async function writeScene(mode: SaveMode): Promise<SaveResult> {
     const current = useHarmonyStore.getState();
     if (current.activeSceneId !== activeSceneId || current.projectPath !== projectPath ||
         !current.openScenes.some(tab => tab.id === activeSceneId)) return { status: 'canceled' };
-    const result = await api.autoSave(data, projectPath, activeSceneId, projectName);
+    const result = await trace.write(()=>api.autoSave(data, projectPath, activeSceneId, projectName));
     if (!result?.ok || result.error) {
       return { status: 'error', error: result?.error || 'Falha no auto-save.' };
     }
@@ -235,7 +244,7 @@ async function writeScene(mode: SaveMode): Promise<SaveResult> {
     }
     path = projectPath;
   } else {
-    const result = await api.saveProject(data, destination, projectName);
+    const result = await trace.write(()=>api.saveProject(data, destination, projectName));
     if (result.error) return { status: 'error', error: result.error };
     if (result.canceled || !result.filePath) return { status: 'canceled' };
     path = result.filePath;

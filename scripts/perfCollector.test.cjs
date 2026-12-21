@@ -2,7 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 
-test('closed monitor writes no log and never samples the GPU worker', () => {
+test('closed monitor skips continuous event logging and never samples the GPU worker', () => {
   const source = readFileSync(require.resolve('../src/components/perfCollector.ts'), 'utf8');
   // Every logEvent call sits inside the monitorOpen block.
   const openBlock = source.slice(source.indexOf('if (monitorOpen) {'),

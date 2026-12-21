@@ -31,6 +31,7 @@ function mount() {
     clearRect() {}, drawImage(buffer) { published.push(buffer.version); }
   })};
   const modules = {
+    './canvas/navigatorTrace':{traceNavigator:job=>({pause(){},done:()=>job.next().done})},
     './canvas/postComparison': { usePostComparison: { getState: () => ({owner:null}), subscribe: () => () => {} } },
     '../utils/postProcessUtils': { hasActivePostProcess: pp => !!pp?.enabled },
     react: {

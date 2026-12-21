@@ -1,3 +1,4 @@
+import { noteViewChange } from './utils/viewTrace';
 import { PerformanceMonitor } from './components/PerformanceMonitor';
 import { watchSceneMemory } from './store/sceneMemory';
 import { usePrimaryPointer } from './usePrimaryPointer';
@@ -66,6 +67,9 @@ export const App: React.FC = () => {
   useEffect(()=>useHarmonyStore.subscribe((next,last)=>{
     const log=window.harmonyAPI?.logEvent;
     if (!log) return;
+    if(next.activeSceneId===last.activeSceneId && (next.zoom!==last.zoom || next.panX!==last.panX || next.panY!==last.panY)){
+      noteViewChange(last.zoom,next.zoom);
+    }
     if(next.activeTool!==last.activeTool) log('tool:'+next.activeTool,0);
     if(next.activeSceneId!==last.activeSceneId) log('scene:change',0);
     if(next.activeLayerId!==last.activeLayerId) log('layer:select',0);

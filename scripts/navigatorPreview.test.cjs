@@ -76,6 +76,7 @@ function fixture(canvasWidth = 64, canvasHeight = 64) {
   };
   const exports = {};
   const modules = {
+    './canvas/navigatorTrace':{traceNavigator:job=>({pause(){},done:()=>job.next().done})},
     './canvas/postComparison': { usePostComparison: { getState: () => ({owner:null}), subscribe: () => () => {} } },
     '../utils/postProcessUtils': { hasActivePostProcess: pp => !!pp?.enabled },
     './canvas/navigatorDocumentBounds': { *bounds(s){ return {x:0,y:0,w:s.canvasWidth,h:s.canvasHeight}; } },
