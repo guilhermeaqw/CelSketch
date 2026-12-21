@@ -26,7 +26,7 @@ import { ProjectGrid } from './ProjectGrid';
 interface LibraryHost {
   openFile:(path:string)=>void;
   pickFile:()=>void;
-  create:(action:LibraryAction)=>void;
+  create:(action:LibraryAction,folder?:{id:string;name:string})=>void;
   busy:boolean;
   controls:React.ReactNode;
   preferences?:React.ReactNode;
@@ -39,7 +39,7 @@ export const WelcomeScreen: React.FC<{host?:LibraryHost}> = ({host}) => {
   const [search,setSearch] = useState('');
   const searchInput = useRef<HTMLInputElement>(null);
   const launchWarmup = () => host ? host.create('warmup') : createWarmupScene();
-  const launchNew = () => { if (!host) setNewProjectModalOpen(true); else if (!host.busy) host.create('new'); };
+  const launchNew = () => { if (!host) setNewProjectModalOpen(true); else if (!host.busy) host.create('new',library.destination); };
   const { createWarmupScene, loadProjectData, setShowWelcome, setNewProjectModalOpen } = useHarmonyStore();
   const recents = useWelcomeRecents();
   const { recentProjects, handleClearRecents, rememberRecent, moveRecent } = recents;
@@ -99,7 +99,7 @@ export const WelcomeScreen: React.FC<{host?:LibraryHost}> = ({host}) => {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [host,setNewProjectModalOpen]);
+  }, [host,setNewProjectModalOpen,library.destination?.id,library.destination?.name]);
 
   return (
     <div {...projectDrop(host?.create,undefined,host?.busy)} data-welcome-screen="true" data-launcher-shell={host ? "true" : undefined} className="studio-home project-library">

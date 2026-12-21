@@ -209,5 +209,5 @@ export function useClientFolders(recents: string[], search: string) {
     </label>;
   }
   const move = (path:string, id:string) => commit({kind:'move',path,id});
-  return { boards, sidebar, subfolders, title, parentLink:parent && <button className="folder-back" title={names.get(parent)} onClick={()=>setFilter(parent)}>‹ {byId.get(parent)?.name}</button>, allSelected:filter==='all', actions, move, reset:()=>setFilter('all'), toolbar, picker, paths, forget:(path:string)=>commit({kind:"forget",path}), recentOnly:filter==='recent', sortable:!query && (filter==='all'||filter==='recent') };
+  return { destination:selected?{id:filter,name:names.get(filter)!}:undefined, boards, sidebar, subfolders, title, parentLink:parent && <button className="folder-back" title={names.get(parent)} onClick={()=>setFilter(parent)}>‹ {byId.get(parent)?.name}</button>, allSelected:filter==='all', actions, move, reset:()=>setFilter('all'), toolbar, picker, paths, forget:(path:string)=>commit({kind:"forget",path}), recentOnly:filter==='recent', sortable:!query && (filter==='all'||filter==='recent') };
 }

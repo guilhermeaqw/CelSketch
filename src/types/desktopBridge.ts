@@ -58,6 +58,7 @@ declare global {
       }>;
       saveImageCopy: (filePath: string, dataUrl: string) => Promise<{ ok: boolean; error?: string }>;
       saveBinaryCopy: (filePath: string, bytes: Uint8Array) => Promise<{ ok: boolean; error?: string }>;
+      createBatch?:(files:{name:string;bytes:Uint8Array}[])=>Promise<{paths:string[];error:string}|null>;
       saveProject: (
         content: string | Uint8Array,
         currentPath?: string | null,

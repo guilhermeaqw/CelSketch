@@ -43,6 +43,7 @@ contextBridge.exposeInMainWorld('harmonyAPI', {
     invoke('file:saveImageCopy', filePath, dataUrl),
   saveBinaryCopy: (filePath: string, bytes: Uint8Array) =>
     invoke('file:saveBinaryCopy', filePath, bytes),
+  createBatch:(files:{name:string;bytes:Uint8Array}[])=>invoke('file:createBatch',files),
   saveProject: (content: string | Uint8Array, currentPath?: string | null, defaultName?: string) =>
     invoke('file:saveProject', { content, currentPath, defaultName }),
   saveProjectAs: (content: string | Uint8Array, defaultName?: string) =>

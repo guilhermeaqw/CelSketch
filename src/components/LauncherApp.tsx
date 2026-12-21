@@ -32,6 +32,7 @@ function formatReleaseDate(iso?: string): string {
 
 export const LauncherApp: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'general' | 'news' | 'support'>('general');
+  const [destination,setDestination]=useState<{id:string;name:string}>();
   const [launching, setLaunching] = useState(false);
   const {
     appVersion, installMode, editorOpen, phase, updateInfo, progress, errorMsg,
@@ -75,7 +76,11 @@ export const LauncherApp: React.FC = () => {
     <WelcomeScreen host={{
     openFile: path => handleLaunchEditor(path),
     pickFile: handlePickProject,
-    create: action => action === 'new' ? useHarmonyStore.getState().setNewProjectModalOpen(true) : handleLaunchEditor(null,action),
+    create: (action,folder) => {
+      if(action!=='new')return handleLaunchEditor(null,action);
+      setDestination(folder);
+      useHarmonyStore.getState().setNewProjectModalOpen(true);
+    },
     busy: launching || isBusyUpdating,
     activity: (
       <Suspense fallback={null}><ActivityPanel /></Suspense>
@@ -133,7 +138,7 @@ export const LauncherApp: React.FC = () => {
 
     </footer>
   }}/>
-    <LazyNewProjectModal onCreate={settings => handleLaunchEditor(null, settings)} />
+    <LazyNewProjectModal folder={destination} onCreate={settings => handleLaunchEditor(null, settings)} />
     {notice && <UpdateNotice message={notice} onClose={() => setNotice('')} />}
     {(phase === 'downloading' || phase === 'installing' || (phase === 'ready' && !editorOpen && !errorMsg)) &&
       <LauncherUpdateOverlay phase={phase} from={appVersion} to={version} progress={progress} onCancel={handleCancelDownload} />}

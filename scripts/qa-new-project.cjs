@@ -275,6 +275,7 @@ async function libraryQA(){
     if(folder.querySelector('small').textContent!=='1')throw Error('folder count');
   })()`);
   await require('./qa-library-boards.cjs')(js);
+  await require('./qa-batch.cjs')(js,until,ipcMain);
   await js(`(async()=>{
     const q=s=>document.querySelector(s), wait=()=>new Promise(r=>setTimeout(r,90));
     q('[data-library-folder][title="Cliente X"]').click(); await wait();

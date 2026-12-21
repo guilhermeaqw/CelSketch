@@ -42,6 +42,7 @@
 - [ ] Testar a lateral e os campos dos nós em escala de 150% e zoom reduzido.
 
 ### Revisão de interface e arquivos
+- [ ] Referências · Duplo clique na área livre da barra superior alterna entre maximizar e restaurar o tamanho anterior, como o botão do meio. Preservar o arraste e ignorar cliques nos controles.
 - [ ] Validar Referências em dois monitores físicos e alternando projetos.
 - [ ] Validar arquivos CLIP reais e continuar importação de camadas editáveis.
 - [ ] Revisar Níveis, Desfoque e a prévia dos ajustes diretamente na arte.

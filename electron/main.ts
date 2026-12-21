@@ -279,6 +279,7 @@ const updates = registerUpdateIpc({
   prepareQuit: () => { forceClosing = true; }
 }, resumeMarker);
 registerFileIpc({
+  launcher:launcher.current,
   editor: () => mainWindow,
   isEditor,
   closing: () => forceClosing,

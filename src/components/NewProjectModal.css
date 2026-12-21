@@ -163,3 +163,7 @@ dialog.new-project {
 @media (prefers-reduced-motion:reduce) {
   .new-project * { transition:none !important; animation:none !important }
 }
+
+.batch-names textarea{resize:vertical;background:var(--bg-input);border:1px solid var(--studio-line);border-radius:8px;color:var(--text-main);padding:9px;font-family:inherit;font-size:14px;line-height:1.5;user-select:text}
+.batch-names textarea:focus{outline:2px solid var(--signal)}
+.batch-names [role=alert]{color:#ed786f}

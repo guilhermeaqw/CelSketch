@@ -1,3 +1,4 @@
+import { useBatchProjects, type Destination } from './BatchProjects';
 import { projectDrop } from './projectImageDrop';
 import {recordingDefault} from '../store/recordings';
 import { useLayoutStore } from '../store/panelLayout';
@@ -64,7 +65,7 @@ const categories = [
   { id: 'storyboard', label: 'Storyboard', icon: PanelsTopLeft, preset: PRESETS_BY_CATEGORY.animation.find(p => p.id === 'sakuga-12')! }
 ] as const;
 type Category = typeof categories[number]['id'];
-type Props = { onCreate?: (action: 'warmup' | (NewSceneSettings & { workspace?: Workspace })) => void };
+type Props = { folder?:Destination; onCreate?: (action: 'warmup' | (NewSceneSettings & { workspace?: Workspace })) => void };
 const presets = Object.values(PRESETS_BY_CATEGORY).flat();
 
 export function NewProjectModal(props: Props) {
@@ -72,7 +73,8 @@ export function NewProjectModal(props: Props) {
   return isOpen ? <ProjectForm {...props} /> : null;
 }
 
-function ProjectForm({ onCreate }: Props) {
+function ProjectForm({ onCreate,folder }: Props) {
+  const batch=useBatchProjects(folder);
   const setNewProjectModalOpen = useHarmonyStore(s => s.setNewProjectModalOpen);
   const createNewScene = useHarmonyStore(s => s.createNewScene);
   const [category, setCategory] = useState<Category>(() => useStudio.getState().workspace);
@@ -141,7 +143,7 @@ function ProjectForm({ onCreate }: Props) {
     setHeightStr(String(parsedWidth));
   };
 
-  const handleSubmit = (e?: React.FormEvent) => {
+  const handleSubmit = async (e?: React.FormEvent) => {
     e?.preventDefault();
     const name = sceneName.trim() || defaultName;
     const workspace: Workspace = category === 'illustration' ? 'illustration' : 'animation';
@@ -155,6 +157,10 @@ function ProjectForm({ onCreate }: Props) {
       infiniteCanvas,
       workspace
     };
+    if(folder){
+      if(await batch.create(settings))setNewProjectModalOpen(false);
+      return;
+    }
     if (onCreate) onCreate(settings);
     else {
       createNewScene(name, settings.width, settings.height, parsedFps, parsedFrames, infiniteCanvas, settings.dpi);
@@ -166,11 +172,11 @@ function ProjectForm({ onCreate }: Props) {
 
   const ratio = parsedWidth / parsedHeight;
   return (
-    <dialog {...projectDrop(onCreate,()=>setNewProjectModalOpen(false))} ref={dialog} className="new-project" aria-labelledby="project-title"
-      data-new-project-modal="true" onCancel={() => setNewProjectModalOpen(false)}>
+    <dialog {...projectDrop(onCreate,()=>setNewProjectModalOpen(false),batch.busy)} ref={dialog} className="new-project" aria-labelledby="project-title"
+      data-new-project-modal="true" onCancel={e=>batch.busy?e.preventDefault():setNewProjectModalOpen(false)}>
       <form className="project-form" onSubmit={handleSubmit}
         onInvalid={e => { if (timing.current && e.target instanceof Node && timing.current.contains(e.target)) timing.current.open = true; }}>
-        <div className="project-body">
+        <div className="project-body" ref={node=>{if(node)node.inert=batch.busy}}>
           <div className="project-heading">
             <h2 id="project-title">Novo projeto</h2>
             <button type="button" data-new-project-warmup="true" onClick={() => {
@@ -199,10 +205,10 @@ function ProjectForm({ onCreate }: Props) {
               </label>
             ))}
           </div>
-          <label>Nome
+          {batch.field||<label>Nome
             <input ref={nameInput} data-new-project-name="true" placeholder={defaultName} value={sceneName}
               onFocus={e => e.target.select()} onChange={e => setSceneName(e.target.value)} />
-          </label>
+          </label>}
           <div className="project-modes" role="radiogroup" aria-label="Tipo de tela">
             <label>
               <input type="radio" name="canvas" data-new-project-fixed="true" checked={!infiniteCanvas}
@@ -267,8 +273,8 @@ function ProjectForm({ onCreate }: Props) {
           )}
         </div>
         <footer>
-          <button type="button" onClick={() => setNewProjectModalOpen(false)}>Cancelar</button>
-          <button type="submit" data-new-project-create="true">Criar projeto</button>
+          <button type="button" disabled={batch.busy} onClick={() => setNewProjectModalOpen(false)}>Cancelar</button>
+          <button type="submit" disabled={batch.disabled} data-new-project-create="true">{folder?batch.caption:"Criar projeto"}</button>
         </footer>
       </form>
     </dialog>

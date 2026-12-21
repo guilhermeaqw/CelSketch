@@ -1,3 +1,4 @@
+import { writeBatch, type BatchFile } from './batchFiles';
 import { ipcMain, dialog, type BrowserWindow } from 'electron';
 import type { RecoveryStore } from './recovery';
 import { registerFrameIpc } from './frameIpc';
@@ -14,6 +15,7 @@ function sanitizeFilename(name: string, fallback = 'Untitled'): string {
 }
 
 interface FileIpcOptions {
+  launcher:()=>BrowserWindow|null;
   editor: () => BrowserWindow | null;
   isEditor: (event: Electron.IpcMainInvokeEvent) => boolean | null;
   closing: () => boolean;
@@ -21,7 +23,14 @@ interface FileIpcOptions {
   recovery: RecoveryStore;
 }
 
-export function registerFileIpc({ editor, isEditor, closing, takeLaunchFile, recovery }: FileIpcOptions) {
+export function registerFileIpc({ launcher, editor, isEditor, closing, takeLaunchFile, recovery }: FileIpcOptions) {
+  ipcMain.handle('file:createBatch',async(event,files:BatchFile[])=>{
+    const win=launcher();
+    if(!win||win.webContents!==event.sender||event.senderFrame!==event.sender.mainFrame||!Array.isArray(files))return null;
+    const result=await dialog.showOpenDialog(win,{title:'Salvar projetos em',properties:['openDirectory','createDirectory']});
+    if(result.canceled||!result.filePaths[0])return null;
+    return writeBatch(result.filePaths[0],files);
+  });
   ipcMain.handle('file:getLaunchFile', () => takeLaunchFile());
 
   // Select the destination before encoding. Only the exact confirmed path may receive a copy.
