@@ -150,7 +150,7 @@ export async function resolveRelease(): Promise<UpdateCheckResult> {
 
   let legacy: UpdateCheckResult | undefined;
   try {
-    const manifest = await fetchJson(LATEST_MANIFEST_URL, 10000);
+    const manifest = await fetchJson(LATEST_MANIFEST_URL+'?t='+Math.floor(Date.now()/60000), 10000);
     if (manifest && (manifest.version || manifest.tag_name || manifest.tag)) {
       legacy = buildReleaseResult(manifest, currentVersion, installMode);
       if (!legacy.updateAvailable || legacy.assetSha256) return legacy;

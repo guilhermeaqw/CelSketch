@@ -40,7 +40,7 @@ function mount(useUpdatePoll, runEffect, args) {
   const realNow = Date.now;
   Date.now = () => now;
   Object.defineProperty(globalThis, 'navigator', { value: { onLine: true }, configurable: true });
-  globalThis.document = { hidden: false };
+  globalThis.document = { hidden: false,addEventListener:(name,fn)=>{listeners[name]=fn},removeEventListener:()=>{} };
   globalThis.window = {
     setInterval: () => 1,
     clearInterval: () => {},
@@ -58,6 +58,8 @@ function mount(useUpdatePoll, runEffect, args) {
     get checks() { return checks; },
     advance(ms) { now += ms; },
     focus() { listeners.focus(); },
+    online:()=>listeners.online(),
+    visibility:()=>listeners.visibilitychange(),
     flushIdle() { while (idle.length) idle.shift()(); },
     setHidden(value) { globalThis.document.hidden = value; },
     done() { cleanup(); Date.now = realNow; },
@@ -133,4 +135,42 @@ test('updater:check shares one in-flight network check between callers', async (
   assert.equal(calls, 2, 'a later check runs fresh, no stale cache');
   release();
   await third;
+});
+
+test('launcher restores automatic checks after reconnect and visibility changes',()=>{
+ const {useUpdatePoll,runEffect}=loadPoll();
+ const poll=mount(useUpdatePoll,runEffect,[60000,15000,true]);
+ try{
+   poll.online();poll.focus();poll.flushIdle();
+   assert.equal(poll.checks,1);
+   poll.advance(16000);poll.setHidden(true);poll.visibility();poll.flushIdle();
+   assert.equal(poll.checks,1);
+   poll.setHidden(false);poll.visibility();poll.focus();poll.flushIdle();
+   assert.equal(poll.checks,2);
+ }finally{poll.done()}
+});
+
+test('launcher checks on startup even if preferences hang and app info fails',async()=>{
+ const effects=[],states=[];
+ const prev=globalThis.window;
+ let checks=0;
+ globalThis.window={harmonyAPI:{
+   getAppInfo:async()=>{throw Error('offline')},
+   getLauncherPrefs:()=>new Promise(()=>{}),
+   checkForUpdates:async()=>{checks++;return {updateAvailable:true,latestVersion:'9.9.9'}}
+ }};
+ try{
+   const {useLauncherUpdates}=load('src/components/useLauncherUpdates.ts','ts',{
+     react:{useState:v=>[v,n=>states.push(n)],useRef:current=>({current}),useEffect:f=>effects.push(f)},
+     './UpdateOffer':{useUpdatePoll:()=>{}},
+     './launcherUpdateIntegrity':{hasVerifiedSource:()=>false},
+     './ReleaseNotesBody':{}
+   });
+   useLauncherUpdates(false);
+   const cleanup=effects.map(f=>f());
+   await new Promise(r=>setImmediate(r));
+   assert.equal(checks,1);
+   assert.ok(states.includes('available'));
+   cleanup.forEach(f=>f?.());
+ }finally{globalThis.window=prev}
 });

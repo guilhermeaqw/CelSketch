@@ -13,7 +13,7 @@ import './UpdateOffer.css';
 // never changes mid-session. Focus/online only re-check once the interval has
 // elapsed, hidden windows never check, and the check itself is deferred to
 // idle time so it cannot land in the middle of a stroke's frame budget.
-export function useUpdatePoll(enabled:boolean, check:()=>void, intervalMs = 5 * 60000, minGapMs = 60000) {
+export function useUpdatePoll(enabled:boolean, check:()=>void, intervalMs = 5 * 60000, minGapMs = 60000, launcher=false) {
   const latest = useRef(check);
   latest.current = check;
   useEffect(() => {
@@ -21,7 +21,7 @@ export function useUpdatePoll(enabled:boolean, check:()=>void, intervalMs = 5 * 
     let last = Date.now();
     let idleId: number | undefined;
     let timeoutId: number | undefined;
-    const run = () => { idleId = undefined; timeoutId = undefined; latest.current(); };
+    const run = () => { idleId = undefined; timeoutId = undefined; if(!document.hidden && navigator.onLine)latest.current(); };
     const poll = () => {
       if (Date.now() - last < minGapMs || !navigator.onLine || document.hidden) return;
       last = Date.now();
@@ -32,17 +32,23 @@ export function useUpdatePoll(enabled:boolean, check:()=>void, intervalMs = 5 * 
         timeoutId = window.setTimeout(run, 0);
       }
     };
+    const resume=()=>{
+      if(launcher)last=0;
+      poll();
+    };
+    if(launcher)document.addEventListener('visibilitychange',poll);
     const timer = window.setInterval(poll, intervalMs);
     window.addEventListener('focus', poll);
-    window.addEventListener('online', poll);
+    window.addEventListener('online', resume);
     return () => {
       clearInterval(timer);
       if (idleId !== undefined) window.cancelIdleCallback?.(idleId);
       if (timeoutId !== undefined) window.clearTimeout(timeoutId);
       window.removeEventListener('focus', poll);
-      window.removeEventListener('online', poll);
+      window.removeEventListener('online', resume);
+      if(launcher)document.removeEventListener('visibilitychange',poll);
     };
-  }, [enabled, intervalMs, minGapMs]);
+  }, [enabled, intervalMs, minGapMs, launcher]);
 }
 
 export function UpdateOffer({version, accept, later, discard, error='', busy=false}:{

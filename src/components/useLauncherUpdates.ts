@@ -49,10 +49,11 @@ export function useLauncherUpdates(launching: boolean) {
       const result=await api.checkForUpdates();
       if(id!==checkId.current)return;
       if(result.error || downloading.current || installing.current || attemptedVersion.current===result.latestVersion)return;
+      setErrorMsg(null);
       setUpdateInfo(result);
       setPhase(result.updateAvailable?'available':'up-to-date');
     }catch{ /* Keep background network failures silent. */ }
-  });
+  },60000,15000,true);
 
   const runUpdateCheck = async () => {
     const id=++checkId.current;
@@ -90,9 +91,10 @@ export function useLauncherUpdates(launching: boolean) {
     let active = true;
     const api = window.harmonyAPI;
 
-    (async () => {
-      if (api?.getAppInfo) {
-        const info = await api.getAppInfo();
+    // Start independently of preference and app-info IPC.
+    void runUpdateCheck();
+    void Promise.resolve().then(()=>api?.getAppInfo?.()).then(info=>{
+      if(info){
         if (!active) return;
         setAppVersion(info.version);
         try {
@@ -104,13 +106,13 @@ export function useLauncherUpdates(launching: boolean) {
         setInstallMode(info.installMode);
         setEditorOpen(info.editorOpen);
       }
-      if (api?.getLauncherPrefs) {
-        const prefs = await api.getLauncherPrefs();
+    }).catch(()=>{});
+    void Promise.resolve().then(()=>api?.getLauncherPrefs?.()).then(prefs=>{
+      if(prefs){
         if (!active) return;
         setAutoUpdate(Boolean(prefs?.autoUpdate));
       }
-      if (active) runUpdateCheck();
-    })();
+    }).catch(()=>{});
 
     const unsubStatus = api?.onUpdateStatusChanged?.(result=>{
       if(active && result.approvedByEditor && !downloading.current && !installing.current){
