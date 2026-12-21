@@ -18,6 +18,7 @@ import {
 import { viewportDabs,discardViewportDabs } from '../../utils/viewportDabs';
 import { viewportRibbon } from '../../utils/viewportRibbon';
 import { invalidateRibbonAppend, paintRibbonAppend } from '../../utils/ribbonAppend';
+import { paintMirroredRibbon } from '../../utils/mirroredRibbon';
 import { invalidateStampAppend, paintStampAppend } from '../../utils/stampAppend';
 import { pendingLiveAdoption } from '../../utils/layerHistoryCache';
 import { liveDabPoints } from '../../utils/liveHoldback';
@@ -115,6 +116,9 @@ export function paintLiveDraft(context: LiveDraftContext) {
     liveStrokeRenderedCountRef.current=0;
     return layerBuffer;
   }
+  // Changing the ruler or renderer must not resume ink over a different base.
+  if (liveStrokeCanvasRef.current && (canIncremental || symmetryMode === 'none' || view ||
+      snapshot || shiftLineAxisRef.current)) invalidateRibbonAppend(liveStrokeCanvasRef.current);
   if (canIncremental) {
     invalidateRibbonAppend(layerBuffer);
     invalidateDraft(layerBuffer);
@@ -218,10 +222,12 @@ export function paintLiveDraft(context: LiveDraftContext) {
     liveStrokeIdRef.current = null;
     liveStrokeRenderedCountRef.current = 0;
     return layerBuffer;
-  } else if (!view && !snapshot && symmetryMode === 'none' && !shiftLineAxisRef.current &&
-      paintRibbonAppend(lctx, effectiveDraft, () => strokes.length ? base() : null,
-        `${baseCacheKey}:${strokes.length}:${imageTick}`)) {
-    // Append-only ribbon: only the new segment was repainted/recomposited.
+  } else if (!view && !snapshot && !shiftLineAxisRef.current &&
+      (symmetryMode === 'none'
+        ? paintRibbonAppend(lctx, effectiveDraft, background, `${baseCacheKey}:${strokes.length}:${imageTick}`)
+        : paintMirroredRibbon(lctx, effectiveDraft, background, `${baseCacheKey}:${strokes.length}:${imageTick}`,
+            symmetrySettings, liveStrokeCanvasRef))) {
+    if (symmetryMode !== 'none') invalidateRibbonAppend(layerBuffer);
     invalidateDraft(layerBuffer);
     invalidateStampAppend(layerBuffer);
     liveStrokeIdRef.current = null;
@@ -230,8 +236,7 @@ export function paintLiveDraft(context: LiveDraftContext) {
       !!effectiveDraft.alphaLock, offerKey, adoptableTarget);
     return layerBuffer;
   } else {
-    // Exact 100% WYSIWYG rendering via renderStroke for Sketch.sut, Opacity Pen, Blur/Smudge, Shapes,
-    // stamp strokes with overlays/symmetry/shift-line, plus ribbon strokes under symmetry or viewport transforms!
+    if (liveStrokeCanvasRef.current) invalidateRibbonAppend(liveStrokeCanvasRef.current);
     dropAdoption(effectiveDraft.id);
     invalidateRibbonAppend(layerBuffer);
     invalidateStampAppend(layerBuffer);

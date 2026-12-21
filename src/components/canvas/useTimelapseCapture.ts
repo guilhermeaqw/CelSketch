@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useMemo } from 'react';
 import { useHarmonyStore } from '../../store/useHarmonyStore';
 import { renderFrameToCanvas, type CaptureRaster } from '../../utils/canvasRenderer';
+import { thumbnailSource } from '../../utils/layerBitmapGovernor';
+import { independentOfImages } from '../../utils/strokeAssets';
+import { getEffectiveCelSourceFrame } from '../../utils/frameIndex';
 import { frameSlices } from '../../utils/frameRenderer';
 
 import {appendFrame,currentReel,flushRecording as flushCopies} from '../../store/recordings';
@@ -69,7 +72,13 @@ function captureState() {
 }
 
 function createRecorder() {
-  const raster: CaptureRaster = {};
+  const raster: CaptureRaster = {
+    source(layer, strokes, frame, width, height) {
+      if (!strokes.length || !independentOfImages(strokes)) return;
+      const sourceFrame = getEffectiveCelSourceFrame(layer, frame) || frame;
+      return thumbnailSource(layer.id, sourceFrame, strokes, width, height);
+    }
+  };
 
   const nextSteps = new Map<string, number>();
 
@@ -102,7 +111,7 @@ function createRecorder() {
       // same pixels, ~3ms pieces, pausing while the pen is down again.
       // Small pages keep the synchronous path and its incremental raster.
       const slices = frameSlices(src, s.layers, s.currentFrame, s.canvasWidth, s.canvasHeight,
-        '#ffffff', true, null, undefined, undefined, true);
+        '#ffffff', true, null, raster, undefined, true);
       for (const _ of slices) {
         do {
           await new Promise<void>(resolve => window.setTimeout(resolve, isDrawingNow() && !flushing ? 80 : 0));

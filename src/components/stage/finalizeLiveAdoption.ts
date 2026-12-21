@@ -5,6 +5,7 @@ import { clearLiveAdoption, pendingLiveAdoption } from '../../utils/layerHistory
 import { viewportRibbon } from '../../utils/viewportRibbon';
 import { viewportDabs } from '../../utils/viewportDabs';
 import { paintRibbonAppend } from '../../utils/ribbonAppend';
+import { paintMirroredRibbon } from '../../utils/mirroredRibbon';
 import { renderLiveStrokeIncremental } from '../../utils/liveBrush';
 import { trimEndpointHooks } from '../../utils/brushGeometry';
 import { pointsBounds } from '../../tiles/eligibility';
@@ -76,8 +77,13 @@ export function finalizeLiveAdoption(
       if(!paint(lctx,effective,projection,()=>candidate.baseCount?baseCanvas:null,
           projection.revision,true))return drop('vista-invalida');
     } else if (candidate.kind === 'ribbon') {
-      if (!paintRibbonAppend(lctx, effective,
-          () => candidate.baseCount ? baseCanvas : null, candidate.ribbonBaseKey)) {
+      const background = () => candidate.baseCount ? baseCanvas : null;
+      const mirrored = candidate.symmetryMode && candidate.symmetryMode !== 'none';
+      const painted = mirrored
+        ? candidate.symmetrySettings && paintMirroredRibbon(lctx, effective, background,
+            candidate.ribbonBaseKey, candidate.symmetrySettings, surfaces.liveStrokeCanvasRef, true)
+        : paintRibbonAppend(lctx, effective, background, candidate.ribbonBaseKey);
+      if (!painted) {
         return drop('ribbon-recusou');
       }
     } else {

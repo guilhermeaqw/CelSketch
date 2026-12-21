@@ -26,12 +26,10 @@ type Session = {
   rawRef: Point[];
   rawCount: number;
   curveCount: number;
-  // Snapshot of the previous curve tail, so capsules the moving tip no
-  // longer covers can be erased from the scratch instead of ghosting.
+  // Restore the previous tip to avoid ghosting.
   tailStart: number;
   tailPoints: Point[];
   sealed: number;
-  // Spatial index before switching to the retained mask.
   grid: Map<number, number[]>;
   indexed: number;
 };
@@ -98,7 +96,8 @@ export function paintRibbonAppend(
   ctx: CanvasRenderingContext2D,
   stroke: Stroke,
   base: () => HTMLCanvasElement | null,
-  baseKey: string
+  baseKey: string,
+  changed?: (rect: ReturnType<typeof tileRect> | undefined, reset: boolean) => void
 ): boolean {
   if (!canAppendRibbon(stroke)) return false;
   const canvas = ctx.canvas;
@@ -252,6 +251,7 @@ export function paintRibbonAppend(
       ctx.restore();
     }
   }
+  changed?.(rect, !matched);
   const tailStart = Math.max(0, curve.length - TAIL_SNAPSHOT);
   const tailPoints = curve.slice(tailStart);
   surface.session = {

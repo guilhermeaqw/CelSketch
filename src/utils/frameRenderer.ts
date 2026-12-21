@@ -15,6 +15,7 @@ export { withLayerMasks } from './frameScratch.ts';
 // Only the most recent rasterization can own the shared scratch surface.
 // No additional full-resolution bitmap is retained.
 export interface CaptureRaster {
+  source?: (layer: DrawingLayer, strokes: Stroke[], frame: number, width: number, height: number) => HTMLCanvasElement | undefined;
   strokes?: readonly Stroke[];
   eco?: boolean;
 }
@@ -62,6 +63,8 @@ export function* frameSlices(
 
   // Full-resolution previews must never resize or claim the recording scratch.
   const privateLayer = sliceFrame || preview ? isolatedOutput(width, height) : undefined;
+  // Borrow only during a synchronous draw. A yield can replace the stage bitmap.
+  const borrow = !preview && captureRaster?.source;
   if (privateLayer) captureRaster = undefined;
 
   const camLayer = useCamera ? getActiveCameraLayer(layers) : null;
@@ -99,10 +102,11 @@ export function* frameSlices(
       // shared layer scratch is untouched, so timelapse ownership survives.
       let sourceCanvas = layerCanvas;
       const surfacesReady = lineSutImg.complete && sketchSutImg.complete && sketchPaperImg.complete;
-      const cached = exportCache && !preview && !privateLayer && !captureRaster &&
+      const shared = borrow && prepared !== layer && borrow(layer, strokes, frame, width, height);
+      const cached = shared || (exportCache && !preview && !privateLayer && !captureRaster &&
         strokes.length > 0 && surfacesReady && celCacheable(strokes)
         ? exportCache.raster(strokes, width, height) ?? null
-        : undefined;
+        : undefined);
       if (cached) {
         sourceCanvas = cached;
       } else if (cached === null) {
@@ -200,7 +204,7 @@ export function* frameSlices(
       if (visibleChildren.length === 0) {
         if (privateLayer) {
           const strokes = getEffectiveFrameStrokes(layer, frame);
-          if (strokes.length > 1) {
+          if (strokes.length > 1 && !(borrow && borrow(layer, strokes, frame, width, height))) {
             const paint = preview?.painter(layer) ?? renderStroke;
             deadline = yield* rasterPreviewLayer(lctx, strokes, paint, deadline);
             prepared = layer;

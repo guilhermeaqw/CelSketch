@@ -188,3 +188,29 @@ test('reduced preview scales pixel effects once, keeps folder boundaries and fin
   const filters=api.created.map(c=>c.filter).filter(Boolean);
   assert.deepEqual(filters,['blur(1px) drop-shadow(0 0 3px red) drop-shadow(1.5px 1.5px 2px rgba(0,0,0,0.45))','blur(2px)']);
 });
+
+test('recording borrows the exact ink for a mirrored batch and replays stale frames', () => {
+  const api = fixture();
+  const strokes = [{id:'ink',tool:'brush'},{id:'mirror',tool:'brush'}];
+  const layer = drawing('cel',{frames:{1:strokes}});
+  const base = new Canvas();
+  base.width = 80;
+  base.height = 40;
+  base.trace = ['ink','mirror'];
+  const source = (l,s) => l===layer && s===strokes ? base : undefined;
+  for(const sliced of [true,false]) {
+    const out = new Canvas();
+    const draw = () => {
+      const job = api.frameSlices(out,[layer],1,80,40,null,false,null,{source},undefined,sliced);
+      while(!job.next().done) {}
+    };
+    api.painted.length = 0;
+    draw();
+    assert.deepEqual(api.painted,[]);
+    assert.match(JSON.stringify(out.trace),/mirror/);
+    layer.frames[1] = strokes.slice();
+    draw();
+    assert.deepEqual(api.painted,['ink','mirror']);
+    layer.frames[1] = strokes;
+  }
+});

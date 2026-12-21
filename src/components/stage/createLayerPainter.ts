@@ -86,14 +86,9 @@ export function createLayerPainter(
     offerKey: string, adoptableTarget: boolean,
     projection?: import('./useStageSurfaces').LiveAdoptionCandidate['projection']
   ) => {
-    // Symmetry adopts only on the direct dab path: original and copies are
-    // stamped incrementally into the buffer in the same ink, so order does
-    // not change pixels, and pen-up paints each copy's tail before the
-    // offer is extended to cover the batch. Scratch symmetry recomposites
-    // a rect over the base, which would erase copy pixels inside it, and
-    // ribbon under symmetry never reaches the append painter.
+    // Only direct dabs and mirrored ribbons seal the entire symmetry batch.
     if (snapshot || (!!viewport !== !!projection) || shiftLineAxisRef.current ||
-        (symmetryMode !== 'none' && kind !== 'dab')) {
+        (symmetryMode !== 'none' && (kind === 'scratch' || !adoptableTarget))) {
       dropAdoption(draft.id);
       return;
     }
