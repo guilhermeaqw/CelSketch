@@ -83,7 +83,8 @@ export function createLayerPainter(
   const recordAdoption = (
     kind: 'ribbon' | 'dab' | 'scratch',
     draft: Stroke, baseKey: string, baseStrokes: Stroke[], alphaLock: boolean,
-    offerKey: string, adoptableTarget: boolean
+    offerKey: string, adoptableTarget: boolean,
+    projection?: import('./useStageSurfaces').LiveAdoptionCandidate['projection']
   ) => {
     // Symmetry adopts only on the direct dab path: original and copies are
     // stamped incrementally into the buffer in the same ink, so order does
@@ -91,20 +92,20 @@ export function createLayerPainter(
     // offer is extended to cover the batch. Scratch symmetry recomposites
     // a rect over the base, which would erase copy pixels inside it, and
     // ribbon under symmetry never reaches the append painter.
-    if (snapshot || viewport || shiftLineAxisRef.current ||
+    if (snapshot || (!!viewport !== !!projection) || shiftLineAxisRef.current ||
         (symmetryMode !== 'none' && kind !== 'dab')) {
       dropAdoption(draft.id);
       return;
     }
     liveAdoptionRef.current = {
-      kind, strokeId: draft.id, cacheKey: baseKey,
+      kind, strokeId: draft.id, cacheKey: baseKey + (projection?.key ?? ''), projection,
       ribbonBaseKey: `${baseKey}:${baseStrokes.length}:${imageTick}`,
       baseCount: baseStrokes.length, pointsLength: draft.points.length,
       alphaLock, eco: scene.isEcoMode, width: canvasWidth, height: canvasHeight,
       symmetryMode, symmetrySettings, adoptableTarget
     };
     offerLiveAdoption(layerBitmapCacheRef.current, {
-      key: offerKey, strokeId: draft.id, baseCount: baseStrokes.length,
+      key: offerKey + (projection?.key ?? ''), strokeId: draft.id, baseCount: baseStrokes.length,
       baseLastPoints: baseStrokes[baseStrokes.length - 1]?.points,
       canvas: layerBuffer, width: canvasWidth, height: canvasHeight,
       imgTick: imageTick, ready: false, swap: adoptLiveBuffer

@@ -18,14 +18,15 @@ export function renderIncrementalDabsWithState(
   tipColor: string,
   baseOpacity: number,
   isScratchAlphaOne: boolean,
-  finalize = false
+  finalize = false,
+  trimmed = false
 ): void {
   const preset = stroke.preset || 'sai_pen';
   const minRatio = stroke.minSizeRatio ?? 0.05;
   const ecoMult = globalEcoMode ? 1.55 : 1;
   const spacing = dabSpacingFor(preset, stroke.size, ecoMult);
   const alphaFactor = dabSpacingFactor(preset);
-  const srcPts = finalize ? trimEndpointHooks(stroke.points) : stroke.points;
+  const srcPts = finalize && !trimmed ? trimEndpointHooks(stroke.points) : stroke.points;
 
   if (preset === 'air_soft') {
     paintSoftAirbrush(ctx, stroke, srcPts, state, tipColor, baseOpacity, spacing, finalize);

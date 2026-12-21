@@ -60,7 +60,8 @@ type LiveDraftContext = {
     baseStrokes: Stroke[],
     alphaLock: boolean,
     offerKey: string,
-    adoptableTarget: boolean
+    adoptableTarget: boolean,
+    projection?: import('./useStageSurfaces').LiveAdoptionCandidate['projection']
   ) => void;
   dropAdoption: (strokeId?: string) => void;
   offerKey: string;
@@ -96,12 +97,19 @@ export function paintLiveDraft(context: LiveDraftContext) {
   const revision=baseCacheKey+':'+strokes.length+':'+imageTick+':'+isEcoMode;
   const background=()=>strokes.length ? base() : null;
   const dabs=viewportGesture && viewportDabs(lctx,effectiveDraft,view,background,revision);
-  if(!dabs)discardViewportDabs(effectiveDraft);
+  if(!dabs)discardViewportDabs(layerBuffer);
   if(dabs || (viewportGesture && viewportRibbon(lctx,effectiveDraft,view,background,revision))){
     if(dabs)invalidateRibbonAppend(layerBuffer);
     invalidateDraft(layerBuffer);
     invalidateStampAppend(layerBuffer);
-    dropAdoption(effectiveDraft.id);
+    // Only the identical reduced viewport may reuse this bitmap on pen-up.
+    // The untransformed document cache and exports always replay the original.
+    const scale=view && Math.hypot(view.matrix.a,view.matrix.b);
+    if(view && scale && scale<1 && (!dabs || scale>=.2) &&
+        adoptableTarget && effectiveDraft.points.length>=256){
+      recordAdoption(dabs?'dab':'ribbon',effectiveDraft,baseCacheKey,strokes,!!effectiveDraft.alphaLock,
+        offerKey,adoptableTarget,{matrix:view.matrix,key:view.key,revision});
+    }else dropAdoption(effectiveDraft.id);
     liveStrokeIdRef.current=null;
     liveStrokeRenderedCountRef.current=0;
     return layerBuffer;

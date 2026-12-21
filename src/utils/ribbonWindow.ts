@@ -14,7 +14,12 @@ export class RibbonWindow {
   private distance = 0;
   private started = false;
   private last?: Point;
-  constructor(private smoothing:number, private factor:number) {}
+  private readonly smoothing:number;
+  private readonly factor:number;
+  constructor(smoothing:number, factor:number) {
+    this.smoothing=smoothing;
+    this.factor=factor;
+  }
 
   get retained(){return this.controls.length + this.raw.length;}
 

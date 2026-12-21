@@ -2,6 +2,8 @@ import type { useStageSurfaces } from './useStageSurfaces';
 import type { useStrokeSession } from './useStrokeSession';
 import type { Stroke } from '../../types/harmony';
 import { clearLiveAdoption, pendingLiveAdoption } from '../../utils/layerHistoryCache';
+import { viewportRibbon } from '../../utils/viewportRibbon';
+import { viewportDabs } from '../../utils/viewportDabs';
 import { paintRibbonAppend } from '../../utils/ribbonAppend';
 import { renderLiveStrokeIncremental } from '../../utils/liveBrush';
 import { trimEndpointHooks } from '../../utils/brushGeometry';
@@ -59,7 +61,21 @@ export function finalizeLiveAdoption(
   const lctx = layerBuffer.getContext('2d');
   if (!lctx || lctx.isContextLost?.()) return drop('contexto-perdido');
   try {
-    if (candidate.kind === 'ribbon') {
+    if(candidate.projection){
+      const projection=candidate.projection;
+      if(!candidate.adoptableTarget || !projection.key || !candidate.cacheKey.endsWith(projection.key) ||
+         !pending.key.endsWith(projection.key))return drop('vista-mudou');
+      const entry=cache.get(candidate.cacheKey);
+      if(candidate.baseCount && (!entry || entry.imgTick!==pending.imgTick ||
+         entry.canvas.width!==candidate.width || entry.canvas.height!==candidate.height ||
+         entry.width!==candidate.width || entry.height!==candidate.height ||
+         entry.strokesRef.length!==candidate.baseCount ||
+         entry.strokesRef[candidate.baseCount-1]?.points!==pending.baseLastPoints ||
+         entry.canvas.getContext('2d')?.isContextLost?.()))return drop('base-mudou');
+      const paint=candidate.kind==='ribbon' ? viewportRibbon : viewportDabs;
+      if(!paint(lctx,effective,projection,()=>candidate.baseCount?baseCanvas:null,
+          projection.revision,true))return drop('vista-invalida');
+    } else if (candidate.kind === 'ribbon') {
       if (!paintRibbonAppend(lctx, effective,
           () => candidate.baseCount ? baseCanvas : null, candidate.ribbonBaseKey)) {
         return drop('ribbon-recusou');

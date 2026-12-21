@@ -18,6 +18,7 @@ export interface LiveAdoptionCandidate {
   kind: 'ribbon' | 'dab' | 'scratch';
   strokeId: string;
   cacheKey: string;
+  projection?: { key:string; matrix:DOMMatrix; revision:string };
   ribbonBaseKey: string;
   baseCount: number;
   pointsLength: number;

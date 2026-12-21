@@ -9,10 +9,11 @@ import { paintRibbonInkField, resetRibbonInkField } from './pressureInk';
 
 type Rect={x:number;y:number;width:number;height:number};
 type Session={
-  key:string; count:number; last:Point; mapping:Stroke['pressureMapping'];
+  raw:WeakRef<Point[]>; key:string; count:number; last:Point; mapping:Stroke['pressureMapping'];
   input:RibbonWindow; pending:Point[]; previous?:Rect;
 };
-const sessions=new WeakMap<Point[],Session>();
+// A history entry owns its original points, never the derived curve or mask.
+const sessions=new WeakMap<HTMLCanvasElement,Session>();
 
 function extent(points:Point[], m:DOMMatrix, size:number):Rect {
   const {a,b,c,d,e,f}=m;
@@ -34,7 +35,7 @@ function union(a:Rect,b:Rect){
 // The mask owns the sealed coverage. Only the last unsealed batch and the
 // smoothing neighbourhood survive a frame. Never adopt screen pixels as a cel.
 export function viewportRibbon(ctx:CanvasRenderingContext2D,stroke:Stroke,
-  view:{matrix:DOMMatrix;key:string},base:()=>HTMLCanvasElement|null,revision:string){
+  view:{matrix:DOMMatrix;key:string},base:()=>HTMLCanvasElement|null,revision:string, seal=false){
   const raw=stroke.points, n=raw.length;
   if(n<8 || !canAppendRibbon(stroke) || typeof Path2D==='undefined')return false;
   const {canvas}=ctx, {width,height}=canvas;
@@ -47,10 +48,15 @@ export function viewportRibbon(ctx:CanvasRenderingContext2D,stroke:Stroke,
   const {surface,sctx}=owned;
   const key=[revision,view.key,width,height,stroke.id,stroke.size,stroke.color,
     stroke.tool,stroke.smoothing,stroke.minSizeRatio,stroke.opacity,stroke.preset,stroke.alphaLock].join('/');
-  const prev=sessions.get(raw);
-  const resume=prev && prev===surface.viewportOwner && prev.key===key &&
+  const prev=sessions.get(canvas);
+  const resume=prev && prev===surface.viewportOwner && prev.raw.deref()===raw && prev.key===key &&
     prev.mapping===stroke.pressureMapping && n>=prev.count && raw[prev.count-1]===prev.last;
-  const state:Session=resume ? prev : {key,count:n,last:raw[n-1],mapping:stroke.pressureMapping,
+  if(seal){
+    if(!resume || n-prev.count>128 || sctx.isContextLost?.())return false;
+    sessions.delete(canvas);
+    if(n===prev.count){surface.viewportOwner=undefined;return true;}
+  }
+  const state:Session=resume ? prev : {raw:new WeakRef(raw),key,count:n,last:raw[n-1],mapping:stroke.pressureMapping,
     input:new RibbonWindow(stroke.smoothing??35,factor),pending:[]};
   surface.viewportOwner=undefined;
   surface.session=undefined;
@@ -83,7 +89,9 @@ export function viewportRibbon(ctx:CanvasRenderingContext2D,stroke:Stroke,
   state.previous=extent(curve.slice(sealed-1),matrix,draft.size);
   state.count=n;
   state.last=raw[n-1];
-  sessions.set(raw,state);
-  surface.viewportOwner=state;
+  if(!seal){
+    sessions.set(canvas,state);
+    surface.viewportOwner=state;
+  }
   return true;
 }
