@@ -1,3 +1,4 @@
+import { groupEraserPreview } from './groupEraserPreview';
 import type { Inputs } from './layerPainterInputs';
 import { invalidateDraft } from '../../tiles/draftRestore';
 import type { useStageScene } from './useStageScene';
@@ -113,6 +114,8 @@ export function createLayerPainter(
     clearLiveAdoption(layerBitmapCacheRef.current, strokeId);
   };
 
+  const groupErase = scene.eraseIds && draftStroke?.tool === 'eraser'
+    ? groupEraserPreview(draftStroke, scene, canvasWidth, canvasHeight, worldWidth, worldHeight) : null;
   let sharedCutPath: Path2D | undefined;
   // The viewport is fixed for this paint. Untransformed layers share the
   // projection and its key, while opacity and bitmap ownership stay per layer.
@@ -125,7 +128,7 @@ export function createLayerPainter(
   ) => {
     const originals = transformOrigStrokes?.items.get(layer.id);
     const cut = transformCuts?.items.get(layer.id);
-    const isCurrent = layer.id === activeLayerId;
+    const isCurrent = groupErase ? scene.eraseIds!.has(layer.id) : layer.id === activeLayerId;
     const strokes = getEffectiveFrameStrokes(layer, currentFrame);
     const preview = !snapshot && isCurrent && activeTool === 'paint' && !isPlaying ? bucketMask : null;
     if (strokes.length === 0 && layer.id !== scene.orderedPaperId && !(isCurrent && draftStroke) && !preview) return;
@@ -197,6 +200,11 @@ export function createLayerPainter(
       } else if (originals && transformOrigBounds && transformQuad) {
         for (const st of mapStrokesToQuad(originals, transformOrigBounds, transformQuad)) paint(lctx, st);
       }
+      sourceCanvas = layerBuffer;
+    } else if (isCurrent && groupErase) {
+      dropAdoption();
+      invalidateDraft(layerBuffer);
+      groupErase(lctx, base(), view);
       sourceCanvas = layerBuffer;
     } else if (isCurrent && draftStroke) {
       // Held cel: the base bitmap is keyed by the source frame, but the

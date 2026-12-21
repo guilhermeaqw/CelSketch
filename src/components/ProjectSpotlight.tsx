@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowUpRight, ChevronLeft, ChevronRight, ChevronsDown, ChevronsUp, FileImage } from 'lucide-react';
+import { ArrowUpRight, ChevronLeft, ChevronRight, ChevronsUp, FileImage } from 'lucide-react';
 import { formatProjectTitle } from './ProjectGrid';
 import './ProjectSpotlight.css';
 
@@ -9,33 +9,26 @@ type Props = {
   covers: Record<string,string>;
   ensureCover: (path:string, visible:()=>boolean)=>void;
   open: (path:string)=>void;
+  close: ()=>void;
   busy?: boolean;
 };
 
-export function ProjectSpotlight({design,paths,covers,ensureCover,open,busy}:Props) {
+export function ProjectSpotlight({design,paths,covers,ensureCover,open,busy,close}:Props) {
   const [selected,select]=useState('');
-  const [collapsed,collapse]=useState(()=>sessionStorage.getItem('prisma.compact')==='yes');
   const index=Math.max(0,paths.indexOf(selected));
   const path=paths[index];
   const title=formatProjectTitle(path);
   const shift=(step:number)=>select(paths[(index+step+paths.length)%paths.length]);
   useEffect(()=>{
-    if(collapsed)return;
     let visible=true;
     ensureCover(path,()=>visible);
     return ()=>{visible=false};
-  },[path,collapsed,ensureCover]);
+  },[path,ensureCover]);
 
-  return <section className="spotlight" aria-label="Projetos recentes" data-compact={collapsed}>
-    <button className="spot-fold" aria-expanded={!collapsed}
-      title={collapsed?'Mostrar projetos recentes':'Recolher projetos recentes'}
-      onClick={()=>{
-        sessionStorage.setItem('prisma.compact',collapsed?'no':'yes');
-        collapse(!collapsed);
-      }}>
-      {collapsed?<><ChevronsDown size={15}/>Recentes</>:<><ChevronsUp size={16}/>Ver biblioteca</>}
+  return <section className="spotlight" aria-label="Projetos recentes" data-compact="false">
+    <button autoFocus className="spot-fold" title="Voltar à biblioteca" onClick={close}>
+      <ChevronsUp size={16}/>Ver biblioteca
     </button>
-    {!collapsed && <>
       {covers[path] && <img className="spot-echo" src={covers[path]} alt="" draggable={false}/>}
       {design==='eclipse' && <div aria-hidden="true" className="spot-word">CelSketch</div>}
       <div className="spot-info" key={path+design}>
@@ -59,6 +52,5 @@ export function ProjectSpotlight({design,paths,covers,ensureCover,open,busy}:Pro
           <button aria-label="Próximo projeto" onClick={()=>shift(1)}><ChevronRight size={18}/></button>
         </div>}
       </div>
-    </>}
   </section>;
 }

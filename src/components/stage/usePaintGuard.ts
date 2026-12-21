@@ -1,19 +1,23 @@
 import type { useStageScene } from './useStageScene';
 import React, { useEffect, useState } from 'react';
 import { isLayerEffectivelyVisible } from '../../utils/canvasRenderer';
-type Inputs = { scene: Pick<ReturnType<typeof useStageScene>, 'layers' | 'activeLayerId' | 'activeTool'> };
+type Inputs = { scene: Pick<ReturnType<typeof useStageScene>, 'layers' | 'activeLayerId' | 'activeTool' | 'eraseIds'> };
 
 export function usePaintGuard({ scene }: Inputs) {
   const { layers, activeLayerId, activeTool } = scene;
 
+  const eraseBlock = scene.eraseIds && !scene.eraseIds.size
+    ? 'Nenhuma camada visível com conteúdo disponível para apagar.' : null;
   const paintBlock = React.useMemo(() => {
+    if (scene.eraseIds) return activeTool === 'eraser' ? eraseBlock :
+      'Selecione uma única camada para desenhar. Em grupos, use a borracha.';
     const layer = layers.find((item) => item.id === activeLayerId);
     if (!layer || layer.type !== 'drawing' || layer.adjustment) return 'Selecione uma camada de desenho.';
     if (layer.locked) return 'Camada bloqueada. Desbloqueie em Camadas.';
     if (!layer.visible) return 'Camada oculta. Ative o olho em Camadas.';
     if (!isLayerEffectivelyVisible(layer, layers)) return 'Camada oculta. Verifique a pasta e o modo Solo.';
     return null;
-  }, [layers, activeLayerId]);
+  }, [layers, activeLayerId, activeTool, scene.eraseIds, eraseBlock]);
   const [blockedHint, setBlockedHint] = useState(false);
   useEffect(() => {
     setBlockedHint(false);

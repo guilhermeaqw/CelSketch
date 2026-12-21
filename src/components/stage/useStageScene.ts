@@ -1,3 +1,4 @@
+import { eraseTargets } from '../../store/eraseTargets';
 import { useMemo } from 'react';
 import { originalLayers } from '../ComparePost';
 import { useStudio } from '../../store/illustration';
@@ -117,6 +118,9 @@ export function useStageScene() {
   const layers = useMemo(() => comparingPost ? originalLayers(values.layers) : preview?.(values.layers) ?? values.layers,
     [comparingPost, preview, values.layers]);
 
+  const eraseIds = useMemo(() => eraseTargets({ layers, activeLayerId: values.activeLayerId,
+    selectedLayerIds: values.selectedLayerIds, currentFrame: values.currentFrame }),
+    [layers, values.activeLayerId, values.selectedLayerIds, values.currentFrame]);
   const orderedPaperId = useMemo(() => orderedPaper(layers)?.id, [layers]);
   const paperAlpha = useHarmonyStore(s => orderedPaperId ? 0 : paperOpacity(s));
   const transparentPaper = paperAlpha < 1;
@@ -132,6 +136,7 @@ export function useStageScene() {
 
   return {
     ...values,
+    eraseIds,
     readSelection: useHarmonyStore.getState,
     layers,
     isEcoMode,

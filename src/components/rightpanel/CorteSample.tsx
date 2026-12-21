@@ -10,6 +10,7 @@ export function CorteSample(props: ComponentProps<'button'>) {
 
 function ShelfButton({ children, title, ...button }: ComponentProps<'button'>) {
   const ref = useRef<HTMLButtonElement>(null);
+  const enlarged = useRef<HTMLCanvasElement>(null);
   const [anchor, setAnchor] = useState<{left:number;bottom:number}>();
   const timer = useRef<number | undefined>(undefined);
   const [label, stroke] = Children.toArray(children);
@@ -31,11 +32,24 @@ function ShelfButton({ children, title, ...button }: ComponentProps<'button'>) {
   useEffect(()=>()=>clearTimeout(timer.current),[]);
   useEffect(()=>{
     if (!anchor) return;
+    const sample = ref.current?.querySelector('canvas');
+    const target = enlarged.current;
+    function copy() {
+      if (!target || !sample) return;
+      const ctx = target.getContext('2d');
+      if (!ctx) return;
+      target.dataset.ink = sample.parentElement?.dataset.ink ?? 'true';
+      ctx.clearRect(0,0,target.width,target.height);
+      ctx.drawImage(sample,0,0);
+    }
+    copy();
+    sample?.addEventListener('sample-ready',copy);
     window.addEventListener('resize',dismiss);
     window.addEventListener('scroll',dismiss,true);
     window.addEventListener('blur',dismiss);
     window.addEventListener('keydown',dismiss,true);
     return ()=>{
+      sample?.removeEventListener('sample-ready',copy);
       window.removeEventListener('resize',dismiss);
       window.removeEventListener('scroll',dismiss,true);
       window.removeEventListener('blur',dismiss);
@@ -47,8 +61,10 @@ function ShelfButton({ children, title, ...button }: ComponentProps<'button'>) {
     onPointerLeave={dismiss} onPointerDown={dismiss} onBlur={dismiss}
     onFocus={e=>{if(e.currentTarget.matches(':focus-visible'))show(0)}}>
     {label}
+    {stroke}
     {anchor && createPortal(<div className="corte-proof" style={anchor} aria-hidden="true">
-      <strong>{title}</strong>{stroke}
+      <strong>{title}</strong>
+      <canvas width={220} height={38} ref={enlarged}/>
     </div>,document.body)}
   </button>;
 }

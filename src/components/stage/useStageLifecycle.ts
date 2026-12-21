@@ -36,7 +36,7 @@ type Inputs = {
   >;
   scene: Pick<
     ReturnType<typeof useStageScene>,
-    'activeSceneId' | 'activeTool' | 'activeLayerId' | 'currentFrame' | 'isEcoMode' | 'graphics'
+    'activeSceneId' | 'activeTool' | 'selectedLayerIds' | 'activeLayerId' | 'currentFrame' | 'isEcoMode' | 'graphics'
   >;
 };
 
@@ -189,7 +189,7 @@ export function useStageLifecycle({ surfaces, feedback, gesture, selection, rule
     if (activeTool !== 'text' && textDraft) {
       setTextDraft(null);
     }
-  }, [activeTool]);
+  }, [activeTool, activeLayerId, currentFrame, scene.selectedLayerIds]);
 
   useEffect(() => {
     if (textDraft) setTextDraft(null);

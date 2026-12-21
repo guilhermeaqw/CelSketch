@@ -1,10 +1,11 @@
 import './WelcomeScreen.css';
 import './LauncherRail.css';
 import './CorteLibrary.css';
+import './ThemeLibrary.css';
 import { useDesignPreview } from '../designPreview';
 import { DesignPicker } from './DesignPicker';
 import { ProjectSpotlight } from './ProjectSpotlight';
-import {Settings, CircleHelp} from 'lucide-react';
+import {Settings, CircleHelp, GalleryHorizontalEnd} from 'lucide-react';
 import { projectDrop } from './projectImageDrop';
 import type { LibraryAction } from '../../electron/libraryAction';
 import { SidebarHighlight } from './SidebarHighlight';
@@ -53,7 +54,10 @@ export const WelcomeScreen: React.FC<{host?:LibraryHost}> = ({host}) => {
   const { didDragRef } = drag;
   const library = useClientFolders(recentProjects, search);
   const searching = search.trim().length > 0;
-  const panorama = concept==='corte' && library.allSelected && !searching && !host?.showNews;
+  const [gallery,setGallery] = useState(false);
+  const panorama = !!concept && library.allSelected && !searching && !host?.showNews;
+  const canPresent = panorama && concept !== 'corte' && recentProjects.length > 0;
+  useEffect(()=>{if(!canPresent)setGallery(false)},[canPresent]);
   const filtered = searching || library.recentOnly || !library.sortable;
   const clearFilters = () => {
     setSearch('');
@@ -95,8 +99,10 @@ export const WelcomeScreen: React.FC<{host?:LibraryHost}> = ({host}) => {
       if (e.defaultPrevented || e.isComposing || useHarmonyStore.getState().newProjectModalOpen) return;
       if (document.querySelector('dialog[open], [role="dialog"], [aria-modal="true"]')) return;
       if (e.target instanceof HTMLSelectElement) return;
+      if (e.key === 'Escape' && !document.querySelector(':popover-open')) setGallery(false);
       if (host && searchInput.current && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') {
         e.preventDefault();
+        setGallery(false);
         searchInput.current.focus();
         searchInput.current.select();
         return;
@@ -183,10 +189,11 @@ export const WelcomeScreen: React.FC<{host?:LibraryHost}> = ({host}) => {
         </aside>}
         <main className="studio-gallery" data-panorama={panorama || undefined}>
           {host?.showNews ? host.news : <>
-          {concept && concept!=='corte' && library.allSelected && !searching && recentProjects.length > 0 &&
-            <ProjectSpotlight design={concept} paths={recentProjects} covers={recents.recentThumbs} ensureCover={recents.ensureCover}
+          {gallery && canPresent &&
+            <ProjectSpotlight close={()=>setGallery(false)} design={concept} paths={recentProjects} covers={recents.recentThumbs} ensureCover={recents.ensureCover}
               open={handleOpenRecent} busy={host?.busy} />}
-          <header><div className="folder-title">{library.parentLink}<h1 title={library.title}>{panorama ? 'Projetos' : host && library.allSelected ? 'Todos os projetos' : library.title}</h1>{library.actions}</div>
+          <header><div className="folder-title">{library.parentLink}<h1 title={library.title}>{panorama ? 'Projetos' : host && library.allSelected ? 'Todos os projetos' : library.title}</h1>{canPresent && !gallery && <button className="present-library" title="Galeria de recentes" aria-label="Galeria de recentes"
+            onClick={()=>{setGallery(true)}}><GalleryHorizontalEnd size={17}/><span>Galeria</span></button>}{library.actions}</div>
             <label className="library-search">
               <Search size={15} aria-hidden="true" />
               <input ref={searchInput} type="search" title={host ? "Buscar projetos (Ctrl+F)" : undefined} aria-keyshortcuts={host ? "Control+F Meta+F" : undefined} aria-label="Buscar projetos" placeholder={library.destination?(concept?"Buscar na pasta":"Buscar nesta pasta"):"Buscar projetos"} value={search} onChange={e => setSearch(e.target.value)} />
@@ -225,7 +232,7 @@ export const WelcomeScreen: React.FC<{host?:LibraryHost}> = ({host}) => {
             </div>
           )}
           <ProjectGrid
-            featured={panorama ? Math.min(5,recentProjects.length) : 0}
+            featured={panorama && !gallery ? Math.min(5,recentProjects.length) : 0}
             library={library}
             recents={recents}
             drag={drag}

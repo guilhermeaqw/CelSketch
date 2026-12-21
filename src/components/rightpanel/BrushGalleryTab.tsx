@@ -107,6 +107,7 @@ export const BrushStrokeThumbnail: React.FC<{
       points
     };
     renderStroke(ctx, demoStroke);
+    if (listPreview) canvas.dispatchEvent(new Event('sample-ready'));
     });
     return () => cancelAnimationFrame(frame);
   }, [preset, size, minRatio, opacity, imgTick, color, pressureEnabled, tool, curve, alpha.enabled, alpha.curve, alpha.programs]);

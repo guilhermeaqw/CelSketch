@@ -201,7 +201,7 @@ export function paintStageScene(
       );
       const nativePost = useLivePostProcess && !viewport && !isThroughCamera && !canUsePlaybackCache;
       const targets = transformState.transformOrigStrokes?.items;
-      const repaintAll = transformState.transformActive && (transformState.transformCuts ||
+      const repaintAll = (scene.eraseIds && draftStroke?.tool === 'eraser') || transformState.transformActive && (transformState.transformCuts ||
         (targets && (targets.size > 1 || !targets.has(scene.activeLayerId))));
       // Mask/clip/blend scratch work only inside the changed region; never
       // for band-cache paints or viewport/reduced previews (screen

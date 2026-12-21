@@ -1,10 +1,11 @@
-/* A amostra só existe enquanto o pincel está sob o cursor ou em foco. */
+/* A prévia ampliada reutiliza o traço da barra. */
 :root[data-concept=corte] .corte-proof {
   position:fixed;pointer-events:none;z-index:1000;width:300px;box-sizing:border-box;
   padding:14px 25px 14px 22px;color:#f7f5ec;background:linear-gradient(116deg,#33342f,#141512);
   border-top:2px solid #f6f1de;clip-path:polygon(12px 0,100% 0,calc(100% - 12px) 100%,0 100%);
   & strong {display:block;margin:0 0 6px 6px;font:italic 600 14px Bahnschrift,sans-serif;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  & canvas {height:44px!important}
+  & canvas {display:block;width:100%;height:44px}
+  & canvas[data-ink=false] {background:#f4f2ea}
 }
 @media(prefers-reduced-motion:no-preference) {
   :root[data-concept=corte] .corte-proof {animation:proof-rise .16s ease-out}

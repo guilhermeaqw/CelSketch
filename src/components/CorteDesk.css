@@ -115,30 +115,32 @@
       & > div:nth-child(2):not(:last-child) {max-width:100px;align-self:center}
       & > div:last-child {
         flex-direction:row!important;overflow:auto hidden!important;gap:6px!important;align-items:stretch;
-        counter-reset:preset;scrollbar-width:thin;scrollbar-color:#78786d transparent;
+        scrollbar-width:thin;scrollbar-color:#78786d transparent;
         background:none;margin:0;padding:6px 12px!important
       }
       & form {min-width:240px}
     }
     & .preset-row {
-      position:relative;counter-increment:preset;min-width:0;flex:0 0 clamp(208px,12vw,250px);
+      position:relative;min-width:0;flex:0 0 clamp(208px,12vw,250px);
       transition:none
     }
     & .preset-row .preset-pin {
       position:absolute;right:13px;top:50%;translate:0 -50%;font-size:17px;min-width:26px;height:25px;color:var(--stock);background:none
     }
     & .preset-row .preset-sample {
-      display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;grid-template-rows:1fr;
-      padding:4px 26px!important;column-gap:8px;height:86%;border:0;border-radius:0!important;
+      display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:16px minmax(0,26px);
+      align-content:center;align-items:center;row-gap:2px;padding:3px 41px 3px 26px!important;
+      height:94%;border:0;border-radius:0!important;
       background:linear-gradient(120deg,#383933,#21231f);clip-path:polygon(23px 0,100% 0,calc(100% - 23px) 100%,0 100%);
       box-shadow:none;color:#e1e0d7
     }
-    & .preset-row .preset-sample::before {
-      content:counter(preset,decimal-leading-zero);font:22px/1 Impact,'Bahnschrift',sans-serif;
-      color:inherit;opacity:.7;letter-spacing:-.02em
+    & .preset-row .preset-sample > div {color:inherit;font:600 italic 13px/16px var(--type)}
+    & .preset-row .preset-sample > canvas {
+      min-height:0;height:100%!important;object-fit:contain;pointer-events:none;
     }
-    & .preset-row .preset-sample > div {color:inherit;font:600 italic 13px var(--type);padding-right:13px}
-
+    & .preset-row .preset-sample[data-ink=false] > canvas {
+      background:#f4f2ea;width:auto!important;max-width:100%;justify-self:center;border-radius:3px;
+    }
     & .preset-row .preset-sample:is(:hover,:focus-visible) {background:#484942;height:94%}
     & .preset-row .preset-sample[aria-pressed=true] {
       background:linear-gradient(109deg,#f8f6ed,#e0ddd1 85%,#b8b5aa 85% 86%,#f3f1e9 86%);

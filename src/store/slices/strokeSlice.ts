@@ -1,4 +1,5 @@
 import { materializeHeld as copyHeld, appendCel } from '../heldCel';
+import { eraseTargets } from '../eraseTargets';
 import { pushHistory } from '../historyBudget';
 import type { DrawingLayer, Stroke } from '../../types/harmony';
 import type { HarmonySet, HarmonyState } from '../types';
@@ -16,7 +17,7 @@ export function canEditStrokes(layer: DrawingLayer | undefined): layer is Drawin
 // Stroke edits preserve order and IDs. Only reuse positions on that exact immutable array.
 const strokeTargets = new WeakMap<DrawingLayer[], { id: string; indices: number[] }>();
 
-function editStrokeLayers(s: HarmonyState, edit: (layer: DrawingLayer) => DrawingLayer | null) {
+function editStrokeLayers(s: HarmonyState, mode: 'erase' | 'draw' | 'other', edit: (layer: DrawingLayer, suffix: string) => DrawingLayer | null) {
   const { layers, activeLayerId: id } = s;
   const cached = strokeTargets.get(layers);
   const indices = cached?.id === id ? cached.indices : [];
@@ -25,11 +26,24 @@ function editStrokeLayers(s: HarmonyState, edit: (layer: DrawingLayer) => Drawin
       if (layers[i].id === id) indices.push(i);
     }
   }
+  if (mode !== 'other' && (layers[indices[0]]?.type === 'folder' || (s.selectedLayerIds?.length > 1 && s.selectedLayerIds.includes(id)))) {
+    if (mode !== 'erase') return null;
+    const targets = eraseTargets(s);
+    if (!targets?.size) return null;
+    const next = layers.slice();
+    for (let i = 0; i < layers.length; i++) {
+      if (!targets.has(layers[i].id)) continue;
+      const edited = edit(layers[i], '-layer-' + i);
+      if (!edited) return null;
+      next[i] = edited;
+    }
+    return next;
+  }
   // Legacy duplicate IDs: the first match gates editing, all matches receive the edit.
   if (!indices.length || !canEditStrokes(layers[indices[0]])) return null;
   const next = layers.slice();
   for (const i of indices) {
-    const edited = edit(layers[i]);
+    const edited = edit(layers[i], '');
     if (!edited) return null;
     next[i] = edited;
   }
@@ -37,12 +51,18 @@ function editStrokeLayers(s: HarmonyState, edit: (layer: DrawingLayer) => Drawin
   return next;
 }
 
+function gestureMode(stroke: Stroke) {
+  if (stroke.tool === 'eraser') return 'erase';
+  if (stroke.tool === 'image' || stroke.tool === 'erase_poly') return 'other';
+  return 'draw';
+}
+
 export const createStrokeSlice = (set: HarmonySet) => ({
   addStroke: (stroke, insertAtBottom = false) => {
     let applied = false;
     set((s) => {
       let finalStroke: Stroke | undefined;
-      const layers = editStrokeLayers(s, l => {
+      const layers = editStrokeLayers(s, insertAtBottom ? 'other' : gestureMode(stroke), (l, suffix) => {
         finalStroke ??= l.alphaLock && stroke.tool !== 'eraser' && stroke.tool !== 'erase_poly' && !insertAtBottom
           ? { ...stroke, alphaLock: true }
           : stroke;
@@ -64,7 +84,7 @@ export const createStrokeSlice = (set: HarmonySet) => ({
         }
         const nextFrameStrokes = insertAtBottom
           ? fillBehind(existing, finalStroke, s.canvasWidth, s.canvasHeight, s.infiniteCanvas)
-          : appendCel(existing, [finalStroke]);
+          : appendCel(existing, [suffix ? { ...finalStroke, id: stroke.id + suffix } : finalStroke]);
         if (!nextFrameStrokes) return null;
         return {
           ...l,
@@ -92,7 +112,8 @@ export const createStrokeSlice = (set: HarmonySet) => ({
   addStrokesBatch: (newStrokes, materializeHeld = true, bypassAlphaLock = false) =>
     set((s) => {
       if (newStrokes.length === 0) return s;
-      const layers = editStrokeLayers(s, l => {
+      const layers = editStrokeLayers(s, newStrokes.every(st => st.tool === 'eraser') ? 'erase' :
+        newStrokes.some(st => gestureMode(st) === 'draw') ? 'draw' : 'other', (l, suffix) => {
         const isDirectUndefined = l.frames[s.currentFrame] === undefined;
         let base: Stroke[] = !isDirectUndefined ? l.frames[s.currentFrame] : [];
         if (isDirectUndefined && (materializeHeld || l.holdFrames || l.alphaLock)) {
@@ -100,7 +121,7 @@ export const createStrokeSlice = (set: HarmonySet) => ({
           if (eff.length > 0) base = copyHeld(eff);
         }
         const taggedNew = newStrokes.map((st) =>
-          !bypassAlphaLock && l.alphaLock && st.tool !== 'eraser' && st.tool !== 'erase_poly'
+          suffix ? { ...st, id: st.id + suffix } : !bypassAlphaLock && l.alphaLock && st.tool !== 'eraser' && st.tool !== 'erase_poly'
             ? { ...st, alphaLock: true }
             : st
         );

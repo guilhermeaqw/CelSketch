@@ -94,15 +94,14 @@ export function createPaintPress({
   const { eraserAlpha, brushAlpha, eraserCurve, brushCurve } = input;
   const { mixerStamp, ellipseRuler, connecting, lastLinePoint, linePreview } = ruler;
   return (e: React.PointerEvent<HTMLCanvasElement>, pt: Point) => {
-    // Block drawing/painting/text on locked, effectively hidden (folder/solo), camera, or folder layers right on pointer-down!
     const activeLayer = layers.find((l) => l.id === activeLayerId);
-    if (!activeLayer || paintBlock) {
+    const isStylusEraser = e.pointerType === 'pen' && (e.buttons & 32) !== 0;
+    const stylusGroup = isStylusEraser && scene.eraseIds?.size;
+    if (!activeLayer || (paintBlock && !stylusGroup)) {
       setBlockedHint(true);
       return;
     }
 
-    // Support stylus eraser end (bitmask 32, works when buttons === 32 or 33) automatically
-    const isStylusEraser = e.pointerType === 'pen' && (e.buttons & 32) !== 0;
     const effectiveTool = isStylusEraser ? 'eraser' : activeTool;
 
     // Real Scanline Flood-Fill Paint Bucket with Close Gap & Active Selection clip (G)

@@ -98,3 +98,39 @@ test('first erase on a held exposure keeps its source and undo snapshot intact',
   assert.notEqual(layers[0].frames[2][1000].id,marks[1000].id);
   assert.equal(undoStack[0].layers[0].frames[2],undefined);
 });
+
+test('folder eraser respects nested locks, visibility, empty cels and overlapping selections', () => {
+  const ink = (id, extra={}) => layer(id,{visible:true,frames:{1:[pen]},parentId:'sub', ...extra});
+  const original = [ink('folder',{type:'folder',parentId:null}),ink('sub',{type:'folder',parentId:'folder'}),
+    ink('a'),ink('b'),ink('hidden',{visible:false}),ink('locked',{locked:true}),ink('empty',{frames:{}}),
+    ink('effect',{adjustment:true}),ink('other',{parentId:null}),ink('blocked',{type:'folder',locked:true}),
+    ink('protected',{parentId:'blocked'})];
+  const e = editor(original,'folder');
+  e.addStroke(pen);
+  assert.equal(e.state().undoStack.length,0);
+  e.addStroke({...pen,tool:'eraser'});
+  assert.equal(e.state().undoStack[0].layers,original);
+  assert.equal(e.state().undoStack.length,1);
+  const layers=e.state().layers;
+  for(let i=0;i<layers.length;i++) if(i!==2 && i!==3) assert.equal(layers[i],original[i]);
+  assert.notEqual(layers[2].frames[1][1].id,layers[3].frames[1][1].id);
+  e.change({activeLayerId:'a',selectedLayerIds:['a','sub','folder']});
+  e.addStroke(pen);
+  e.addStrokesBatch([pen,pen]);
+  assert.equal(e.state().layers,layers);
+  e.addStrokesBatch(['one','mirror'].map(id=>({...pen,id,tool:'eraser'})));
+  assert.equal(e.state().undoStack.length,2);
+  assert.deepEqual(e.state().layers.slice(2,4).map(l=>l.frames[1].length),[4,4]);
+});
+
+test('multiple selected drawings erase held cels once and preserve unselected layers',()=>{
+  const original=['a','b','c'].map(id=>layer(id,{visible:true,holdFrames:true,frames:{1:[pen]}}));
+  const e=editor(original,'c');
+  e.change({currentFrame:2,selectedLayerIds:['a','c']});
+  e.addStroke({...pen,tool:'eraser'});
+  assert.equal(e.state().layers[1],original[1]);
+  for(const i of [0,2]) {
+    assert.equal(e.state().layers[i].frames[1], original[i].frames[1]);
+    assert.equal(e.state().layers[i].frames[2][1].tool,'eraser');
+  }
+});
