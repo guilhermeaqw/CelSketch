@@ -1,11 +1,5 @@
 import type { Inputs } from './layerPainterInputs';
 import { invalidateDraft } from '../../tiles/draftRestore';
-import type { useStageScene } from './useStageScene';
-import type { useStageBucket } from './useStageBucket';
-import type { useStrokeSession } from './useStrokeSession';
-import type { useStageTransform } from './useStageTransform';
-import type { useStageSurfaces } from './useStageSurfaces';
-import type { useStageSelection } from './useStageSelection';
 import { viewportLayer } from '../canvas/infiniteView';
 import { layerPresentation } from './layerPresentation';
 import { type Stroke, type DrawingLayer } from '../../types/harmony';

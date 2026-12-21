@@ -143,7 +143,7 @@ export async function parseExternalArtwork(
 
   // 3. CLIP: prefer reconstructed canvas previews over embedded thumbnails.
   if (lowerExt === 'clip') {
-    const { clipPreviews } = await import('./clipPreview');
+    const { clipPreviews } = await import('./importClipPreviews');
     for await (const preview of clipPreviews(bytes)) {
       const dataUrl = `data:${preview.mime};base64,${uint8ToBase64(preview.bytes)}`;
       try {

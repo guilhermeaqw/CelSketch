@@ -21,9 +21,7 @@ export function useStageSelection({ scene }: Inputs) {
     activeSwatch,
     activeColor,
     brushOpacity,
-    addStroke,
-    pushRecentColor,
-    captureTimelapseStep
+    addStroke
   } = scene;
 
   const transformSavedLassoRef = useRef<Point[][] | null>(null);

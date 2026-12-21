@@ -1,6 +1,5 @@
 import { usePostComparison } from './canvas/postComparison';
-import { PostProcessModal } from './PostProcessModal';
-import { useEffect, useMemo, useLayoutEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useHarmonyStore } from '../store/useHarmonyStore';
 import { tonalPoints, tonalTable, type TonePoint } from '../utils/tonalCurve';
@@ -8,6 +7,10 @@ import { getInterpolatedLayerTransform, preloadFrameImages, renderFrameToCanvas 
 import type { LayerEffects } from '../types/harmony';
 import { viewportLayer } from './canvas/infiniteView';
 import './LayerAdjustments.css';
+
+// Shares the on-demand chunk the docked panel already loads from App.
+const PostProcessModal = lazy(() =>
+  import('./PostProcessModal').then(m => ({ default: m.PostProcessModal })));
 
 function AdjustmentPreview({ id, draft }: { id: string; draft: LayerEffects }) {
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -100,7 +103,7 @@ export function LayerAdjustments({ id, close }: { id: string; close: () => void 
   if (layer.postProcess) return createPortal(
     <dialog ref={dialog} className="post-layer-editor" aria-label="Pós-produção" onCancel={close}>
       <header className="post-layer-title">{layer.name}<button type="button" aria-label="Fechar" onClick={close}>×</button></header>
-      <PostProcessModal layerId={id}/>
+      <Suspense fallback={null}><PostProcessModal layerId={id}/></Suspense>
     </dialog>, document.body);
   const changed = blur !== (layer.effects?.blur ?? 0) ||
     JSON.stringify(knots.length ? knots : [[128,128]]) !== JSON.stringify(initial);

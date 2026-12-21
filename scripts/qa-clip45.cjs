@@ -21,7 +21,7 @@ app.whenReady().then(async()=>{
   const clip=Buffer.concat([Buffer.from('CSFCHUNK'),Buffer.from(db.export())]);
   db.close();
   assert.equal(clip.indexOf(Buffer.from(bytes,'base64')),-1);
-  const file=fs.readdirSync(path.join(root,'assets')).find(f=>/^clipPreview-.*js$/.test(f));
+  const file=fs.readdirSync(path.join(root,'assets')).find(f=>/^importClipPreviews-.*js$/.test(f));
   const size=await win.webContents.executeJavaScript(`(async()=>{
     const {clipPreviews}=await import('./assets/${file}');
     for await(const item of clipPreviews(Uint8Array.from(atob('${clip.toString('base64')}'),c=>c.charCodeAt(0)))){

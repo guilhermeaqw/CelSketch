@@ -2,6 +2,18 @@
 
 Decisão proposta em 14/12/2026. Evoluir como aplicativo modular em Electron, React e TypeScript. Preservar o formato dos projetos e separar o trabalho interativo do trabalho em segundo plano.
 
+## Situação em 21/12/2026 · versão 1.30.8
+
+Este documento registra a decisão e o alvo. O estado atual das pastas está no [mapa de módulos](modulos.md). O que já dá para conferir no código:
+
+- **Interface.** `CanvasStage.tsx` passou de 4.536 para 108 linhas e apenas compõe os hooks de `src/components/stage/`. `TimelinePanel.tsx` passou de 2.208 para 290, com as partes em `src/components/timeline/`. Nenhum arquivo de código passa de 300 linhas, e a auditoria reprova ciclos de importação.
+- **Plataforma.** Os canais de IPC estão separados por capacidade em `electron/`: arquivos, janelas, recuperação e atualização.
+- **Gráficos.** Os caches reconstruíveis têm teto global por perfil e fatia própria, em `src/utils/memoryGovernor.ts`.
+- **Histórico.** Cada cena guarda até 256 etapas e 128 MiB estimados, em `src/store/historyBudget.ts`.
+- **Dados.** A gravação é atômica e o empacotamento do projeto roda em worker.
+
+As etapas ainda abertas estão em [tarefas-futuras.md](tarefas-futuras.md), na seção Arquitetura e confiabilidade.
+
 ## Mapa observado antes da migração
 
 ```mermaid
