@@ -54,6 +54,7 @@ async function referenceImage(url: URL, signal: AbortSignal): Promise<string | n
 
 type Role = 'editor' | 'launcher' | 'reference';
 interface WindowServices {
+  transferReference:(win:BrowserWindow)=>void;
   recentBoards: typeof import('./recentReferenceProjects');
   window: (role: Role) => BrowserWindow | null;
   entryUrl: string;
@@ -94,8 +95,8 @@ export function registerWindowIpc(ipc: Pick<IpcMain, 'handle'>, services: Window
 
   const all = ['editor', 'launcher', 'reference'] as const;
   const boards = ['editor', 'reference'] as const;
-  ipc.handle('ref:listRecentProjects', event =>
-    sender(event, boards) ? services.recentBoards.listRecentProjects(event.sender, boardFile) : []);
+  ipc.handle('ref:listRecentProjects', (event,after?:unknown) =>
+    sender(event, boards) ? services.recentBoards.listRecentProjects(event.sender, boardFile,after) : []);
   ipc.handle('ref:loadRecentProject', (event, id: unknown) =>
     sender(event, boards) ? services.recentBoards.loadRecentProject(event.sender, id) : null);
 
@@ -111,10 +112,14 @@ export function registerWindowIpc(ipc: Pick<IpcMain, 'handle'>, services: Window
       downloads--;
     }
   });
-  ipc.handle('ref:move', (event, x: unknown, y: unknown) => {
+  ipc.handle('ref:move', (event, x: unknown, y: unknown, end?:unknown) => {
     const win = sender(event, ['reference']);
     if (!win || typeof x !== 'number' || typeof y !== 'number' ||
         !Number.isFinite(x) || !Number.isFinite(y) || Math.abs(x) > 100000 || Math.abs(y) > 100000) return;
+    if(win.isMaximized() || win.isFullScreen()){
+      if(end===true)services.transferReference(win);
+      return;
+    }
     win.setPosition(Math.round(x), Math.round(y), false);
   });
   ipc.handle('window:minimize', event => sender(event, all)?.minimize());

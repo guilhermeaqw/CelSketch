@@ -8,7 +8,7 @@ const board={items:[image,{...image,id:'b',x:430,groupId:'g'}],groups:[{id:'g',n
 const sent=[];
 ipcMain.handle('ref:getBoardState',()=>({scene:'A',json:JSON.stringify(board)}));
 ipcMain.handle('ref:setBoardState',(_,json,scene)=>{sent.push({scene,data:JSON.parse(json)});return {ok:sent.length!==1}});
-ipcMain.handle('ref:listRecentProjects',()=>[1,2,3,4].map(i=>({id:String(i),name:'Projeto '+i,count:1})));
+ipcMain.handle('ref:listRecentProjects',(_,after)=>(after?[4]:[1,2,3]).map(i=>({id:String(i),name:'Projeto '+i,count:1})));
 ipcMain.handle('ref:loadRecentProject',()=>({items:[image],groups:[]}));
 async function check(){
  const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
@@ -17,8 +17,8 @@ async function check(){
  const verify=(test,msg)=>{if(!test)throw Error(msg)};
  for(let n=0;n<50&&!find('[data-ref-item=a]');n++)await wait(100);
  verify(find('[data-ref-item=a]'),'missing image');
- for(let n=0;n<50&&!find('.ref-recent button');n++)await wait(100);
- verify(document.querySelectorAll('.ref-recent button').length===3,'recent boards');
+ for(let n=0;n<50&&!find('.ref-recent button[aria-pressed]');n++)await wait(100);
+ verify(document.querySelectorAll('.ref-recent button[aria-pressed]').length===3,'recent boards');
  find('[title="Desenhar"]').click();
  await wait(60);
  const simulate=(node,x,y,endX,endY)=>{
@@ -50,13 +50,16 @@ async function check(){
  verify(!find('.ref-recent').open,'recent boards should start collapsed on a populated board');
  find('.ref-recent summary').click();await wait(100);
  verify(find('.ref-recent').open,'recent boards should open');
- find('.ref-recent button').click();await wait(80);
+ find('[aria-label="Próximos projetos"]').click();await wait(100);
+ verify(find('.ref-recent strong').textContent==='Projeto 4','next project');
+ find('[aria-label="Projetos anteriores"]').click();await wait(100);
+ find('.ref-recent button[aria-pressed]').click();await wait(80);
  button('Visualizar referências').click();await wait(160);
  verify(find('dialog[open]'),'preview');
  verify(document.querySelectorAll('[data-ref-item]').length===2,'overwrote current board');
  find('dialog button[aria-label]').click();await wait(80);
  find('.ref-recent summary').click();await wait(80);
- find('.ref-recent button').click();await wait(80);
+ find('.ref-recent button[aria-pressed]').click();await wait(80);
  button('Importar e mesclar').click();await wait(500);
  verify(document.querySelectorAll('[data-ref-item]').length===3,'merge');
  const current=()=>find('[data-ref-item=a]').getBoundingClientRect();

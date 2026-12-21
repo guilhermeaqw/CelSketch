@@ -6,7 +6,7 @@ import type { useWelcomeRecents } from './useWelcomeRecents';
 import type { useRecentDrag } from './useRecentDrag';
 
 interface ProjectGridProps {
-  library: Pick<ReturnType<typeof useClientFolders>, 'move' | 'paths' | 'sortable' | 'recentOnly' | 'forget' | 'picker'>;
+  library: Pick<ReturnType<typeof useClientFolders>, 'move' | 'paths' | 'sortable' | 'recentOnly' | 'forget' | 'picker' | 'boards'>;
   recents: Omit<ReturnType<typeof useWelcomeRecents>, 'handleClearRecents' | 'rememberRecent' | 'moveRecent'>;
   drag: ReturnType<typeof useRecentDrag>;
   busy?: boolean;
@@ -62,7 +62,7 @@ export function ProjectGrid({ library, recents, drag, busy, handleOpenRecent }: 
               onMouseEnter={() => setHoveredPath(fp)}
               onMouseLeave={() => setHoveredPath(null)}
               title={title + '\nClique para abrir • Botão direito para ver atividade' + (draggable ? ' • Arraste para reorganizar' : '')}
-              className="studio-card"
+              className="studio-card" {...library.boards.target("",fp)}
               data-dragged={isBeingDragged}
               data-target={isDropTarget}
             >
@@ -127,7 +127,7 @@ export function ProjectGrid({ library, recents, drag, busy, handleOpenRecent }: 
                 ) : null}
               </div>
 
-              {library.picker(fp,title)}
+              {library.picker(fp,title)}{library.boards.badge(fp)}
               <div className="studio-caption">
                 <div><strong>{title}</strong></div>
               </div>

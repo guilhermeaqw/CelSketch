@@ -1,3 +1,4 @@
+import { LinkedBoards } from './LibraryBoards';
 import './NotesChecklistPanel.css';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
@@ -124,6 +125,7 @@ export const NotesChecklistPanel: React.FC = () => {
 
   return (
     <div data-notes-panel="true" className="nc">
+      <LinkedBoards/>
       <div className="nc-tabs">
         <button aria-pressed={!tasks} onClick={()=>setTasks(false)}><FileText/>Texto</button>
         <button data-notes-tasks aria-pressed={tasks} onClick={()=>setTasks(true)}>

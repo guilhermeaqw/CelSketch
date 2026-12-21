@@ -105,6 +105,26 @@ export function referenceWindow(editor: () => BrowserWindow | null) {
 
   return {
     current: () => refWindow,
+    transfer(win:BrowserWindow){
+      const target=screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
+      if(target.id===screen.getDisplayMatching(win.getBounds()).id)return;
+      const full=win.isFullScreen();
+      const maximized=win.isMaximized();
+      const move=()=>{
+        if(win.isDestroyed())return;
+        const normal=win.getNormalBounds();
+        const {x,y,width,height}=target.workArea;
+        const w=Math.min(width,normal.width),h=Math.min(height,normal.height);
+        if(win.isMaximized())win.unmaximize();
+        win.setBounds({x:x+Math.floor((width-w)/2),y:y+Math.floor((height-h)/2),width:w,height:h},false);
+        if(maximized)win.maximize();
+        if(full)win.setFullScreen(true);
+      };
+      if(full){
+        win.once('leave-full-screen',move);
+        win.setFullScreen(false);
+      }else move();
+    },
     open: createReferenceWindow,
     selectProject(id: string, file: string | null) {
       if (placements.select(id, file, rememberReference) && refWindow && !refWindow.isDestroyed()) {

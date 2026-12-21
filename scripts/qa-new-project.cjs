@@ -244,6 +244,7 @@ async function libraryQA(){
   await load(); await until(()=>js("!!document.querySelector('.client-picker select')"),'project folder control');
   await js(`(async()=>{
     const q=s=>document.querySelector(s), wait=()=>new Promise(r=>setTimeout(r,90));
+    q('.folder-heading [aria-label="Adicionar"]').click(); await wait();
     q('.folder-heading [aria-label="Nova pasta"]').click(); await wait();
     q('.client-dialog input').value='Cliente X';
     q('.client-dialog button[type=submit]').click(); await wait();
@@ -270,7 +271,11 @@ async function libraryQA(){
     const q=s=>document.querySelector(s), wait=()=>new Promise(r=>setTimeout(r,90));
     const folder=q('[data-library-folder][title="Cliente X"]');
     if(folder.querySelector('small').textContent!=='1')throw Error('folder count');
-    folder.click(); await wait();
+  })()`);
+  await require('./qa-library-boards.cjs')(js);
+  await js(`(async()=>{
+    const q=s=>document.querySelector(s), wait=()=>new Promise(r=>setTimeout(r,90));
+    q('[data-library-folder][title="Cliente X"]').click(); await wait();
     if(q('.folder-title h1').textContent!=='Cliente X')throw Error('folder navigation');
     q('[title="Renomear ou mover pasta"]').click(); await wait();
     q('.client-dialog input').value='Cliente Y';

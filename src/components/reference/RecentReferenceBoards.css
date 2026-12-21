@@ -56,3 +56,7 @@
   .ref-heading {transition:none}
 }
 @media (pointer:coarse) { .ref-heading {opacity:1} }
+
+.ref-recent fieldset>button.ref-page {flex:0 0 22px;padding:0;place-items:center;background:transparent}
+.ref-recent fieldset>button.ref-page svg {padding:0;width:16px;height:16px;background:none}
+.ref-history details>button {display:block;margin:5px auto}

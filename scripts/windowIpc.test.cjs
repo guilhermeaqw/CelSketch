@@ -32,6 +32,7 @@ function fixture(entryUrl = 'http://localhost:5173/') {
     assert.equal(handlers.has(channel), false);
     handlers.set(channel, fn);
   } }, {
+    transferReference:()=>log.push('transfer'),
     entryUrl, window: role => windows[role], recovery,
     selectReferenceProject: () => {},
     closing: () => closing, closeEditor: win => { closing = true; win.close(); },
@@ -158,4 +159,14 @@ test('reference delivery fails when the editor is unavailable', () => {
   const { call, windows } = fixture();
   windows.editor.isDestroyed = () => true;
   assert.equal(call('reference', 'ref:setBoardState', '{"items":[]}').ok, false);
+});
+
+test('maximized references transfer once on release and ignore intermediate moves',()=>{
+  const {call,windows,log}=fixture();
+  windows.reference.maximize();
+  call('reference','ref:move',50,60);
+  call('reference','ref:move',70,60);
+  assert.deepEqual(log,[]);
+  call('reference','ref:move',80,60,true);
+  assert.deepEqual(log,['transfer']);
 });

@@ -98,25 +98,33 @@ function offload<T>(job:Job) {
   });
 }
 
-export async function listRecentProjects(owner: WebContents, current?:string | null) {
-  const files = new Map<string, string>();
+export async function listRecentProjects(owner: WebContents, current?:string | null, after?:unknown) {
+  const files = after===undefined ? new Map<string,string>() : lists.get(owner);
+  if(!files || (after!==undefined && (typeof after!=='string'||!files.has(after))))return [];
+  const previous=typeof after==='string'?files.get(after):undefined;
   lists.set(owner, files);
   const result: Entry[] = [];
   // Read the same history as the welcome screen without accepting paths over IPC.
   const raw = await owner.executeJavaScriptInIsolatedWorld(1001, [
-    { code: "localStorage.getItem('celsketch_recent_projects')" }
+    { code: `(()=>{
+      let recent=[],library={};
+      try{recent=JSON.parse(localStorage.getItem('celsketch_recent_projects')||'[]')}catch{}
+      try{library=JSON.parse(localStorage.getItem('celsketch_library_v1')||'{}')}catch{}
+      return JSON.stringify([...(Array.isArray(recent)?recent:[]),...Object.keys(library?.projects||{})]);
+    })()` }
   ]).catch(() => null);
   if (typeof raw !== 'string') return result;
   let history: unknown;
   try { history = JSON.parse(raw); } catch { return result; }
   if (!Array.isArray(history)) return result;
-  const candidates = [...new Set(history.filter((v):v is string=>typeof v==='string' &&
-    !!v && (!current || !!path.relative(current,v))))].slice(0,32);
+  const all = [...new Set(history.filter((v):v is string=>typeof v==='string' &&
+    !!v && (!current || !!path.relative(current,v))))];
+  const candidates=previous?all.slice(all.indexOf(previous)+1):all;
   if (!candidates.length || lists.get(owner)!==files) return result;
   const matches = await offload<{file:string;count:number;cover?:string}[]>({files:candidates});
   if (lists.get(owner)!==files) return result;
   for (const {file,count,cover} of matches ?? []) {
-    const id = randomUUID();
+    const id = [...files].find(pair=>pair[1]===file)?.[0]??randomUUID();
     files.set(id,file);
     result.push({id,name:path.parse(file).name,count,cover});
   }

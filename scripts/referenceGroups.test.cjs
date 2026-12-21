@@ -38,6 +38,9 @@ test('recent boards skip current and empty files, load linked assets only on dem
   const entries=await listRecentProjects(owner,files[0]);
   assert.deepEqual(entries.map(e=>e.name),['a','b','c']);
   assert.equal(entries[0].cover,src);
+  const more=await listRecentProjects(owner,files[0],entries[2].id);
+  assert.deepEqual(more.map(e=>e.name),['d']);
+  assert.deepEqual(await listRecentProjects(owner,files[0],more[0].id),[]);
   assert.equal(await loadRecentProject(owner,files[2]),null);
   const board=await loadRecentProject(owner,entries[0].id);
   assert.equal(board.items[0].src,src);

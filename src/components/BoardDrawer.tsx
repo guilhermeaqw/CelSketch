@@ -1,0 +1,79 @@
+import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { Plus, Trash2, X } from 'lucide-react';
+import { countTasks, type Board, type Count, type List } from './boardModel';
+
+export function Progress({count}:{count?:Count}){
+  if(!count?.total)return null;
+  const value=Math.min(count.done===count.total?100:99, Math.round(100*count.done/count.total));
+  return <small className="board-progress" title={count.done+' de '+count.total+' tarefas concluídas'}>
+    <i><b style={{width:value+'%'}}/></i>{value}%</small>;
+}
+
+function Checklist({list,save,remove}:{list:List;save:(l:List)=>void;remove:()=>void}){
+  const [text,setText]=useState('');
+  return <section>
+    <div><input aria-label="Título da lista" value={list.title} placeholder="Lista"
+      onChange={e=>save({...list,title:e.target.value})}/>
+      <button title="Excluir lista" onClick={()=>{if(!list.tasks.length||confirm('Excluir a lista e suas tarefas?'))remove()}}><Trash2/></button></div>
+    {list.tasks.map(t=>{
+      const patch=(change:Partial<typeof t>)=>save({...list,tasks:list.tasks.map(item=>item===t?{...t,...change}:item)});
+      return <div key={t.id}>
+        <input type="checkbox" aria-label={'Concluir '+t.text} checked={t.done} onChange={()=>patch({done:!t.done})}/>
+        <input aria-label="Tarefa" value={t.text} onChange={e=>patch({text:e.target.value})}/>
+        <button title="Excluir tarefa" onClick={()=>save({...list,tasks:list.tasks.filter(item=>item!==t)})}><X/></button>
+      </div>;
+    })}
+    <form onSubmit={e=>{
+      e.preventDefault();
+      if(!text.trim())return;
+      save({...list,tasks:[...list.tasks,{id:crypto.randomUUID(),text:text.trim(),done:false}]});
+      setText('');
+    }}>
+      <input placeholder="Adicionar tarefa" aria-label="Adicionar tarefa" value={text} onChange={e=>setText(e.target.value)}/>
+      <button title="Adicionar tarefa"><Plus/></button>
+    </form>
+  </section>;
+}
+
+export function BoardDrawer({board,folders,projects,update,close,remove,error}:{
+  board:Board;folders?:Map<string,string>;projects:string[];update:(patch:Partial<Board>)=>void;
+  close:()=>void;remove:()=>void;error:string;
+}){
+  const dialog=useRef<HTMLDialogElement>(null);
+  useEffect(()=>{
+    const el=dialog.current!;
+    el.showModal();
+    el.querySelector('input')?.select();
+    return ()=>el.close();
+  },[]);
+  const {lists}=board;
+  return createPortal(<dialog ref={dialog} className="board-drawer" aria-label="Quadro" onCancel={close}
+    onKeyDown={e=>e.stopPropagation()} onPointerDown={e=>e.stopPropagation()} onClick={e=>e.stopPropagation()}>
+    <header><input aria-label="Nome do quadro" placeholder="Sem título" value={board.title}
+      onChange={e=>update({title:e.target.value})}/><button title="Fechar quadro" onClick={close}><X/></button></header>
+    {error && <p role="alert">{error}</p>}
+    <Progress count={countTasks(board)}/>
+    {folders && <div>
+      <select aria-label="Projeto vinculado" value={board.project} onChange={e=>update({project:e.target.value})}>
+        <option value="">Sem vínculo</option>
+        {[...new Set([...projects,board.project])].filter(Boolean).map(path=>
+          <option key={path} title={path} value={path}>{path.split(/[\\/]/).pop()}</option>)}
+      </select>
+      {!board.project && <select aria-label="Pasta do quadro" value={folders.has(board.folder)?board.folder:''}
+        onChange={e=>update({folder:e.target.value})}><option value="">Raiz</option>
+        {[...folders].map(([id,name])=><option key={id} value={id}>{name}</option>)}</select>}
+    </div>}
+    <textarea rows={2} aria-label="Descrição" placeholder="Descrição do projeto" value={board.description}
+      onChange={e=>update({description:e.target.value})}/>
+    <textarea rows={4} aria-label="Anotações" placeholder="Anotações e ideias…" value={board.notes}
+      onChange={e=>update({notes:e.target.value})}/>
+    {lists.map(l=><Checklist key={l.id} list={l}
+      save={next=>update({lists:lists.map(item=>item===l?next:item)})}
+      remove={()=>update({lists:lists.filter(item=>item!==l)})}/>)}
+    <button onClick={()=>update({lists:[...lists,{id:crypto.randomUUID(),title:'',tasks:[]}]})}><Plus/>Nova lista</button>
+    <footer><span>Salvo neste dispositivo</span>
+      <button onClick={()=>{if(confirm('Excluir este quadro e todas as tarefas?'))remove()}}><Trash2/>Excluir quadro</button>
+    </footer>
+  </dialog>,document.body);
+}

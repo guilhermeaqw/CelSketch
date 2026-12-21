@@ -30,6 +30,14 @@ app.whenReady().then(async()=>{
  wc.debugger.attach('1.3');
  const pen=(type,x,y,buttons)=>wc.debugger.sendCommand('Input.dispatchMouseEvent',{type,x,y,button:buttons==null?'none':'left',buttons:buttons||0,pointerType:'pen',clickCount:1,force:0.6});
  const drag=async(x,y,a,b)=>{await pen('mouseMoved',x,y);await pen('mousePressed',x,y,1);await pen('mouseMoved',a,b,1);await wait();await pen('mouseReleased',a,b,0);await wait()};
+ const initialAxis=await js('s().symmetrySettings.x');
+ await drag(x,y+56,x+42,y+56);
+ assert.equal(await js('s().symmetrySettings.x'),initialAxis);
+ await js('s().undo()');
+ await js("document.querySelector('.symmetry-gear').click()");
+ await wait();
+ await js("document.querySelector('.symmetry-move').click()");
+ await wait();
  await drag(x,y+56,x+42,y+56);
  const axis=await js('s().symmetrySettings.x');
  console.log('axis',axis,await js("s().zoom"));

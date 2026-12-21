@@ -22,6 +22,7 @@ export function SymmetryGuide({settings,width,height,map,disabled}:Props) {
   const drag=useRef<{id:number; axis:Axis; start:Point; center:Point} | null>(null);
   const [size,setSize]=useState({width:0,height:0});
   const [preview,setPreview]=useState<Point|null>(null);
+  const [adjust,setAdjust]=useState(false);
   const [open,setOpen]=useState(false);
   const update=useHarmonyStore(s=>s.setSymmetrySettings);
   useLayoutEffect(()=>{
@@ -33,6 +34,7 @@ export function SymmetryGuide({settings,width,height,map,disabled}:Props) {
     return ()=>observer.disconnect();
   },[]);
   function cancel() {
+    setAdjust(false);
     drag.current=null;
     setPreview(null);
   }
@@ -40,8 +42,9 @@ export function SymmetryGuide({settings,width,height,map,disabled}:Props) {
     if(disabled){ cancel(); setOpen(false); }
   },[disabled]);
   useEffect(()=>{
-    if(!open && !preview)return;
+    if(!open && !preview && !adjust)return;
     const close=(e:globalThis.PointerEvent)=>{
+      if(adjust && !(e.target as Element)?.closest?.('.symmetry-hit'))setAdjust(false);
       if(!control.current?.contains(e.target as Node))setOpen(false);
     };
     const key=(e:KeyboardEvent)=>{
@@ -55,7 +58,7 @@ export function SymmetryGuide({settings,width,height,map,disabled}:Props) {
       window.removeEventListener('keydown',key,true);
       window.removeEventListener('blur',cancel);
     };
-  },[open,!!preview]);
+  },[open,!!preview,adjust]);
 
   // Invert the stage's pointer map, including camera, flip, rotation and pan.
   const rect={...size,left:0,top:0};
@@ -69,7 +72,7 @@ export function SymmetryGuide({settings,width,height,map,disabled}:Props) {
   const radial=settings.mode==='radial';
   const reach=Math.hypot(size.width,size.height)+Math.hypot(pos.x,pos.y);
   function begin(e:PointerEvent<SVGElement>,axis:Axis) {
-    if(disabled || e.button!==0 || !e.isPrimary || drag.current)return;
+    if(!adjust || disabled || e.button!==0 || !e.isPrimary || drag.current)return;
     e.preventDefault();
     e.stopPropagation();
     e.currentTarget.setPointerCapture(e.pointerId);
@@ -103,7 +106,7 @@ export function SymmetryGuide({settings,width,height,map,disabled}:Props) {
         onPointerDown={e=>begin(e,axis)} />
     </g>;
   }
-  return <div ref={root} className="symmetry-guide" data-disabled={disabled} data-dragging={!!preview}>
+  return <div ref={root} className="symmetry-guide" data-adjust={adjust} data-disabled={disabled} data-dragging={!!preview}>
     <svg width="100%" height="100%" onPointerMove={move} onPointerUp={move}
       onPointerCancel={cancel} onLostPointerCapture={cancel} aria-hidden="true">
       <g transform={`translate(${pos.x} ${pos.y})`}>
@@ -120,13 +123,14 @@ export function SymmetryGuide({settings,width,height,map,disabled}:Props) {
         aria-expanded={open} onClick={()=>setOpen(!open)}><Settings size={16}/></button>
       {open && <div className="symmetry-options" role="group" aria-label="Simetria"
         style={{left:Math.max(6,Math.min(size.width-198,left-12))-left,
-          top:Math.max(6,Math.min(size.height-162,top+18))-top}}>
+          top:Math.max(6,Math.min(size.height-198,top+18))-top}}>
         <div className="symmetry-modes">
           {(Object.keys(modes) as SymmetrySettings['mode'][]).map(mode=>
             <button key={mode} aria-pressed={settings.mode===mode} onClick={()=>update({mode})}>{modes[mode]}</button>)}
         </div>
         {radial && <label>Setores <input type="range" min={2} max={16} value={settings.sectors}
           onChange={e=>update({sectors:Number(e.target.value)})}/><output>{settings.sectors}</output></label>}
+        <button className="symmetry-move" onClick={()=>{setOpen(false);setAdjust(true)}}>Mover régua</button>
         <button onClick={()=>update({x:null,y:null})}><Crosshair size={14}/>Centralizar</button>
       </div>}
     </div>

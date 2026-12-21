@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useLibraryBoards } from './LibraryBoards';
+import { Progress } from './BoardDrawer';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { useFolderDrag } from "./useFolderDrag";
 import { Inbox, ChevronRight, Clock, Files, Folder, FolderOpen, FolderPlus, Pencil, Trash2 } from 'lucide-react';
 import { folderContents, folderIndex, libraryKey, normalize, readLibrary, updateLibrary, type Action, type Library } from './clientLibrary';
@@ -28,6 +30,7 @@ export function useClientFolders(recents: string[], search: string) {
   }
   const query = normalize(search);
   const all = [...new Set([...recents, ...Object.keys(data.projects)])];
+  const boards=useLibraryBoards(all,names,byId,data.projects,filter);
   const paths = (filter === 'recent' ? recents : all).filter(path => {
     const id = data.projects[path] || '';
     return (filter === 'all' || filter === 'recent' || filter === id) &&
@@ -72,7 +75,7 @@ export function useClientFolders(recents: string[], search: string) {
   const options = [...names].map(([id,label]) => <option key={id} value={id}>{label}</option>);
   const {counts,folders}=folderContents({paths:names,children,byId},filter,all,data.projects,query);
   const subfolders=folders.length ? <nav className="library-subfolders" aria-label="Subpastas">
-    {folders.map(({id,name})=><button type="button" key={id} title={name} data-library-folder={id}
+    {folders.map(({id,name})=><button type="button" key={id} {...boards.target(id)} title={name} data-library-folder={id}
       data-folder-parent={id} onClick={()=>{
         setExpanded(true);
         const next=new Set(closed);
@@ -106,11 +109,11 @@ export function useClientFolders(recents: string[], search: string) {
   function row(id: string, name: string, count: number) {
     const active = filter === id;
     const Icon = !id ? Inbox : id === 'all' ? Files : id === 'recent' ? Clock : active ? FolderOpen : Folder;
-    return <button key={id} type="button" aria-pressed={active} title={names.get(id) ?? name}
+    return <button key={id} type="button" {...(byId.has(id)||!id?boards.target(id):{})} aria-pressed={active} title={names.get(id) ?? name}
       data-folder-parent={byId.has(id)?id:undefined}
       onPointerDown={e=>drag.start(e,id)}
       data-library-folder={id === 'all' || id === 'recent' ? undefined : id} onClick={e => {if(!byId.has(id)||!e.detail||!drag.suppressed.current)setFilter(id)}}>
-      <Icon size={15} aria-hidden/><span>{name}</span><small>{count}</small>
+      <Icon size={15} aria-hidden/><span>{name}</span>{boards.progress.has(id)?<Progress count={boards.progress.get(id)}/>:<small>{count}</small>}
     </button>;
   }
   const sidebar = <nav className="library-folders" aria-label="Organizar projetos">
@@ -119,22 +122,24 @@ export function useClientFolders(recents: string[], search: string) {
     {row('','Sem pasta',counts.get('') ?? 0)}
     <div className="folder-heading" data-folder-parent="">
       <button className="folder-toggle" aria-expanded={expanded} onClick={()=>setExpanded(!expanded)}><ChevronRight size={13}/>{drag.dragging?'Mover para raiz':'Pastas'}</button>
-      <button title="Nova pasta" aria-label="Nova pasta" onClick={()=>begin('')}><FolderPlus size={16}/></button>
+      {boards.add(()=>begin(''))}
     </div>
+    {boards.drawer}
     {expanded && <>
+    {boards.rows('',0)}
     {[...names.keys()].map(id=>{
       const chain=ancestors(id);
       if(chain.some(p=>closed.has(p))) return null;
       const name=byId.get(id)!.name;
-      return <div key={id} className="folder-node" data-folder-parent={id} data-child={!!chain.length} style={{marginLeft:Math.min(48,chain.length*15)}}>
-        {children.has(id) ? <button className="branch-toggle" aria-label={'Subpastas de '+name}
+      return <Fragment key={id}><div className="folder-node" data-folder-parent={id} data-child={!!chain.length} style={{marginLeft:Math.min(48,chain.length*15)}}>
+        {children.has(id)||boards.groups.has(id) ? <button className="branch-toggle" aria-label={'Subpastas de '+name}
           aria-expanded={!closed.has(id)} onClick={()=>{
             const next=new Set(closed);
             if(!next.delete(id)) next.add(id);
             setClosed(next);
           }}><ChevronRight size={13}/></button> : <span/>}
         {row(id,name,counts.get(id) ?? 0)}
-      </div>;
+      </div>{!closed.has(id)&&boards.rows(id,chain.length+1)}</Fragment>;
     })}
     </>}
   </nav>;
@@ -197,5 +202,5 @@ export function useClientFolders(recents: string[], search: string) {
     </label>;
   }
   const move = (path:string, id:string) => commit({kind:'move',path,id});
-  return { sidebar, subfolders, title, parentLink:parent && <button className="folder-back" title={names.get(parent)} onClick={()=>setFilter(parent)}>‹ {byId.get(parent)?.name}</button>, allSelected:filter==='all', actions, move, reset:()=>setFilter('all'), toolbar, picker, paths, forget:(path:string)=>commit({kind:"forget",path}), recentOnly:filter==='recent', sortable:!query && (filter==='all'||filter==='recent') };
+  return { boards, sidebar, subfolders, title, parentLink:parent && <button className="folder-back" title={names.get(parent)} onClick={()=>setFilter(parent)}>‹ {byId.get(parent)?.name}</button>, allSelected:filter==='all', actions, move, reset:()=>setFilter('all'), toolbar, picker, paths, forget:(path:string)=>commit({kind:"forget",path}), recentOnly:filter==='recent', sortable:!query && (filter==='all'||filter==='recent') };
 }

@@ -10,6 +10,8 @@ export function useRecentBoards(board:Board, visible:boolean, fit:()=>void,
   reset:()=>void, notify:(message:string)=>void) {
   const [preview,setPreview]=useState<PreviewBoard|null>(null);
   const [entries,setEntries] = useState<Entry[]>([]);
+  const [pages,setPages]=useState<string[]>([]);
+  const [last,setLast]=useState(false);
   const [busy,setBusy] = useState(false);
   const generation = useRef(0);
   const pending = useRef('');
@@ -22,6 +24,8 @@ export function useRecentBoards(board:Board, visible:boolean, fit:()=>void,
     const token = ++generation.current;
     setBusy(false);
     setEntries([]);
+    setPages([]);
+    setLast(false);
     setPreview(null);
     if (visible && api?.refListRecentProjects) {
       api.refListRecentProjects().then(list=>{
@@ -36,6 +40,27 @@ export function useRecentBoards(board:Board, visible:boolean, fit:()=>void,
     pending.current='';
     fit();
   },[board.items,fit]);
+
+  async function page(next:boolean){
+    if(busy||!entries.length||(!next&&!pages.length))return;
+    const token=generation.current;
+    const trail=next?[...pages,entries[entries.length-1].id]:pages.slice(0,-1);
+    setBusy(true);
+    try{
+      const batch=await window.harmonyAPI?.refListRecentProjects?.(trail[trail.length-1]);
+      if(token!==generation.current)return;
+      if(!batch?.length || batch[0].id===entries[0].id){
+        setLast(true);
+        notify('Nenhum outro projeto com referências');
+        return;
+      }
+      setPages(trail);
+      setLast(false);
+      setEntries(batch);
+    }catch{
+      if(token===generation.current)notify('Não foi possível carregar os projetos');
+    }finally{if(token===generation.current)setBusy(false)}
+  }
 
   async function onChoose(id:string, mode:'open'|'merge') {
     if (busy) return;
@@ -81,5 +106,5 @@ export function useRecentBoards(board:Board, visible:boolean, fit:()=>void,
     setPreview(null);
     notify('Referências importadas');
   }
-  return {entries,busy,empty:!board.items.length,onChoose,preview,mergePreview,close:()=>setPreview(null)};
+  return {entries,busy,page,previous:pages.length>0,next:!last&&entries.length>=3,empty:!board.items.length,onChoose,preview,mergePreview,close:()=>setPreview(null)};
 }

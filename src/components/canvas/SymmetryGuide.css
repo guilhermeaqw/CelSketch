@@ -2,9 +2,10 @@
   position:absolute; inset:0; z-index:5; pointer-events:none; color:#ec4899;
   user-select:none;
 }
-.symmetry-guide[data-disabled=false] .symmetry-hit {
+.symmetry-guide[data-disabled=false][data-adjust=true] .symmetry-hit {
   pointer-events:all; touch-action:none; cursor:move;
 }
+.symmetry-guide[data-adjust=true] .symmetry-hit {stroke:currentColor;stroke-opacity:.25}
 .symmetry-control { position:absolute; }
 .symmetry-gear,.symmetry-options {
   position:absolute; color:var(--text-main); background:var(--bg-panel);
@@ -12,8 +13,8 @@
 }
 .symmetry-gear {
   display:grid; place-items:center; width:28px; height:28px; padding:0; border-radius:50%;
-  left:-14px; top:-14px; opacity:0; cursor:pointer; pointer-events:none;
-  transition:opacity .12s .28s, pointer-events 0s .4s allow-discrete;
+  left:-14px; top:-14px; opacity:.65; cursor:pointer; pointer-events:auto;
+  transition:opacity .12s;
 }
 .symmetry-guide[data-disabled=false][data-dragging=false] .symmetry-control { pointer-events:auto; }
 .symmetry-guide:is(:hover,:focus-within) .symmetry-gear,

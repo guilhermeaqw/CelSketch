@@ -47,7 +47,11 @@ export function useReferenceWindowGestures(
         y: Math.max(30, Math.min(window.innerHeight - 80, orig.y + (ev.clientY - startY)))
       });
     };
-    const onUp = trackPointer(activeCleanupRef, onMove, undefined, handle);
+    const onUp = trackPointer(activeCleanupRef, onMove, event=>{
+      if(!standalone || !(event instanceof PointerEvent) || event.type!=='pointerup')return;
+      const dx=event.screenX-screenX,dy=event.screenY-screenY;
+      if(dx||dy)void window.harmonyAPI?.refMove?.(left+dx,top+dy,true);
+    }, handle, pointerId);
   };
 
   const startWindowResize = (e: React.PointerEvent) => {

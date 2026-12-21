@@ -206,7 +206,7 @@ app.on('window-all-closed', () => {
 });
 
 registerWindowIpc(ipcMain, {
-  recentBoards,
+  recentBoards, transferReference:reference.transfer,
   window: role => role === 'editor' ? mainWindow : role === 'launcher' ? launcher.current() : reference.current(),
   entryUrl: app.isPackaged
     ? pathToFileURL(path.join(__dirname, '../dist/index.html')).href

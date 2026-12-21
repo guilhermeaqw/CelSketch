@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Images, ImagePlus } from 'lucide-react';
+import { Images, ImagePlus, ChevronLeft, ChevronRight } from 'lucide-react';
 import './RecentReferenceBoards.css';
 
 type Props = {
@@ -7,6 +7,9 @@ type Props = {
   onChoose: (id: string, mode: 'open' | 'merge') => void;
   onReadFiles: (files: FileList) => void;
   busy: boolean;
+  page: (next:boolean)=>void;
+  previous:boolean;
+  next:boolean;
   empty: boolean;
 };
 
@@ -14,13 +17,13 @@ export function RecentReferenceBoards(props: Props) {
   return <RecentList key={String(props.empty)} {...props} />;
 }
 
-function RecentList({ entries, onChoose, busy, empty, onReadFiles }: Props) {
+function RecentList({ entries, onChoose, busy, empty, onReadFiles, page, previous, next }: Props) {
   const [expanded, setExpanded] = useState(empty);
   const [selected, setSelected] = useState<string | null>(null);
   const recent = entries.slice(0, 3);
   const board = recent.find(entry => entry.id === selected);
 
-  if (!recent.length && !empty) return null;
+
   function browse(accept:string) {
     const input=document.createElement('input');
     input.type='file';
@@ -45,7 +48,7 @@ function RecentList({ entries, onChoose, busy, empty, onReadFiles }: Props) {
       <small>ou clique para escolher arquivos</small>
     </button>}
     <section className="ref-library">
-    {!!recent.length && <details
+    {(!empty||!!recent.length) && <details
       className="ref-recent"
       open={expanded}
       onToggle={event => {
@@ -55,8 +58,10 @@ function RecentList({ entries, onChoose, busy, empty, onReadFiles }: Props) {
         }
       }}
     >
-      <summary>Referências recentes</summary>
+      <summary>{empty?'Referências recentes':'Importar referências de projeto'}</summary>
       <fieldset disabled={busy} aria-busy={busy} aria-label="Escolher projeto">
+        {expanded && previous && <button className="ref-page" aria-label="Projetos anteriores"
+          onClick={()=>{setSelected(null);page(false)}}><ChevronLeft/></button>}
         {recent.map(entry => (
           <button
             key={entry.id}
@@ -70,6 +75,8 @@ function RecentList({ entries, onChoose, busy, empty, onReadFiles }: Props) {
             <strong title={entry.name}>{entry.name}</strong><small>{entry.count} {entry.count === 1 ? 'referência' : 'referências'}</small>
           </button>
         ))}
+        {expanded && next && <button className="ref-page" aria-label="Próximos projetos"
+          onClick={()=>{setSelected(null);page(true)}}><ChevronRight/></button>}
         {board && (
           <div className="ref-recent-actions">
                 <p aria-live="polite">Como deseja carregar “{board.name}”?</p>
@@ -80,6 +87,7 @@ function RecentList({ entries, onChoose, busy, empty, onReadFiles }: Props) {
           </div>
         )}
       </fieldset>
+      {!empty && <button disabled={busy} onClick={()=>browse('.celsketch')}>Procurar outro projeto…</button>}
     </details>}
     {empty && <div className="ref-import">
       <button onClick={()=>browse('.celsketch')}>Importar projeto</button>
