@@ -97,7 +97,6 @@
   :root .project-library[data-launcher-shell=true] .studio-sidebar .folder-heading .folder-toggle {font-size:11px;gap:3px;padding-inline:0}
 }
 @media(max-width:760px){
-  :root [data-launcher-shell=true] .title-bar>div:first-child {display:none!important}
   :root [data-launcher-shell=true] .launch-links {gap:6px}
   :root [data-launcher-shell=true] .launch-links nav.studio-nav {gap:6px}
   :root [data-launcher-shell=true] .launch-links nav.studio-nav button {font-size:12px}
@@ -174,7 +173,7 @@
   & .studio-gallery .library-search input[type=search]:not(:focus,:hover) {
     background:color-mix(in srgb,var(--text-main) 5%,transparent);border-color:transparent
   }
-  @media(min-width:780px) {
+  @media(min-width:660px) {
     & .title-bar > div:first-child span {display:block}
   }
   & .library-dock .activity-summary span:last-child {color:var(--signal);margin-left:0}
