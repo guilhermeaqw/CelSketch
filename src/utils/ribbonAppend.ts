@@ -45,6 +45,7 @@ type Surface = {
   patch?: HTMLCanvasElement;
   field: RibbonInkField;
   session?: Session;
+  viewportOwner?: object;
 };
 
 // One scratch + ink field per stage surface, reused across strokes.
@@ -55,7 +56,7 @@ const TAIL_SNAPSHOT = 96;
 
 export function invalidateRibbonAppend(canvas: HTMLCanvasElement) {
   const surface = surfaces.get(canvas);
-  if (surface) surface.session = undefined;
+  if (surface) { surface.session = undefined; surface.viewportOwner=undefined; }
 }
 
 // Pen-up adoption swaps the live buffer with the committed bitmap. Move the
@@ -105,20 +106,10 @@ export function paintRibbonAppend(
   if (!width || !height || width * height > MAX_SURFACE_PIXELS) return false;
   if (typeof Path2D === 'undefined') return false;
 
-  let surface = surfaces.get(canvas);
-  if (!surface) {
-    surface = { scratch: document.createElement('canvas'), field: createRibbonInkField() };
-    surfaces.set(canvas, surface);
-  }
-  const scratch = surface.scratch;
-  if (scratch.width !== width || scratch.height !== height) {
-    scratch.width = width;
-    scratch.height = height;
-    surface.session = undefined;
-  }
-  const sctx = scratch.getContext('2d');
-  if (!sctx || sctx.isContextLost?.()) return false;
-
+  const owned=ribbonSurface(canvas);
+  if(!owned)return false;
+  const {surface,scratch,sctx}=owned;
+  surface.viewportOwner=undefined;
   const session = surface.session;
   const matched = !!session && sameSession(session, stroke, baseKey);
   const smoothing = stroke.smoothing ?? 35;
@@ -262,7 +253,7 @@ export function paintRibbonAppend(
     }
   }
   const tailStart = Math.max(0, curve.length - TAIL_SNAPSHOT);
-  const tailPoints = curve.slice(tailStart).map(point => ({ ...point }));
+  const tailPoints = curve.slice(tailStart);
   surface.session = {
     id: stroke.id,
     tool: stroke.tool,
@@ -285,4 +276,25 @@ export function paintRibbonAppend(
     indexed
   };
   return true;
+}
+
+export function ribbonSurface(canvas:HTMLCanvasElement){
+  const {width,height}=canvas;
+  if(!width || !height || width*height>MAX_SURFACE_PIXELS)return;
+  let surface = surfaces.get(canvas);
+  if (!surface) {
+    surface = { scratch: document.createElement('canvas'), field: createRibbonInkField() };
+    surfaces.set(canvas, surface);
+  }
+  const scratch = surface.scratch;
+  if (scratch.width !== width || scratch.height !== height) {
+    surface.viewportOwner=undefined;
+    scratch.width = width;
+    scratch.height = height;
+    surface.session = undefined;
+  }
+  const sctx = scratch.getContext('2d');
+  if (!sctx || sctx.isContextLost?.()) return;
+
+  return {surface,scratch,sctx};
 }

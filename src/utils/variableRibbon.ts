@@ -109,7 +109,7 @@ export function renderVariableWidthRibbon(
     paintLivePath(ctx, pts, calcRadius);
     return;
   }
-  if (batch && !live && n >= 512 && navigatorRibbons.has(ctx) && previewRibbon(ctx,pts,calcRadius)) return;
+  if (batch && !live && n >= 512 && previewTargets.has(ctx) && fillPreview(ctx,pts,calcRadius)) return;
   // Keep Float32 precision without allocating a radius buffer for each preview.
   let radius = Math.fround(calcRadius(pts[0].pressure ?? 1, 0, n));
   // Build large uncached paths outside the transformed context as well.
@@ -201,42 +201,48 @@ function paintLivePath(ctx:CanvasRenderingContext2D, pts:Point[],
   ctx.fill(path);
 }
 
-// Only the Navigator opts its own reduced canvas into subpixel simplification.
-export const navigatorRibbons = new WeakMap<CanvasRenderingContext2D,number>();
-
-// Bound center displacement plus radius error in screen pixels. Evaluate
-// pressure at the original indices, including time-dependent brush nodes.
-function previewRibbon(ctx: CanvasRenderingContext2D, pts: Point[],
-  radius: (p:number,i:number,n:number)=>number) {
-  const m = ctx.getTransform();
-  const scale = Math.hypot(m.a,m.b,m.c,m.d) * (navigatorRibbons.get(ctx) ?? 1);
-  if (!(scale > 0 && scale < 1)) return false;
-  const tolerance = 0.18 / scale;
-  const path = new Path2D();
-  const radii = new Float32Array(33);
-  function segment(start:number, left:number, right:number) {
-    const a = pts[start+left], b = pts[start+right];
-    let error = tolerance, split = -1;
-    for (let j=left+1;j<right;j++) {
-      const p = pts[start+j], t = (j-left)/(right-left);
-      const delta = Math.hypot(p.x-a.x-t*(b.x-a.x),p.y-a.y-t*(b.y-a.y))
-        + Math.abs(radii[j]-radii[left]-t*(radii[right]-radii[left]));
-      if (delta > error) { error=delta; split=j; }
+// Screen projections only. Splitting a translucent stroke directly would
+// darken the intersections. Accumulate coverage, then composite ink once.
+export const previewTargets = new WeakSet<CanvasRenderingContext2D>();
+let coverage:HTMLCanvasElement | undefined;
+function fillPreview(ctx:CanvasRenderingContext2D, pts:Point[],
+    radius:(pressure:number,index:number,total:number)=>number){
+  const {width,height}=ctx.canvas;
+  if(!width || !height || width*height>4096*2160 || typeof Path2D==='undefined')return false;
+  const m=ctx.getTransform();
+  const canvas=coverage??=document.createElement('canvas');
+  if(canvas.width>width) canvas.width=width;
+  if(canvas.height!==height) canvas.height=height;
+  if(canvas.width!==width) canvas.width=width;
+  const mask=canvas.getContext('2d');
+  if(!mask || mask.isContextLost?.())return false;
+  mask.clearRect(0,0,width,height);
+  mask.save();
+  try{
+    mask.setTransform(m);
+    let r=Math.fround(radius(pts[0].pressure??1,0,pts.length));
+    for(let start=1;start<pts.length;start+=96){
+      const path=new Path2D();
+      const end=Math.min(start+96,pts.length);
+      for(let i=start;i<end;i++){
+        const a=pts[i-1],b=pts[i],next=Math.fround(radius(b.pressure??1,i,pts.length));
+        fillTwoCircleCapsule(path,a.x,a.y,r,b.x,b.y,next,true);
+        r=next;
+      }
+      mask.fill(path);
     }
-    if (split<0) {
-      fillTwoCircleCapsule(path,a.x,a.y,radii[left],b.x,b.y,radii[right],true);
-    } else {
-      segment(start,left,split);
-      segment(start,split,right);
-    }
-  }
-  radii[0]=radius(pts[0].pressure??1,0,pts.length);
-  for (let start=0;start<pts.length-1;start+=32) {
-    const end=Math.min(32,pts.length-1-start);
-    for(let j=1;j<=end;j++) radii[j]=radius(pts[start+j].pressure??1,start+j,pts.length);
-    segment(start,0,end);
-    radii[0]=radii[end];
-  }
-  ctx.fill(path);
+    mask.globalCompositeOperation='source-in';
+    mask.fillStyle=ctx.fillStyle;
+    const inverse=m.inverse();
+    const box=new Path2D();
+    box.rect(0,0,width,height);
+    const area=new Path2D();
+    area.addPath(box,inverse);
+    mask.fill(area);
+  }finally{mask.restore();}
+  if(mask.isContextLost?.())return false;
+  ctx.save();
+  try{ctx.resetTransform();ctx.drawImage(canvas,0,0);}
+  finally{ctx.restore();}
   return true;
 }

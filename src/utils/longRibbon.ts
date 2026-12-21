@@ -15,7 +15,7 @@ export function paintLongRibbon(
   surface: { patch?: HTMLCanvasElement }, ctx: CanvasRenderingContext2D,
   mask: CanvasRenderingContext2D, stroke: Stroke, curve: Point[], radius: Radius,
   from: number, sealed: number, rect: Rect | undefined,
-  base: () => HTMLCanvasElement | null, ink: CanvasPattern | string
+  base: () => HTMLCanvasElement | null, ink: CanvasPattern | string | import('./pressureInk').RibbonInkField, view?: DOMMatrix
 ) {
   if (!surface.patch) {
     surface.patch = document.createElement('canvas');
@@ -38,7 +38,9 @@ export function paintLongRibbon(
       fillTwoCircleCapsule(path, a.x, a.y, Math.fround(radius(a.pressure ?? 1, i-1, curve.length)),
         b.x, b.y, Math.fround(radius(b.pressure ?? 1, i, curve.length)), true);
     }
+    if(view)mask.setTransform(view);
     mask.fill(path);
+    if(view)mask.resetTransform();
     sealed = from;
   }
   if (!rect) return sealed;
@@ -58,10 +60,17 @@ export function paintLongRibbon(
       tile.clearRect(0, 0, w, h);
       tile.drawImage(mask.canvas, x, y, w, h, 0, 0, w, h);
       tile.translate(-x, -y);
+      if(view){ tile.save(); tile.transform(view.a,view.b,view.c,view.d,view.e,view.f); }
       tile.fill(tip);
+      if(view)tile.restore();
       tile.globalCompositeOperation = 'source-in';
-      tile.fillStyle = ink;
-      tile.fillRect(x, y, w, h);
+      if(typeof ink==='object' && 'scale' in ink){
+        const s=ink.scale;
+        tile.drawImage(ink.canvas!,x*s,y*s,w*s,h*s,x,y,w,h);
+      }else{
+        tile.fillStyle = ink;
+        tile.fillRect(x, y, w, h);
+      }
       tile.restore();
       ctx.drawImage(tile.canvas, 0, 0, w, h, x, y, w, h);
     }

@@ -222,7 +222,7 @@ export function kuroPreview(stroke: Stroke, smoothing: number, appendFrom?: numb
     pressures.length = Math.min(prefix, pressures.length);
   }
   function cacheRadius(calculate: Radius): Radius {
-    if (!code) return calculate;
+    if (!code || samples.length > MAX_CACHED_CONTROLS) return calculate;
     // Ribbon deduplication can change the pressure at a given curve index.
     // Kuro's immutable size program depends on position, time and pressure.
     return (pressure, index, total) => {

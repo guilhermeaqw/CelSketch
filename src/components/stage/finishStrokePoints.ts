@@ -6,7 +6,7 @@ export function finishStrokePoints(
 ) {
   // Smooth Stabilizer tail catch-up on pen-up: if EMA stabilizer lagged behind a fast flick,
   // gently pull the final 3 tapered points toward the actual lift-off cursor so the tip lands where the artist intended!
-  const finalPoints = [...activeDraft.points];
+  const finalPoints = activeDraft.points;
   if (
     endTarget &&
     brushSmoothing > 0 &&

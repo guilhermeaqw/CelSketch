@@ -33,6 +33,7 @@ function fixture() {
     '../../utils/layerBitmapGovernor': { nextBitmapAccessTick: () => 42,
       noteCacheGrowth() { run.growth++; } },
     '../../utils/renderQuality': { globalEcoMode: false },
+    '../../utils/strokeAssets': h.load('../src/utils/strokeAssets.ts'),
     '../../utils/softAirbrush': { deferredAirbrush },
     '../canvas/infiniteView': { viewportLayer: () => ({
       key: ':new',
@@ -114,8 +115,22 @@ for (const [reason, interrupt] of Object.entries({
   });
 }
 
-test('exact zoom hit survives and stale image ticks force regeneration',()=>{
+test('zoom retains an image-independent bitmap across unrelated image updates',()=>{
   const f=fixture();
+  const hit={strokesRef:f.strokes,canvas:f.out,width:800,height:600,imgTick:6};
+  Object.assign(f.out,{width:800,height:600});
+  f.cache.set(key,hit);
+  f.start();
+  assert.equal(f.run.done,1);
+  assert.equal(f.run.slices,0);
+  assert.equal(f.frames.size,0);
+  assert.equal(f.cache.get(key),hit);
+  assert.equal(hit.imgTick,7);
+});
+
+test('exact zoom hit survives but a stale image-dependent bitmap regenerates',()=>{
+  const f=fixture();
+  f.strokes.push({tool:'image',points:[]});
   const hit={strokesRef:f.strokes,canvas:f.out,width:800,height:600,imgTick:7};
   Object.assign(f.out,{width:800,height:600});
   f.cache.set(key,hit);

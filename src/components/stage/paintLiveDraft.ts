@@ -14,6 +14,8 @@ import {
   createLiveDabState,
   renderLiveStrokeIncremental
 } from '../../utils/canvasRenderer';
+import { viewportDabs,discardViewportDabs } from '../../utils/viewportDabs';
+import { viewportRibbon } from '../../utils/viewportRibbon';
 import { invalidateRibbonAppend, paintRibbonAppend } from '../../utils/ribbonAppend';
 import { invalidateStampAppend, paintStampAppend } from '../../utils/stampAppend';
 import { pendingLiveAdoption } from '../../utils/layerHistoryCache';
@@ -90,7 +92,22 @@ export function paintLiveDraft(context: LiveDraftContext) {
       : draftStroke;
   const canIncremental = !viewport && canRenderLiveIncremental(effectiveDraft) && !shiftLineAxisRef.current;
 
+  const viewportGesture=view && !snapshot && symmetryMode==='none' && !shiftLineAxisRef.current;
+  const revision=baseCacheKey+':'+strokes.length+':'+imageTick+':'+isEcoMode;
+  const background=()=>strokes.length ? base() : null;
+  const dabs=viewportGesture && viewportDabs(lctx,effectiveDraft,view,background,revision);
+  if(!dabs)discardViewportDabs(effectiveDraft);
+  if(dabs || (viewportGesture && viewportRibbon(lctx,effectiveDraft,view,background,revision))){
+    if(dabs)invalidateRibbonAppend(layerBuffer);
+    invalidateDraft(layerBuffer);
+    invalidateStampAppend(layerBuffer);
+    dropAdoption(effectiveDraft.id);
+    liveStrokeIdRef.current=null;
+    liveStrokeRenderedCountRef.current=0;
+    return layerBuffer;
+  }
   if (canIncremental) {
+    invalidateRibbonAppend(layerBuffer);
     invalidateDraft(layerBuffer);
     invalidateStampAppend(layerBuffer);
     // Stamp only points already known to survive the committed endpoint

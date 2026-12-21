@@ -36,6 +36,15 @@ function softTip(color: string) {
 type Slice = () => boolean;
 export const deferredAirbrush = new WeakMap<CanvasRenderingContext2D, Slice[]>();
 
+// Read the native DOMMatrix getters once per batch, including under zoom.
+function projection({ a, b, c, d, e, f }: DOMMatrix) {
+  return {
+    a, b, c, d, e, f,
+    extentX: Math.abs(a) + Math.abs(c),
+    extentY: Math.abs(b) + Math.abs(d)
+  };
+}
+
 export function paintSoftAirbrush(
   ctx: CanvasRenderingContext2D, stroke: Stroke, points: Point[], state: LiveDabState,
   color: string, opacity: number, spacing: number, finalize: boolean, end = points.length
@@ -58,14 +67,15 @@ export function paintSoftAirbrush(
     });
     return;
   }
-  const tip = softTip(color);
+  let tip: HTMLCanvasElement | undefined;
   // Filters and shadows can extend the footprint. Some composite modes
   // also affect destination pixels outside the source rectangle.
-  const m = ctx.canvas && (!ctx.filter || ctx.filter === 'none') &&
+  const transform = ctx.canvas && (!ctx.filter || ctx.filter === 'none') &&
     !ctx.shadowBlur && !ctx.shadowOffsetX && !ctx.shadowOffsetY &&
     (ctx.globalCompositeOperation === 'source-over' ||
      ctx.globalCompositeOperation === 'destination-out')
     ? ctx.getTransform?.() : undefined;
+  const m = transform && projection(transform);
   const right = m && ctx.canvas.width + 1;
   const bottom = m && ctx.canvas.height + 1;
   const min = stroke.minSizeRatio ?? .25;
@@ -77,6 +87,7 @@ export function paintSoftAirbrush(
   let lastPressure = -1;
   let r = fixedWidth ? Math.max(1.2, size * (.28 + .42)) : 0;
   let flow = 0;
+  let lastDose = NaN;
   let lastAlpha = -1;
   ctx.imageSmoothingEnabled = true;
   stepDabsIncremental(points, spacing, state, pt => {
@@ -93,20 +104,26 @@ export function paintSoftAirbrush(
     // Integrate optical density over arc length. A tap gets one standard
     // dose even in eco mode. A partial final step gets only its share.
     const distance = pt.distance ?? Math.max(.65, size * .12);
-    const alpha = -Math.expm1(-.58 * flow * Math.min(.65, distance / r));
-    if (alpha !== lastAlpha) {
-      ctx.globalAlpha = alpha;
-      lastAlpha = alpha;
+    // Compare the exact exponent so procedural changes and short steps count.
+    const dose = -.58 * flow * Math.min(.65, distance / r);
+    if (dose !== lastDose) {
+      lastDose = dose;
+      const alpha = -Math.expm1(dose);
+      if (alpha !== lastAlpha) {
+        ctx.globalAlpha = alpha;
+        lastAlpha = alpha;
+      }
     }
     // Advance spacing and alpha even for skipped marks. Project the full
     // square onto both device axes, allowing one pixel for edge coverage.
     if (m && right && bottom) {
       const x = m.a * pt.x + m.c * pt.y + m.e;
       const y = m.b * pt.x + m.d * pt.y + m.f;
-      const dx = r * (Math.abs(m.a) + Math.abs(m.c));
-      const dy = r * (Math.abs(m.b) + Math.abs(m.d));
+      const dx = r * m.extentX;
+      const dy = r * m.extentY;
       if (x + dx < -1 || x - dx > right || y + dy < -1 || y - dy > bottom) return;
     }
+    tip ??= softTip(color);
     ctx.drawImage(tip, pt.x - r, pt.y - r, 2 * r, 2 * r);
   }, finalize, false, end);
 }

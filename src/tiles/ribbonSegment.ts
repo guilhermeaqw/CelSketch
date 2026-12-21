@@ -146,7 +146,7 @@ export function ribbonSegment(
       tool: stroke.tool,
       preset: stroke.preset,
       tailStart,
-      tailPoints: curve.slice(tailStart).map(point => ({ x: point.x, y: point.y })),
+      tailPoints: curve.slice(tailStart),
       bounds
     }
   };

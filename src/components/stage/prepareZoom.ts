@@ -4,6 +4,7 @@ import { viewportLayer } from '../canvas/infiniteView';
 import { isLayerEffectivelyVisible, getEffectiveCelSourceFrame, getInterpolatedLayerTransform } from '../../utils/layerResolver';
 import { createBitmapCanvas } from '../../utils/layerHistoryCache';
 import { layerCacheCapacity } from '../../utils/bitmapBudget';
+import { independentOfImages } from '../../utils/strokeAssets';
 import { deferredAirbrush } from '../../utils/softAirbrush';
 import { noteCacheGrowth, nextBitmapAccessTick } from '../../utils/layerBitmapGovernor';
 import { globalEcoMode } from '../../utils/renderQuality';
@@ -90,8 +91,13 @@ export function prepareZoom(latest:{current:Inputs},canvas:HTMLCanvasElement,tar
   const key=prefix+view.key;
   const hit=cache.get(key);
   if(hit && hit.strokesRef===strokes && hit.width===width && hit.height===height &&
-    hit.imgTick===surfaces.imageTick && hit.canvas.width===width && hit.canvas.height===height &&
-    !hit.canvas.getContext('2d')?.isContextLost?.())return done();
+    hit.canvas.width===width && hit.canvas.height===height &&
+    (hit.imgTick===surfaces.imageTick || independentOfImages(strokes)) &&
+    !hit.canvas.getContext('2d')?.isContextLost?.()){
+    // Match cachedLayer: unrelated image loads leave this completed base valid.
+    if(hit.imgTick!==surfaces.imageTick)hit.imgTick=surfaces.imageTick;
+    return done();
+  }
 
   // Keep the previous viewport for an inverse gesture. Never increase the
   // surface budget, and don't overwrite the current frame if interrupted.

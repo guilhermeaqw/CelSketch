@@ -176,12 +176,12 @@ export function resetRibbonInkField(field:RibbonInkField){
 
 export function paintRibbonInkField(
   field:RibbonInkField, target:CanvasRenderingContext2D,
-  points:Point[], size:number, color:string, mapping:Mapping
+  points:Point[], size:number, color:string, mapping:Mapping, view?:DOMMatrix
 ):CanvasPattern|null{
   const width=target.canvas.width, height=target.canvas.height;
   if(!width || !height || !points.length)return null;
-  // Same preview resolution policy as ribbonInk for long strokes.
-  const scale=Math.min(size>=12 ? .5 : 1, 2048/Math.max(width,height));
+
+  const scale=Math.min(view ? Math.min(2,1/Math.hypot(view.a,view.b)) : size>=12 ? .5 : 1, 2048/Math.max(width,height));
   if(!field.canvas){
     field.canvas=document.createElement('canvas');
     field.canvas.addEventListener?.('contextrestored',()=>resetRibbonInkField(field));
@@ -197,6 +197,7 @@ export function paintRibbonInkField(
   if(!c || c.isContextLost?.())return null;
   const pad=size+5;
   c.setTransform(scale,0,0,scale,0,0);
+  if(view)c.transform(view.a,view.b,view.c,view.d,view.e,view.f);
   c.lineWidth=pad*2;
   c.strokeStyle=color;
   c.lineCap='round';
@@ -226,6 +227,7 @@ export function paintRibbonInkField(
   }
   field.anchor=anchor;
   field.next=points.length;
+  if(view)return null; // Viewport tiles read the field directly without a full pattern snapshot.
   const pattern=target.createPattern(field.canvas,'no-repeat');
   if(pattern)pattern.setTransform(new DOMMatrix().scaleSelf(1/scale));
   return pattern;

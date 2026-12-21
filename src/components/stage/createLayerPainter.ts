@@ -118,6 +118,9 @@ export function createLayerPainter(
   };
 
   let sharedCutPath: Path2D | undefined;
+  // The viewport is fixed for this paint. Untransformed layers share the
+  // projection and its key, while opacity and bitmap ownership stay per layer.
+  let defaultView: ReturnType<typeof viewportLayer> | undefined;
   const drawRawLayer = (
     targetCtx: CanvasRenderingContext2D,
     layer: (typeof ordered)[number],
@@ -134,7 +137,10 @@ export function createLayerPainter(
     const baseCacheKey = `${layer.id}:${celSourceFrame}:base`;
 
     const kf = getInterpolatedLayerTransform(layer, currentFrame);
-    const view = viewport ? viewportLayer(viewport, worldWidth, worldHeight, kf) : undefined;
+    const view = !viewport ? undefined
+      : kf.x === 0 && kf.y === 0 && kf.rotation === 0 && kf.scale === 1
+        ? (defaultView ??= viewportLayer(viewport, worldWidth, worldHeight, kf))
+        : viewportLayer(viewport, worldWidth, worldHeight, kf);
     // A single opaque-opacity image needs no viewport-sized intermediate bitmap.
     // Keep isolated composition for masks, group blending and active edits.
     if (view && !snapshot && !scene.infiniteCanvas && !asMask && compositeOp === 'source-over' &&

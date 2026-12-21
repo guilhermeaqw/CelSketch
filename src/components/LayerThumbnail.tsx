@@ -6,7 +6,7 @@ import { viewportLayer } from './canvas/infiniteView';
 import { SlidersHorizontal } from 'lucide-react';
 import './LayerThumbnail.css';
 import { memo, useEffect, useMemo, useRef } from 'react';
-import { useHarmonyStore, type HarmonyState } from '../store/useHarmonyStore';
+import { useHarmonyStore } from '../store/useHarmonyStore';
 import type { DrawingLayer, Stroke } from '../types/harmony';
 import { renderStroke } from '../utils/canvasRenderer';
 import { getEffectiveCelSourceFrame, indexFrames } from '../utils/frameIndex';
@@ -46,15 +46,15 @@ export function usePanelLayers(panel: 'layers' | 'timeline') {
   return useHarmonyStore(select);
 }
 
-// One lookup table per immutable stack, shared by the visible thumbnails.
-const byId = new WeakMap<DrawingLayer[], Map<string, DrawingLayer>>();
-function currentLayer(layers: DrawingLayer[], id: string) {
+// Initial mounts and reordered rows share one index per immutable stack.
+const byId = new WeakMap<DrawingLayer[], Map<string, number>>();
+function layerSlot(layers: DrawingLayer[], id: string) {
   let index = byId.get(layers);
   if (!index) {
-    index = new Map(layers.map(layer => [layer.id, layer]));
+    index = new Map(layers.map((layer, i) => [layer.id, i]));
     byId.set(layers, index);
   }
-  return index.get(id);
+  return index.get(id) ?? -1;
 }
 
 export const LayerThumbnail = memo(function LayerThumbnail({ layer }: { layer: DrawingLayer }) {
@@ -87,13 +87,7 @@ function scheduleLargeFrame() {
   });
 }
 
-// The same layer shows in the layers panel, the timeline label and the
-// shelf at once, and each instance used to repaint the same 120x72 from
-// the same strokes (or downscale the same resident bitmap) on every edit.
-// One instance paints and publishes a copy; siblings copy that instead.
-// A fresh claim makes siblings wait for the painter instead of starting a
-// duplicate partial paint; it expires so a vanished painter never blocks.
-// Bounded: one entry per layer/dims, oldest evicted.
+// Panels share one paint per cel and size. Claims expire if the painter unmounts.
 type SharedThumb = {
   strokes: Stroke[]; canvas?: HTMLCanvasElement; owner: symbol; at: number;
 };
@@ -118,9 +112,16 @@ function DrawingThumbnail({ layer }: { layer: DrawingLayer }) {
       pending.forEach(img => img.removeEventListener('load', onImageLoad));
       pending.clear();
     }
-    function strokesFor(state: HarmonyState) {
-      const live = currentLayer(state.layers, id);
-      return live?.frames[getEffectiveCelSourceFrame(live, state.currentFrame)];
+    // Pen-up replaces the stack but usually preserves every layer's position.
+    let slot = -1;
+    function currentLayer(layers: DrawingLayer[]): DrawingLayer | undefined {
+      const candidate = layers[slot];
+      if (candidate?.id === id) return candidate;
+      slot = layerSlot(layers, id);
+      return layers[slot];
+    }
+    function strokesFor(live: DrawingLayer | undefined, frame: number) {
+      return live?.frames[getEffectiveCelSourceFrame(live, frame)];
     }
     const sharedKey = (strokes: Stroke[], width: number, height: number, infinite: boolean) =>
       `${pixelGroup(strokes) ?? id}|${width}x${height}|${infinite ? 1 : 0}|${el.width}x${el.height}`;
@@ -148,7 +149,9 @@ function DrawingThumbnail({ layer }: { layer: DrawingLayer }) {
       if (!ctx) return;
       const state = useHarmonyStore.getState();
       const { canvasWidth: width, canvasHeight: height, infiniteCanvas: infinite } = state;
-      const strokes = strokesFor(state);
+      const live = currentLayer(state.layers);
+      const frame = live ? getEffectiveCelSourceFrame(live, state.currentFrame) : 0;
+      const strokes = live?.frames[frame];
       const resume = partial && partial.strokes === strokes && partial.width === width &&
         partial.height === height && partial.infinite === infinite && !pending.size ? partial.next : 0;
       partial = undefined;
@@ -191,8 +194,7 @@ function DrawingThumbnail({ layer }: { layer: DrawingLayer }) {
       ctx.rect(0, 0, width, height);
       ctx.clip();
       // A long pressure stroke otherwise builds the entire opacity field twice.
-      const live = !resume && !infinite && currentLayer(state.layers, id);
-      const source = live && thumbnailSource(id, getEffectiveCelSourceFrame(live, state.currentFrame), strokes, width, height);
+      const source = !resume && !infinite && thumbnailSource(id, frame, strokes, width, height);
       if (source) {
         if (append) ctx.clearRect(0, 0, width, height);
         ctx.drawImage(source, 0, 0);
@@ -201,16 +203,12 @@ function DrawingThumbnail({ layer }: { layer: DrawingLayer }) {
         publishShared(strokes, width, height, infinite);
         return;
       }
-      // Pen-up race: the stage paint adopts the live buffer as the cel
-      // bitmap within a frame. Rendering a long appended stroke here first
-      // would replay it whole into the thumbnail; defer once and take the
-      // resident bitmap instead.
+      // Defer once so the stage can adopt a long stroke as a resident bitmap.
       if (append && deferredFor !== strokes &&
           strokes.slice(last.strokes.length).reduce((sum, st) => sum + st.points.length, 0) > 4096) {
         deferredFor = strokes;
         previous = last;
         ctx.restore();
-        // Espera o bitmap residente da adoção do pen-up, sem quiet cheio.
         schedule(60);
         return;
       }
@@ -242,9 +240,7 @@ function DrawingThumbnail({ layer }: { layer: DrawingLayer }) {
         publishShared(strokes, width, height, infinite);
       }
     };
-    // Pós pen-up fora do caminho crítico: quiet + idle + coalesce das
-    // edições em rajada. Só a primeira pintura (linha que entra na tela)
-    // pula o quiet; continuações parciais também, fatia a fatia no idle.
+    // Coalesce edits after pen-up. First paints and continuations skip quiet time.
     const deferredWork = createDeferredWork(() => {
       const { canvasWidth, canvasHeight } = useHarmonyStore.getState();
       if (Math.max(canvasWidth, canvasHeight) >= 10000) {
@@ -281,9 +277,13 @@ function DrawingThumbnail({ layer }: { layer: DrawingLayer }) {
       if (unsubscribe) return;
       unsubscribe = useHarmonyStore.subscribe((next, prev) => {
         if (next.canvasWidth !== prev.canvasWidth || next.canvasHeight !== prev.canvasHeight ||
-            next.infiniteCanvas !== prev.infiniteCanvas ||
-            ((next.layers !== prev.layers || next.currentFrame !== prev.currentFrame) &&
-              strokesFor(next) !== strokesFor(prev))) schedule();
+            next.infiniteCanvas !== prev.infiniteCanvas) return schedule();
+        const sameFrame = next.currentFrame === prev.currentFrame;
+        if (sameFrame && next.layers === prev.layers) return;
+        const before = currentLayer(prev.layers);
+        const after = currentLayer(next.layers);
+        if (sameFrame && before === after) return;
+        if (strokesFor(after, next.currentFrame) !== strokesFor(before, prev.currentFrame)) schedule();
       });
       schedule(0);
     });

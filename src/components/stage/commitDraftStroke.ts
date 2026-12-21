@@ -32,13 +32,6 @@ export function commitDraftStroke(
   const finalPoints = finishStrokePoints(
     activeDraft, stabilizerCursorRef.current, brushSmoothing, !!shiftLineAxisRef.current, usePressure
   );
-  // Keep the draft's points array (appending only the stabilizer tail):
-  // the append painters key their sealed sessions by array identity, so
-  // the final delta stays O(tail) and the buffer can be adopted. The
-  // draft is discarded after commit; the store owns the array now.
-  if (finalPoints.length > activeDraft.points.length) {
-    activeDraft.points.push(...finalPoints.slice(activeDraft.points.length));
-  }
   const committed: Stroke = { ...activeDraft, points: activeDraft.points };
   onFinalize?.(committed);
   connecting.current = null;

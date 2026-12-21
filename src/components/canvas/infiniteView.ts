@@ -1,3 +1,4 @@
+import { previewTargets } from '../../utils/variableRibbon.ts';
 import { strokeBlocks, blockSize, type Block } from '../../utils/strokeBlocks.ts';
 import type { Stroke } from '../../types/harmony';
 import { renderStroke } from '../../utils/canvasRenderer';
@@ -67,7 +68,7 @@ export function viewportLayer(view:DOMMatrix,width:number,height:number,k:Transf
       ctx.restore();
     }
   }
-  function paintCommitted(ctx:CanvasRenderingContext2D,stroke:Stroke,tint?:string){
+  function paintStored(ctx:CanvasRenderingContext2D,stroke:Stroke,tint?:string){
     if(stroke.points.length && (stroke.tool==='brush' || stroke.tool==='pencil' || stroke.tool==='eraser')){
       const {x,y,rx,ry,long}=committedBounds(stroke);
       const pad=32+scale*stroke.size*(stroke.pressureMapping?.stamp ? 8 : 3);
@@ -108,6 +109,12 @@ export function viewportLayer(view:DOMMatrix,width:number,height:number,k:Transf
       return paint(ctx,stroke,tint,long);
     }
     paint(ctx,stroke,tint);
+  }
+  function paintCommitted(ctx:CanvasRenderingContext2D,stroke:Stroke,tint?:string){
+    if(scale>=1 || stroke.points.length<128 || analysis || previewTargets.has(ctx))
+      return paintStored(ctx,stroke,tint);
+    previewTargets.add(ctx);
+    try { paintStored(ctx,stroke,tint); } finally { previewTargets.delete(ctx); }
   }
   function paintLive(ctx:CanvasRenderingContext2D, stroke:Stroke) {
     paint(ctx,stroke,undefined,undefined,true);
