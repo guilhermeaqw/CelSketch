@@ -124,7 +124,7 @@ export default function NavigatorPanel(){
             .scale(Math.min(8,Math.max(.2,cam.zoom||1))).rotate(-cam.rotation)
             .translate(-s.canvasWidth/2-cam.x,-s.canvasHeight/2-cam.y);
         }
-        const painter=(layer:typeof s.layers[number])=>navigatorPainter(layer,s,view,()=>{missing=true});
+        const painter=(layer:typeof s.layers[number])=>navigatorPainter(layer,s,view,()=>{missing=true},Math.min(1,fitScale/scale));
         const stack=adjusting ? (filters??=new NavigatorFilters()).prepare(s,view,scale,painter) : {layers:s.layers,painter};
         const slices=frameSlices(buffer,stack.layers,s.currentFrame,Math.max(1,Math.round(area.w*scale)),Math.max(1,Math.round(area.h*scale)),
           separatePaper?null:paper,native && !!camera,post,undefined,{scale,native,

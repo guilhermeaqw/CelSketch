@@ -109,6 +109,7 @@ export function renderVariableWidthRibbon(
     paintLivePath(ctx, pts, calcRadius);
     return;
   }
+  if (batch && !live && n >= 512 && navigatorRibbons.has(ctx) && previewRibbon(ctx,pts,calcRadius)) return;
   // Keep Float32 precision without allocating a radius buffer for each preview.
   let radius = Math.fround(calcRadius(pts[0].pressure ?? 1, 0, n));
   // Build large uncached paths outside the transformed context as well.
@@ -198,4 +199,44 @@ function paintLivePath(ctx:CanvasRenderingContext2D, pts:Point[],
   checkpoint={path:new Path2D(path),length:end,values};
   extend(path,end,n);
   ctx.fill(path);
+}
+
+// Only the Navigator opts its own reduced canvas into subpixel simplification.
+export const navigatorRibbons = new WeakMap<CanvasRenderingContext2D,number>();
+
+// Bound center displacement plus radius error in screen pixels. Evaluate
+// pressure at the original indices, including time-dependent brush nodes.
+function previewRibbon(ctx: CanvasRenderingContext2D, pts: Point[],
+  radius: (p:number,i:number,n:number)=>number) {
+  const m = ctx.getTransform();
+  const scale = Math.hypot(m.a,m.b,m.c,m.d) * (navigatorRibbons.get(ctx) ?? 1);
+  if (!(scale > 0 && scale < 1)) return false;
+  const tolerance = 0.18 / scale;
+  const path = new Path2D();
+  const radii = new Float32Array(33);
+  function segment(start:number, left:number, right:number) {
+    const a = pts[start+left], b = pts[start+right];
+    let error = tolerance, split = -1;
+    for (let j=left+1;j<right;j++) {
+      const p = pts[start+j], t = (j-left)/(right-left);
+      const delta = Math.hypot(p.x-a.x-t*(b.x-a.x),p.y-a.y-t*(b.y-a.y))
+        + Math.abs(radii[j]-radii[left]-t*(radii[right]-radii[left]));
+      if (delta > error) { error=delta; split=j; }
+    }
+    if (split<0) {
+      fillTwoCircleCapsule(path,a.x,a.y,radii[left],b.x,b.y,radii[right],true);
+    } else {
+      segment(start,left,split);
+      segment(start,split,right);
+    }
+  }
+  radii[0]=radius(pts[0].pressure??1,0,pts.length);
+  for (let start=0;start<pts.length-1;start+=32) {
+    const end=Math.min(32,pts.length-1-start);
+    for(let j=1;j<=end;j++) radii[j]=radius(pts[start+j].pressure??1,start+j,pts.length);
+    segment(start,0,end);
+    radii[0]=radii[end];
+  }
+  ctx.fill(path);
+  return true;
 }

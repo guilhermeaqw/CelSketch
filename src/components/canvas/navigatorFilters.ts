@@ -1,3 +1,4 @@
+import { navigatorRibbons } from '../../utils/variableRibbon';
 import type { useHarmonyStore } from '../../store/useHarmonyStore';
 import type { DrawingLayer, Stroke } from '../../types/harmony';
 import { filterTargetIds } from '../../store/filterTargets';
@@ -14,7 +15,7 @@ type Scene = ReturnType<typeof useHarmonyStore.getState>;
 type Context = CanvasRenderingContext2D;
 type Paint = (ctx:Context, stroke:Stroke)=>void;
 
-export function navigatorPainter(layer:DrawingLayer, s:Scene, view:DOMMatrix|null, missing:()=>void):Paint {
+export function navigatorPainter(layer:DrawingLayer, s:Scene, view:DOMMatrix|null, missing:()=>void, reduction=1):Paint {
   const paint = !view ? renderStroke : viewportLayer(view,s.canvasWidth,s.canvasHeight,
     getInterpolatedLayerTransform(layer,s.currentFrame)).paintCommitted;
   return (ctx,stroke)=>{
@@ -22,7 +23,8 @@ export function navigatorPainter(layer:DrawingLayer, s:Scene, view:DOMMatrix|nul
       missing();
       return;
     }
-    paint(ctx,stroke);
+    navigatorRibbons.set(ctx,reduction);
+    try { paint(ctx,stroke); } finally { navigatorRibbons.delete(ctx); }
   };
 }
 

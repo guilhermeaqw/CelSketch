@@ -94,6 +94,7 @@ function fixture(canvasWidth = 64, canvasHeight = 64) {
   };
   const renderStroke = (ctx,stroke)=>{ ink.push(stroke); ctx.canvas.value=stroke.value; };
   const deps = {
+    '../../utils/variableRibbon':{navigatorRibbons:new WeakMap()},
     '../../store/filterTargets':{filterTargetIds:(_,id)=>new Set([id])},
     '../../utils/canvasRenderer':{renderStroke,getInterpolatedLayerTransform:()=>({x:0,y:0,scale:1,rotation:0}),getEffectiveFrameStrokes:(l,f)=>l.frames[f]},
     '../../utils/layerResolver':{bandAssetsReady:()=>true},
