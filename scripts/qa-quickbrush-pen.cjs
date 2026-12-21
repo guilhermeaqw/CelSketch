@@ -11,7 +11,17 @@ if (!process.versions.electron) {
         import {createRoot} from 'react-dom/client';
         import {QuickBrush} from './src/components/QuickBrush';
         import {useHarmonyStore as store} from './src/store/useHarmonyStore';
-        store.setState({activeTool:'brush',brushSize:50,brushOpacity:.5,brushSmoothing:50,showBrushSizeHud:true});
+        store.setState({canvasWidth:1920,canvasHeight:1080,activeTool:'brush',brushSize:50,brushOpacity:.5,brushSmoothing:50,showBrushSizeHud:true});
+        window.largeTips=()=>{
+          const s=store.getState();
+          store.setState({canvasWidth:4096,canvasHeight:2160});
+          s.setBrushSize(3000); s.setEraserSize(3000);
+          const a=store.getState();
+          store.setState({canvasWidth:5760,canvasHeight:10240});
+          s.setBrushSize(3000); s.setEraserSize(3000);
+          const b=store.getState();
+          return [a.brushSize,a.eraserSize,b.brushSize,b.eraserSize];
+        };
         window.values=()=>{const s=store.getState();return [s.brushSize,Math.round(s.brushOpacity*100),s.brushSmoothing]};
         document.addEventListener('gotpointercapture',e=>window.captured=e.pointerId);
         createRoot(document.querySelector('main')).render(<QuickBrush/>);
@@ -86,13 +96,19 @@ if (!process.versions.electron) {
       await check(50);
       for(const direction of [-1,1]){
         await down();
-        await move(direction*220,1);
-        await move(direction*210,2,.21);
-        await up(direction*210,2);
-        const limit=direction<0?[1,5,0][i]:[200,100,100][i];
+        const span=i?220:500;
+        await move(direction*span,1);
+        await move(direction*(span-10),2,.21);
+        await up(direction*(span-10),2);
+        const limit=direction<0?[1,5,0][i]:[480,100,100][i];
         await check(limit-direction*10*step);
       }
       console.log(label,'OK',50,50-40*step,50,'+ capture loss and reversal at both limits');
     }
+    assert.deepEqual(await js('window.largeTips()'),[1024,1024,2048,2048]);
+    await js(`document.querySelector('.quick-scrub input').focus();document.querySelector('.quick-scrub input').select()`);
+    await wc.insertText('1500');
+    await js("document.querySelector('.quick-scrub input').blur()");
+    assert.equal((await js('window.values()'))[0],1500);
   }).then(()=>app.exit(0),error=>{console.error(error);app.exit(1)});
 }

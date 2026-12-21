@@ -264,7 +264,7 @@ export function paintBrush(ctx:CanvasRenderingContext2D,stroke:Stroke,activeColo
         ctx.restore();
       }
     } else {
-      if (!liveInk && roundPreview(ctx,stroke,curvePts,tipColor,baseOp)) return;
+      if (!liveInk && roundPreview(ctx,stroke,curvePts,tipColor,baseOp,calcRadius)) return;
       // When opacity < 1, render at alpha=1 onto reusable tight scratch canvas and composite ONCE (zero overlap seams!)
       if (baseOp < 0.99 && stroke.tool !== 'eraser' && curvePts.length > 0) {
         let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;

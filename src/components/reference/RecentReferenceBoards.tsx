@@ -7,6 +7,9 @@ type Props = {
   onChoose: (id: string, mode: 'open' | 'merge') => void;
   onReadFiles: (files: FileList) => void;
   busy: boolean;
+  listing: boolean;
+  failed: boolean;
+  refresh: () => void;
   previewFile:(file:File)=>void;
   page: (next:boolean)=>void;
   previous:boolean;
@@ -18,7 +21,7 @@ export function RecentReferenceBoards(props: Props) {
   return <RecentList key={String(props.empty)} {...props} />;
 }
 
-function RecentList({ entries, onChoose, busy, empty, onReadFiles, previewFile, page, previous, next }: Props) {
+function RecentList({ entries, onChoose, busy, listing, failed, refresh, empty, onReadFiles, previewFile, page, previous, next }: Props) {
   const [expanded, setExpanded] = useState(empty);
   const [selected, setSelected] = useState<string | null>(null);
   const recent = entries.slice(0, 3);
@@ -57,18 +60,22 @@ function RecentList({ entries, onChoose, busy, empty, onReadFiles, previewFile, 
       <small>ou clique para escolher arquivos</small>
     </button>}
     <section className="ref-library">
-    {(!empty||!!recent.length) && <details
+    {(!empty||listing||failed||!!recent.length) && <details
       className="ref-recent"
       open={expanded}
-      onToggle={event => {
-        setExpanded(event.currentTarget.open);
-        if (!event.currentTarget.open) {
-          setSelected(null);
-        }
-      }}
+      onKeyDown={e=>{if(e.key==='Escape' && expanded){setExpanded(false);setSelected(null)}}}
     >
-      <summary>{empty?'Referências recentes':'Importar referências de projeto'}</summary>
-      <fieldset disabled={busy} aria-busy={busy} aria-label="Escolher projeto">
+      <summary aria-expanded={expanded} onClick={e=>{
+        e.preventDefault();
+        setSelected(null);
+        if(!expanded) refresh();
+        setExpanded(!expanded);
+      }}>{empty?'Referências recentes':'Importar referências de projeto'}</summary>
+      {expanded && !recent.length && <div className="ref-list-message" role="status">
+        {listing ? 'Buscando referências…' : failed ? 'Não foi possível listar os projetos.' : 'Nenhum outro projeto com referências salvas.'}
+        {!listing && <button onClick={refresh}>Tentar novamente</button>}
+      </div>}
+      <fieldset disabled={busy || listing} aria-busy={busy || listing} aria-label="Escolher projeto">
         {expanded && previous && <button className="ref-page" aria-label="Projetos anteriores"
           onClick={()=>{setSelected(null);page(false)}}><ChevronLeft/></button>}
         {recent.map(entry => (

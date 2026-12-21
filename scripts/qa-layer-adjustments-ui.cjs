@@ -12,14 +12,14 @@ async function check() {
   const effects = () => state().layers[0].effects;
   const button = name => [...document.querySelectorAll('dialog button')].find(b => b.textContent === name);
   const tick = () => new Promise(r => setTimeout(r, 20));
-  function slide(index, value) {
-    const input = document.querySelectorAll('dialog input')[index];
+  function slide(label, value) {
+    const input = document.querySelector('dialog input[aria-label="'+label+'"]');
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,String(value));
     input.dispatchEvent(new Event('input',{bubbles:true}));
   }
   open(layer.id);
   assert(button('Aplicar').disabled,'unchanged');
-  slide(0,8); slide(0,12); slide(1,175);
+  slide('Desfoque gaussiano',8); slide('Desfoque gaussiano',12); slide('Ponto médio',175);
   await tick();
   assert(!state().isDirty && !state().undoStack.length && effects() === initial,'drag wrote state');
   button('Aplicar').click();
@@ -43,9 +43,19 @@ async function check() {
   await tick();
   button('Aplicar').click();
   await tick();
-  assert(effects().curveMid === 128 && effects().blur === 0 && effects().glow === 5,'reset');
+  assert(effects().curveMid === 128 && effects().blur === 0 && effects().glow === 0 && !effects().dropShadow,'reset');
   state().undo();
   assert(effects().curveMid === 175 && effects().blur === 12,'undo reset');
+  const originalFrames=state().layers[0].frames;
+  open(layer.id);
+  slide('Brilho externo',18);
+  document.querySelector('dialog input[type=checkbox]').click();
+  await tick();
+  button('Aplicar').click();
+  await tick();
+  assert(effects().glow===18 && !effects().dropShadow && state().layers[0].frames===originalFrames,'non-destructive glow and shadow');
+  state().undo();
+  assert(effects().glow===5 && effects().dropShadow,'undo effects');
   const base={...layer,id:'base'},clip={...layer,id:'clip',clippingMask:true};
   store.setState({layers:[clip,base],activeLayerId:base.id});
   const adjustment=state().addAdjustmentLayer();

@@ -135,13 +135,16 @@ export const BrushGalleryTab: React.FC<BrushGalleryTabProps> = ({
   const favorites = useStudio(s => s.favorites);
   const [draft,setDraft]=useState<string|null>(null);
   const [failure,setFailure]=useState('');
-  const [brushCategory, setBrushCategory] = useState<BrushCategory>(() =>
-    brushCategoryFor(activeTool === 'eraser' ? eraserPreset : activeBrushPreset));
+  const [paintCategory, setPaintCategory] = useState<BrushCategory>(() => brushCategoryFor(activeBrushPreset));
+  const [tipCategory, setTipCategory] = useState<BrushCategory>(() =>
+    brushCategoryFor(eraserPreset) === 'antigos' ? 'antigos' : 'padrao');
+  const [brushCategory, setBrushCategory] = activeTool === 'eraser'
+    ? [tipCategory, setTipCategory] as const : [paintCategory, setPaintCategory] as const;
   // B mostra a pasta Padrão; Q mostra os pincéis de borrar (sem pasta própria).
   useEffect(() => {
     const show = (e: Event) => {
       const category = (e as CustomEvent<BrushCategory>).detail;
-      if (category === 'padrao' || category === 'borrar') setBrushCategory(category);
+      if (category === 'padrao' || category === 'borrar') setPaintCategory(category);
     };
     window.addEventListener('celsketch:brush-gallery', show);
     return () => window.removeEventListener('celsketch:brush-gallery', show);

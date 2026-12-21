@@ -5,6 +5,7 @@
   background:var(--bg-input); color:var(--text-muted); border-radius:6px;
   overflow:hidden; font-size:10px; cursor:ew-resize;
 }
+.quick-scrub:first-child {min-width:68px}
 .quick-scrub:is(:hover,:focus-within) { color:var(--text-main); background:var(--studio-selected); }
 .quick-scrub:focus-within { outline:1px solid var(--accent-blue); }
 .quick-scrub > span { pointer-events:none; }
@@ -24,6 +25,7 @@
   background:repeating-conic-gradient(#cacbd1 0 25%,#f6f6fa 0 50%) 0 0/16px 16px; }
 @container (max-width:460px) {
   .quick-scrub {width:45px}
+  .quick-scrub:first-child {min-width:51px}
   .quick-scrub span {display:none}
   .center-pane .quick-brush .quick-scrub input {padding-right:2px}
 }

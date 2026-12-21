@@ -44,13 +44,7 @@ function AdjustmentPreview({ id, draft }: { id: string; draft: LayerEffects }) {
       if (!target || !width || !height) return;
       const scale = Math.min(1, 960 / width, 800 / height);
       const view = new DOMMatrix().scale(scale);
-      const stack = layers.map(layer => {
-        const effects = layer.id === id && !original ? draft : layer.effects;
-        if (!effects) return layer;
-        return { ...layer, effects: {
-          ...effects, glow: effects.glow * scale
-        }};
-      });
+      const stack = original ? layers : layers.map(layer => layer.id === id ? { ...layer, effects:draft } : layer);
       renderFrameToCanvas(target, stack, frame, Math.max(1, Math.round(width * scale)),
         Math.max(1, Math.round(height * scale)), '#fff', false, null, undefined, {
           scale,
@@ -74,6 +68,9 @@ function AdjustmentPreview({ id, draft }: { id: string; draft: LayerEffects }) {
 export function LayerAdjustments({ id, close }: { id: string; close: () => void }) {
   const layer = useHarmonyStore(s => s.layers.find(l => l.id === id));
   const [blur, setBlur] = useState(layer?.effects?.blur ?? 0);
+  const [glow, setGlow] = useState(layer?.effects?.glow ?? 0);
+  const [glowColor, setGlowColor] = useState(layer?.effects?.glowColor ?? '#38bdf8');
+  const [dropShadow, setShadow] = useState(layer?.effects?.dropShadow ?? false);
   const [initial] = useState(() => tonalPoints(layer?.effects?.curveMid, layer?.effects?.curvePoints));
   const [knots, setKnots] = useState(initial);
   const [selected, select] = useState(0);
@@ -93,16 +90,17 @@ export function LayerAdjustments({ id, close }: { id: string; close: () => void 
   const active = knots[selected];
   const legacy = knots.length === 1 && knots[0][0] === 128;
   const draft = useMemo<LayerEffects>(() => ({
-    glow: 0, glowColor: '#38bdf8', dropShadow: false, ...layer?.effects,
+    ...layer?.effects, glow, glowColor, dropShadow,
     blur, curveMid: table[128], curvePoints: legacy || !knots.length ? undefined : knots
-  }), [layer?.effects, blur, table, knots, legacy]);
+  }), [layer?.effects, glow, glowColor, dropShadow, blur, table, knots, legacy]);
   if (!editable) return null;
   if (layer.postProcess) return createPortal(
     <dialog ref={dialog} className="post-layer-editor" aria-label="Pós-produção" onCancel={close}>
       <header className="post-layer-title">{layer.name}<button type="button" aria-label="Fechar" onClick={close}>×</button></header>
       <PostProcessModal layerId={id}/>
     </dialog>, document.body);
-  const changed = blur !== (layer.effects?.blur ?? 0) ||
+  const changed = glow !== (layer.effects?.glow ?? 0) || dropShadow !== !!layer.effects?.dropShadow ||
+    glowColor !== (layer.effects?.glowColor ?? '#38bdf8') || blur !== (layer.effects?.blur ?? 0) ||
     JSON.stringify(knots.length ? knots : [[128,128]]) !== JSON.stringify(initial);
   const limits = (index:number) => [(knots[index-1]?.[0] ?? 0)+1, (knots[index+1]?.[0] ?? 255)-1];
 
@@ -173,6 +171,14 @@ export function LayerAdjustments({ id, close }: { id: string; close: () => void 
           <input aria-label="Desfoque gaussiano" type="range" min={0} max={Math.max(100,layer.effects?.blur ?? 0)}
             step={0.5} value={blur} onChange={e => setBlur(e.target.valueAsNumber)}/>
         </label>
+        {!layer.adjustment && <>
+          <label>Brilho externo <output>{glow} px</output>
+            <input type="range" aria-label="Brilho externo" min={0} max={Math.max(100,glow)} step={0.5}
+              value={glow} onChange={e => setGlow(e.target.valueAsNumber)}/>
+          </label>
+          {glow > 0 && <label>Cor do brilho<input type="color" value={glowColor} onChange={e => setGlowColor(e.target.value)}/></label>}
+          <label>Sombra projetada<input type="checkbox" checked={dropShadow} onChange={e => setShadow(e.target.checked)}/></label>
+        </>}
         <strong>Curva tonal</strong>
         <svg viewBox="-10 -10 275 275" role="group" tabIndex={0} aria-label="Curva tonal"
           aria-describedby="tone-help" onContextMenu={e => e.preventDefault()}
@@ -221,7 +227,9 @@ export function LayerAdjustments({ id, close }: { id: string; close: () => void 
           </label>
         </>}
         <div className="adjust-actions">
-          <button type="button" onClick={() => { setBlur(0); setKnots([[128,128]]); select(0); }}>Redefinir</button>
+          <button type="button" onClick={() => { setBlur(0);
+            if (!layer.adjustment) { setGlow(0); setShadow(false); setGlowColor('#38bdf8'); }
+            setKnots([[128,128]]); select(0); }}>Redefinir</button>
           <button type="button" onClick={close}>Cancelar</button>
           <button type="submit" disabled={!changed}>Aplicar</button>
         </div>

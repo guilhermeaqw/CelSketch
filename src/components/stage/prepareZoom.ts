@@ -1,5 +1,6 @@
 import type { useStageNavigation } from './useStageNavigation';
 import { useHarmonyStore as store } from '../../store/useHarmonyStore';
+import { pageProjection } from './pageProjection';
 import { viewportLayer } from '../canvas/infiniteView';
 import { isLayerEffectivelyVisible, getEffectiveCelSourceFrame, getInterpolatedLayerTransform } from '../../utils/layerResolver';
 import { createBitmapCanvas } from '../../utils/layerHistoryCache';
@@ -86,7 +87,8 @@ export function prepareZoom(latest:{current:Inputs},canvas:HTMLCanvasElement,tar
     display.translate(-s.canvasWidth/2,-s.canvasHeight/2);
     matrix=display.getTransform();
   } finally { display.restore(); }
-  const view=viewportLayer(matrix,s.canvasWidth,s.canvasHeight,getInterpolatedLayerTransform(layer,s.currentFrame));
+  const page = pageProjection(matrix,width,height,s.canvasWidth,s.canvasHeight);
+  const view=viewportLayer(page?.matrix ?? matrix,s.canvasWidth,s.canvasHeight,getInterpolatedLayerTransform(layer,s.currentFrame));
   const prefix=layer.id+':'+frame+':base';
   const key=prefix+view.key;
   const hit=cache.get(key);

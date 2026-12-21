@@ -97,6 +97,7 @@ export function paintStageScene(
     const useOffscreenStage = useLivePostProcess || canUsePlaybackCache;
     let regional: PenUpRegional | undefined, postUpdate: PostUpdate | undefined;
     let restoreRing: (() => void) | undefined;
+    const groupRelease = !draftStroke && !!dirtyRect && !!scene.eraseIds;
     if (useOffscreenStage) {
       const ppCanvas = surfaces.postProcessCanvasRef.current ??= document.createElement('canvas');
       if (ppCanvas.width !== canvasWidth || ppCanvas.height !== canvasHeight) {
@@ -110,12 +111,23 @@ export function paintStageScene(
           ({ regional, postUpdate, restoreRing } = beginGlobalRegional(ppCanvas, inputs,
             !snapshot && !hasOnion && !draftStroke, !snapshot && !hasOnion && !draftStroke && !viewport && !isThroughCamera, canvasWidth, canvasHeight));
         }
-        const clear = regional?.rects.work ?? { x: 0, y: 0, width: canvasWidth, height: canvasHeight };
-        ppCtx.clearRect(clear.x, clear.y, clear.width, clear.height);
-        ppCtx.fillStyle = '#ffffff';
-        if (!scene.transparentPaper) ppCtx.fillRect(clear.x, clear.y, clear.width, clear.height);
         stageCtx = ppCtx;
       }
+    }
+    const stack = beginStackRegional(inputs, {
+      regional, draftStroke, adjustments, snapshot, hasOnion, globalPost,
+      viewport, useOffscreenStage, dirtyRect, adjustmentClip, seeded,
+      width: canvasWidth, height: canvasHeight
+    });
+    regional = stack.regional;
+    if ((draftStroke || groupRelease) && globalPost && regional) postUpdate = { revision:{}, dirty:regional.rects.dirty };
+    partialSurface = stack.partialSurface;
+    const { inkRegion, region } = stack;
+    if (useOffscreenStage && stageCtx !== ctx) {
+      const r = regional?.rects.work ?? { x:0, y:0, width:canvasWidth, height:canvasHeight };
+      stageCtx.clearRect(r.x,r.y,r.width,r.height);
+      stageCtx.fillStyle = '#fff';
+      if (!scene.transparentPaper) stageCtx.fillRect(r.x,r.y,r.width,r.height);
     }
     stageCtx.save();
     stageCtx.beginPath();
@@ -141,15 +153,6 @@ export function paintStageScene(
       stageCtx.restore();
     }
     const destination = stageCtx;
-    const stack = beginStackRegional(inputs, {
-      regional, draftStroke, adjustments, snapshot, hasOnion, globalPost,
-      viewport, useOffscreenStage, dirtyRect, adjustmentClip, seeded,
-      width: canvasWidth, height: canvasHeight
-    });
-    regional = stack.regional;
-    if (draftStroke && globalPost && regional) postUpdate = { revision:{}, dirty:regional.rects.dirty };
-    partialSurface = stack.partialSurface;
-    const { inkRegion, region } = stack;
     if (adjustments) {
       const owned = !useOffscreenStage && !viewport && !scene.cameraViewMode &&
         !hasActivePostProcess(scene.postProcess) && hasPostLayer(scene.layers);
@@ -166,10 +169,20 @@ export function paintStageScene(
         if (clip) stageCtx.clearRect(clip.x,clip.y,clip.width,clip.height);
         else stageCtx.clearRect(0,0,canvasWidth,canvasHeight);
       }
+      // A retained surface must stay complete outside the screen clip.
+      const retainedSurface = (!draftStroke || globalPost || !region) && !!dirtyRect && !regional && !inkRegion &&
+        (useOffscreenStage || adjustments);
+      const segmentRegion = regional ? regional.rects.work
+        : retainedSurface ? undefined
+        : !viewport && !reduced && !snapshot &&
+        !scene.isPlaying && !transformState.transformActive ? dirtyRect : undefined;
       const drawRawLayer = createLayerPainter(
         { scene, bucket, gesture, transformState, surfaces, selection },
         {
-          ordered,
+          ordered, eraseRegion: segmentRegion,
+          coldRegion: !!scene.eraseIds && (draftStroke?.tool === 'eraser' || groupRelease) &&
+            ordered.length > capacity && !viewport && !snapshot && !scene.lightTable && !hasOnion &&
+            !transformState.transformActive && !gesture.liquifySessionRef.current,
           snapshot,
           draftStroke,
           viewport,
@@ -201,25 +214,8 @@ export function paintStageScene(
       );
       const nativePost = useLivePostProcess && !viewport && !isThroughCamera && !canUsePlaybackCache;
       const targets = transformState.transformOrigStrokes?.items;
-      const repaintAll = (scene.eraseIds && draftStroke?.tool === 'eraser') || transformState.transformActive && (transformState.transformCuts ||
+      const repaintAll = groupRelease || (scene.eraseIds && draftStroke?.tool === 'eraser') || transformState.transformActive && (transformState.transformCuts ||
         (targets && (targets.size > 1 || !targets.has(scene.activeLayerId))));
-      // Mask/clip/blend scratch work only inside the changed region; never
-      // for band-cache paints or viewport/reduced previews (screen
-      // coords). dirtyRect only arrives with a screen clip: the live
-      // segment while drawing, or the whole draft footprint on pen-up,
-      // where the framebuffer is already correct outside it. Requiring a
-      // draft here discarded the pen-up region and sent every mask, clip
-      // group and blend scratch through a full-canvas pass on release.
-      // Pen-up into a retained surface without the regional pass:
-      // scratch must cover the full canvas or the surface misses
-      // masked/clipped content outside dirtyRect on later reuse. The
-      // per-pixel inkRegion stack is exempt (partialSurface, no reuse).
-      const retainedSurface = (!draftStroke || globalPost || !region) && !!dirtyRect && !regional && !inkRegion &&
-        (useOffscreenStage || adjustments);
-      const segmentRegion = regional ? regional.rects.work
-        : retainedSurface ? undefined
-        : !viewport && !reduced && !snapshot &&
-        !scene.isPlaying && !transformState.transformActive ? dirtyRect : undefined;
       const bandSafe = regional && !globalPost && stageCtx !== destination && !viewport &&
         ordered.every((layer, i) => !layer.adjustment || i === ordered.length - 1);
       if ((regional && !bandSafe) || repaintAll || snapshot || scene.isPlaying || (!nativePost && (destination !== ctx || useOffscreenStage))) {
@@ -239,10 +235,14 @@ export function paintStageScene(
           paintRange(target, start, end);
           trimComposedBases(cache, before, bitmapAccessTick(cache), capacity);
         };
+        const anchor = nativeBands && !draftStroke && !transformState.transformActive && !hasOnion &&
+          !scene.lightTable && !bucket.bucketMask && !gesture.liquifySessionRef.current &&
+          !scene.hsvPreview && !scene.levelsPreview && !scene.blurPreview && scene.layers.some(l=>l.id===scene.activeLayerId && l.type==='folder')
+          ? surfaces.liveComposition.folderAnchor(ordered) : undefined;
         surfaces.liveComposition.draw(
           stageCtx,
           ordered,
-          scene.activeLayerId,
+          anchor ?? scene.activeLayerId,
           reduced || nativeBands || !!draftStroke || transformState.transformActive || ordered.length > capacity,
           scene.isEcoMode,
           [

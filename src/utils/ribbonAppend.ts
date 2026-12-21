@@ -1,6 +1,6 @@
-import { paintLongRibbon } from './longRibbon';
+import { clipRibbon, paintLongRibbon } from './longRibbon';
 import type { Point, Stroke } from '../types/harmony';
-import { canAppendRibbon, pointsBounds } from '../tiles/eligibility';
+import { canAppendRibbon, eraserFootprint, pointsBounds } from '../tiles/eligibility';
 import { restoreDraftRect, tileRect } from '../tiles/draftRestore';
 import { liveBrushPreview } from './kuroPreview';
 import { makeRibbonRadius } from './paintBrush';
@@ -22,6 +22,7 @@ type Session = {
   smoothing: number;
   mapping: Stroke['pressureMapping'];
   alphaLock: boolean | undefined;
+  clip?: Stroke['clipPolys']; inverted?: boolean;
   baseKey: string;
   rawRef: Point[];
   rawCount: number;
@@ -80,7 +81,7 @@ function sameSession(session: Session, stroke: Stroke, baseKey: string) {
     session.minRatio === stroke.minSizeRatio &&
     session.smoothing === (stroke.smoothing ?? 35) &&
     session.mapping === stroke.pressureMapping &&
-    session.alphaLock === stroke.alphaLock &&
+    session.alphaLock === stroke.alphaLock && session.clip === stroke.clipPolys && session.inverted === stroke.clipInverted &&
     session.baseKey === baseKey &&
     session.rawRef === stroke.points &&
     session.rawCount <= stroke.points.length;
@@ -95,11 +96,11 @@ function sameSession(session: Session, stroke: Stroke, baseKey: string) {
 export function paintRibbonAppend(
   ctx: CanvasRenderingContext2D,
   stroke: Stroke,
-  base: () => HTMLCanvasElement | null,
+  base: () => HTMLCanvasElement | null | 'opaque',
   baseKey: string,
   changed?: (rect: ReturnType<typeof tileRect> | undefined, reset: boolean) => void
 ): boolean {
-  if (!canAppendRibbon(stroke)) return false;
+  if (!canAppendRibbon(eraserFootprint(stroke))) return false;
   const canvas = ctx.canvas;
   const { width, height } = canvas;
   if (!width || !height || width * height > MAX_SURFACE_PIXELS) return false;
@@ -131,8 +132,6 @@ export function paintRibbonAppend(
   // First capsule that may have changed, with a small overlap so the joint
   // with the stable prefix is repainted as one union.
   const stable = Math.min(preview.stable, curve.length);
-  // Also keep an overlap window before the previous tip, in case the shared
-  // preview cache was used by another stroke between frames.
   const from = matched
     ? Math.max(1, Math.min(stable - 2, session!.curveCount - 32))
     : 1;
@@ -235,13 +234,12 @@ export function paintRibbonAppend(
       sctx.restore();
     }
     if (!matched) {
-      ctx.clearRect(0, 0, width, height);
-      const baseCanvas = base();
-      if (baseCanvas) ctx.drawImage(baseCanvas, 0, 0);
+      restoreDraftRect(ctx, { x:0, y:0, width, height }, base());
     }
     if (rect) {
       if (matched) restoreDraftRect(ctx, rect, base());
       ctx.save();
+      clipRibbon(ctx, stroke);
       ctx.globalAlpha = stroke.opacity;
       ctx.globalCompositeOperation = stroke.tool === 'eraser'
         ? 'destination-out'
@@ -264,7 +262,7 @@ export function paintRibbonAppend(
     minRatio: stroke.minSizeRatio,
     smoothing,
     mapping: stroke.pressureMapping,
-    alphaLock: stroke.alphaLock,
+    alphaLock: stroke.alphaLock, clip:stroke.clipPolys, inverted:stroke.clipInverted,
     baseKey,
     rawRef: stroke.points,
     rawCount: stroke.points.length,

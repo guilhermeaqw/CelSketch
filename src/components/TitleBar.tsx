@@ -1,3 +1,4 @@
+import { LayerAdjustments } from './LayerAdjustments';
 import {deleteReel} from '../store/recordings';
 import './TimelapseStudio.css';
 import { createPortal } from 'react-dom';
@@ -41,6 +42,11 @@ export const TitleBar: React.FC<{
   const design = useDesignPreview() ?? 'classic';
   const shortcuts = useHarmonyStore(s => s.customShortcuts);
   const hasStudy = useHarmonyStore(s => Boolean(s.study));
+  const [adjustId, setAdjustId] = useState<string>();
+  const filterLayer = useHarmonyStore(s => {
+    const l = s.layers.find(l => l.id === s.activeLayerId);
+    return l?.type === 'drawing' && !l.locked && !l.adjustment ? l.id : undefined;
+  });
   const [editingLayout,setEditingLayout] = useState<ProfileEdit>();
   const profiles=useLayoutStore(s=>s.profiles);
   const activeLayout=useLayoutStore(s=>s.active);
@@ -101,6 +107,7 @@ export const TitleBar: React.FC<{
   const bindings = { openMenu, setOpenMenu, bindCommand };
   return (
     <>
+      {adjustId && <LayerAdjustments key={adjustId} id={adjustId} close={() => setAdjustId(undefined)}/>}
       {/* Native-style Harmony 27.1 Title + Menu Bar */}
       <div className="title-bar drag-region">
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }} className="no-drag" ref={menuRef}>
@@ -114,7 +121,7 @@ export const TitleBar: React.FC<{
           </span>
 
           {renderProjectMenus(bindings, status, files)}
-          {renderWorkspaceMenus(bindings, status, workspace, hidden, shortcuts, hasStudy, onOpenWheel)}
+          {renderWorkspaceMenus(bindings, status, workspace, hidden, shortcuts, hasStudy, onOpenWheel, filterLayer ? () => setAdjustId(filterLayer) : undefined)}
         </div>
 
         {/* Center Scene Title */}

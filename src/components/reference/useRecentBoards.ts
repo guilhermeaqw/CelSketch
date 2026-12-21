@@ -13,6 +13,8 @@ export function useRecentBoards(board:Board, visible:boolean, fit:()=>void,
   const [entries,setEntries] = useState<Entry[]>([]);
   const [pages,setPages]=useState<string[]>([]);
   const [last,setLast]=useState(false);
+  const [listing,setListing]=useState(false);
+  const [failed,setFailed]=useState(false);
   const [busy,setBusy] = useState(false);
   const generation = useRef(0);
   const pending = useRef('');
@@ -20,19 +22,34 @@ export function useRecentBoards(board:Board, visible:boolean, fit:()=>void,
   current.current = board;
   const version = board.boardVersion.current;
 
-  useEffect(()=>{
-    const api = window.harmonyAPI;
-    const token = ++generation.current;
-    setBusy(false);
+  async function refresh() {
+    if (busy || listing) return;
+    await loadFirst();
+  }
+
+  async function loadFirst(){
+    const token=++generation.current;
+    setListing(true);
+    setFailed(false);
     setEntries([]);
     setPages([]);
     setLast(false);
-    setPreview(null);
-    if (visible && api?.refListRecentProjects) {
-      api.refListRecentProjects().then(list=>{
-        if (generation.current===token) setEntries(list);
-      }).catch(()=>{if(generation.current===token) notify('Não foi possível listar referências recentes');});
+    try {
+      const list=await window.harmonyAPI?.refListRecentProjects?.();
+      if (token!==generation.current) return;
+      if (!list) setFailed(true);
+      else setEntries(list);
+    } catch {
+      if (token===generation.current) setFailed(true);
+    } finally {
+      if (token===generation.current) setListing(false);
     }
+  }
+
+  useEffect(()=>{
+    setBusy(false);
+    setPreview(null);
+    if (visible) void loadFirst();
     return ()=>{ generation.current++; };
   },[visible,version]);
 
@@ -121,5 +138,5 @@ export function useRecentBoards(board:Board, visible:boolean, fit:()=>void,
     setPreview(null);
     notify('Referências importadas');
   }
-  return {entries,busy,page,previewFile,previous:pages.length>0,next:!last&&entries.length>=3,empty:!board.items.length,onChoose,preview,mergePreview,close:()=>setPreview(null)};
+  return {entries,busy,listing,failed,refresh,page,previewFile,previous:pages.length>0,next:!last&&entries.length>=3,empty:!board.items.length,onChoose,preview,mergePreview,close:()=>setPreview(null)};
 }

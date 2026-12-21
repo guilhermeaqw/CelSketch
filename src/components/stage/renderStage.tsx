@@ -174,7 +174,7 @@ export function renderStage({
         separateSelection(scene, transformState.transformActive) &&
         <SelectionOutline scene={scene} polygons={selection.selectionPolys} inverted={selection.lassoInverted}
           editable={!gesture.isDrawing && selection.lassoPoints.length === 0 &&
-            ['lasso', 'polylasso', 'rectselect', 'ellipseselect', 'magicwand'].includes(scene.activeTool)}
+            ['polylasso', 'rectselect', 'ellipseselect', 'magicwand'].includes(scene.activeTool)}
           mapPoint={ruler.screenToCanvas}
           onEditing={selection.setEditingVertex}
           onRemoveVertex={vertex => selection.setSelectionPolys(prev => removeSelectionVertex(prev, vertex))}

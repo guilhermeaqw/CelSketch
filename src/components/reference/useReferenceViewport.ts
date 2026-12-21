@@ -40,9 +40,9 @@ export function useReferenceViewport({
     const animate = (now: number) => {
       const zoom = boardZoomRef.current;
       const pan = boardPanRef.current;
-      const blend = 1 - Math.exp(-Math.max(1, now - lastTime) / 48);
+      const blend = 1 - Math.exp(-Math.max(1, now - lastTime) / 32);
       lastTime = now;
-      const next = Math.abs(targetZoom - zoom) < 0.0001
+      const next = Math.abs(targetZoom - zoom) < targetZoom * .0005
         ? targetZoom : zoom + (targetZoom - zoom) * blend;
       const ratio = next / zoom;
       const nextPan = {
@@ -58,6 +58,7 @@ export function useReferenceViewport({
 
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
+      if (board.dataset.panning) return;
       const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? board.clientHeight : 1;
       if (!e.ctrlKey && !e.metaKey && (e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY))) {
         stopZoom();
@@ -80,7 +81,7 @@ export function useReferenceViewport({
       if (!frame && targetZoom !== base) {
         // Show the first zoom step even when the compositor delays its next frame.
         const now = performance.now();
-        lastTime = now - 8;
+        lastTime = now - 16;
         animate(now);
       }
     };

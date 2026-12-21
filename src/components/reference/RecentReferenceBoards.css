@@ -20,7 +20,17 @@
   display:flex; align-items:center; gap:16px; border-radius:12px;
   max-width:100%; padding:16px; box-sizing:border-box;
 }
-.ref-history {overflow:auto;max-height:40vh;flex:none}
+.ref-history {position:relative;flex:none;height:34px;margin-top:6px;z-index:30}
+.ref-history .ref-library {position:absolute;inset:0 0 auto}
+.ref-history .ref-recent[open] {
+  max-height:min(76vh,var(--ref-picker-limit,76vh));overflow:auto;overscroll-behavior:contain;
+  padding-bottom:8px;border-bottom:1px solid var(--studio-line);box-shadow:0 12px 20px #0004;
+}
+[data-ref-window]:has(.ref-history details[open]) .ref-rail {display:none}
+.ref-list-message {display:flex;align-items:center;justify-content:center;gap:10px;padding:12px;flex-wrap:wrap}
+.ref-history summary {position:sticky;top:0;background:var(--bg-panel);z-index:1}
+
+
 .ref-recent {min-width:0}
 .ref-recent summary {padding:8px;cursor:pointer;font-weight:600}
 .ref-recent fieldset {

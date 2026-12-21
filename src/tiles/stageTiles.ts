@@ -2,7 +2,7 @@ import { canRenderLiveIncremental } from '../utils/dabEligibility';
 import { TileRuns } from './tileRuns';
 import { SparseDirty, PEN_UP_MAX_COVERAGE } from './sparseDirty';
 import type { DrawingLayer, Stroke } from '../types/harmony';
-import { canAppendRibbon, liveBounds } from './eligibility';
+import { canAppendRibbon, eraserFootprint, liveBounds } from './eligibility';
 import { ribbonSegment, type DocRect, type SegmentFrame } from './ribbonSegment';
 
 // Local blends, groups and clipping masks may depend on any layer below,
@@ -61,7 +61,7 @@ export class StageTiles {
   penUpRefusal = '';
   private previous?: Frame;
 
-  begin(ctx: CanvasRenderingContext2D, stroke: Stroke | null, cursor: Cursor, view: string, seed?: DOMMatrix, halo = 0) {
+  begin(ctx: CanvasRenderingContext2D, stroke: Stroke | null, cursor: Cursor, view: string, seed?: DOMMatrix, halo = 0, keepViewport = false) {
     this.dirty = undefined;
     const last = this.previous;
     this.previous = undefined;
@@ -76,7 +76,8 @@ export class StageTiles {
     // only; the rest keep the cumulative union. The first segment frame
     // still passes the full eligibility scan; later frames validate only
     // the appended points inside ribbonSegment.
-    const segment = !dabs && canAppendRibbon(stroke);
+    const footprintStroke = eraserFootprint(stroke);
+    const segment = !dabs && canAppendRibbon(footprintStroke);
     // Fallback brushes (csp_sketch, opacity pen, smudge/blur, plain stamp,
     // eraser with a dab preset) repaint the whole draft into the layer
     // buffer, but their ink outside the new segment is deterministic:
@@ -95,7 +96,7 @@ export class StageTiles {
     if (!dabs && !fallback && !(segment && prior?.segment)) {
       const ribbon = stroke.tool === 'brush' &&
         (!stroke.preset || stroke.preset === 'sai_inkpen' || stroke.preset === 'node_sumi');
-      if (!liveBounds(ribbon ? {...stroke,preset:'sai_pen'} : stroke)) return;
+      if (!liveBounds(ribbon ? {...stroke,preset:'sai_pen'} : footprintStroke)) return;
     }
     const runs = prior && !!prior.segment === segment ? prior.runs : new TileRuns(dabs || segment || fallback);
     const seg = segment
@@ -105,7 +106,7 @@ export class StageTiles {
     if (matrix) {
       if (![matrix.a,matrix.b,matrix.c,matrix.d,matrix.e,matrix.f].every(Number.isFinite) || !(matrix.a*matrix.d-matrix.b*matrix.c)) return;
       const clipped = seg
-        ? !!seg.rect && runs.includeRect(seg.rect, seg.padSize + halo/2, matrix, canvas)
+        ? !!seg.rect && runs.includeRect(seg.rect, seg.padSize + halo/2, matrix, canvas, keepViewport ? Infinity : undefined)
         : runs.include(stroke,cursor,matrix,canvas,halo);
       if (clipped) {
         runs.clip(ctx);
@@ -168,7 +169,7 @@ export class StageTiles {
   // the document-space reach of the deferred spatial passes (global
   // post + adjustments): their output can change that far beyond the
   // ink, so the clip grows by it instead of vetoing the local frame.
-  beginPenUp(ctx: CanvasRenderingContext2D, view: string, halo = 0) {
+  beginPenUp(ctx: CanvasRenderingContext2D, view: string, halo = 0, keepViewport = false) {
     this.dirty = undefined;
     this.penUpRefusal = '';
     const last = this.previous;
@@ -176,6 +177,30 @@ export class StageTiles {
     if (!last?.footprint) { this.penUpRefusal = 'sem-footprint'; return; }
     if (last.canvas !== ctx.canvas) { this.penUpRefusal = 'canvas-trocado'; return; }
     if (last.view !== view) { this.penUpRefusal = 'view-mudou'; return; }
+    // A normal selection bounds every erased pixel, even on a long stroke.
+    // Include both ends of the last stabilizer guide, drawn outside the clip.
+    const {stroke, segment, cursor} = last;
+    if (segment && stroke.tool==='eraser' && !stroke.clipInverted && stroke.clipPolys?.length) {
+      const box = {left:Infinity,top:Infinity,right:-Infinity,bottom:-Infinity};
+      const grow = ({x,y}: {x:number;y:number}) => {
+        box.left=Math.min(box.left,x); box.top=Math.min(box.top,y);
+        box.right=Math.max(box.right,x); box.bottom=Math.max(box.bottom,y);
+      };
+      for (const poly of stroke.clipPolys) for (const point of poly) grow(point);
+      if (cursor) {
+        grow(cursor);
+        if (segment.tailPoint) grow(segment.tailPoint);
+      }
+      const pad = last.size + PEN_UP_PAD;
+      const narrow = new TileRuns(true);
+      if (box.right-box.left <= last.footprint.right-last.footprint.left+2*pad &&
+          box.bottom-box.top <= last.footprint.bottom-last.footprint.top+2*pad &&
+          narrow.includeRect(box, halo, last.matrix, ctx.canvas, PEN_UP_MAX_COVERAGE)) {
+        narrow.clip(ctx);
+        this.dirty = narrow;
+        return () => { this.dirty = undefined; };
+      }
+    }
     // Sparse union first: same pad as the bounding rectangle below, but
     // only the tiles near ink, dilated by the halo when a spatial pass
     // repaints around it. Saturated/empty unions fall through.
@@ -191,7 +216,7 @@ export class StageTiles {
     // the document pad by 2*halo: the regional output rect (dirty+halo,
     // itself tile-rounded past the ink) stays inside the clip.
     if (!runs.includeRect(last.footprint, last.size + PEN_UP_PAD + halo,
-        last.matrix, ctx.canvas, PEN_UP_MAX_COVERAGE)) {
+        last.matrix, ctx.canvas, keepViewport ? Infinity : PEN_UP_MAX_COVERAGE)) {
       this.penUpRefusal = 'clip-recusado';
       return;
     }

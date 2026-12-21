@@ -16,22 +16,24 @@ export function eraseTargets({ layers, activeLayerId, selectedLayerIds, currentF
   const byId = new Map(layers.map(l => [l.id, l]));
   const solo = layers.some(l => l.solo && l.type !== 'folder');
   const targets = new Set<string>();
+  // Resolve shared ancestry once. -1 blocks descendants, 1 selects them.
+  const ancestry = new Map<string, number>();
+  function parentState(id?: string | null): number {
+    if (!id) return 0;
+    const known = ancestry.get(id);
+    if (known !== undefined) return known;
+    ancestry.set(id, -1);
+    const folder = byId.get(id);
+    if (!folder || folder.locked || !folder.visible) return -1;
+    const state = parentState(folder.parentId) || Number(selected.has(id));
+    ancestry.set(id, state);
+    return state;
+  }
   for (const layer of layers) {
     if (layer.type !== 'drawing' || layer.adjustment || layer.locked || !layer.visible || (solo && !layer.solo)) continue;
-    let included = selected.has(layer.id);
-    let parent = layer.parentId;
-    const seen = new Set<string>();
-    while (parent) {
-      const folder = byId.get(parent);
-      if (!folder || folder.locked || !folder.visible || seen.has(parent)) {
-        included = false;
-        break;
-      }
-      seen.add(parent);
-      included ||= selected.has(parent);
-      parent = folder.parentId;
-    }
-    if (included && getEffectiveFrameStrokes(layer, currentFrame).length) targets.add(layer.id);
+    const state = parentState(layer.parentId);
+    if (state < 0 || (!state && !selected.has(layer.id))) continue;
+    if (getEffectiveFrameStrokes(layer, currentFrame).length) targets.add(layer.id);
   }
   return targets;
 }

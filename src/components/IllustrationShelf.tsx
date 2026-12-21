@@ -182,7 +182,15 @@ const LayerControls = memo(function LayerControls({
         <button className="icon-btn" title={(layer.visible?'Ocultar · ':'Mostrar · ')+layer.name} aria-pressed={layer.visible} onClick={()=>actions.toggleLayerVisibility(layer.id)}>{layer.visible?<Eye size={14}/>:<EyeOff size={14}/>}</button>
         <button className="icon-btn layer-lock" title={(layer.locked?'Desbloquear · ':'Bloquear · ')+layer.name} aria-pressed={layer.locked} onClick={()=>actions.toggleLayerLock(layer.id)}>{layer.locked?<Lock size={12}/>:<Unlock size={12}/>}</button>
         {depth>0 && <i className="layer-indent" aria-hidden="true"/>}
-        {layer.type==='folder'?<button className="icon-btn" title={layer.collapsed?'Expandir pasta':'Recolher pasta'} aria-expanded={!layer.collapsed} onClick={()=>actions.toggleFolderCollapse(layer.id)}>{layer.collapsed?<Folder size={14}/>:<FolderOpen size={14}/>}</button>
+        {layer.type==='folder'?<button className="icon-btn" title={(layer.collapsed?'Expandir pasta':'Recolher pasta') + (canSelect ? ' · Ctrl+clique para selecionar o conteúdo visível' : '')}
+          aria-expanded={!layer.collapsed}
+          onPointerDown={e=>{if(e.ctrlKey || e.metaKey) e.stopPropagation();}}
+          onClick={e=>{
+            if (e.ctrlKey || e.metaKey) {
+              e.stopPropagation();
+              if (canSelect) void selectPixels({layerId:layer.id});
+            } else actions.toggleFolderCollapse(layer.id);
+          }}>{layer.collapsed?<Folder size={14}/>:<FolderOpen size={14}/>}</button>
           : layer.type==='camera'?<Camera size={14}/>:layer.type==='drawing'?<>
             <button className="layer-preview" title={layer.adjustment ? 'Camada de ajuste · Duplo clique para editar' :
               (layer.locked ? layer.name : 'Duplo clique para ajustar a camada') + (canSelect ? ' · Ctrl+clique para selecionar a silhueta' : '')}

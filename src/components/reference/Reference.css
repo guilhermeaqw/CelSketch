@@ -184,3 +184,6 @@
 [data-board-preview] header span { flex:1; min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
 [data-board-preview] button { color:inherit; background:transparent; border:1px solid var(--studio-line); padding:5px; cursor:pointer; border-radius:4px }
 [data-board-preview] button:hover { border-color:var(--accent) }
+
+.ref-board[data-panning] [data-ref-world] {will-change:transform;pointer-events:none}
+.ref-board[data-panning] {cursor:grabbing !important}

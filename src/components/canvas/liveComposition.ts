@@ -55,6 +55,10 @@ export class LiveComposition {
     return borrowBand(this.shared, this.ranges, this.previous, layers, frame, first);
   }
 
+  // A folder has no paintable cel. Reuse the previous split during navigation.
+  folderAnchor(layers:DrawingLayer[]) {
+    return (this.previous === layers ? this.activeId : undefined) ?? layers.find(l=>l.type==='drawing')?.id;
+  }
   clear() {
     clearBandSurfaces(this);
     this.shared = undefined;
@@ -84,8 +88,6 @@ export class LiveComposition {
     const budget = (eco ? (denseStack ? 32 : 16) : 64) * 1024 * 1024;
     const native = !!paper && paper.width * paper.height * 4 <= budget;
     const { width, height } = native ? paper : target.canvas;
-    // Only ordinary source-over layers can be grouped independently of
-    // the backdrop. Masks can reference the live layer from either side.
     if (layers.length < 3 || index < 0 || layers[index].type !== 'drawing' ||
         (!live && !this.signature.length)) {
       this.clear();
@@ -290,8 +292,6 @@ export class LiveComposition {
     drawBand(1, above.from, above.from + above.length);
     if (cursor < layers.length) paint(target, cursor, layers.length);
     if (native && !isolatedStack) this.shared = paper?.share;
-    // Cresceu superfície retida: pede o despejo global em idle (após um
-    // silêncio sem pintura), nunca no meio dela nem logo após o pen-up.
     const bytes = this.bytes();
     if (bytes > this.lastBytes) requestMemoryEnforce();
     this.lastBytes = bytes;

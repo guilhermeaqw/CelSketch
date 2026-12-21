@@ -4,6 +4,7 @@ import { isBlurBrush } from '../../utils/brushCatalog';
 import type { BrushPresetId, ToolId } from '../../types/harmony';
 import type { HarmonyGet, HarmonySet, HarmonyState } from '../types';
 
+import { clampTip } from '../../utils/brushSize';
 type BrushSettings=Pick<HarmonyState,'activeBrushPreset'|'brushSize'|'brushMinSize'|'brushOpacity'>;
 const lastBrush:Partial<Record<'paint'|'smudge',BrushSettings>>={};
 export function switchBrushMode(store: { getState: HarmonyGet; setState: HarmonySet }, smudge: boolean){
@@ -108,12 +109,12 @@ export const createToolSlice = (set: HarmonySet, get: HarmonyGet) => ({
       return { recentColors: [hex, ...filtered].slice(0, 18) };
     }),
   setArtLayer: (activeArtLayer) => set({ activeArtLayer }),
-  setBrushSize: (brushSize) => set({ brushSize: Math.max(1, Math.min(200, brushSize)) }),
+  setBrushSize: (brushSize) => set({ brushSize: clampTip(get(), get().brushSize, brushSize) }),
   setBrushMinSize: (brushMinSize) => set({ brushMinSize: Math.max(0, Math.min(100, brushMinSize)) }),
   setUsePressure: (usePressure) => set({ usePressure }),
   setBrushOpacity: (brushOpacity) => set({ brushOpacity: Math.max(0.05, Math.min(1, brushOpacity)) }),
   setBrushSmoothing: (brushSmoothing) => set({ brushSmoothing: Math.max(0, Math.min(100, brushSmoothing)) }),
-  setEraserSize: (eraserSize) => set({ eraserSize: Math.max(1, Math.min(300, eraserSize)) }),
+  setEraserSize: (eraserSize) => set({ eraserSize: clampTip(get(), get().eraserSize, eraserSize) }),
   setEraserMinSize: (eraserMinSize) => set({ eraserMinSize: Math.max(0, Math.min(100, eraserMinSize)) }),
   setEraserOpacity: (eraserOpacity) => set({ eraserOpacity: Math.max(0.05, Math.min(1, eraserOpacity)) }),
   setEraserPreset: (eraserPreset) => set({ eraserPreset, activeTool: 'eraser' }),

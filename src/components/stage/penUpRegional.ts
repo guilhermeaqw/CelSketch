@@ -141,7 +141,10 @@ export function beginStackRegional(
     (canClipPost(scene.layers) || !!dirtyRect), !!options.adjustmentClip, options.seeded, !!dirtyRect);
   // Keep post visible during the stroke. The screen clip already covers
   // the effect spread. Read an additional halo for filters near its edge.
-  if (options.draftStroke && (options.globalPost || (adjustments && !canClipPost(scene.layers)))) {
+  // A grouped erasure cannot use the single-layer append detector. The stage
+  // clip already includes every affected tile and the final stabilizer tail.
+  const group = !!scene.eraseIds && !!dirtyRect && !options.viewport && !options.snapshot && !options.hasOnion;
+  if ((options.draftStroke || group) && (options.globalPost || (adjustments && (group || !canClipPost(scene.layers))))) {
     const global = options.globalPost ? scene.postProcess : undefined;
     const rects = dirtyRect && !options.viewport && !options.snapshot && !options.hasOnion &&
       regionalRects(dirtyRect, stackHalo(scene.layers, global), width, height);

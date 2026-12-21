@@ -8,7 +8,13 @@ const board={items:[image,{...image,id:'b',x:430,groupId:'g'}],groups:[{id:'g',n
 const sent=[];
 ipcMain.handle('ref:getBoardState',()=>({scene:'A',json:JSON.stringify(board)}));
 ipcMain.handle('ref:setBoardState',(_,json,scene)=>{sent.push({scene,data:JSON.parse(json)});return {ok:sent.length!==1}});
-ipcMain.handle('ref:listRecentProjects',(_,after)=>(after?[4]:[1,2,3]).map(i=>({id:String(i),name:'Projeto '+i,count:1})));
+let lists=0;
+let emptyOnce=false;
+ipcMain.handle('ref:listRecentProjects',(_,after)=>{
+ if(emptyOnce){emptyOnce=false;return []}
+ lists++;
+ return (after?[4]:[1,2,3]).map(i=>({id:String(i),name:'Projeto '+i,count:1}));
+});
 ipcMain.handle('ref:loadRecentProject',()=>({items:[image],groups:[]}));
 async function check(){
  const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
@@ -48,8 +54,13 @@ async function check(){
  await wait(290);
  verify(find('.ref-group-frame__title').textContent.includes('(2)'),'drag into group');
  verify(!find('.ref-recent').open,'recent boards should start collapsed on a populated board');
+ const beforePicker=a.getBoundingClientRect();
  find('.ref-recent summary').click();await wait(100);
  verify(find('.ref-recent').open,'recent boards should open');
+ const first=find('.ref-recent button[aria-pressed]');
+ const card=first.getBoundingClientRect();
+ verify(card.width>0 && card.height>0 && first.contains(document.elementFromPoint(card.x+card.width/2,card.y+card.height/2)),'unreachable project');
+ verify(Math.abs(a.getBoundingClientRect().top-beforePicker.top)<2,'opening the picker shifted the board');
  const click=HTMLInputElement.prototype.click;
  try{
    HTMLInputElement.prototype.click=function(){
@@ -84,6 +95,20 @@ async function check(){
  const after=current();
  verify(after.width>rect.width && Math.abs(after.left+20*after.width/rect.width-x)<2 &&
    Math.abs(after.top+15*after.height/rect.height-y)<2,'zoom anchor '+JSON.stringify([rect,after]));
+ const pan=(type,id,x,y)=>a.dispatchEvent(new PointerEvent(type,{clientX:x,clientY:y,pointerId:id,button:1,bubbles:true,cancelable:true}));
+ pan('pointerdown',19,70,90);
+ pan('pointermove',19,110,120);
+ pan('pointerup',20,40,80);
+ verify(Math.abs(current().left-after.left-40)<1,'pan ignored or wrong pointer');
+ pan('pointerup',19,135,130);
+ await wait(200);
+ verify(Math.abs(current().left-after.left-65)<1 && Math.abs(current().top-after.top-40)<1,'pan release');
+ const space=type=>window.dispatchEvent(new KeyboardEvent(type,{key:' ',code:'Space',bubbles:true,cancelable:true}));
+ space('keydown');await wait(40);
+ const initial=current();
+ simulate(find('.ref-group-frame__title'),50,50,80,30);
+ space('keyup');await wait(220);
+ verify(Math.abs(current().left-initial.left-30)<1 && Math.abs(current().top-initial.top+20)<1,'space pan over group');
  return true;
 }
 app.whenReady().then(async()=>{
@@ -92,6 +117,18 @@ app.whenReady().then(async()=>{
  await win.loadFile(path.resolve('dist/index.html'),{query:{mode:'reference'}});
  const result=await win.webContents.executeJavaScript('('+check+')().catch(e=>e.stack)');
  assert.equal(result,true);
+ assert.ok(lists>=4,"refresh on expand");
+ emptyOnce=true;
+ const recovered=await win.webContents.executeJavaScript(`(async()=>{
+   const find=s=>document.querySelector(s);
+   const wait=()=>new Promise(r=>setTimeout(r,150));
+   find('.ref-recent summary').click();await wait();
+   const retry=find('.ref-list-message button');
+   if(!retry)return false;
+   retry.click();await wait();
+   return document.querySelectorAll('.ref-recent button[aria-pressed]').length===3;
+ })()`);
+ assert.ok(recovered,'retry should restore the gallery');
  assert.ok(sent.every(entry=>entry.scene==='A'));
  const a=sent.at(-1).data.items.find(i=>i.id==='a');
  assert.equal(a.src,src);

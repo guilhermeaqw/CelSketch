@@ -83,7 +83,10 @@ export function useStagePaint({
   const advanceTip = useMemo(createIdleStabilizer, []);
   // Only rendering consumes this view. Input and document edits use the live list.
   const layers = artworkLayers(current.layers);
-  const scene = layers === current.layers ? current : { ...current, layers };
+  const sole = current.activeTool === 'eraser' && !current.lightTable && current.eraseIds?.size === 1
+    ? current.eraseIds.values().next().value : undefined;
+  const scene = sole ? { ...current, layers, activeLayerId:sole, eraseIds:undefined }
+    : layers === current.layers ? current : { ...current, layers };
   useLayoutEffect(() => trackVisibleImages(layers, scene.currentFrame), [layers, scene.currentFrame]);
   const ordered = useMemo(
     () => compositionOrder(scene.layers.filter((l) => l.type !== 'camera').reverse()),
@@ -99,8 +102,7 @@ export function useStagePaint({
   // to the draft footprint instead of recomposing the whole canvas.
   const tilesRef = useRef<StageTiles | null>(null);
   if (!tilesRef.current) tilesRef.current = new StageTiles();
-  // First paint after release is the pen-up frame worth instrumenting;
-  // later idle repaints must not count as pen-up fallbacks.
+  // Count only the first frame after release.
   const wasDrawingRef = useRef(false);
   const displayed = useRef<{
     revision: object; matrix: DOMMatrix;
@@ -128,20 +130,16 @@ export function useStagePaint({
       (targetType === 'drawing' || targetType === 'folder');
 
     const tiles = tilesRef.current!;
+    const selectionBlocks = selection.lassoClosed && !(detached && scene.activeTool === 'eraser');
     const local = gesture.isDrawing && (scene.activeTool === 'brush' || scene.activeTool === 'pencil' || scene.activeTool === 'eraser') && !scene.infiniteCanvas &&
       !scene.cameraViewMode && !scene.isPlaying && !gesture.isPanning && !transformState.transformActive &&
       !scene.hsvPreview && !scene.levelsPreview && !scene.blurPreview &&
-      scene.symmetryMode === 'none' && !selection.lassoClosed && !selection.lassoPoints.length &&
-      !ruler.ellipseRuler.guide && !studyView.study && !scene.lightTable && localStack(ordered, true, scene.activeLayerId);
+      scene.symmetryMode === 'none' && !selectionBlocks && !selection.lassoPoints.length &&
+      !ruler.ellipseRuler.guide && !studyView.study && !scene.lightTable && localStack(ordered, true, scene.eraseIds ? undefined : scene.activeLayerId);
     // First paint after release: same locality. Deferred post/adjustment
     // passes no longer veto it: the clip grows by their spatial halo
     // (penUpHalo below) and paintStageScene recomposes dirty+halo, or
     // falls back to an exact full composition blitted inside the clip.
-    // A disabled adjustment is a no-op and never vetoed either way
-    // (hasActiveAdjustment, not mere presence).
-    // The blocker code is the instrumented fallback reason; the ternary
-    // chain short-circuits exactly like the boolean chain it replaces and
-    // is skipped while drawing, so the live path pays nothing for it.
     const penUpFrame = wasDrawingRef.current && !gesture.isDrawing;
     wasDrawingRef.current = gesture.isDrawing;
     let penUpCounted = false;
@@ -153,11 +151,11 @@ export function useStagePaint({
       transformState.transformActive ? 'transformacao' :
       scene.hsvPreview || scene.levelsPreview || scene.blurPreview ? 'preview-ajuste' :
       scene.symmetryMode !== 'none' ? 'simetria' :
-      selection.lassoClosed || selection.lassoPoints.length ? 'selecao' :
+      selectionBlocks || selection.lassoPoints.length ? 'selecao' :
       ruler.ellipseRuler.guide ? 'regua' :
       studyView.study ? 'estudo' :
       scene.lightTable ? 'mesa-de-luz' :
-      !localStack(ordered, true, scene.activeLayerId) ? 'pilha-nao-local' : '';
+      !localStack(ordered, true, scene.eraseIds ? undefined : scene.activeLayerId) ? 'pilha-nao-local' : '';
     const penUpLocal = !gesture.isDrawing && !penUpBlocker;
     // Document-space reach of every spatial pass that resumes on
     // release. Comparing post applies no global pass, so it adds none.
@@ -223,11 +221,14 @@ export function useStagePaint({
         const view = [rect.width, rect.height, dpr, scene.zoom, scene.panX, scene.panY,
           scene.rotation, scene.flipX, scene.activeLayerId, scene.currentFrame,
           scene.activeSceneId, scene.canvasWidth, scene.canvasHeight].join('/');
+        // A whole viewport can still be a small fraction of each group bitmap.
+        const keepView = !!scene.eraseIds && targetW*targetH*2 <
+          scene.canvasWidth*scene.canvasHeight*(scene.zoom*dpr)**2;
         const finish = !snapshot && (local
           ? tiles.begin(ctx, resized || ruler.linePreview.current ? null : draftStroke,
-              stabilizerCursor, view, seed, penUpHalo)
+              stabilizerCursor, view, seed, penUpHalo, keepView)
           : penUpLocal && !draftStroke && !resized
-            ? tiles.beginPenUp(ctx, view, penUpHalo)
+            ? tiles.beginPenUp(ctx, view, penUpHalo, keepView)
             : undefined);
         // Any other full paint invalidates the retained footprint.
         if (!snapshot && !finish && !draftStroke) tiles.clear();
@@ -293,7 +294,7 @@ export function useStagePaint({
       window.addEventListener('celsketch:export-view', exportView);
       return () => window.removeEventListener('celsketch:export-view', exportView);
     }
-  }, [revision, drawing, scene.layers, scene.activeTool, scene.activeLayerId, hasOnion,
+  }, [revision, drawing, scene.layers, scene.activeTool, scene.activeLayerId, scene.eraseIds, hasOnion,
     drawing && scene.brushOpacity, drawing && scene.activeColor, drawing && scene.secondaryColor,
     drawing && scene.gradientToTransparent, drawing && scene.brushSmoothing]);
 }

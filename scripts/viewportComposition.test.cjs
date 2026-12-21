@@ -7,6 +7,7 @@ test('viewport composition shares the default projection only within one paint',
   const { viewportLayer } = h.load('../src/components/canvas/infiniteView.ts');
   let builds = 0;
   const { createLayerPainter } = h.load('../src/components/stage/createLayerPainter.ts', {
+    './pageProjection': h.load('../src/components/stage/pageProjection.ts'),
     '../canvas/infiniteView': {
       viewportLayer(...args) { builds++; return viewportLayer(...args); }
     },

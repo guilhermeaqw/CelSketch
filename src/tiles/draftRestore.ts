@@ -70,8 +70,15 @@ export function tileRect(bounds: Rect, width: number, height: number, tile = 128
 // Restore the committed base inside one rectangle, ready for an append-only
 // painter to composite only the changed segment over it.
 export function restoreDraftRect(
-  ctx: CanvasRenderingContext2D, rect: Rect, base: HTMLCanvasElement | null
+  ctx: CanvasRenderingContext2D, rect: Rect, base: HTMLCanvasElement | null | 'opaque'
 ) {
+  if (base === 'opaque') {
+    ctx.save();
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(rect.x, rect.y, rect.width, rect.height);
+    ctx.restore();
+    return;
+  }
   ctx.clearRect(rect.x, rect.y, rect.width, rect.height);
   if (base) ctx.drawImage(base, rect.x, rect.y, rect.width, rect.height,
     rect.x, rect.y, rect.width, rect.height);

@@ -19,7 +19,7 @@ export function renderWorkspaceMenus(
   hidden: Layout[Workspace]['hidden'],
   shortcuts: ReturnType<typeof useHarmonyStore.getState>['customShortcuts'],
   hasStudy: boolean,
-  onOpenWheel: () => void
+  onOpenWheel: () => void, openEditable?: () => void
 ) {
   const {
     infiniteCanvas, showGrid, perspectiveMode, symmetryMode, showCameraFrame, showSafeArea,
@@ -161,6 +161,11 @@ export function renderWorkspaceMenus(
           </button>
         </TitleMenu>
         <TitleMenu label="Efeitos" width={265}>
+          <button role="menuitem" className="dropdown-item" disabled={!openEditable}
+            title={openEditable ? 'Desfoque, brilho, sombra e curva tonal' : 'Selecione uma camada de desenho desbloqueada'}
+            onClick={() => { setOpenMenu(null); openEditable?.(); }}>
+            Filtros não destrutivos…
+          </button>
           <button role="menuitem" className="dropdown-item" {...bindCommand('menu:blur', 'Desfoque…', () => { setBlurModalOpen(true); setOpenMenu(null); })}>
             <span>Desfoque…</span><span className="filter-shortcut">Ctrl+Shift+B</span>
           </button>

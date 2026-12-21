@@ -33,11 +33,27 @@ test('dots only appear with a selection tool and no lasso in progress', () => {
   const read = file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
   const stage = read('src/components/stage/renderStage.tsx');
   assert.match(stage, /editable=\{!gesture\.isDrawing && selection\.lassoPoints\.length === 0/);
-  assert.match(stage, /\['lasso', 'polylasso', 'rectselect', 'ellipseselect', 'magicwand'\]/);
+  assert.match(stage, /\['polylasso', 'rectselect', 'ellipseselect', 'magicwand'\]/);
   const outline = read('src/components/stage/SelectionOutline.tsx');
   assert.match(outline, /data-selection-vertex/);
   assert.match(outline, /setPointerCapture/);
   // Alt on an existing point deletes it. The edge keeps the subtract gesture.
   assert.match(outline, /event\.shiftKey \|\| event\.metaKey \|\| event\.ctrlKey/);
   assert.match(outline, /if \(event\.altKey\)[\s\S]*if \(!existing \|\| !onRemoveVertex\) return;/);
+});
+
+test('freehand previews keep the outline without vertex dots, even on short gestures', () => {
+  const ts = require('typescript');
+  const source = fs.readFileSync(path.join(__dirname, '../src/components/canvas/drawSelectionOverlay.ts'), 'utf8');
+  const overlay = {};
+  const js = ts.transpileModule(source, {compilerOptions: {module: ts.ModuleKind.CommonJS}}).outputText;
+  new Function('exports', 'require', js)(overlay, () => ({}));
+  for (const activeTool of ['lasso', 'lassofill', 'polylasso', 'polylassofill']) {
+    let dots = 0, strokes = 0;
+    const ctx = {save(){}, restore(){}, beginPath(){}, moveTo(){}, lineTo(){}, setLineDash(){},
+      stroke(){ strokes++; }, arc(){ dots++; }, fill(){}};
+    overlay.drawSelectionOverlay({ctx, zoom:1, activeTool, lassoPoints:square});
+    assert.ok(strokes > 0, activeTool);
+    assert.equal(dots, activeTool.startsWith('poly') ? square.length : 0, activeTool);
+  }
 });

@@ -6,6 +6,7 @@ import { Circle, Droplet, Spline } from 'lucide-react';
 import { useHarmonyStore } from '../store/useHarmonyStore';
 import { renderStroke } from '../utils/canvasRenderer';
 import './QuickBrush.css';
+import { brushLimit } from '../utils/brushSize';
 
 import { appendSamples } from './canvas/pointerInput';
 import type { Point } from '../types/harmony';
@@ -117,7 +118,8 @@ function Sample({size,opacity,anchor,kind,before,value}:Preview & {size:number;o
 function Scrub({amount,kind,erase,commit,preview}:{amount:number;kind:Setting;erase:boolean;
   commit:(n:number)=>void;preview:(n:number|null,anchor?:DOMRect)=>void}) {
   const percent=kind!=='size';
-  const min=kind==='smoothing'?0:percent?5:1, max=percent?100:erase?300:200;
+  const tipLimit=useHarmonyStore(s=>percent?100:brushLimit(s,amount));
+  const min=kind==='smoothing'?0:percent?5:1, max=tipLimit;
   const label=kind==='smoothing'?'Estabilizador do traço · suaviza tremores':names[kind]+(erase?' da borracha':' do pincel');
   const [draft,setDraft]=useState<string|null>(null);
   const drag=useRef<{x:number;y:number;axis?:'x'|'y';start:number;id:number;rect:DOMRect;value?:number}>();
@@ -134,7 +136,9 @@ function Scrub({amount,kind,erase,commit,preview}:{amount:number;kind:Setting;er
       d.axis=y>x?'y':'x';
     }
     const step=percent ? 0.5 : 1;
-    const raw=d.start+(d.axis==='y'?dy:dx)*step;
+    const distance=(d.axis==='y'?dy:dx)*step;
+    const extra=percent?0:Math.max(0,Math.abs(distance)-100);
+    const raw=d.start+distance+Math.sign(distance)*extra*extra*(max-300)/160000;
     const value=clamp(raw);
     // Discard overshoot so reversing the pen responds immediately at either end.
     if(pen && (raw<min || raw>max)){
@@ -187,7 +191,7 @@ function Scrub({amount,kind,erase,commit,preview}:{amount:number;kind:Setting;er
       onPointerCancel={e=>{if(drag.current?.id===e.pointerId)cancel()}}
       onChange={e=>{
         const value=e.currentTarget.value;
-        if(!/^\d{0,3}$/.test(value))return;
+        if(!/^\d{0,4}$/.test(value))return;
         setDraft(value);
         preview(value?clamp(Number(value)):amount,e.currentTarget.getBoundingClientRect());
       }}

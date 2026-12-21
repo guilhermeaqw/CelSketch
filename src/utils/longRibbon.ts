@@ -1,3 +1,4 @@
+import { traceSelectionPath } from './selectionUtils';
 import type { Point, Stroke } from '../types/harmony';
 import { restoreDraftRect } from '../tiles/draftRestore';
 import { fillTwoCircleCapsule, forEachRibbonCapsule } from './variableRibbon';
@@ -7,6 +8,12 @@ type Radius = (pressure: number, index: number, total: number) => number;
 const TILE = 256;
 const BATCH = 96;
 
+export function clipRibbon(ctx:CanvasRenderingContext2D,stroke:Stroke) {
+  if (!stroke.clipPolys?.length) return;
+  traceSelectionPath(ctx,stroke.clipPolys,!!stroke.clipInverted,ctx.canvas.width,ctx.canvas.height);
+  ctx.clip('evenodd');
+}
+
 // The scratch stores coverage only. Keep the moving tip out of this mask:
 // smoothing can retract it, and pressure ink can change even at a crossing.
 // A single reusable tile combines coverage and current ink before applying
@@ -15,7 +22,7 @@ export function paintLongRibbon(
   surface: { patch?: HTMLCanvasElement }, ctx: CanvasRenderingContext2D,
   mask: CanvasRenderingContext2D, stroke: Stroke, curve: Point[], radius: Radius,
   from: number, sealed: number, rect: Rect | undefined,
-  base: () => HTMLCanvasElement | null, ink: CanvasPattern | string | import('./pressureInk').RibbonInkField, view?: DOMMatrix
+  base: () => HTMLCanvasElement | null | 'opaque', ink: CanvasPattern | string | import('./pressureInk').RibbonInkField, view?: DOMMatrix
 ) {
   if (!surface.patch) {
     surface.patch = document.createElement('canvas');
@@ -49,6 +56,7 @@ export function paintLongRibbon(
     fillTwoCircleCapsule(tip, x, y, r, u, v, s, true));
   restoreDraftRect(ctx, rect, base());
   ctx.save();
+  if(!view) clipRibbon(ctx,stroke);
   ctx.globalAlpha = stroke.opacity;
   ctx.globalCompositeOperation = stroke.tool === 'eraser'
     ? 'destination-out' : stroke.alphaLock ? 'source-atop' : 'source-over';

@@ -243,3 +243,17 @@ test('pen-up coverage past the old 70% cliff still clips', () => {
   assert.equal(up.partial, true, 'pen-up fell off the coverage cliff to a full paint');
   assert.ok(up.pct > 70 && up.pct < 100, `expected 70-100% clip, got ${up.pct}%`);
 });
+
+test('selected eraser releases only around the selection, effect halo and last guide', () => {
+  const clipPolys=[[{x:600,y:390},{x:660,y:390},{x:660,y:500},{x:600,y:500}]];
+  const points=[{x:120,y:420},{x:620,y:420},{x:750,y:420}];
+  for(const inverted of [false,true]) {
+    const stage=presenter(1);
+    stage.present({...ribbon(points), tool:'eraser', clipPolys, clipInverted:inverted}, {x:810,y:420});
+    const {rects}=stage.penUp('view',20);
+    assert.ok(rects);
+    assert.ok(covers(rects,580,370) && covers(rects,680,520),'selection and halo');
+    assert.ok(covers(rects,810,420) && covers(rects,750,420),'stabilizer');
+    assert.equal(covers(rects,120,420),inverted);
+  }
+});

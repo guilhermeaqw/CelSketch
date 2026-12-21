@@ -1,7 +1,9 @@
+import { nativeInk } from '../../utils/roundPreview';
 import type { SceneInputs } from './sceneInputs';
 import type { DrawingLayer, Stroke } from '../../types/harmony';
 import type { viewportLayer } from '../canvas/infiniteView';
 import { renderStroke } from '../../utils/canvasRenderer';
+import { seedResizedInk } from './resizeInk';
 import { cachedLayer } from '../../utils/layerHistoryCache';
 import { layerCacheCapacity } from '../../utils/bitmapBudget';
 import { activeBitmapKey } from './stageFeatures';
@@ -31,8 +33,11 @@ const getCachedLayerBitmap = (
   strokes: Stroke[],
   tint?: string,
   view?: ReturnType<typeof viewportLayer>
-) =>
-  cachedLayer(
+) => {
+  if (!view && !tint && key.endsWith(':base')) {
+    seedResizedInk(surfaces.layerBitmapCacheRef.current,key,strokes,canvasWidth,canvasHeight,surfaces.imageTick);
+  }
+  return cachedLayer(
     surfaces.layerBitmapCacheRef.current,
     view ? key + view.key : key,
     strokes,
@@ -45,8 +50,9 @@ const getCachedLayerBitmap = (
       !tint &&
       key.startsWith(scene.activeLayerId + ':'),
     (target, stroke) =>
-      view ? view.paintCommitted(target, stroke, tint) : renderStroke(target, stroke, tint, 1),
+      view ? view.paintCommitted(target, stroke, tint) : tint ? renderStroke(target, stroke, tint, 1) : nativeInk(target,stroke,renderStroke),
     protectedKey, view?.offscreenBlocks(strokes,canvasWidth,canvasHeight)
   );
+};
   return { capacity, getCachedLayerBitmap };
 }

@@ -120,3 +120,10 @@ export function pointsBounds(
   const y = Math.floor(minY - pad);
   return { x, y, width: Math.ceil(maxX + pad) - x, height: Math.ceil(maxY + pad) - y };
 }
+
+// Selection can only shrink an eraser's coverage. Use this for geometry
+// checks only. Compositing must keep the original polygons and inversion.
+export function eraserFootprint(stroke:Stroke) {
+  return stroke.tool==='eraser' && stroke.clipPolys?.length
+    ? {...stroke,clipPolys:undefined,clipInverted:false} : stroke;
+}

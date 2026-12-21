@@ -1,3 +1,4 @@
+import { brushLimit } from '../../utils/brushSize';
 import { PropertyOptions } from './PropertyOptions';
 import { useShallow } from 'zustand/react/shallow';
 import { useHarmonyStore } from '../../store/useHarmonyStore';
@@ -65,15 +66,7 @@ export function EraserControls() {
         <span>Tamanho da Borracha</span>
         <span>{eraserSize} px</span>
       </div>
-      <input
-        type="range"
-        min={1}
-        max={300}
-        value={eraserSize}
-        onChange={(e) => setEraserSize(Number(e.target.value))}
-        onPointerUp={(e) => (e.currentTarget as HTMLInputElement).blur()}
-        className="harmony-slider"
-      />
+      <TipSlider size={eraserSize} change={setEraserSize} />
 
       <div className="prop-label" style={{ marginTop: 8 }}>
         <span>Opacidade</span>
@@ -187,15 +180,7 @@ export function DrawingControls({ onOpen }: { onOpen: () => void }) {
         <span>Tamanho</span>
         <span>{brushSize} px</span>
       </div>
-      <input
-        type="range"
-        min={1}
-        max={200}
-        value={brushSize}
-        onChange={(e) => setBrushSize(Number(e.target.value))}
-        onPointerUp={(e) => (e.currentTarget as HTMLInputElement).blur()}
-        className="harmony-slider"
-      />
+      <TipSlider size={brushSize} change={setBrushSize} />
 
       <div className="prop-label" style={{ marginTop: 8 }}>
         <span>Opacidade</span>
@@ -289,4 +274,18 @@ export function DrawingControls({ onOpen }: { onOpen: () => void }) {
       )}
     </div>
   );
+}
+
+function TipSlider({size,change}:{size:number;change:(value:number)=>void}) {
+  const max=useHarmonyStore(s=>brushLimit(s,size));
+  // Quadratic scale preserves fine control near the small end.
+  return <input type="range" min={0} max={1000} step={1} aria-valuetext={size+' px'}
+    value={Math.round(1000*Math.sqrt((size-1)/(max-1)))}
+    onChange={e=>change(1+Math.round((max-1)*(Number(e.target.value)/1000)**2))}
+    onKeyDown={e=>{
+      if (!['ArrowLeft','ArrowDown','ArrowRight','ArrowUp'].includes(e.key)) return;
+      e.preventDefault();
+      change(size+(e.key==='ArrowLeft'||e.key==='ArrowDown'?-1:1));
+    }}
+    onPointerUp={e=>e.currentTarget.blur()} className="harmony-slider"/>;
 }

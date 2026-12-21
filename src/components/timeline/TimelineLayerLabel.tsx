@@ -1,3 +1,4 @@
+import { selectPixels } from '../useLayerSelection';
 import { memo } from 'react';
 import { ChevronDown, ChevronRight, Eye, EyeOff, Lock, Unlock, Video } from 'lucide-react';
 import { LayerThumbnail } from '../LayerThumbnail';
@@ -98,9 +99,12 @@ export const TimelineLayerLabel = memo(function TimelineLayerLabel({
     >
       {layer.type === 'folder' && (
         <button
+          title="Ctrl+clique para selecionar o conteúdo visível da pasta"
+          onPointerDown={e=>{if(e.ctrlKey || e.metaKey) e.stopPropagation();}}
           onClick={(e) => {
             e.stopPropagation();
-            toggleFolderCollapse(layer.id);
+            if (e.ctrlKey || e.metaKey) void selectPixels({layerId:layer.id});
+            else toggleFolderCollapse(layer.id);
           }}
           style={{ background: 'none', border: 'none', color: 'var(--text-main)', cursor: 'pointer', padding: 0 }}
         >
@@ -201,7 +205,10 @@ export const TimelineLayerLabel = memo(function TimelineLayerLabel({
               flex: 1
             }}
           >
-            {layer.type === 'folder' ? `📁 ${layer.name}` : layer.name}
+            {layer.type === 'folder' && <span title="Ctrl+clique para selecionar o conteúdo visível da pasta"
+              onPointerDown={e=>{if(e.ctrlKey || e.metaKey) e.stopPropagation();}}
+              onClick={e=>{if(e.ctrlKey || e.metaKey){e.stopPropagation(); void selectPixels({layerId:layer.id});}}}
+            >📁 </span>}{layer.name}
           </span>
         </>
       )}

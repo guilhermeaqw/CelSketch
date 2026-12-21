@@ -1,4 +1,4 @@
-import { groupEraserPreview } from './groupEraserPreview';
+import { groupEraserPreview, paintColdRegion } from './groupEraserPreview';
 import type { Inputs } from './layerPainterInputs';
 import { invalidateDraft } from '../../tiles/draftRestore';
 import type { useStageScene } from './useStageScene';
@@ -8,6 +8,7 @@ import type { useStageTransform } from './useStageTransform';
 import type { useStageSurfaces } from './useStageSurfaces';
 import type { useStageSelection } from './useStageSelection';
 import { viewportLayer } from '../canvas/infiniteView';
+import { pageProjection } from './pageProjection';
 import { layerPresentation } from './layerPresentation';
 import { type Stroke, type DrawingLayer } from '../../types/harmony';
 import {
@@ -23,7 +24,7 @@ import { paintLiveDraft } from './paintLiveDraft';
 export function createLayerPainter(
   { scene, bucket, gesture, transformState, surfaces, selection }: Inputs,
   {
-    ordered,
+    ordered, eraseRegion, coldRegion,
     snapshot,
     draftStroke,
     viewport,
@@ -36,6 +37,8 @@ export function createLayerPainter(
     layerBuffer
   }: {
     ordered: DrawingLayer[];
+    coldRegion?: boolean;
+    eraseRegion?: import('../../tiles/postHalo').Rect;
     snapshot: ((canvas: HTMLCanvasElement) => void) | undefined;
     draftStroke: Stroke | null;
     viewport: DOMMatrix | null;
@@ -115,10 +118,14 @@ export function createLayerPainter(
   };
 
   const groupErase = scene.eraseIds && draftStroke?.tool === 'eraser'
-    ? groupEraserPreview(draftStroke, scene, canvasWidth, canvasHeight, worldWidth, worldHeight) : null;
+    ? groupEraserPreview(draftStroke, scene, layerBuffer, worldWidth, worldHeight, eraseRegion) : null;
   let sharedCutPath: Path2D | undefined;
   // The viewport is fixed for this paint. Untransformed layers share the
   // projection and its key, while opacity and bitmap ownership stay per layer.
+  const page = viewport && !scene.infiniteCanvas && !snapshot && !transformActive &&
+    !liquifySessionRef.current && !bucketMask && !scene.lightTable &&
+    pageProjection(viewport,canvasWidth,canvasHeight,worldWidth,worldHeight);
+  const projection = page ? page.matrix : viewport;
   let defaultView: ReturnType<typeof viewportLayer> | undefined;
   const drawRawLayer = (
     targetCtx: CanvasRenderingContext2D,
@@ -136,10 +143,10 @@ export function createLayerPainter(
     const baseCacheKey = `${layer.id}:${celSourceFrame}:base`;
 
     const kf = getInterpolatedLayerTransform(layer, currentFrame);
-    const view = !viewport ? undefined
+    const view = !projection ? undefined
       : kf.x === 0 && kf.y === 0 && kf.rotation === 0 && kf.scale === 1
-        ? (defaultView ??= viewportLayer(viewport, worldWidth, worldHeight, kf))
-        : viewportLayer(viewport, worldWidth, worldHeight, kf);
+        ? (defaultView ??= viewportLayer(projection, worldWidth, worldHeight, kf))
+        : viewportLayer(projection, worldWidth, worldHeight, kf);
     // A single opaque-opacity image needs no viewport-sized intermediate bitmap.
     // Keep isolated composition for masks, group blending and active edits.
     if (view && !snapshot && !scene.infiniteCanvas && !asMask && compositeOp === 'source-over' &&
@@ -149,7 +156,8 @@ export function createLayerPainter(
         strokes.length === 1 && strokes[0].tool === 'image' && !strokes[0].alphaLock &&
         !strokes[0].imageQuad && !strokes[0].clipPolys?.length &&
         getLayerEffectiveOpacity(layer, scene.layers, currentFrame, kf.opacity) === 1) {
-      view.paint(targetCtx, strokes[0]);
+      const direct = page && viewport ? viewportLayer(viewport,worldWidth,worldHeight,kf) : view;
+      direct.paint(targetCtx, strokes[0]);
       return;
     }
     const paint = view?.paint ?? renderStroke;
@@ -201,6 +209,14 @@ export function createLayerPainter(
         for (const st of mapStrokesToQuad(originals, transformOrigBounds, transformQuad)) paint(lctx, st);
       }
       sourceCanvas = layerBuffer;
+    } else if (coldRegion && eraseRegion && !view && !layerBitmapCacheRef.current.has(baseCacheKey) &&
+        !layer.effects?.blur && !layer.effects?.glow && !layer.effects?.dropShadow &&
+        !layer.effects?.curvePoints?.length && (layer.effects?.curveMid ?? 128) === 128 &&
+        paintColdRegion(lctx, strokes, eraseRegion)) {
+      dropAdoption();
+      invalidateDraft(layerBuffer);
+      if (isCurrent && groupErase) groupErase(lctx, null);
+      sourceCanvas = layerBuffer;
     } else if (isCurrent && groupErase) {
       dropAdoption();
       invalidateDraft(layerBuffer);
@@ -242,7 +258,15 @@ export function createLayerPainter(
       sourceCanvas = base();
     }
 
-    present(targetCtx, layer, strokes, sourceCanvas, kf, compositeOp, asMask, isCurrent, view?.key);
+    if (page) {
+      targetCtx.save();
+      targetCtx.translate(page.dx,page.dy);
+    }
+    try {
+      present(targetCtx, layer, strokes, sourceCanvas, kf, compositeOp, asMask, isCurrent, view?.key);
+    } finally {
+      if (page) targetCtx.restore();
+    }
   };
 
   return drawRawLayer;

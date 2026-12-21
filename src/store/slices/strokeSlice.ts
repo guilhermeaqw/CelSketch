@@ -33,7 +33,7 @@ function editStrokeLayers(s: HarmonyState, mode: 'erase' | 'draw' | 'other', edi
     const next = layers.slice();
     for (let i = 0; i < layers.length; i++) {
       if (!targets.has(layers[i].id)) continue;
-      const edited = edit(layers[i], '-layer-' + i);
+      const edited = edit(layers[i], targets.size === 1 ? '' : '-layer-' + i);
       if (!edited) return null;
       next[i] = edited;
     }

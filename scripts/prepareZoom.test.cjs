@@ -35,6 +35,7 @@ function fixture() {
     '../../utils/renderQuality': { globalEcoMode: false },
     '../../utils/strokeAssets': h.load('../src/utils/strokeAssets.ts'),
     '../../utils/softAirbrush': { deferredAirbrush },
+    './pageProjection': h.load('../src/components/stage/pageProjection.ts'),
     '../canvas/infiniteView': { viewportLayer: () => ({
       key: ':new',
       offscreenBlocks: () => run.skip,

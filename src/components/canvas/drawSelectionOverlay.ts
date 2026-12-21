@@ -61,7 +61,7 @@ export function drawSelectionOverlay({
     ctx.setLineDash([6 / zoom, 5 / zoom]);
     ctx.stroke();
 
-    if (activeTool === 'polylasso' || activeTool === 'polylassofill' || lassoPoints.length < 30) {
+    if (activeTool === 'polylasso' || activeTool === 'polylassofill') {
       ctx.fillStyle = opMode === 'add' ? '#22c55e' : opMode === 'subtract' ? '#ef4444' : '#3a86ff';
       for (const p of lassoPoints) {
         ctx.beginPath();

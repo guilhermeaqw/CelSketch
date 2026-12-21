@@ -32,7 +32,8 @@ export function hasPostLayer(layers: Signature['layers']) {
   const cached = layered.get(layers);
   if (cached !== undefined) return cached;
   const active = layers.some(l => l.visible && l.adjustment && !l.clippingMask &&
-    !!l.postProcess && hasActivePostProcess(l.postProcess));
+    (l.effects?.blur || l.effects?.curvePoints?.length || (l.effects?.curveMid ?? 128)!==128 ||
+      (!!l.postProcess && hasActivePostProcess(l.postProcess))));
   layered.set(layers, active);
   return active;
 }
@@ -52,9 +53,11 @@ export function paintWithPostProjection(paint:typeof paintStageScene, ...args:Pa
     !scene.comparingPost && (hasActivePostProcess(scene.postProcess) || (hasPostLayer(scene.layers) && !scene.cameraViewMode)) &&
     !scene.hsvPreview && !scene.levelsPreview && !scene.blurPreview &&
     !gesture.liquifySessionRef.current && !bucket.bucketMask && !transformState.transformActive &&
-    !transformState.activeTransformHandle && !studyView.study && !selection.selectionPolys?.length;
+    !transformState.activeTransformHandle && !studyView.study && (!selection.selectionPolys?.length ||
+      (!scene.cameraViewMode && !scene.cropMode && hasPostLayer(scene.layers)));
+  const target = scene.lightTable || scene.onionSkin ? scene.activeLayerId : null;
   const key = eligible ? [
-    scene.layers,scene.activeLayerId,scene.currentFrame,scene.canvasWidth,scene.canvasHeight,
+    scene.layers,target,scene.currentFrame,scene.canvasWidth,scene.canvasHeight,
     scene.transparentPaper,scene.cameraViewMode,scene.postProcess,scene.lightTable,
     scene.onionSkin,scene.onionSkin && scene.onionPrev,scene.onionSkin && scene.onionNext,
     scene.isEcoMode,scene.graphics?.filters,scene.graphics?.scale,surfaces.imageTick
@@ -76,7 +79,7 @@ export function paintWithPostProjection(paint:typeof paintStageScene, ...args:Pa
     if (draft && args[7] && hit && clean.has(previous) && usable(previous)) {
       const prior = clean.get(previous)!;
       args[9] = prior.layers === scene.layers && prior.activeSceneId === scene.activeSceneId &&
-        prior.currentFrame === scene.currentFrame && hit.key[1] === scene.activeLayerId &&
+        prior.currentFrame === scene.currentFrame && hit.key[1] === target &&
         hit.key[5] === scene.transparentPaper && hit.key[hit.key.length-1] === surfaces.imageTick;
     }
     entries.delete(previous);

@@ -41,7 +41,8 @@ export function ReferenceSurface({
   } = board;
   const { marqueeBox, handleBoardPointerDown, startItemsDrag, startItemResize, startItemRotate } = gestures;
   const { rHeld, spaceHeld, stepSignal, togglePlaySignal } = keyboard;
-  const selectedSet = new Set(selectedIds);
+  const selectedSet = React.useMemo(()=>new Set(selectedIds),[selectedIds]);
+  const frames = React.useMemo(()=>groupFrames(groups,items),[groups,items]);
   const eraseRef=React.useRef(items);
   eraseRef.current=items;
 
@@ -74,9 +75,8 @@ export function ReferenceSurface({
           connect((e.target as Element).closest<HTMLElement>('[data-ref-item]')?.dataset.refItem);
           return;
         }
-        if (e.button !== 1) return;
+        if (e.button !== 1 && !(e.button === 0 && spaceHeld)) return;
         e.stopPropagation();
-        if (e.isTrusted) e.currentTarget.setPointerCapture(e.pointerId);
         handleBoardPointerDown(e);
       }}
       onPointerDown={handleBoardPointerDown}
@@ -108,7 +108,7 @@ export function ReferenceSurface({
         }}/>}
 
 
-      <div
+      <div data-ref-world=""
         style={{
           position: 'absolute',
           inset: 0,
@@ -117,7 +117,7 @@ export function ReferenceSurface({
         }}
       >
         <Connections items={items}/>
-        {groupFrames(groups,items).map(({group:grp, members, box}) => {
+        {frames.map(({group:grp, members, box}) => {
           const allSelected = members.length > 0 && members.every((m) => selectedSet.has(m.id));
           return (
             <RefGroupFrame

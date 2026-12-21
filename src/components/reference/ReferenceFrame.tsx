@@ -62,6 +62,7 @@ export function ReferenceFrame({
               position: 'fixed',
               left: winPos.x,
               top: winPos.y,
+              ...{ '--ref-picker-limit': Math.max(100,winSize.h-56)+'px' },
               width: winSize.w,
               height: winSize.h,
               zIndex: 900,

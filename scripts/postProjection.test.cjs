@@ -20,7 +20,7 @@ test('post processing reuses only stable artwork and invalidates after overlays 
     loaded.exports.paintWithPostProjection(()=>({composed:true,id:++paints}),inputs,ctx,[],false,draft,snapshot);
   }
   draw();
-  Object.assign(scene,{panX:30,zoom:2,rotation:45,onionPrev:4,onionNext:3});
+  Object.assign(scene,{activeLayerId:"folder",panX:30,zoom:2,rotation:45,onionPrev:4,onionNext:3});
   draw();
   assert.equal(paints,1);
   assert.equal(copies,1);
@@ -87,4 +87,31 @@ test('isolated post layer is reused for zoom and Navigator only with a matching 
   draw();
   assert.equal(borrowPost(scene),undefined);
   release();
+});
+
+test('zoom with selection reuses a complete tonal or blur stack, never an incomplete one',()=>{
+  const {paintWithPostProjection,hasPostLayer}=loaded.exports;
+  for (const effects of [{blur:3},{curveMid:90},{curvePoints:[{}]}]) {
+    const layer={visible:true,adjustment:true,effects};
+    assert.equal(hasPostLayer([{...layer,clippingMask:true}]),false);
+    const canvas={width:2184,height:1920,getContext:()=>({}),addEventListener(){}};
+    const scene={layers:[layer],currentFrame:1,canvasWidth:2184,canvasHeight:1920,postProcess:{enabled:false}};
+    const inputs={scene,surfaces:{postProcessCanvasRef:{current:canvas}},selection:{selectionPolys:[[{}]]},
+      transformState:{},gesture:{liquifySessionRef:{}},bucket:{},studyView:{}};
+    const ctx={save(){},restore(){},drawImage(){},rect(){},clip(){},beginPath(){}};
+    let count=0;
+    const draw=(partial=false)=>paintWithPostProjection(()=>{
+      count++;return {composed:true,partialSurface:partial};
+    },inputs,ctx,[],false,null,undefined,false);
+    draw();
+    scene.zoom=.3105;
+    draw();
+    assert.equal(count,1);
+    scene.layers=[{...layer,opacity:.7}];
+    draw(true);draw();draw();
+    assert.equal(count,3);
+    scene.hsvPreview={};
+    draw();draw();
+    assert.equal(count,5);
+  }
 });

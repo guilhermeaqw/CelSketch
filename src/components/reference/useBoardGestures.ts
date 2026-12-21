@@ -38,12 +38,28 @@ export function useBoardGestures({
 
     if (e.button === 1 || (e.button === 0 && spaceHeld)) {
       e.preventDefault();
-      const startX = e.clientX,
-        startY = e.clientY;
-      const orig = { ...boardPanRef.current };
-      const onMove = (ev: PointerEvent) =>
-        setBoardPan({ x: orig.x + (ev.clientX - startX), y: orig.y + (ev.clientY - startY) });
-      trackPointer(activeCleanupRef, onMove);
+      const {pointerId,clientX,clientY}=e;
+      const handle=e.currentTarget as HTMLElement;
+      const world=handle.querySelector<HTMLElement>('[data-ref-world]');
+      if(!world)return;
+      activeCleanupRef.current?.();
+      if(e.isTrusted)handle.setPointerCapture(pointerId);
+      const orig=boardPanRef.current;
+      const zoom=boardZoomRef.current;
+      let end=orig;
+      handle.dataset.panning='true';
+      const move=(ev:PointerEvent)=>{
+        if(ev.pointerId!==pointerId)return;
+        end={x:orig.x+ev.clientX-clientX,y:orig.y+ev.clientY-clientY};
+        // Move the whole board as a single surface without re-rendering every card.
+        world.style.transform=`translate(${end.x}px, ${end.y}px) scale(${zoom})`;
+      };
+      trackPointer(activeCleanupRef,move,event=>{
+        if(event?.type==='pointerup')move(event as PointerEvent);
+        delete handle.dataset.panning;
+        boardPanRef.current=end;
+        setBoardPan(end);
+      },handle,pointerId);
       return;
     }
 
@@ -125,7 +141,14 @@ export function useBoardGestures({
     const owner=e.pointerId;
     const handle=e.currentTarget as HTMLElement;
     if(e.isTrusted)handle.setPointerCapture(owner);
-    trackPointer(activeCleanupRef, ev=>{if(ev.pointerId===owner)onMove(ev)}, event => {
+    let frame=0;
+    let pending:PointerEvent;
+    trackPointer(activeCleanupRef, ev=>{
+      if(ev.pointerId!==owner)return;
+      pending=ev;
+      if(!frame)frame=requestAnimationFrame(()=>{frame=0;onMove(pending)});
+    }, event => {
+      cancelAnimationFrame(frame);
       setDropId(undefined);
       if (!rect || event?.type !== 'pointerup') return;
       onMove(event as PointerEvent);
@@ -182,7 +205,9 @@ export function useBoardGestures({
       const y = item.y + (origH - h) / 2 + sin * u + cos * v;
       setItems((prev) => prev.map((it) => it.id === item.id ? { ...it, x, y, w, h } : it));
     };
-    trackPointer(activeCleanupRef, onMove, undefined, handle);
+    trackPointer(activeCleanupRef, onMove, ev=>{
+      if(ev?.type==='pointerup')onMove(ev as PointerEvent);
+    }, handle, pointerId);
   };
 
   const startItemRotate = (anchorItem: RefItem, e: React.PointerEvent, targetIds?: string[]) => {
