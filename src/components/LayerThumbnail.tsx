@@ -109,7 +109,10 @@ function DrawingThumbnail({ layer }: { layer: DrawingLayer }) {
     const token = Symbol();
     const pending = new Set<HTMLImageElement>();
     function detachImages() {
-      pending.forEach(img => img.removeEventListener('load', onImageLoad));
+      pending.forEach(img => {
+        img.removeEventListener('load', onImageLoad);
+        img.removeEventListener('error', onImageLoad);
+      });
       pending.clear();
     }
     // Pen-up replaces the stack but usually preserves every layer's position.
@@ -153,7 +156,7 @@ function DrawingThumbnail({ layer }: { layer: DrawingLayer }) {
       const frame = live ? getEffectiveCelSourceFrame(live, state.currentFrame) : 0;
       const strokes = live?.frames[frame];
       const resume = partial && partial.strokes === strokes && partial.width === width &&
-        partial.height === height && partial.infinite === infinite && !pending.size ? partial.next : 0;
+        partial.height === height && partial.infinite === infinite ? partial.next : 0;
       partial = undefined;
       const last = previous;
       if (last && last.strokes === strokes && last.width === width && last.height === height &&
@@ -178,7 +181,6 @@ function DrawingThumbnail({ layer }: { layer: DrawingLayer }) {
         }
         sharedThumbs.set(key, { strokes, owner: token, at: performance.now() });
       }
-      // Immutable stroke lists allow appending only new marks between edits.
       const append = last && last.width === width && last.height === height && last.infinite === infinite && strokes &&
         (isDirectStrokeAppend(last.strokes, strokes) ||
           (last.strokes.length <= strokes.length && last.strokes.every((st, i) => strokes[i] === st)));
@@ -213,7 +215,6 @@ function DrawingThumbnail({ layer }: { layer: DrawingLayer }) {
         return;
       }
       const view = infinite || scale < .2 ? viewportLayer(ctx.getTransform(),width,height,{x:0,y:0,rotation:0,scale:1}) : null;
-      // Yield between marks when a scrolled row has no resident bitmap.
       const until = performance.now() + 1;
       for (let i = append ? last.strokes.length : resume; i < strokes.length; i++) {
         const st = strokes[i];
@@ -222,12 +223,15 @@ function DrawingThumbnail({ layer }: { layer: DrawingLayer }) {
           if (!img.complete) {
             pending.add(img);
             img.addEventListener('load', onImageLoad);
-            continue;
+            img.addEventListener('error', onImageLoad);
+            partial = { strokes, width, height, infinite, next:i };
+            ctx.restore();
+            return;
           }
         }
         if (view) view.paint(ctx,st);
         else renderStroke(ctx, st);
-        if (i + 1 < strokes.length && !pending.size && performance.now() >= until) {
+        if (i + 1 < strokes.length && performance.now() >= until) {
           partial = { strokes, width, height, infinite, next: i + 1 };
           ctx.restore();
           schedule(0);
@@ -235,10 +239,8 @@ function DrawingThumbnail({ layer }: { layer: DrawingLayer }) {
         }
       }
       ctx.restore();
-      if (!pending.size) {
-        previous = { strokes, width, height, infinite };
-        publishShared(strokes, width, height, infinite);
-      }
+      previous = { strokes, width, height, infinite };
+      publishShared(strokes, width, height, infinite);
     };
     // Coalesce edits after pen-up. First paints and continuations skip quiet time.
     const deferredWork = createDeferredWork(() => {
@@ -253,9 +255,7 @@ function DrawingThumbnail({ layer }: { layer: DrawingLayer }) {
     function schedule(quietMs?: number) {
       deferredWork.schedule(quietMs);
     }
-    function onImageLoad() {
-      schedule(0);
-    }
+    function onImageLoad() { schedule(0); }
     function stop() {
       unsubscribe?.();
       unsubscribe = undefined;

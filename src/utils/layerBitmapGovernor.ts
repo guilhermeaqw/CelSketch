@@ -1,3 +1,4 @@
+import { independentOfImages } from './strokeAssets.ts';
 import type { Stroke } from '../types/harmony';
 import type { LayerBitmapCache } from './layerHistoryCache.ts';
 import { registerGovernedCache, requestMemoryEnforce } from './memoryGovernor.ts';
@@ -18,6 +19,44 @@ export function thumbnailSource(id: string, frame: number, strokes: Stroke[], wi
       return entry.canvas;
     }
   }
+}
+
+// The stored transform maps layer coordinates into the stage bitmap. Map
+// the preview back into those pixels. Require complete coverage and at least
+// twice the displayed resolution, or full working resolution for filters.
+export function drawPreviewBitmap(
+  ctx: CanvasRenderingContext2D, id: string, frame: number, strokes: Stroke[], target: DOMMatrix, minimumRatio = 1
+) {
+  const qa = globalThis as typeof globalThis & { __disableSharedProjection?: boolean; __sharedHits?: number };
+  if (qa.__disableSharedProjection || !target || target.b || target.c ||
+      target.a !== target.d || !(target.a > 0) || !independentOfImages(strokes)) return false;
+  const prefix = id + ':' + frame + ':base';
+  for (const cache of mounted) {
+    for (const [key, entry] of cache) {
+      if (entry.strokesRef !== strokes || entry.checkpoint ||
+          (key !== prefix && !key.startsWith(prefix + ':'))) continue;
+      const matrix = key === prefix ? [1,0,0,1,0,0] : key.slice(prefix.length + 1).split(',').map(Number);
+      const [a,b,c,d,e,f] = matrix;
+      if (matrix.length !== 6 || !matrix.every(Number.isFinite) || b || c || a !== d || a < target.a * minimumRatio) continue;
+      const ratio = a / target.a;
+      const x = e - target.e * ratio, y = f - target.f * ratio;
+      const { width, height, canvas } = entry;
+      const w = ctx.canvas.width, h = ctx.canvas.height;
+      if (!(x >= -1e-6 && y >= -1e-6 && x + w*ratio <= width + 1e-6 && y + h*ratio <= height + 1e-6) ||
+          canvas.width !== width || canvas.height !== height || canvas === ctx.canvas) continue;
+      const source = canvas.getContext('2d');
+      if (!source || source.isContextLost?.()) continue;
+      ctx.save();
+      try {
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(canvas,x,y,w*ratio,h*ratio,0,0,w,h);
+      } finally { ctx.restore(); }
+      if (typeof qa.__sharedHits === 'number') qa.__sharedHits++;
+      return true;
+    }
+  }
+  return false;
 }
 
 // Governador: estima os bitmaps montados e, sob pressão, despeja apenas

@@ -1,3 +1,4 @@
+import { roundPreview } from './roundPreview';
 import { visitStamp } from './stampGeometry';
 import { isSmudge } from './brushCatalog';
 import { sizePressure, inkPressure, ribbonInk } from './pressureInk';
@@ -264,7 +265,7 @@ if(!pts.length)return;
         ctx.restore();
       }
     } else {
-      // G-Pen, InkPen, and Hard Eraser: Exact Circle-Envelope Capsules!
+      if (!liveInk && roundPreview(ctx,stroke,curvePts,tipColor,baseOp)) return;
       // When opacity < 1, render at alpha=1 onto reusable tight scratch canvas and composite ONCE (zero overlap seams!)
       if (baseOp < 0.99 && stroke.tool !== 'eraser' && curvePts.length > 0) {
         let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;

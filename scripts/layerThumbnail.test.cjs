@@ -2,7 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { harness } = require('./deferredHarness.cjs');
 
-function fixture() {
+function fixture(getCachedImage) {
   const h = harness();
   const observers = [], listeners = new Set();
   let effect, canvas;
@@ -23,6 +23,7 @@ function fixture() {
     width: 0, height: 0, getContext: () => ({drawImage() {}})
   })};
   const mocks = {
+    '../utils/layerResolver': {getCachedImage},
     '../utils/celIdentity': require('../src/utils/celIdentity.ts'),
     './canvas/infiniteView': {viewportLayer: () => ({paint: (ctx, stroke) => ctx.drawn.push(stroke.id)})},
     react: {memo: fn => fn, useRef: () => ({current: canvas}), useEffect: fn => { effect = fn; }},
@@ -149,4 +150,64 @@ test('same layer in two panels paints once and copies the shared thumbnail', () 
   assert.deepEqual(rows.map(row => row.copies()), [0, 2]);
   assert.equal(h.timers.size + h.idles.size, 0, 'no waiter left polling');
   rows.forEach(row => row.unmount());
+});
+
+function loadingImage() {
+  const image = new EventTarget();
+  image.complete = false;
+  image.finish = type => {
+    image.complete = true;
+    image.dispatchEvent(new Event(type));
+  };
+  return image;
+}
+
+test('a decoding image suspends dense replay in order without redrawing the prefix', () => {
+  const image = loadingImage();
+  const {h, observers, state, mount} = fixture(() => image);
+  const marks = Array.from({length: 48}, (_, id) => ({id, points: []}));
+  const picture = {id: 'image', tool: 'image', imageDataUrl: 'a', points: []};
+  const strokes = state.layers[0].frames[1] = [marks[0], picture, ...marks.slice(1)];
+  const row = mount(state.layers[0]);
+  observers[0].notify([{target: row.target, isIntersecting: true}]);
+  h.idle();
+  assert.deepEqual(row.drawn, [0], 'later marks must wait for the image');
+  assert.equal(h.idles.size + h.timers.size, 0);
+  image.finish('load');
+  assert.deepEqual(row.drawn, [0], 'load itself does not paint');
+  // Force one mark per idle slice.
+  let clock = 0;
+  h.sandbox.performance.now = () => clock++;
+  h.idle();
+  assert.deepEqual(row.drawn, [0, 'image']);
+  for (const _ of marks) h.idle();
+  assert.deepEqual(row.drawn, strokes.map(mark => mark.id));
+  assert.equal(h.idles.size, 0);
+  row.unmount();
+});
+
+test('image errors unblock later marks and obsolete loads never wake a row', () => {
+  const images = [loadingImage(), loadingImage(), loadingImage()];
+  const {h, observers, state, mount, edit, settle} = fixture(url => images[url]);
+  const picture = id => ({id, tool: 'image', imageDataUrl: String(id), points: []});
+  state.layers[0].frames[1] = [picture(0), {id:'ink', points:[]}, picture(1)];
+  const row = mount(state.layers[0]);
+  observers[0].notify([{target: row.target, isIntersecting: true}]);
+  h.idle();
+  images[0].finish('error');
+  h.idle();
+  assert.equal(row.drawn.at(-1), 'ink');
+  edit('0', 'replacement');
+  settle();
+  assert.equal(row.drawn.at(-1), 'replacement');
+  images[1].finish('load');
+  assert.equal(h.idles.size, 0);
+  row.unmount();
+  state.layers[0].frames[1] = [picture(2)];
+  const other = mount(state.layers[0]);
+  observers[0].notify([{target: other.target, isIntersecting: true}]);
+  h.idle();
+  other.unmount();
+  images[2].finish('error');
+  assert.equal(h.idles.size, 0);
 });

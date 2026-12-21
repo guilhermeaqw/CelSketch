@@ -111,7 +111,7 @@ export function viewportLayer(view:DOMMatrix,width:number,height:number,k:Transf
     paint(ctx,stroke,tint);
   }
   function paintCommitted(ctx:CanvasRenderingContext2D,stroke:Stroke,tint?:string){
-    if(scale>=1 || stroke.points.length<128 || analysis || previewTargets.has(ctx))
+    if(scale>=1 || (stroke.points.length<128 && (stroke.minSizeRatio??0)<.99) || analysis || previewTargets.has(ctx))
       return paintStored(ctx,stroke,tint);
     previewTargets.add(ctx);
     try { paintStored(ctx,stroke,tint); } finally { previewTargets.delete(ctx); }

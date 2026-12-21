@@ -2,7 +2,8 @@ import { previewTargets } from '../../utils/variableRibbon';
 import type { useHarmonyStore } from '../../store/useHarmonyStore';
 import type { DrawingLayer, Stroke } from '../../types/harmony';
 import { filterTargetIds } from '../../store/filterTargets';
-import { renderStroke, getInterpolatedLayerTransform, getEffectiveFrameStrokes } from '../../utils/canvasRenderer';
+import { drawPreviewBitmap } from '../../utils/layerBitmapGovernor';
+import { getEffectiveCelSourceFrame, renderStroke, getInterpolatedLayerTransform, getEffectiveFrameStrokes } from '../../utils/canvasRenderer';
 import { bandAssetsReady, getCachedImage } from '../../utils/layerResolver';
 import { applyHslToCanvas, isNoopHsv } from '../../utils/hsvUtils';
 import { applyLevelsToCanvas, isNoopLevels } from '../../utils/levelsUtils';
@@ -15,10 +16,19 @@ type Scene = ReturnType<typeof useHarmonyStore.getState>;
 type Context = CanvasRenderingContext2D;
 type Paint = (ctx:Context, stroke:Stroke)=>void;
 
-export function navigatorPainter(layer:DrawingLayer, s:Scene, view:DOMMatrix|null, missing:()=>void):Paint {
-  const paint = !view ? renderStroke : viewportLayer(view,s.canvasWidth,s.canvasHeight,
-    getInterpolatedLayerTransform(layer,s.currentFrame)).paintCommitted;
+export function navigatorPainter(layer:DrawingLayer, s:Scene, view:DOMMatrix|null, missing:()=>void, minimumRatio=1):Paint {
+  const projected = view && viewportLayer(view,s.canvasWidth,s.canvasHeight,
+    getInterpolatedLayerTransform(layer,s.currentFrame));
+  const paint = projected?.paintCommitted ?? renderStroke;
+  let borrowed: boolean | undefined;
   return (ctx,stroke)=>{
+    // Each painter owns one complete cel. Masks, curves, blending and
+    // preview filters still run once on the uncomposited pixels.
+    if (projected && borrowed === undefined && !s.infiniteCanvas && !s.cameraViewMode && !s.isPlaying) {
+      borrowed = drawPreviewBitmap(ctx,layer.id,getEffectiveCelSourceFrame(layer,s.currentFrame) || s.currentFrame,
+        getEffectiveFrameStrokes(layer,s.currentFrame),projected.matrix,minimumRatio);
+    }
+    if (borrowed) return;
     if(stroke.imageDataUrl && !getCachedImage(stroke.imageDataUrl).complete){
       missing();
       return;
