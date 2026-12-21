@@ -1,6 +1,7 @@
 .layout-trigger .menu-btn{display:flex;align-items:center;gap:9px;border-radius:7px;background:var(--bg-panel);padding:4px 10px}
 .layout-trigger .menu-btn:after{content:"";width:5px;height:5px;transform:translateY(-1px) rotate(45deg);border:solid currentColor;border-width:0 1px 1px 0}
 .panel-rail,.panel-unit,.panel-body{display:flex;min-width:0;min-height:0;flex-direction:column}
+.panel-rail:not(.rail-float){position:relative}
 .panel-rail{--divider:12px;gap:var(--divider);max-width:42vw;flex-shrink:0}
 .rail-left{margin-right:var(--divider)}
 .rail-right{margin-left:var(--divider)}
@@ -55,20 +56,20 @@
 .panel-rail:not(.rail-float)>.panel-unit:not(.expanded)>.panel-body{border-radius:0 0 var(--br,9px) var(--bl,9px)}
 .panel-rail:not(.rail-float)>.panel-unit:not(.expanded)>.panel-handle{border-radius:var(--tl,9px) var(--tr,9px) 0 0}
 :is(.rail-left,.rail-right)>.panel-unit:not(:first-child){--tl:0px;--tr:0px}
-:is(.rail-left,.rail-right)>.panel-unit:not(:last-child){--bl:0px;--br:0px}
+:is(.rail-left,.rail-right)>.panel-unit:not(:last-of-type){--bl:0px;--br:0px}
 .rail-bottom>.panel-unit:not(:first-child){--tl:0px;--bl:0px}
-.rail-bottom>.panel-unit:not(:last-child){--tr:0px;--br:0px}
+.rail-bottom>.panel-unit:not(:last-of-type){--tr:0px;--br:0px}
 .panel-resize::after{content:"";position:absolute;pointer-events:none;border-radius:2px}
 .panel-resize[role=separator]::after{inset:0;margin:auto;background:var(--text-muted)}
 .panel-resize:is(.bottom,.split)::after{width:min(36px,75%);height:3px}
 .panel-resize:is(.left,.right)::after{width:3px;height:min(36px,75%)}
 .panel-resize[role=separator]:focus-visible{outline:2px solid var(--text-main);outline-offset:-2px;border-radius:4px}
-.panel-unit>.panel-resize[role=separator]:is(:hover,:active,:focus-visible)::after{background:var(--text-main)}
+:is(.panel-rail,.panel-unit)>.panel-resize[role=separator]:is(:hover,:active,:focus-visible)::after{background:var(--text-main)}
 .panel-resize.float{bottom:0;right:0;width:13px;height:13px;cursor:nwse-resize}
 .panel-resize.float::after{
   inset:2px;clip-path:polygon(100% 0,100% 100%,0 100%);background:var(--text-muted);
 }
-.panel-unit>.panel-resize:is(:hover,:active)::after{background:var(--signal)}
+:is(.panel-rail,.panel-unit)>.panel-resize:is(:hover,:active)::after{background:var(--signal)}
 /* The drag coordinates reserve 160 × 40 px at the viewport edges. */
 .panel-preview{
   position:fixed;pointer-events:none;z-index:9999;box-sizing:border-box;

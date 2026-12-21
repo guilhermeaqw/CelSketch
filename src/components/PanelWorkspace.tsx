@@ -2,7 +2,8 @@ import { hasAnyBlockingModal } from '../store/storeHelpers';
 import { editLayers } from '../store/editLayers';
 import { assignCommand } from './useCommandShortcuts';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type PointerEvent as ReactPointer } from 'react';
-import { GripHorizontal, X, Undo2 } from 'lucide-react';
+import { useCorteInspector } from './useCorteInspector';
+import { GripHorizontal, X, Undo2, Pin, Settings } from 'lucide-react';
 import { useLayoutStore, redock, movePanel } from '../store/panelLayout';
 import {
   columnWidth, group as panelGroup, isToolsGroup, names, resolveDrop, sideColumns, widthKey,
@@ -14,6 +15,7 @@ import { Divider, measureDivider, resizeDivider } from './PanelDivider';
 import { useStudio, type Workspace } from '../store/illustration';
 import { useHarmonyStore } from '../store/useHarmonyStore';
 import './PanelWorkspace.css';
+import { CompactProperties } from './rightpanel/PropertyOptions';
 import { CorteShelf } from './rightpanel/CorteSample';
 import { CorteZoom } from './CorteZoom';
 import { useCorteLayout } from './useCorteLayout';
@@ -91,6 +93,11 @@ export function PanelWorkspace({workspace,focused,contents,children,notes}:{
   const {update,reveal}=useLayoutStore.getState();
   const [preview,setPreview]=useState<PanelDrag>();
   const [large,maximize]=useState<Panel>();
+  const inspector = useCorteInspector(corte && !large);
+  const pair = corte && !useLayoutStore.getState().active && layout.groups.find(g => g.side==='right' &&
+    g.tabs.length===2 && g.tabs.includes('properties') && g.tabs.includes('navigator'));
+  const showing = pair && !layout.hidden.includes('properties') &&
+    (pair.active==='properties' || layout.hidden.includes('navigator'));
   const [front,raise]=useState<Panel>();
   const focusAfterAction=useRef<Panel | 'view'>();
   useLayoutEffect(()=>{
@@ -126,7 +133,7 @@ export function PanelWorkspace({workspace,focused,contents,children,notes}:{
   function gesture(e:ReactPointer, g:Group, id:Panel, kind:'move'|'rail'|'split'|'corner',next?:Group){
     if(e.button!==0 || (kind!=='move'&&!e.isPrimary))return;
     const node=e.currentTarget as HTMLElement;
-    const box=node.closest('section')!.getBoundingClientRect();
+    const box=(kind==='rail'?node.parentElement!:node.closest('section')!).getBoundingClientRect();
     const {clientX:x,clientY:y,pointerId}=e;
     const divider=kind==='rail'||kind==='split'?measureDivider(node.parentElement!,g.side,!!next):null;
     const key=widthKey(g.side,(g.side==='left'||g.side==='right')&&isToolsGroup(g)?'tools':'panels');
@@ -219,6 +226,11 @@ export function PanelWorkspace({workspace,focused,contents,children,notes}:{
                 onClick={e=>{if(!e.detail)reveal(workspace,t)}}>
                 {compact?<GripHorizontal size={14} aria-hidden="true"/>:names[t]}</button>)}
             </div>
+            {pair===g && id==='properties' && <button type="button" className="corte-pin"
+              title={inspector.pinned?'Desafixar propriedades':'Manter propriedades ao trocar de ferramenta'}
+              aria-label="Fixar propriedades" aria-pressed={inspector.pinned}
+              onPointerDown={e=>e.stopPropagation()} onDoubleClick={e=>e.stopPropagation()}
+              onClick={()=>inspector.pin(!inspector.pinned)}><Pin size={14}/></button>}
             {floating&&!big&&<button type="button" className="panel-redock" title="Voltar ao encaixe" aria-label={'Reencaixar '+names[id]}
               onPointerDown={e=>e.stopPropagation()} onClick={e=>{
                 if(!e.detail)focusAfterAction.current=id;
@@ -228,27 +240,38 @@ export function PanelWorkspace({workspace,focused,contents,children,notes}:{
               onPointerDown={e=>e.stopPropagation()} onClick={e=>{
                 if(!e.detail)focusAfterAction.current=tabs.find(t=>t!==id)??'view';
                 maximize(undefined);
+                if(pair===g && id==='properties') inspector.pin(false);
                 reveal(workspace,id,true);
               }}><X size={14} aria-hidden="true"/></button>}
           </div>
           <div className="panel-body">{shelf?<CorteShelf.Provider value>{contents[id]}</CorteShelf.Provider>:contents[id]}</div>
+          {shelf && pair && <button type="button" className="corte-settings" title="Propriedades da ferramenta"
+            aria-label="Propriedades da ferramenta" aria-expanded={!!showing}
+            onClick={()=>{
+              if(showing) inspector.pin(false);
+              reveal(workspace,showing?'navigator':'properties');
+            }}><Settings size={18}/></button>}
           {shelf && <CorteZoom />}
           {!big&&floating&&<div className="panel-resize float" onPointerDown={e=>gesture(e,g,id,'corner')}/>}
-          {!big&&!floating&&<Divider side={side} split={false}
-            label={(bottom?'Altura':'Largura')+' do painel · '+names[id]}
-            onPointerDown={e=>gesture(e,g,id,'rail')}
-            resize={(m,d)=>update(workspace,()=>resizeDivider(layout,g,undefined,m,d,key))}/>}
           {!big&&!floating&&next&&<Divider side={side} split
             label={(bottom?'Largura':'Altura')+' de '+names[id]+' em relação a '+names[next.active]}
             onPointerDown={e=>gesture(e,g,id,'split',next)}
             resize={(m,d)=>update(workspace,()=>resizeDivider(layout,g,next,m,d,key))}/>}
         </section>;
       })}
+      {!floating && !groups.some(g=>large && g.tabs.includes(large)) &&
+        <Divider side={side} split={false}
+          label={bottom?'Altura da faixa inferior':kind==='tools'?'Largura das ferramentas':
+            side==='right'?'Largura da coluna direita':'Largura da coluna esquerda'}
+          onPointerDown={e=>gesture(e,groups[0],groups[0].active,'rail')}
+          resize={(m,d)=>update(workspace,()=>resizeDivider(layout,groups[0],undefined,m,d,key))}/>}
     </div>
   }
   return <>
+    <CompactProperties.Provider value={corte}>
     <div className="workspace-main">{rail('left')}{children}{rail('right')}{notes}{rail('float')}</div>
     {rail('bottom')}
+    </CompactProperties.Provider>
     {preview&&<PanelDragPreview drag={preview}/>}
   </>;
 }

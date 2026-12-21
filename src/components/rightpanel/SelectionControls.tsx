@@ -1,3 +1,5 @@
+import { useContext } from 'react';
+import { CompactProperties } from './PropertyOptions';
 import { useShallow } from 'zustand/react/shallow';
 import { useHarmonyStore } from '../../store/useHarmonyStore';
 
@@ -7,6 +9,8 @@ export function SelectionControls() {
     hasActiveSelection: Boolean(s.activeSelectionPoly && s.activeSelectionPoly.length >= 3),
     activeSelectionInverted: s.activeSelectionInverted
   })));
+  const compact = useContext(CompactProperties);
+  const selection = ['lasso', 'polylasso', 'rectselect', 'ellipseselect'].includes(activeTool);
   const { requestInvertSelection } = useHarmonyStore.getState();
 
   return (
@@ -26,7 +30,7 @@ export function SelectionControls() {
                     ? 'Mão (Pan)'
                     : 'Zoom'}
       </div>
-      <div style={{ fontSize: 11, color: '#9ca3af', lineHeight: 1.55 }}>
+      {!(compact && selection) && <div style={{ fontSize: 11, color: '#9ca3af', lineHeight: 1.55 }}>
         {activeTool === 'eyedropper'
           ? 'Clique ou arraste na tela para capturar cores. Você também pode segurar Alt com qualquer pincel.'
           : activeTool === 'hand'
@@ -34,11 +38,8 @@ export function SelectionControls() {
           : activeTool === 'zoom'
           ? 'Clique para aproximar ou Alt+Clique para afastar. A roda do mouse dá zoom direto no cursor.'
           : 'Dicas da Seleção: Ctrl+Shift+I inverte • Ctrl+T transforma • Ctrl+U ajusta cor (HSV) • Delete apaga • Alt+Backspace preenche • Ctrl+D limpa.'}
-      </div>
-      {(activeTool === 'lasso' ||
-        activeTool === 'polylasso' ||
-        activeTool === 'rectselect' ||
-        activeTool === 'ellipseselect') && (
+      </div>}
+      {selection && (
         <button
           className={`icon-btn ${hasActiveSelection ? 'active' : ''}`}
           disabled={!hasActiveSelection}
@@ -46,9 +47,15 @@ export function SelectionControls() {
           style={{ width: '100%', justifyContent: 'center', marginTop: 10, height: 26, fontWeight: 600 }}
           title="Inverter a área selecionada (Ctrl+Shift+I)"
         >
-          ⇄ Inverter Seleção (Ctrl+Shift+I){activeSelectionInverted ? ' • Invertida' : ''}
+          {compact ? 'Inverter seleção' : '⇄ Inverter Seleção (Ctrl+Shift+I)'}{activeSelectionInverted ? ' • Invertida' : ''}
         </button>
       )}
+      {compact && selection && <details className="brush-pressure">
+        <summary>Atalhos da seleção</summary>
+        {[['Inverter','Ctrl+Shift+I'],['Transformar','Ctrl+T'],['Ajustar cor','Ctrl+U'],
+          ['Apagar','Delete'],['Preencher','Alt+Backspace'],['Desmarcar','Ctrl+D']].map(([action,key]) =>
+          <div className="prop-label" key={key}>{action}<kbd>{key}</kbd></div>)}
+      </details>}
     </div>
   );
 }

@@ -39,6 +39,13 @@ async function checkDock({ js, wc, pause, mouse }) {
   if(await order()!=='color,recent,layers')throw Error('Initial '+await order());
   if(process.env.CS_CAPTURE)require('fs').writeFileSync('../panels16.png',(await wc.capturePage()).toPNG());
   const contiguous=async()=>{
+    if(!await js(`Array.from(document.querySelectorAll('.rail-right.rail-panels')).some(col=>{
+      const bars=col.querySelectorAll('.panel-resize.right');
+      if(bars.length!==1)return false;
+      const b=bars[0].getBoundingClientRect(), c=col.getBoundingClientRect();
+      return Math.abs(b.y+b.height/2-c.y-c.height/2)<1 &&
+        [.05,.5,.95].every(f=>document.elementFromPoint(b.x+b.width/2,b.y+b.height*f)===bars[0]);
+    })`))throw Error('Expected one centered, unobstructed column divider');
     const [color,recent,layers]=await Promise.all(['color','recent','layers'].map(id=>rect(id)));
     if(Math.abs(color[1]+color[3]-recent[1])>1||Math.abs(recent[1]+recent[3]-layers[1])>1)throw Error('Gap between panels');
     if(!await js("Array.from(document.querySelectorAll('.rail-right .panel-resize.split')).every(el=>{const r=el.getBoundingClientRect();return document.elementFromPoint(r.x+50,r.y+3)===el})"))throw Error('Divider blocked');

@@ -1,0 +1,49 @@
+:root[data-concept=corte] .app-shell[data-workspace=illustration] [data-inspector=properties] {
+  & > div:last-child {scrollbar-width:thin;scrollbar-color:#575851 transparent}
+  & .prop-group {
+    padding:9px 16px 7px;border:0;font:13px/1.4 'Segoe UI',sans-serif;
+    color:var(--stock);
+  }
+  & .prop-group > div:first-child:not(.pressure-preview,.prop-label) {
+    color:var(--stock)!important;font-size:14px!important;text-transform:none!important;
+  }
+  & .prop-label {
+    margin-bottom:2px;color:#d1d2ca;font:400 13px/18px 'Segoe UI',sans-serif;
+    align-items:center;gap:6px;
+  }
+  & .prop-label > span + span, & kbd {
+    color:var(--stock);font:600 13px/18px 'Segoe UI',sans-serif;font-variant-numeric:tabular-nums;
+  }
+  & .harmony-slider {
+    display:block;box-sizing:border-box;height:16px;margin:0;width:100%;appearance:none;
+    background:transparent;accent-color:var(--stock);
+  }
+  & .harmony-slider::-webkit-slider-runnable-track {height:3px;background:#555650;border-radius:2px}
+  & .harmony-slider::-webkit-slider-thumb {
+    appearance:none;background:var(--stock);width:12px;height:12px;border-radius:50%;margin-top:-4.5px;
+  }
+  & .harmony-slider:hover::-webkit-slider-runnable-track {background:#797a71}
+  & .brush-pressure {
+    padding:3px 0;margin:5px 0 0;border-top:1px solid #ffffff17;
+    & > summary {font:500 13px/24px 'Segoe UI',sans-serif;color:#cecec5}
+    & > summary:hover {color:white}
+    & > .prop-label {margin-block:6px}
+    & > button {margin-top:8px;width:100%}
+  }
+  & .prop-group :is(.icon-btn,.harmony-input) {
+    font-size:13px!important;min-height:29px;border-radius:4px;max-width:100%;
+  }
+  & .prop-group select.harmony-input {padding-inline:7px!important}
+  & .prop-group .icon-btn:not(.active) {background:#ffffff0b;color:#e1e0d8}
+  & .prop-group .icon-btn:not(.active):disabled {opacity:.55}
+  & .prop-group .icon-btn:not(.active):hover:not(:disabled) {background:#ffffff18}
+  & .pressure-preview {gap:4px;margin-bottom:6px}
+  & .pressure-preview:has([role=img]) {grid-template-columns:minmax(0,1fr) 104px;align-items:center}
+  & .pressure-preview .curve-open {font-size:12px;white-space:nowrap;padding:4px;gap:4px}
+  & .pressure-preview [role=img] {padding:0;border:0;background:none}
+  & .pressure-preview [role=img] canvas {height:30px}
+  & .fill-heading {display:none}
+  & .prop-group > .harmony-slider + .prop-label {margin-top:5px!important}
+  & .eraser-heading {display:none}
+  & .typing-hint {font-size:12px!important;color:#bcbdb6!important}
+}

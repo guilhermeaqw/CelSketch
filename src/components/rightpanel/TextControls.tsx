@@ -1,6 +1,7 @@
 import { useShallow } from 'zustand/react/shallow';
 import { useHarmonyStore } from '../../store/useHarmonyStore';
-import { useEffect, useState } from 'react';
+import { CompactProperties } from './PropertyOptions';
+import { useContext, useEffect, useState } from 'react';
 
 export function useFontBrowser() {
   const [systemFonts, setSystemFonts] = useState<string[]>(['Segoe UI', 'Arial', 'Georgia', 'Impact', 'Times New Roman', 'Verdana']);
@@ -19,6 +20,7 @@ export function useFontBrowser() {
 }
 
 export function TextControls({ systemFonts, fontFilter, setFontFilter }: ReturnType<typeof useFontBrowser>) {
+  const compact = useContext(CompactProperties);
   const { textFontFamily, textFontSize, textBold, textItalic } = useHarmonyStore(useShallow(s => ({
     textFontFamily: s.textFontFamily,
     textFontSize: s.textFontSize,
@@ -29,13 +31,13 @@ export function TextControls({ systemFonts, fontFilter, setFontFilter }: ReturnT
 
   return (
     <div className="prop-group">
-      <div style={{ fontSize: 11, fontWeight: 600, color: '#eee', marginBottom: 8 }}>
+      {!compact && <div style={{ fontSize: 11, fontWeight: 600, color: '#eee', marginBottom: 8 }}>
         Texto — Fontes do PC ({systemFonts.length})
-      </div>
+      </div>}
 
       <input
         type="text"
-        placeholder="Buscar fonte instalada..."
+        aria-label="Buscar fonte instalada" placeholder="Buscar fonte instalada..."
         value={fontFilter}
         onChange={(e) => setFontFilter(e.target.value)}
         className="harmony-input"
@@ -44,9 +46,9 @@ export function TextControls({ systemFonts, fontFilter, setFontFilter }: ReturnT
 
       <select
         value={textFontFamily}
-        onChange={(e) => setTextFontFamily(e.target.value)}
+        onChange={(e) => { setTextFontFamily(e.target.value); if (compact) setFontFilter(''); }}
         className="harmony-input"
-        size={6}
+        aria-label="Fonte" size={compact && !fontFilter.trim() ? 1 : 6}
         style={{ width: '100%', fontSize: 11.5, marginBottom: 10, padding: 2 }}
       >
         {systemFonts
@@ -87,7 +89,7 @@ export function TextControls({ systemFonts, fontFilter, setFontFilter }: ReturnT
           Itálico
         </button>
       </div>
-      <div style={{ marginTop: 8, fontSize: 10.5, color: '#9ca3af' }}>
+      <div className="typing-hint" style={{ marginTop: 8, fontSize: 10.5, color: '#9ca3af' }}>
         Clique na tela para digitar • <b>Enter</b> aplica • <b>Shift+Enter</b> nova linha
       </div>
     </div>

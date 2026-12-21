@@ -11,9 +11,9 @@ export function corteDesk(): Layout {
     hidden: ['timeline', 'post'],
     groups: [
       group('tools', 'left'),
-      { ...group('properties', 'right'), tabs: ['properties', 'navigator'], h: 290 },
+      { ...group('navigator', 'right'), tabs: ['navigator', 'properties'], h: 245 },
       { ...group('color', 'right'), tabs: ['color', 'recent'], h: 365 },
-      { ...group('layers', 'right'), h: 245 },
+      { ...group('layers', 'right'), h: 290 },
       group('brushes', 'bottom'),
       ...base.groups.filter(g => g.active === 'timeline' || g.active === 'post')
     ]

@@ -1,3 +1,5 @@
+import { useContext } from 'react';
+import { CompactProperties, PropertyOptions } from './PropertyOptions';
 import { useShallow } from 'zustand/react/shallow';
 import { useHarmonyStore } from '../../store/useHarmonyStore';
 import { Sparkles } from 'lucide-react';
@@ -129,6 +131,7 @@ export function EncloseFillControls() {
 }
 
 export function BucketControls() {
+  const compact = useContext(CompactProperties);
   const {
     activeTool,
     bucketTolerance,
@@ -159,11 +162,12 @@ export function BucketControls() {
   } = useHarmonyStore.getState();
   const activeLayerObj = useHarmonyStore(s => s.layers.find(layer => layer.id === s.activeLayerId));
 
+  const underpaint = activeTool === 'paint' && <button className="harmony-input" disabled={activeLayerObj?.type !== 'drawing'} onClick={useHarmonyStore.getState().prepareUnderpaint}>Preencher sob o traço</button>;
   return (
     <div className="prop-group">
-      <div style={{ fontSize: 11, fontWeight: 600, color: '#eee', marginBottom: 8 }}>
+      <div className="fill-heading" style={{ fontSize: 11, fontWeight: 600, color: '#eee', marginBottom: 8 }}>
         {activeTool === 'magicwand' ? 'Varinha Mágica (W)' : 'Balde de Tinta (G)'}
-        {activeTool === 'paint' && <button className="harmony-input" disabled={activeLayerObj?.type !== 'drawing'} onClick={useHarmonyStore.getState().prepareUnderpaint}>Preencher sob o traço</button>}
+        {!compact && underpaint}
       </div>
 
       <div className="prop-label">
@@ -197,6 +201,7 @@ export function BucketControls() {
         className="harmony-slider"
       />
 
+      <PropertyOptions title="Mais opções">
       <div className="prop-label" style={{ marginTop: 8 }}>
         <span>{activeTool === 'magicwand' ? 'Expandir Seleção' : 'Expandir Borda'}</span>
         <span>{bucketExpand} px</span>
@@ -270,6 +275,8 @@ export function BucketControls() {
           </div>
         </>
       )}
+        {compact && underpaint}
+      </PropertyOptions>
     </div>
   );
 }

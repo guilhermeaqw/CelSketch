@@ -1,3 +1,4 @@
+import { PropertyOptions } from './PropertyOptions';
 import { useShallow } from 'zustand/react/shallow';
 import { useHarmonyStore } from '../../store/useHarmonyStore';
 import type { BrushPresetId } from '../../types/harmony';
@@ -22,7 +23,7 @@ export function EraserControls() {
 
   return (
     <div className="prop-group">
-      <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-main)', marginBottom: 8 }}>
+      <div className="eraser-heading" style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-main)', marginBottom: 8 }}>
         Borracha Independente (E)
       </div>
 
@@ -34,7 +35,8 @@ export function EraserControls() {
         </div>
         <CurveOpenButton key={eraserPreset} preset={eraserPreset} erase />
       </div>
-      <div className="prop-label">
+      <PropertyOptions title="Ponta da borracha">
+      <div className="prop-label eraser-heading">
         <span>Ponta da Borracha</span>
       </div>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginBottom: 10 }}>
@@ -58,6 +60,7 @@ export function EraserControls() {
         ))}
       </div>
 
+      </PropertyOptions>
       <div className="prop-label">
         <span>Tamanho da Borracha</span>
         <span>{eraserSize} px</span>
@@ -86,6 +89,7 @@ export function EraserControls() {
         className="harmony-slider"
       />
 
+      <PropertyOptions title="Pressão da caneta">
       <div className="prop-label" style={{ marginTop: 8 }}>
         <span>Tamanho Mínimo (Pressão)</span>
         <span>{eraserMinSize}%</span>
@@ -111,6 +115,7 @@ export function EraserControls() {
         />
       </div>
       {usePressure && <PressureCurve key={eraserPreset} preset={eraserPreset} erase/>}
+      </PropertyOptions>
     </div>
   );
 }
