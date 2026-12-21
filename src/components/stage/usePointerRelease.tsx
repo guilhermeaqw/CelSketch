@@ -14,7 +14,6 @@ import { cloneQuad } from '../canvas/transformHelpers';
 import React, { useEffect, useCallback } from 'react';
 import { finishStageFill } from './finishStageFill';
 import { reconcileAltHeld } from './altPickState';
-import type { Stroke } from '../../types/harmony';
 import { clearLiveAdoption } from '../../utils/layerHistoryCache';
 import { createAdoptionSealer } from './sealLiveAdoption';
 type Inputs = {
@@ -89,7 +88,6 @@ export function usePointerRelease({
     setDragLastPt,
     freeLasso,
     setLassoPoints,
-    setLassoClosed,
     setSelectShapeStart,
     selectionOpModeRef,
     lassoPoints,

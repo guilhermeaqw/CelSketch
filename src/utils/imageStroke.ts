@@ -6,7 +6,6 @@ import { getOnionTintCanvas } from './brushSurfaces';
 
 export function paintImageStroke(ctx:CanvasRenderingContext2D, stroke:Stroke, tintColor:string|undefined){
 if(!stroke.imageDataUrl)return;
-const pts=stroke.points;
     const img = getCachedImage(stroke.imageDataUrl);
     const crop = pendingCrop(img);
     const width = crop?.width ?? img.naturalWidth;

@@ -44,8 +44,6 @@ export function renderWorkspaceMenus(
     setHsvModalOpen,
     setLevelsModalOpen,
     setBlurModalOpen,
-    setNewProjectModalOpen,
-    duplicateFrameToNext,
     addLayer,
     togglePlay
   } = useHarmonyStore.getState();

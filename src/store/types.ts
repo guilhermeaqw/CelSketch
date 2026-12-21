@@ -17,8 +17,6 @@ import type {
   LayerTransformKeyframe,
   PoseTag,
   PostProcessSettings,
-  RefBoardData,
-  SceneNotesData,
   Stroke,
 } from '../types/harmony';
 import type { AudioTrackData, HistorySnapshot, SceneTab } from './sceneTypes';

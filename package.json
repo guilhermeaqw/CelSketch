@@ -45,7 +45,7 @@
   "build": {
     "appId": "com.guinogue.celsketch",
     "productName": "CelSketch",
-    "icon": "build/icon.png",
+    "icon": "public/icon.png",
     "fileAssociations": [
       {
         "ext": "celsketch",

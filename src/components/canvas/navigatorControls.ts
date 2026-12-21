@@ -10,7 +10,7 @@ export function magnify(factor:number){
 
 export function fit(box:{x:number;y:number;w:number;h:number},vw:number,vh:number,viewMatrix:()=>DOMMatrix){
   const s=store.getState();
-  const {rotation,zoom,panX,panY}=s;
+  const {rotation,panX,panY}=s;
   const a=rotation*Math.PI/180,c=Math.abs(Math.cos(a)),d=Math.abs(Math.sin(a));
   s.setZoom(.94*Math.min(vw/(box.w*c+box.h*d),vh/(box.h*c+box.w*d)));
   const p=viewMatrix().transformPoint({x:box.x+box.w/2,y:box.y+box.h/2});

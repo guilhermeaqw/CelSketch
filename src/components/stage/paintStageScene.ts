@@ -11,7 +11,7 @@ import { createBandPainter } from './createBandPainter';
 import { applyScaledPost, beginAdjustmentStack } from '../../utils/adjustmentStack';
 import { bitmapAccessTick, trimComposedBases } from '../../utils/layerHistoryCache';
 import type { Stroke, DrawingLayer } from '../../types/harmony';
-import { applyPostProcessToCanvas, hasActivePostProcess } from '../../utils/postProcessUtils';
+import { hasActivePostProcess } from '../../utils/postProcessUtils';
 import { applyCameraTransformToCtx, getInterpolatedCamera } from '../../utils/cameraUtils';
 import { stageFeatures } from './stageFeatures';
 import { createLayerBitmapLookup } from './layerBitmapLookup';
