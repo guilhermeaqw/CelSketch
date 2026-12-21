@@ -88,6 +88,12 @@ export const WelcomeScreen: React.FC<{host?:LibraryHost}> = ({host}) => {
       if (e.defaultPrevented || e.isComposing || useHarmonyStore.getState().newProjectModalOpen) return;
       if (document.querySelector('dialog[open], [role="dialog"], [aria-modal="true"]')) return;
       if (e.target instanceof HTMLSelectElement) return;
+      if (host && searchInput.current && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') {
+        e.preventDefault();
+        searchInput.current.focus();
+        searchInput.current.select();
+        return;
+      }
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'n') {
         e.preventDefault();
@@ -127,14 +133,15 @@ export const WelcomeScreen: React.FC<{host?:LibraryHost}> = ({host}) => {
       </div>
 
       <div className="studio-layout">
-        <aside data-welcome-sidebar="true" className="studio-sidebar">
+        {host?.showNews ? null : <aside data-welcome-sidebar="true" className="studio-sidebar">
+          {!host && <>
           <div className="studio-brand"><img src="./icon.png" alt="" />CelSketch</div>
           <div className="studio-actions">
             <SidebarHighlight/>
-            <button data-welcome-new="true" data-launcher-open-btn={host ? "true" : undefined} disabled={host?.busy} onClick={launchNew}>
+            <button data-welcome-new="true" onClick={launchNew}>
               <FilePlus size={16} />Novo projeto<kbd>Ctrl+N</kbd>
             </button>
-            <button data-welcome-open="true" disabled={host?.busy} onClick={handleOpenExisting}>
+            <button data-welcome-open="true" onClick={handleOpenExisting}>
               <FolderOpen size={16} />Abrir projeto<kbd>Ctrl+O</kbd>
             </button>
             {!host && <button data-welcome-warmup="true" onClick={launchWarmup}>
@@ -142,6 +149,7 @@ export const WelcomeScreen: React.FC<{host?:LibraryHost}> = ({host}) => {
             </button>}
           </div>
 
+          </>}
           {!host?.showNews && library.sidebar}
           <div className="studio-utilities">
             {host && <>
@@ -164,17 +172,21 @@ export const WelcomeScreen: React.FC<{host?:LibraryHost}> = ({host}) => {
             </button>
             </details>
           </div>
-        </aside>
+        </aside>}
         <main className="studio-gallery">
           {host?.showNews ? host.news : <>
           <header><div className="folder-title">{library.parentLink}<h1 title={library.title}>{host && library.allSelected ? 'Todos os projetos' : library.title}</h1>{library.actions}</div>
             <label className="library-search">
               <Search size={15} aria-hidden="true" />
-              <input ref={searchInput} type="search" aria-label="Buscar projetos" placeholder="Buscar projeto ou pasta" value={search} onChange={e => setSearch(e.target.value)} />
+              <input ref={searchInput} type="search" title={host ? "Buscar projetos (Ctrl+F)" : undefined} aria-keyshortcuts={host ? "Control+F Meta+F" : undefined} aria-label="Buscar projetos" placeholder={library.destination?"Buscar nesta pasta":"Buscar projetos"} value={search} onChange={e => setSearch(e.target.value)} />
             </label>
+            {host && <div className="project-commands">
+              <button data-welcome-open="true" disabled={host.busy} onClick={handleOpenExisting} title="Abrir projeto (Ctrl+O)" aria-label="Abrir projeto"><FolderOpen size={17}/><span>Abrir</span></button>
+              <button data-welcome-new="true" data-launcher-open-btn="true" disabled={host.busy} onClick={launchNew} title="Novo projeto (Ctrl+N)"><FilePlus size={16}/>Novo projeto</button>
+            </div>}
             {library.recentOnly && recentProjects.length > 0 && <button onClick={handleClearRecents}>Limpar recentes</button>}
           </header>
-          {host?.activity}
+
           {library.toolbar}
           {library.subfolders}
           {!library.subfolders && library.paths.length === 0 && (
@@ -183,7 +195,7 @@ export const WelcomeScreen: React.FC<{host?:LibraryHost}> = ({host}) => {
                 <h2>{searching ? 'Nenhum projeto encontrado' : library.recentOnly ? 'Nenhum projeto recente' :
                   library.actions ? 'Pasta vazia' : filtered ? 'Nenhum projeto neste filtro' : 'Sua biblioteca está vazia'}</h2>
                 <p>{searching ? 'Tente outro nome ou limpe os filtros.' :
-                  library.actions ? 'Em Todos, arraste um projeto para esta pasta na lateral.' : filtered ? 'Limpe os filtros para ver todos os projetos.' : 'Crie um projeto ou abra um arquivo do computador.'}</p>
+                  library.actions ? 'Crie projetos aqui ou arraste um arquivo da biblioteca para esta pasta.' : filtered ? 'Limpe os filtros para ver todos os projetos.' : 'Crie um projeto ou abra um arquivo do computador.'}</p>
               </div>
               <div className="library-empty-actions">
                 {filtered && <button onClick={clearFilters}>Limpar filtros</button>}
@@ -210,9 +222,11 @@ export const WelcomeScreen: React.FC<{host?:LibraryHost}> = ({host}) => {
           />
 
           </>}
-          {host?.status}
+          {host?.showNews && host.status}
         </main>
       </div>
+
+      {host && !host.showNews && <div className="library-dock">{host.activity}{host.status}</div>}
 
       <dialog ref={shortcuts} className="library-shortcuts" aria-labelledby="library-shortcuts-title"
         onClick={e => {

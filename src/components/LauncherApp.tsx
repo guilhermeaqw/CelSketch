@@ -1,3 +1,6 @@
+import '../styles/launcherRailPolish.css';
+import '../styles/launcherExtraPolish.css';
+import '../styles/launcherLibrary.css';
 import { UpdateOffer } from './UpdateOffer';
 import { RELEASES_URL, useLauncherUpdates } from './useLauncherUpdates';
 import { LauncherUpdateOverlay, UpdateNotice } from './LauncherUpdateOverlay';
@@ -89,10 +92,9 @@ export const LauncherApp: React.FC = () => {
     news: activeTab === 'support' ? (
       <section className="launcher-news" aria-labelledby="launcher-support-title" style={{ maxWidth: '58ch', lineHeight: 1.6 }}>
         <h2 id="launcher-support-title">Apoie o CelSketch</h2>
-        <p>Que bom ter você desenhando com a gente! ♡</p>
-        <p>Ao comprar um dos nossos cursos, você vai ajudar a financiar o desenvolvimento do CelSketch,
-          das próximas atualizações às grandes melhorias que a gente sonha em trazer pra sua mesa de desenho.</p>
-        <p>Assim que os cursos estiverem disponíveis, os links vão aparecer aqui.</p>
+        <p>Que bom ter você desenhando com a gente!</p>
+        <p>Ao comprar um curso, você ajuda a manter o CelSketch gratuito e a criar novas ferramentas para artistas.</p>
+        <p>Em breve, os cursos estarão disponíveis aqui.</p>
       </section>
     ) : (<section className="launcher-news" data-launcher-news="true">
             <h2>{updateInfo?.releaseName || `CelSketch v${version}`}</h2>
@@ -106,7 +108,7 @@ export const LauncherApp: React.FC = () => {
           data-auto-update
           checked={autoUpdate}
           onChange={e => changeAutoUpdate(e.target.checked)}
-        />Atualizar automaticamente
+        />Baixar atualizações automaticamente
       </label>),
     controls: <>
       <StudioNav launcher label="Seções do launcher" value={activeTab} onChange={tab=>setActiveTab(tab)} choices={[
@@ -126,7 +128,7 @@ export const LauncherApp: React.FC = () => {
               </div>
               {errorMsg && <p role="alert">{errorMsg}</p>}
               {phase === 'available' && !canDownload && <>
-                <p>Atualização automática indisponível. É necessário um arquivo com SHA-256 confirmado.</p>
+                <p>Não foi possível verificar o arquivo. Confira a versão no GitHub.</p>
                 <button className="launcher-update-action" onClick={()=>handleDownloadUpdate()}>Ver lançamento no GitHub <ExternalLink size={14} /></button>
               </>}
               {phase === 'available' && canDownload && <button className="launcher-update-action" onClick={()=>handleDownloadUpdate()}>

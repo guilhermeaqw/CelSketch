@@ -280,7 +280,7 @@ async function libraryQA(){
     const q=s=>document.querySelector(s), wait=()=>new Promise(r=>setTimeout(r,90));
     q('[data-library-folder][title="Cliente X"]').click(); await wait();
     if(q('.folder-title h1').textContent!=='Cliente X')throw Error('folder navigation');
-    q('[title="Renomear ou mover pasta"]').click(); await wait();
+    q('[title="Editar pasta e cobrança"]').click(); await wait();
     q('.client-dialog input').value='Cliente Y';
     q('.client-dialog button[type=submit]').click(); await wait();
     if(q('.client-picker select').selectedOptions[0].textContent!=='Cliente Y')throw Error('rename');

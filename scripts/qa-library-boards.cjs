@@ -25,7 +25,7 @@ module.exports=async function boards(js){
     if(!q('.board-drawer input[type=checkbox]').checked)throw Error('task state');
     q('.board-drawer header button').click();await wait();
     q('[data-library-folder][title="Cliente X"]').click();await wait();
-    q('[title="Renomear ou mover pasta"]').click();await wait();
+    q('[title="Editar pasta e cobrança"]').click();await wait();
     q('.client-dialog input[name=work]').click();await wait();
     q('.client-dialog input[name=rate]').value='15';
     q('.client-dialog select[name=currency]').value='USD';

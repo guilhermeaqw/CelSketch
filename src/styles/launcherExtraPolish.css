@@ -1,0 +1,165 @@
+/* Novidades shares .launcher-news with Apoie. */
+[data-launcher-shell] [data-launcher-news] {
+  min-width: 0;
+  padding: clamp(16px, 2vw, 24px);
+  background: var(--bg-panel);
+  border-color: var(--studio-line);
+  color: var(--text-main);
+  overflow-wrap: anywhere;
+}
+
+[data-launcher-shell] [data-launcher-news] > h2 {
+  margin: 0;
+  font-size: 20px;
+  line-height: 1.3;
+  font-weight: 600;
+}
+
+[data-launcher-shell] [data-launcher-news] > small {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+/* ReleaseNotesBody sets colors and type sizes inline, including its empty state. */
+[data-launcher-shell] [data-launcher-news] > div {
+  max-width: 76ch;
+  color: var(--text-main) !important;
+  font-size: 13px !important;
+}
+
+[data-launcher-shell] [data-launcher-news] > div > div,
+[data-launcher-shell] [data-launcher-news] strong {
+  color: inherit !important;
+}
+
+[data-launcher-shell] [data-launcher-news] span:first-child {
+  color: var(--signal) !important;
+}
+
+[data-launcher-shell] [data-launcher-news] code {
+  background: var(--bg-input) !important;
+  color: var(--text-main) !important;
+  font-size: 0.95em !important;
+}
+
+[data-launcher-shell] [data-launcher-news] > button {
+  color: var(--signal);
+  font-size: 13px;
+  min-height: 32px;
+  margin-inline-start: -10px;
+}
+
+/* Settings and help in the launcher rail. */
+[data-launcher-shell] .studio-utilities details > summary {
+  color: var(--text-muted);
+  gap: 12px;
+}
+
+[data-launcher-shell] .studio-utilities details[open] > summary {
+  color: var(--text-main);
+  font-weight: 600;
+}
+
+[data-launcher-shell] .studio-utilities details[open] > summary svg {
+  color: var(--signal);
+}
+
+:root .project-library[data-launcher-shell] .studio-sidebar .studio-utilities details > button,
+[data-launcher-shell] .studio-utilities details > .launcher-pref {
+  padding: 7px 6px 7px 20px;
+  gap: 8px;
+  color: var(--text-main);
+  font-size: 12px;
+  line-height: 1.4;
+  text-align: start;
+  white-space: normal;
+  border-radius: 6px;
+}
+
+[data-launcher-shell] .launcher-pref input[data-auto-update] {
+  flex: none;
+  margin: 0;
+  accent-color: var(--signal);
+  cursor: pointer;
+}
+
+[data-launcher-shell] [data-launcher-news] > button:hover,
+[data-launcher-shell] .studio-utilities details > :is(summary, .launcher-pref):hover,
+:root .project-library[data-launcher-shell] .studio-sidebar .studio-utilities details > button:enabled:is(:hover, :focus-visible) {
+  background: var(--studio-selected);
+  color: var(--text-main);
+  text-shadow: none;
+}
+
+:root .project-library[data-launcher-shell] .studio-sidebar .studio-utilities details > button:enabled:is(:hover, :focus-visible) svg {
+  color: var(--signal);
+  filter: none;
+  transform: none;
+}
+
+/* Both activity dialogs live inside the gallery. Keep its header rules local. */
+[data-launcher-shell] dialog:is(.activity-dialog, .recent-activity, .library-shortcuts) {
+  color: var(--text-main);
+  border-radius: 12px;
+  border-color: var(--studio-line);
+  background: var(--bg-panel);
+}
+
+[data-launcher-shell] dialog.recent-activity {
+  max-height: 84vh;
+  overflow: auto;
+}
+
+[data-launcher-shell] dialog:is(.activity-dialog, .recent-activity) .activity-view header {
+  justify-content: space-between;
+  margin-bottom: 6px;
+  padding-bottom: 0;
+}
+
+[data-launcher-shell] dialog.recent-activity .activity-view h1 {
+  font-size: 20px;
+  line-height: 1.3;
+  letter-spacing: normal;
+}
+
+[data-launcher-shell] .activity-dialog .activity-view > h2 {
+  margin-bottom: 12px;
+}
+
+[data-launcher-shell] .activity-dialog :is(.activity-card, .activity-week) {
+  background: var(--bg-panel-header);
+  border-radius: 8px;
+  box-shadow: none;
+}
+
+[data-launcher-shell] dialog:is(.activity-dialog, .recent-activity) .activity-view button[aria-label] {
+  color: var(--text-main);
+}
+
+[data-launcher-shell] dialog:is(.activity-dialog, .recent-activity) .activity-view button:hover {
+  background: var(--studio-selected);
+}
+
+[data-launcher-shell] .library-shortcuts dl > div {
+  padding-block: 9px;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
+[data-launcher-shell] .library-shortcuts dd {
+  margin: 0;
+  text-align: start;
+  font-size: 13px;
+}
+
+[data-launcher-shell] [data-launcher-news] > button:focus-visible,
+[data-launcher-shell] .studio-utilities details > :is(summary, button):focus-visible,
+[data-launcher-shell] .launcher-pref input:focus-visible,
+[data-launcher-shell] dialog:is(.activity-dialog, .recent-activity, .library-shortcuts) :is(button, dl):focus-visible {
+  outline: 2px solid var(--signal);
+  outline-offset: 1px;
+}
+
+[data-launcher-shell] dialog.library-shortcuts dl:focus-visible {
+  outline-offset: -3px;
+}

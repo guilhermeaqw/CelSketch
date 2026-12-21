@@ -5,7 +5,7 @@
 [data-board-over] {outline:2px solid var(--accent)!important}
 .board-progress {display:inline-flex;align-items:center;gap:5px;flex:none;font-size:11px;font-variant-numeric:tabular-nums}
 .board-progress i {width:34px;height:4px;border-radius:5px;background:color-mix(in srgb,currentColor 18%,transparent)}
-.board-progress b {display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,#399fff,#ac75ff)}
+.board-progress b {display:block;height:100%;border-radius:inherit;background:var(--signal)}
 .board-badges {position:absolute;left:7px;bottom:34px;z-index:3;display:flex;max-width:85%;overflow:auto;gap:3px}
 .board-badges button,.board-drawer button,.linked-boards button {display:flex;align-items:center;gap:6px;cursor:pointer;color:inherit;border:0;padding:6px;border-radius:7px;background:transparent;font:inherit}
 .board-badges button {background:#14141cd9;color:white}
@@ -17,16 +17,21 @@
 .board-drawer>* {flex:none}
 .board-drawer :is(header,footer,div,form) {display:flex;gap:6px;align-items:center;justify-content:space-between}
 .board-drawer :is(input,textarea,select) {background:var(--bg-input);font:inherit;color:inherit;min-width:0;border:1px solid transparent;border-radius:7px;padding:9px;user-select:text;flex:1}
-.board-drawer textarea {resize:vertical;flex:none;line-height:1.5}
+.board-drawer summary {cursor:pointer;padding:5px 0;color:var(--text-muted)}
+.board-drawer summary:hover {color:var(--text-main)}
+.board-drawer details label {display:grid;gap:5px;margin-top:10px;font-size:13px}
+.board-drawer textarea {resize:vertical;line-height:1.5}
 .board-drawer :is(input,textarea,select):focus {outline:1px solid var(--accent)}
 .board-drawer header input {font-size:20px;font-weight:600;background:none}
 .board-drawer svg {width:16px;height:16px}
-.board-drawer button:hover,.board-badges button:hover,.linked-boards button:hover {background:var(--accent);color:white}
-.board-drawer section {display:grid;gap:5px;padding:10px;border-radius:12px;background:color-mix(in srgb,currentColor 5%,transparent)}
+.board-drawer button:hover,.board-badges button:hover,.linked-boards button:hover {background:var(--studio-selected);color:var(--text-main)}
+.board-drawer section {display:grid;grid-template-columns:minmax(0,1fr);gap:4px;padding-top:10px;border-top:1px solid var(--studio-line)}
+.board-drawer section button {color:var(--text-muted)}
+.board-drawer section button:hover {color:var(--text-main)}
 .board-drawer section input {background:transparent;padding:6px}
 .board-drawer section div:first-child input {font-weight:600}
-.board-drawer input[type=checkbox] {flex:none;accent-color:#8374ff}
-.board-drawer input:checked+input {text-decoration:line-through;opacity:.55}
+.board-drawer input[type=checkbox] {flex:none;accent-color:var(--signal);cursor:pointer}
+.board-drawer input:checked+input {text-decoration:line-through;color:var(--text-muted)}
 .board-drawer .board-progress i {flex:1;height:5px}
 .board-drawer footer {margin-top:auto;font-size:12px;color:var(--text-muted)}
 .board-drawer [role=alert] {color:#f66}

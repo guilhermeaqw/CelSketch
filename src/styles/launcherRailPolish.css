@@ -1,0 +1,237 @@
+/* Keep the library's column width. Adapt controls to the space left by the scrollbar. */
+.project-library[data-launcher-shell=true] .studio-layout > .studio-sidebar {
+  --rail-gap: clamp(12px, 2.4vh, 22px);
+  --rail-row: clamp(30px, 4.4vh, 35px);
+  container: launcher-rail / inline-size;
+  background: var(--bg-panel);
+  padding: var(--rail-gap) clamp(7px, 1vw, 11px) 12px;
+  gap: var(--rail-gap);
+  scrollbar-color: var(--border-light) transparent;
+
+  & > * {
+    min-width: 0;
+    flex: none;
+  }
+
+  & .studio-brand {
+    padding: 0 6px;
+    gap: 8px;
+    font-size: 18px;
+    font-weight: 600;
+  }
+
+  & .studio-brand img {
+    width: 28px;
+    height: 28px;
+  }
+
+  & :is(.studio-actions, .studio-utilities) {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 3px;
+  }
+
+  & .studio-actions {
+    border: 0;
+    padding: 0;
+    gap: 5px;
+  }
+
+  & .sidebar-light {
+    display: none;
+  }
+
+  & :is(button, summary) {
+    min-width: 0;
+    gap: 8px;
+    padding: 6px 8px;
+    min-height: var(--rail-row);
+    height: auto;
+    border: 0;
+    border-radius: 6px;
+    color: var(--text-muted);
+    font-size: 12px;
+    line-height: 1.35;
+  }
+
+  & svg {
+    flex: none;
+  }
+
+  & :is(button, summary, input):focus-visible {
+    outline: 2px solid var(--signal);
+    outline-offset: -2px;
+  }
+
+  & :is(button:enabled, summary):is(:hover, :focus-visible),
+  & details[open] > summary,
+  & .board-create > button[aria-expanded=true] {
+    color: var(--text-main);
+    background: var(--studio-selected);
+    text-shadow: none;
+  }
+
+  & :is(.studio-actions, .studio-utilities) button:enabled:is(:hover, :focus-visible) svg {
+    color: inherit;
+    transform: none;
+    filter: none;
+  }
+
+  & .studio-actions button {
+    min-height: 36px;
+    font-weight: 500;
+    color: var(--text-main);
+  }
+
+  & .studio-actions button[data-welcome-new],
+  & .studio-actions button[data-welcome-new]:enabled:is(:hover, :focus-visible) {
+    min-height: 36px;
+    background: var(--signal);
+    color: var(--bg-app);
+    border-radius: 6px;
+    filter: none;
+    font-weight: 600;
+  }
+
+  & .studio-actions button[data-welcome-new]:enabled:hover {
+    background: color-mix(in srgb, var(--signal) 88%, var(--text-main));
+  }
+
+  & .studio-actions button[data-welcome-new]:focus-visible {
+    outline-color: var(--bg-app);
+    outline-offset: -3px;
+  }
+
+  & .studio-actions button[data-welcome-new] kbd {
+    color: inherit;
+  }
+
+  & button:disabled {
+    opacity: .55;
+    cursor: default;
+    background: transparent;
+  }
+
+  & .library-folders button[aria-pressed=true] {
+    background: var(--selection-wash);
+    color: var(--text-main);
+    font-weight: 550;
+  }
+
+  & .library-folders button[aria-pressed=true] svg,
+  & .library-folders button[aria-pressed=true] small {
+    color: var(--signal);
+  }
+
+  & .library-folders small {
+    font-size: 11px;
+    flex: none;
+  }
+
+  & .folder-heading,
+  & .studio-utilities {
+    border-top: 1px solid var(--studio-line);
+    padding-top: calc(var(--rail-gap) / 2);
+  }
+
+  & .folder-heading {
+    margin-top: calc(var(--rail-gap) / 2);
+    padding-left: 0;
+    gap: 2px;
+  }
+
+  & .folder-toggle {
+    font-weight: 600;
+    color: var(--text-main);
+  }
+
+  & .board-create > div {
+    padding: 4px;
+    border-radius: 8px;
+    background: var(--bg-panel-header);
+    white-space: normal;
+    width: min(144px, 100cqi);
+  }
+
+  & .board-create > div button {
+    color: var(--text-main);
+  }
+
+  & .branch-toggle {
+    padding-inline: 0;
+  }
+
+  & :is(.folder-node button[data-library-folder], .board-row) {
+    container: library-item / inline-size;
+    padding-inline: 4px 8px;
+    gap: 6px;
+  }
+
+  & .board-progress i {
+    width: 20px;
+  }
+
+
+
+  & .library-folders :is([data-drop], [data-folder-over=yes]) {
+    outline: 2px solid var(--signal);
+    background: var(--selection-wash);
+  }
+
+  & .studio-utilities {
+    margin-top: auto;
+    color: var(--text-muted);
+  }
+
+  & .studio-utilities details button,
+  & .studio-utilities .launcher-pref {
+    padding: 7px 5px 7px 16px;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+  }
+
+  & .launcher-pref input {
+    flex: none;
+    margin: 0;
+    accent-color: var(--signal);
+  }
+}
+
+@container launcher-rail (max-width: 158px) {
+  .project-library[data-launcher-shell=true] .studio-layout > .studio-sidebar {
+    & .studio-actions kbd {
+      display: none;
+    }
+
+    & :is(button, summary) {
+      padding-inline: 5px;
+      gap: 5px;
+    }
+
+    & .branch-toggle {
+      padding-inline: 0;
+    }
+
+    & .studio-brand {
+      font-size: 16px;
+      padding-inline: 3px;
+    }
+
+    & .studio-utilities details button {
+      padding-inline: 6px 2px;
+      font-size: 11px;
+    }
+  }
+}
+
+/* Preserve tree depth and the numeric progress when a nested row gets narrow. */
+@container library-item (max-width: 112px) {
+  [data-launcher-shell=true] .studio-sidebar .board-progress i {
+    display: none;
+  }
+}
+
+@container library-item (max-width: 86px) {
+  [data-launcher-shell=true] .studio-sidebar :is(.board-row, [data-library-folder]) > svg {
+    display: none;
+  }
+}

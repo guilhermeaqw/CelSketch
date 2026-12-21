@@ -112,7 +112,7 @@ export function ActivityPanel() {
         onClick={() => details.current?.showModal()}>
         <span>Hoje <strong>{duration(week[6].ms)}</strong></span>
         <span>Últimos 7 dias <strong>{duration(week.reduce((sum,d) => sum+d.ms,0))}</strong></span>
-        <span>Total <strong>{duration(total)}</strong></span>
+        <span title="Tempo acumulado nos projetos salvos">Projetos salvos <strong>{duration(total)}</strong></span>
         <span>Detalhes <ChevronRight size={14} aria-hidden /></span>
       </button>
       <dialog ref={details} className="activity-dialog" aria-labelledby="activity-heading"

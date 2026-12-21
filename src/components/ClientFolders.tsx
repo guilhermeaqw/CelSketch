@@ -122,7 +122,7 @@ export function useClientFolders(recents: string[], search: string) {
     {row('recent','Recentes',recents.length)}
     {row('','Sem pasta',counts.get('') ?? 0)}
     <div className="folder-heading" data-folder-parent="">
-      <button className="folder-toggle" aria-expanded={expanded} onClick={()=>setExpanded(!expanded)}><ChevronRight size={13}/>{drag.dragging?'Mover para raiz':'Pastas'}</button>
+      <button className="folder-toggle" aria-expanded={expanded} onClick={()=>setExpanded(!expanded)}><ChevronRight size={13}/>{drag.dragging?'Mover para raiz':'Pastas e quadros'}</button>
       {boards.add(()=>begin(''))}
     </div>
     {boards.drawer}
@@ -146,12 +146,12 @@ export function useClientFolders(recents: string[], search: string) {
   </nav>;
   const actions = selected && <div className="folder-actions">
     <button title="Nova subpasta" aria-label="Nova subpasta" onClick={()=>begin(filter)}><FolderPlus size={16}/></button>
-    <button title="Renomear ou mover pasta" aria-label="Renomear ou mover pasta" onClick={()=>setEdit('rename')}><Pencil size={15}/></button>
+    <button title="Editar pasta e cobrança" aria-label="Editar pasta e cobrança" onClick={()=>setEdit('rename')}><Pencil size={15}/></button>
     <button title="Remover pasta" aria-label="Remover pasta" onClick={()=>setEdit('remove')}><Trash2 size={15}/></button>
   </div>;
   const currentFolder=byId.get(filter);
   const toolbar = <>
-    {currentFolder?.commission && <CommissionSummary key={filter} folder={currentFolder} byId={byId}
+    {currentFolder?.commission && <CommissionSummary key={filter} folder={currentFolder} byId={byId} onEdit={()=>setEdit('rename')}
       projects={data.projects} groups={boards.groups} toggle={path=>commit({kind:'complete',id:filter,path})}
       setPrice={(path,price)=>commit({kind:"price",id:filter,path,price})}
       update={board=>boards.save(board)}/>}

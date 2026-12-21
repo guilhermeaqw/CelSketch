@@ -72,15 +72,18 @@ export function BoardDrawer({board,folders,projects,update,close,remove,error}:{
         <option value="folder:">Manter só na biblioteca</option>
       </select>
     </div>}
-    <textarea rows={2} aria-label="Descrição" placeholder="Descrição do projeto" value={board.description}
-      onChange={e=>update({description:e.target.value})}/>
-    <textarea rows={4} aria-label="Anotações" placeholder="Anotações e ideias…" value={board.notes}
-      onChange={e=>update({notes:e.target.value})}/>
+    <details>
+      <summary>Descrição e anotações</summary>
+      <label>Descrição<textarea rows={2} aria-label="Descrição" placeholder="Descrição do quadro" value={board.description}
+        onChange={e=>update({description:e.target.value})}/></label>
+      <label>Anotações<textarea rows={4} aria-label="Anotações" placeholder="Ideias e referências" value={board.notes}
+        onChange={e=>update({notes:e.target.value})}/></label>
+    </details>
     {lists.map(l=><Checklist key={l.id} list={l}
       save={next=>update({lists:lists.map(item=>item===l?next:item)})}
       remove={()=>update({lists:lists.filter(item=>item!==l)})}/>)}
     <button onClick={()=>update({lists:[...lists,{id:crypto.randomUUID(),title:'',tasks:[]}]})}><Plus/>Nova lista</button>
-    <footer><span>Salvo neste dispositivo</span>
+    <footer>{!error && <span>Salvo neste dispositivo</span>}
       <button onClick={()=>{if(confirm('Excluir este quadro e todas as tarefas?'))remove()}}><Trash2/>Excluir quadro</button>
     </footer>
   </dialog>,document.body);
