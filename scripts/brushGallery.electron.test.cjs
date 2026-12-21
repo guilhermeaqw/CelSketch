@@ -29,15 +29,16 @@ async function exercise() {
     ctx.clearRect = (...args) => { paints++; clear(...args); };
   }
   const initialCalls = window.curveCalls;
-  const active = button(0).style.background;
+  const pressed = index => button(index).getAttribute('aria-pressed');
+  if (pressed(0) !== 'true') throw Error('initial selection');
   window.curveCalls = 0;
   const start = performance.now();
   for (let i = 1; i <= 40; i++) {
     const index = i % presets.length;
     button(index).click();
     show();
-    if (selected !== presets[index].id || button(index).style.background !== active ||
-        button((i - 1) % presets.length).style.background === active) throw Error('selection');
+    if (selected !== presets[index].id || pressed(index) !== 'true' ||
+        pressed((i - 1) % presets.length) !== 'false') throw Error('selection');
   }
   const result = { count: canvases.length, initialCalls, switchesMs: performance.now() - start,
     switchCalls: window.curveCalls, switchPaints: paints };
@@ -113,7 +114,7 @@ app.whenReady().then(async () => {
       import { lineSutImg, sketchSutImg, sketchPaperImg } from './src/utils/brushSurfaces';
       window.exercise = ${exercise};
     ` },
-    bundle: true, write: false, define: { 'process.env.NODE_ENV': '"production"' },
+    bundle: true, write: false, outfile: "gallery.js", define: { 'process.env.NODE_ENV': '"production"' },
     plugins: [{ name: 'count-curve-calls', setup(builder) {
       builder.onLoad({ filter: /pressureCurves\.ts$/ }, ({ path }) => ({
         loader: 'ts', contents: fs.readFileSync(path, 'utf8').replace(
@@ -121,7 +122,10 @@ app.whenReady().then(async () => {
       }));
     } }]
   });
-  const result = await win.webContents.executeJavaScript(bundle.outputFiles[0].text + '\nwindow.exercise()');
+  const js = bundle.outputFiles.find(file => file.path.endsWith('.js'));
+  const css = bundle.outputFiles.find(file => file.path.endsWith('.css'));
+  if (css) await win.webContents.insertCSS(css.text);
+  const result = await win.webContents.executeJavaScript(js.text + '\nwindow.exercise()');
   console.log(result);
   assert.equal(result.count, 3, JSON.stringify(result));
   assert.ok(result.initialCalls > 0, JSON.stringify(result));
