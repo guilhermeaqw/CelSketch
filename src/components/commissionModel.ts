@@ -6,6 +6,7 @@ export type Commission={
   rate:number;
   currency:string;
   completed:string[];
+  prices?:Record<string,number>;
 };
 
 export function commissionRows(id:string,byId:Map<string,Client>,projects:Library['projects'],
@@ -39,12 +40,18 @@ export function commissionRows(id:string,byId:Map<string,Client>,projects:Librar
   return rows;
 }
 
+export function projectPrice(config:Commission,key:string){
+  return config.mode==='project' && config.prices && Object.prototype.hasOwnProperty.call(config.prices,key)
+    ?config.prices[key]:config.rate;
+}
+
 export function totals(config:Commission,rows:ReturnType<typeof commissionRows>){
   let total=0,done=0,ms=0;
   for(const row of rows){
-    total+=row.units;
+    const amount=row.units*projectPrice(config,row.key);
+    total+=amount;
     ms+=row.ms;
-    if(row.done)done+=row.units;
+    if(row.done)done+=amount;
   }
-  return {total:total*config.rate,done:done*config.rate,ms};
+  return {total,done,ms};
 }

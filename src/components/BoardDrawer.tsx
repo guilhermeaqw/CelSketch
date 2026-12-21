@@ -55,14 +55,22 @@ export function BoardDrawer({board,folders,projects,update,close,remove,error}:{
     {error && <p role="alert">{error}</p>}
     <Progress count={countTasks(board)}/>
     {folders && <div>
-      <select aria-label="Projeto vinculado" value={board.project} onChange={e=>update({project:e.target.value})}>
-        <option value="">Sem vínculo</option>
-        {[...new Set([...projects,board.project])].filter(Boolean).map(path=>
-          <option key={path} title={path} value={path}>{path.split(/[\\/]/).pop()}</option>)}
+      <select aria-label="Selecione um projeto ou uma pasta"
+        value={board.project?'project:'+board.project:folders.has(board.folder)?'folder:'+board.folder:''}
+        onChange={e=>{
+          const value=e.target.value;
+          update(value.startsWith('project:')?{project:value.slice(8),folder:''}:{project:'',folder:value.slice(7)});
+        }}>
+        <option value="" hidden>Selecione um projeto ou uma pasta</option>
+        {!!folders.size && <optgroup label="Pastas">
+          {[...folders].map(([id,name])=><option key={id} value={'folder:'+id}>{name}</option>)}
+        </optgroup>}
+        {(projects.length>0||board.project) && <optgroup label="Projetos">
+          {[...new Set([...projects,board.project])].filter(Boolean).map(path=>
+            <option key={path} title={path} value={'project:'+path}>{path.split(/[\\/]/).pop()?.replace(/\.celsketch$/i,'')}</option>)}
+        </optgroup>}
+        <option value="folder:">Manter só na biblioteca</option>
       </select>
-      {!board.project && <select aria-label="Pasta do quadro" value={folders.has(board.folder)?board.folder:''}
-        onChange={e=>update({folder:e.target.value})}><option value="">Raiz</option>
-        {[...folders].map(([id,name])=><option key={id} value={id}>{name}</option>)}</select>}
     </div>}
     <textarea rows={2} aria-label="Descrição" placeholder="Descrição do projeto" value={board.description}
       onChange={e=>update({description:e.target.value})}/>

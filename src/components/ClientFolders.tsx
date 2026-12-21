@@ -153,6 +153,7 @@ export function useClientFolders(recents: string[], search: string) {
   const toolbar = <>
     {currentFolder?.commission && <CommissionSummary key={filter} folder={currentFolder} byId={byId}
       projects={data.projects} groups={boards.groups} toggle={path=>commit({kind:'complete',id:filter,path})}
+      setPrice={(path,price)=>commit({kind:"price",id:filter,path,price})}
       update={board=>boards.save(board)}/>}
     {!edit && error && <p role="alert">{error}</p>}
     {edit && <dialog className="client-dialog" role="dialog" ref={dialog} aria-labelledby="client-title"

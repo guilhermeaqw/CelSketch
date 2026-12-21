@@ -3,6 +3,13 @@ module.exports=async function boards(js){
     const q=s=>document.querySelector(s),wait=()=>new Promise(r=>setTimeout(r,100));
     q('.board-create button').click();await wait();
     q('.board-create div button:last-child').click();await wait();
+    const destination=q('.board-drawer select');
+    if(document.querySelectorAll('.board-drawer select').length!==1||destination.value!=='')throw Error('single destination');
+    for(const group of ['Projetos','Pastas']){
+      destination.value=destination.querySelector('optgroup[label="'+group+'"] option').value;
+      destination.dispatchEvent(new Event('change',{bubbles:true}));await wait();
+      if(!!q('.board-badges button')!==(group==='Projetos'))throw Error('board destination '+group);
+    }
     const input=q('.board-drawer form input');
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'Sketch');
     input.dispatchEvent(new Event('input',{bubbles:true}));await wait();
@@ -25,7 +32,22 @@ module.exports=async function boards(js){
     q('.client-dialog button[type=submit]').click();await wait();
     if(!q('.commission-summary summary').textContent.includes('15,00'))throw Error('commission rate');
     q('.commission-summary summary').click();await wait();
+    q('.commission-price').click();await wait();
+    q('.commission-row input[name=price]').value='22.50';
+    q('.commission-row button[type=submit]').click();await wait();
+    if(!q('.commission-summary summary b').textContent.includes('22,50'))throw Error('custom price');
+    q('[title="Usar o preço da pasta"]').click();await wait();
+    if(!q('.commission-price').textContent.includes('15,00'))throw Error('default price');
     q('.commission-summary input').click();await wait();
     if(!q('.commission-summary summary span').textContent.includes('1/1'))throw Error('commission completion');
   })()`);
+};
+
+module.exports.covers=async function(js,load,until){
+  await js(`localStorage.setItem('celsketch_library_v1',JSON.stringify({clients:[],projects:
+    Object.fromEntries(Array.from({length:10},(_,i)=>['C:/QA/cover'+i+'.celsketch','']))}))`);
+  await load();
+  await until(()=>js("document.querySelectorAll('.studio-card').length>=10"),'cover cards');
+  await js("document.querySelector('.studio-card:last-child').scrollIntoView()");
+  await until(()=>js("document.querySelector('.studio-card:last-child .studio-preview img')?.naturalWidth>0"),'cover without hover');
 };

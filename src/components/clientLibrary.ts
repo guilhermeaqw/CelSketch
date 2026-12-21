@@ -49,6 +49,7 @@ function folder(id:string,name:string,parentId:string):Client {
 export type Action =
   | { kind: 'sync' }
   | { kind: 'forget'; path: string }
+  | { kind:'price'; id:string; path:string; price:number|null }
   | { kind:'complete'; id:string; path:string }
   | { kind: 'create' | 'rename'; commission?:Omit<Commission,'completed'>|null; id: string; name: string; parentId?: string }
   | { kind: 'reparent'; id:string; parentId:string }
@@ -67,7 +68,17 @@ export function updateLibrary(data: Library, paths: string[], action: Action): L
   if (action.kind !== 'sync') {
     const { id, kind } = action;
     if (kind !== 'create' && id && !clients.some(c => c.id === id)) throw Error('A pasta não existe mais.');
-    if(kind==='complete'){
+    if(kind==='price'){
+      const {price,path}=action;
+      if(price!==null&&(!Number.isFinite(price)||price<0||price>999999999))throw Error('Confira o preço.');
+      clients=clients.map(c=>{
+        if(c.id!==id||c.commission?.mode!=='project')return c;
+        const prices={...c.commission.prices};
+        if(price===null)delete prices[path];
+        else prices[path]=price;
+        return {...c,commission:{...c.commission,prices}};
+      });
+    }else if(kind==='complete'){
       clients=clients.map(c=>{
         if(c.id!==id||!c.commission)return c;
         const paths=new Set(c.commission.completed);
@@ -102,6 +113,7 @@ export function updateLibrary(data: Library, paths: string[], action: Action): L
         const {mode,rate,currency}=action.commission;
         if(!Number.isFinite(rate)||rate<=0||!/^[A-Z]{3}$/.test(currency))throw Error('Confira o valor e a moeda.');
         next.commission={mode,rate,currency,completed:old?.completed??[]};
+        if(old?.prices&&old.currency===currency)next.commission.prices=old.prices;
       }
       clients = kind === 'create' ? [...clients,next] : clients.map(c => c.id === id ? next : c);
       folderIndex(clients);

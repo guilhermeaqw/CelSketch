@@ -29,3 +29,17 @@ test('items count tasks across boards',()=>{
  const groups=new Map([['b',[{lists:[{tasks:[{done:true},{done:false}]}]}]]]);
  assert.deepEqual(summary(setup('item'),groups),{total:30,done:15,ms:0});
 });
+
+test('override a single file, change default, reset and preserve completion',()=>{
+ let data=setup('project');
+ const apply=action=>{data=updateLibrary(data,[],{id:'a',...action})};
+ apply({kind:'price',path:'art',price:22.50});
+ apply({kind:'complete',path:'art'});
+ assert.equal(summary(data).total,37.5);
+ assert.equal(summary(data).done,22.5);
+ apply({kind:'rename',name:'Pack',commission:{mode:'project',currency:'USD',rate:20}});
+ assert.equal(summary(data).total,42.5);
+ apply({kind:'price',path:'art',price:null});
+ assert.equal(summary(data).total,40);
+ assert.equal(summary(data).done,20);
+});

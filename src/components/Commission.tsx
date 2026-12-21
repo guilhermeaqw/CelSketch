@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { activityKey, duration, readActivity } from '../utils/activity';
-import { commissionRows, totals, type Commission } from './commissionModel';
+import { commissionRows, projectPrice, totals, type Commission } from './commissionModel';
 import type { Client, Library } from './clientLibrary';
 import type { Board } from './boardModel';
 import './Commission.css';
@@ -23,6 +23,7 @@ export function CommissionFields({value}:{value?:Commission}){
           {currencies.map(c=><option key={c}>{c}</option>)}
         </select>
       </div>
+      {value?.prices && Object.keys(value.prices).length>0 && <p>Trocar a moeda remove os preços individuais.</p>}
       <p>Inclui as subpastas sem comissão própria. Por hora, considera todo o tempo registrado. Por tarefa, usa as listas dos quadros.</p>
     </>}
   </div>;
@@ -33,11 +34,13 @@ export function readCommission(form:FormData){
     rate:Number(form.get('rate'))}:null;
 }
 
-export function CommissionSummary({folder,byId,projects,groups,toggle,update}:{
+export function CommissionSummary({folder,byId,projects,groups,toggle,update,setPrice}:{
   folder:Client;byId:Map<string,Client>;projects:Library['projects'];groups:Map<string,Board[]>;
+  setPrice:(path:string,price:number|null)=>boolean;
   toggle:(path:string)=>void;update:(board:Board)=>void;
 }){
   const config=folder.commission!;
+  const [editing,edit]=useState('');
   const [activity,setActivity]=useState(()=>readActivity().projects);
   useEffect(()=>{
     const refresh=(e:StorageEvent)=>{if(e.key===activityKey)setActivity(readActivity().projects)};
@@ -56,14 +59,30 @@ export function CommissionSummary({folder,byId,projects,groups,toggle,update}:{
     </summary>
     <p>{hourly?'Estimativa pelo tempo total registrado, incluindo projetos em andamento.':
       'Valor concluído e previsão total.'} Estes valores não confirmam recebimento.</p>
+    {config.mode==="project" && !!rows.length && <p>Clique no preço para alterar só aquele projeto.</p>}
     {!rows.length && <p>{config.mode==='item'?'Adicione tarefas a um quadro nesta pasta.':'Mova projetos para esta pasta.'}</p>}
     <div>{rows.map(({key,name,done,ms,units,board})=>
-      <label key={key} title={board?name:key}>
+      <div className="commission-row" key={key}><label title={board?name:key}>
         <input type="checkbox" checked={done} onChange={()=>{
           if(!board)return toggle(key);
           update({...board,lists:board.lists.map(l=>({...l,tasks:l.tasks.map(t=>t.id===key?{...t,done:!done}:t)}))});
         }}/>
-        <span>{name}</span>{hourly&&duration(ms)}<strong>{money(config.rate*units)}</strong>
-      </label>)}</div>
+        <span>{name}</span>{hourly&&duration(ms)}</label>
+        {config.mode!=='project'?<strong>{money(config.rate*units)}</strong>:editing===key?
+          <form onSubmit={e=>{
+            e.preventDefault();
+            if(setPrice(key,Number(new FormData(e.currentTarget).get('price'))))edit('');
+          }} onKeyDown={e=>{if(e.key==='Escape'){e.stopPropagation();edit('')}}}>
+            <input name="price" type="number" required min="0" step="0.01" max="999999999"
+              aria-label={'Preço de '+name} autoFocus defaultValue={projectPrice(config,key)}/>
+            <button type="submit">Salvar</button>
+            <button type="button" onClick={()=>edit('')}>Cancelar</button>
+          </form>:
+          <button className="commission-price" title={'Editar preço de '+name} onClick={()=>edit(key)}>
+            {money(projectPrice(config,key))}
+          </button>}
+        {config.mode==='project' && config.prices?.[key]!=null &&
+          <button title="Usar o preço da pasta" onClick={()=>{if(setPrice(key,null))edit('')}}>Restaurar padrão</button>}
+      </div>)}</div>
   </details>;
 }

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { ProjectActivityDialog } from './ProjectActivityDialog';
 import { FileImage, Play, X } from 'lucide-react';
 import type { useClientFolders } from './ClientFolders';
@@ -23,12 +23,30 @@ export function ProjectGrid({ library, recents, drag, busy, handleOpenRecent }: 
     recentProjects, recentThumbs, recentAnimData, hoveredPath, setHoveredPath,
     loadingHoverPath, hoverFrameIdx, handleRemoveRecent
   } = recents;
+  const grid=useRef<HTMLDivElement>(null);
+  const signature=JSON.stringify(library.paths);
+  const {ensureCover}=recents;
+  useEffect(()=>{
+    const root=grid.current;
+    if(!root)return;
+    const visible=new Set<Element>();
+    const observer=new IntersectionObserver(entries=>{
+      for(const {target,isIntersecting} of entries){
+        if(!isIntersecting){visible.delete(target);continue}
+        visible.add(target);
+        const path=library.paths[Number(target.getAttribute('data-card-index'))];
+        if(path)ensureCover(path,()=>visible.has(target));
+      }
+    },{rootMargin:'180px'});
+    root.querySelectorAll('[data-card-index]').forEach(el=>observer.observe(el));
+    return ()=>{observer.disconnect();visible.clear()};
+  },[signature,ensureCover]);
   const [selected, select] = useState<string | null>(null);
   const { draggingIdx, dragOverIdx, cardRefs, startRecentDrag } = drag;
 
   return (
     <div className="studio-scroll">
-      <div className="studio-grid">
+      <div className="studio-grid" ref={grid}>
         {library.paths.map((fp, idx) => {
           const activate = () => {
             if (busy || drag.didDragRef.current) return;
@@ -62,7 +80,7 @@ export function ProjectGrid({ library, recents, drag, busy, handleOpenRecent }: 
               onMouseEnter={() => setHoveredPath(fp)}
               onMouseLeave={() => setHoveredPath(null)}
               title={title + '\nClique para abrir • Botão direito para ver atividade' + (draggable ? ' • Arraste para reorganizar' : '')}
-              className="studio-card" {...library.boards.target("",fp)}
+              data-card-index={idx} className="studio-card" {...library.boards.target("",fp)}
               data-dragged={isBeingDragged}
               data-target={isDropTarget}
             >

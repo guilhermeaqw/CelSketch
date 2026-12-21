@@ -15,7 +15,7 @@ console.log('QA artifacts:', out);
 
 // Only the desktop shell is simulated. Keep the editor, tools and rendering intact.
 for (const [channel, result] of Object.entries({
-  'file:openProjectByPath':{canceled:true}, 'file:getLaunchFile': null, 'file:listRecoveries': [], 'file:checkRecovery': { exists: false },
+  'file:getLaunchFile': null, 'file:listRecoveries': [], 'file:checkRecovery': { exists: false },
   'app:getInfo': { version: require('../package.json').version, installMode: 'installed',
     platform: process.platform, editorOpen: false },
   'launcher:getPrefs': { autoLaunchIfUpToDate: false },
@@ -36,6 +36,8 @@ async function until(read, label) {
 }
 app.on('window-all-closed', () => {}); // Keep Electron alive between cases.
 const actions = new Map();
+ipcMain.handle('file:openProjectByPath',(_,arg)=>arg?.filePath?.startsWith('C:/QA/cover')?
+  {content:JSON.stringify({width:64,height:64,layers:[{id:'test',visible:true,opacity:1,frames:{1:[]}}]})}:{canceled:true});
 ipcMain.handle('launcher:launchEditor', ({sender}, opts) => {
   actions.set(sender.id, opts.action);
   return {ok:true};
@@ -288,6 +290,7 @@ async function libraryQA(){
     if(q('.client-picker'))throw Error('remove from library');
   })()`);
   await require('./qa-image-drops.cjs')(win,actions,until,root);
+  await require('./qa-library-boards.cjs').covers(js,load,until);
   win.destroy();
   console.log('PASS project folders and PNG drop');
 }

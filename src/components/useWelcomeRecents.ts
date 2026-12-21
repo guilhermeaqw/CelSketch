@@ -59,7 +59,7 @@ export function useWelcomeRecents() {
   const loadedFullRef = useRef<Set<string>>(new Set());
 
   // Shared preview builder: reads from disk once, streams early frames, persists to IndexedDB for 0ms next time!
-  const loadPreviewForPath = useCallback(async (fp: string, isCancelled?: () => boolean) => {
+  const loadPreviewForPath = useCallback(async (fp: string, isCancelled?: () => boolean, coverOnly=false) => {
     if (!window.harmonyAPI || inflightRef.current.has(fp) || loadedFullRef.current.has(fp)) return;
     inflightRef.current.add(fp);
     try {
@@ -69,7 +69,7 @@ export function useWelcomeRecents() {
       if (isCancelled?.() || !parsed.layers || !parsed.width || !parsed.height) return;
 
       const finalPreview = await buildProjectPreviewFrames(parsed, {
-        isCancelled,
+        isCancelled,coverOnly,
         onPartial: (partial) => {
           if (isCancelled?.()) return;
           setRecentAnimData((prev) => ({ ...prev, [fp]: partial }));
@@ -80,9 +80,11 @@ export function useWelcomeRecents() {
       });
 
       if (isCancelled?.() || !finalPreview || finalPreview.frames.length === 0) return;
+      if(!coverOnly){
       loadedFullRef.current.add(fp);
       setRecentAnimData((prev) => ({ ...prev, [fp]: finalPreview }));
       saveCachedPreview(fp, finalPreview).catch(() => {});
+      }
 
       const thumbs = loadRecentThumbs();
       thumbs[fp] = finalPreview.poster;
@@ -99,50 +101,33 @@ export function useWelcomeRecents() {
     }
   }, []);
 
-  // 1) Instant hydration from IndexedDB cache on mount + gentle background idle pre-warming for uncached recents!
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      if (recentProjects.length === 0) return;
+  const queue=useRef(Promise.resolve());
+  const mounted=useRef(true);
+  useEffect(()=>{
+    mounted.current=true;
+    return ()=>{mounted.current=false};
+  },[]);
+  const ready=useRef(recentThumbs);
+  ready.current=recentThumbs;
 
-      // Fast IndexedDB hit (~2ms) so hover plays INSTANTLY with zero wait!
-      const cachedEntries: Record<string, CachedAnimPreview> = {};
-      const thumbUpdates: Record<string, string> = {};
-      const missing: string[] = [];
-
-      await Promise.all(
-        recentProjects.map(async (fp) => {
-          const hit = await getCachedPreview(fp);
-          if (hit && hit.frames.length > 0) {
-            cachedEntries[fp] = hit;
-            loadedFullRef.current.add(fp);
-            thumbUpdates[fp] = hit.poster;
-          } else {
-            missing.push(fp);
-          }
-        })
-      );
-
-      if (cancelled) return;
-      if (Object.keys(cachedEntries).length > 0) {
-        setRecentAnimData((prev) => ({ ...cachedEntries, ...prev }));
-        setRecentThumbs((prev) => ({ ...prev, ...thumbUpdates }));
+  // Only visible cards and the next row enter the queue. Decode one document at a time.
+  const ensureCover=useCallback((fp:string,visible:()=>boolean)=>{
+    queue.current=queue.current.then(async()=>{
+      if(!mounted.current||!visible()||loadedFullRef.current.has(fp))return;
+      const hit=await getCachedPreview(fp).catch(()=>null);
+      if(!mounted.current||!visible())return;
+      if(hit?.poster){
+        if(hit.frames.length){
+          loadedFullRef.current.add(fp);
+          setRecentAnimData(prev=>({...prev,[fp]:hit}));
+        }
+        setRecentThumbs(prev=>({...prev,[fp]:hit.poster}));
+        return;
       }
-
-      // Gently pre-warm top 6 uncached cards in background so hovering any of them is instant!
-      if (!window.harmonyAPI || missing.length === 0) return;
-      for (const fp of missing.slice(0, 6)) {
-        if (cancelled) return;
-        await new Promise((r) => setTimeout(r, 80));
-        if (cancelled) return;
-        await loadPreviewForPath(fp, () => cancelled);
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [recentProjects, loadPreviewForPath]);
+      if(ready.current[fp]||!window.harmonyAPI)return;
+      await loadPreviewForPath(fp,()=>!mounted.current,true);
+    }).catch(()=>{ /* A damaged file must not block the next cover. */ });
+  },[loadPreviewForPath]);
 
   // 2) Priority hover load if user hovers an uncached card before background pre-warm reaches it
   useEffect(() => {
@@ -157,7 +142,9 @@ export function useWelcomeRecents() {
     let cancelled = false;
     const fp = hoveredPath;
     setLoadingHoverPath(fp);
-    loadPreviewForPath(fp, () => cancelled).finally(() => {
+    queue.current=queue.current.then(async()=>{
+      if(!cancelled)await loadPreviewForPath(fp,()=>!mounted.current);
+    }).finally(() => {
       if (!cancelled) setLoadingHoverPath((curr) => (curr === fp ? null : curr));
     });
     return () => {
@@ -223,6 +210,6 @@ export function useWelcomeRecents() {
   return {
     recentProjects, recentThumbs, recentAnimData, hoveredPath, setHoveredPath,
     loadingHoverPath, hoverFrameIdx, handleRemoveRecent, handleClearRecents,
-    rememberRecent, moveRecent
+    ensureCover, rememberRecent, moveRecent
   };
 }

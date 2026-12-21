@@ -195,16 +195,12 @@ export async function renderPreviewFrame(
   }
 }
 
-/**
- * Fast, non-blocking, hold-frame-deduplicated preview generator.
- * Streams early frames via `onPartial` so hover playback starts almost immediately,
- * and caches the final result into IndexedDB for 0ms playback next time!
- */
 export async function buildProjectPreviewFrames(
   parsed: Pick<HarmonyProjectData, 'layers' | 'width' | 'height' | 'fps' | 'playStart' | 'playEnd'>,
   options?: {
     isCancelled?: () => boolean;
     seed?: { frame: number; poster: string; thumb: string };
+    coverOnly?: boolean;
     onPartial?: (preview: CachedAnimPreview) => void;
   }
 ): Promise<CachedAnimPreview | null> {
@@ -263,6 +259,7 @@ export async function buildProjectPreviewFrames(
   const poster = reuse ? seed.poster : await projectPoster(src);
   if (options?.isCancelled?.()) return null;
 
+  if(options?.coverOnly)return {poster,frames:[poster],fps:projectFps,step,updatedAt:Date.now()};
   const frames: string[] = [];
   const renderedBySig = new Map<string, string>();
   if (seed && seed.frame >= startF && seed.frame <= maxF) {
