@@ -155,7 +155,16 @@ export function encodePreview(source: HTMLCanvasElement, target: HTMLCanvasEleme
   const ctx = target.getContext('2d')!;
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(source, 0, 0, target.width, target.height);
-  return target.toDataURL('image/webp', quality);
+  return new Promise<string>((resolve,reject)=>{
+    target.toBlob(blob=>{
+      if (!blob) return reject(new Error('Falha ao gerar a prévia.'));
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result as string);
+      reader.onerror = () => reject(reader.error);
+      reader.onabort = () => reject(new Error('Prévia cancelada.'));
+      reader.readAsDataURL(blob);
+    },'image/webp',quality);
+  });
 }
 
 export function projectPoster(source: HTMLCanvasElement) {
@@ -251,7 +260,8 @@ export async function buildProjectPreviewFrames(
   const reuse = seed?.frame === posterFrame;
   if (!reuse) await renderPreviewFrame(src, layers, posterFrame, width, height, options?.isCancelled);
   if (options?.isCancelled?.()) return null;
-  const poster = reuse ? seed.poster : projectPoster(src);
+  const poster = reuse ? seed.poster : await projectPoster(src);
+  if (options?.isCancelled?.()) return null;
 
   const frames: string[] = [];
   const renderedBySig = new Map<string, string>();
@@ -269,7 +279,8 @@ export async function buildProjectPreviewFrames(
         await renderPreviewFrame(src, layers, f, width, height, options?.isCancelled);
         if (options?.isCancelled?.()) return null;
       }
-      dataUrl = encodePreview(src, thumb, 0.90);
+      dataUrl = await encodePreview(src, thumb, 0.90);
+      if (options?.isCancelled?.()) return null;
       renderedBySig.set(sig, dataUrl);
       rendersSinceYield++;
     }

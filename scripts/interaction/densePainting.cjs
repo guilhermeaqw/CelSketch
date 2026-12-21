@@ -4,7 +4,9 @@ module.exports = (scene,width) => {
   const height=width*9/16;
   Object.assign(scene,{width,height,name:'Dense painting'});
   scene.layers.forEach((layer,i)=>{
-    const template=layer.frames[1][0];
+    // The empty background has no template. Without a tool the renderer
+    // silently skips all marks on the very layer used for the pen probe.
+    const template=layer.frames[1][0] ?? {tool:'brush',preset:'sai_pen',minSizeRatio:1,smoothing:0,smoothEdges:true};
     layer.frames[1]=Array.from({length:i ? 48 : 3},(_,j)=>({
       ...template,id:'dense-'+i+'-'+j, size:Math.round(width/55),
       color:['#89b6cf','#dfaa85','#af95ce'][i%3],opacity:.75,

@@ -13,7 +13,8 @@ export function traceNavigator(job:Generator,canvas:HTMLCanvasElement,mode:numbe
       const done=job.next().done;
       const end=performance.now(),dt=end-before;
       peak=Math.max(peak,dt);busy+=dt;count++;
-      if(done && (mode===0 || ((end-start>=100 || peak>=50) && end-last>=1000))){
+      const testing = typeof (window as Window & {__sharedHits?:number}).__sharedHits === 'number';
+      if(done && (testing || mode===0 || ((end-start>=100 || peak>=50) && end-last>=1000))){
         last=end;
         window.harmonyAPI?.logDiagnostic?.('navigator',
           [id,end-start,busy,peak,count,canvas.width,canvas.height,paused,mode]);

@@ -52,11 +52,16 @@ function* layerPieces(layer: DrawingLayer): Generator<Piece> {
     yield { entry: { layer }, cost };
     return;
   }
-  // Empty cels stay empty arrays, exactly what the codec writes for them.
-  const frames: Record<number, Stroke[]> = {};
-  for (const frame in layer.frames) frames[Number(frame)] = [];
-  yield { entry: { begin: { ...layer, frames } }, cost: 32 };
-  for (const [frame, strokes] of Object.entries(layer.frames || {})) {
+  // The worker creates each cel on receipt, including empty exposures.
+  // Avoid cloning an unbounded frame table before the first time slice.
+  yield { entry: { begin: { ...layer, frames: {} } }, cost: 32 };
+  for (const frame in layer.frames) {
+    if (!Object.prototype.hasOwnProperty.call(layer.frames, frame)) continue;
+    const strokes = layer.frames[Number(frame)];
+    if (!strokes?.length) {
+      yield { entry: { strokes: { frame, strokes: [] } }, cost: 8 };
+      continue;
+    }
     let batch: Stroke[] = [];
     let batchCost = 8;
     function* flush(): Generator<Piece> {
@@ -64,7 +69,7 @@ function* layerPieces(layer: DrawingLayer): Generator<Piece> {
       batch = [];
       batchCost = 8;
     }
-    for (const stroke of strokes || []) {
+    for (const stroke of strokes) {
       const points = stroke.points?.length ?? 0;
       const asset = stroke.imageDataUrl || stroke.pressureMapping?.stamp ||
         stroke.clipPolys?.length || stroke.extraPolys?.length;
@@ -107,14 +112,20 @@ let lastSent: { header: Header; layers: DrawingLayer[] } | null = null;
 let queue: Promise<unknown> = Promise.resolve();
 let nextId = 0;
 let idleTimer: number | undefined;
+let idleRelease: number | undefined;
 const pending = new Map<number, { resolve: (bytes: Uint8Array) => void; reject: (error: Error) => void }>();
 
 function dropWorker() {
   worker?.terminate();
   worker = null;
   lastSent = null;
+  cancelIdleRelease();
+}
+
+function cancelIdleRelease() {
   window.clearTimeout(idleTimer);
-  idleTimer = undefined;
+  if (idleRelease !== undefined) window.cancelIdleCallback(idleRelease);
+  idleTimer = idleRelease = undefined;
 }
 
 function ensureWorker(): Worker {
@@ -146,13 +157,25 @@ function ensureWorker(): Worker {
 }
 
 function scheduleIdleRelease() {
-  window.clearTimeout(idleTimer);
-  idleTimer = window.setTimeout(dropWorker, idleReleaseMs);
+  cancelIdleRelease();
+  function release() {
+    idleRelease = undefined;
+    if ((window as Window & { __celsketchDrawing?: boolean }).__celsketchDrawing) {
+      idleTimer = window.setTimeout(waitForIdle, 500);
+      return;
+    }
+    dropWorker();
+  }
+  function waitForIdle() {
+    idleTimer = undefined;
+    if (window.requestIdleCallback) idleRelease = window.requestIdleCallback(release, { timeout: 5000 });
+    else release();
+  }
+  idleTimer = window.setTimeout(waitForIdle, idleReleaseMs);
 }
 
 async function packOnce(data: HarmonyProjectData): Promise<Uint8Array> {
-  window.clearTimeout(idleTimer);
-  idleTimer = undefined;
+  cancelIdleRelease();
   const target = ensureWorker();
   const id = ++nextId;
   const { layers, ...header } = data;

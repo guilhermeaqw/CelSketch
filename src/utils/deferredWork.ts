@@ -48,7 +48,12 @@ export function isDrawingNow(): boolean {
 // Com a caneta no papel, só re-checar de tempos em tempos; nada de girar.
 const DRAWING_POLL_MS = 90;
 
+// Vários consumidores podem receber o mesmo período ocioso após o pen-up.
+// Espaça os inícios sem reter closures nem atrasar primeiras pinturas e continuações com quiet zero.
+let nextStart = 0;
+
 export function createDeferredWork(task: () => void, options: DeferredWorkOptions = {}): DeferredWork {
+  let continuation = false;
   const quietMs = options.quietMs ?? 120;
   const maxWaitMs = options.maxWaitMs ?? 1000;
   const idleTimeoutMs = options.idleTimeoutMs ?? 500;
@@ -115,11 +120,18 @@ export function createDeferredWork(task: () => void, options: DeferredWorkOption
     }
     // Idle curto demais e ainda dentro do teto: espera uma fatia melhor em
     // vez de estourar o frame. No timeout (didTimeout) roda assim mesmo.
-    if (!deadline.didTimeout && deadline.timeRemaining() < minIdleMs &&
-        performance.now() - firstAt < maxWaitMs) {
-      requestIdle();
-      return;
+    const now = performance.now();
+    if (!deadline.didTimeout && now - firstAt < maxWaitMs) {
+      if (!continuation && now < nextStart) {
+        armTimer(Math.min(nextStart - now, firstAt + maxWaitMs - now));
+        return;
+      }
+      if (deadline.timeRemaining() < minIdleMs) {
+        requestIdle();
+        return;
+      }
     }
+    if (!continuation) nextStart = now + 8;
     run();
   }
 
@@ -133,7 +145,8 @@ export function createDeferredWork(task: () => void, options: DeferredWorkOption
       // Novo schedule() durante o idle volta para o quiet: chegou edição
       // nova, o run pendente leria estado velho se rodasse agora.
       const quiet = quietOverrideMs ?? quietMs;
-      if (quiet === 0) {
+      continuation = quiet === 0;
+      if (continuation) {
         // Continuação (próxima fatia): sem quiet, direto para o idle.
         clearPending();
         if (isDrawingNow()) armTimer(DRAWING_POLL_MS);

@@ -1,6 +1,7 @@
 import { roundPreview } from './roundPreview';
 import { visitStamp } from './stampGeometry';
-import { isSmudge } from './brushCatalog';
+import { outsideSmudge } from './outsideSmudge';
+import { isBlurBrush } from './brushCatalog';
 import { sizePressure, inkPressure, ribbonInk } from './pressureInk';
 import { smudgeRegion } from './smudgeRegion';
 import { type Stroke } from '../types/harmony';
@@ -26,9 +27,8 @@ export function makeRibbonRadius(stroke:Stroke,curvePts:{x:number;y:number;press
 }
 
 export function paintBrush(ctx:CanvasRenderingContext2D,stroke:Stroke,activeColor:string,opacityMultiplier:number,exactPath:boolean,liveInk:boolean) {
-const pts=stroke.points;
-if(!pts.length)return;
-
+    const pts=stroke.points;
+    if(!pts.length)return;
     const minRatio = stroke.minSizeRatio ?? 0.05;
     const preset = stroke.preset || 'sai_pen';
     const ecoMult = globalEcoMode ? 1.55 : 1;
@@ -61,21 +61,24 @@ if(!pts.length)return;
       (stroke.tool !== 'eraser' || stroke.dabErase) &&
       (preset === 'node_trama' || preset === 'node_mina' || preset === 'csp_line' ||
         preset === 'air_soft' || preset === 'sai_airbrush' ||
-        preset === 'sai_water' ||
-        preset === 'sai_brush' ||
-        preset === 'sai_marker' ||
-        preset === 'sai_binary' ||
-        preset === 'sketch_graphite' ||
-        preset === 'sai_pencil')
+        preset === 'sai_water' || preset === 'sai_brush' || preset === 'sai_marker' ||
+        preset === 'sai_binary' || preset === 'sketch_graphite' || preset === 'sai_pencil')
     ) {
       paintCommittedDabs(ctx, stroke, tipColor, baseOp);
       return;
     }
 
+    const blur = isBlurBrush(preset);
+    if (blur && stroke.tool !== 'eraser' && (baseOp <= 0 || stroke.size <= 0)) return;
     const smoothing = stroke.smoothing ?? 35;
     const preview = liveInk && !exactPath ? liveBrushPreview(stroke, smoothing) : undefined;
     const curvePts = exactPath ? pts : preview?.points ?? strokeCurve(pts, smoothing);
-
+    if (blur && stroke.tool !== 'eraser') {
+      if (!outsideSmudge(ctx, curvePts, stroke.size, preset === 'blur_soft')) {
+        smudgeRegion(ctx, curvePts, stroke, baseOp, ecoMult);
+      }
+      return;
+    }
     const calcRadius = makeRibbonRadius(stroke, curvePts);
 
     if (stroke.pressureMapping && ['sai_pen','sai_inkpen','node_sumi','fio_ink','node_kuro'].includes(preset)) {
@@ -128,7 +131,7 @@ if(!pts.length)return;
           targetCtx.save();
           targetCtx.translate(pt.x, pt.y);
           targetCtx.rotate(pt.angle + randRot);
-          targetCtx.globalAlpha = Math.min(1, 0.58 * inkPressure(stroke,pt.pressure??1,(0.28 + 0.72 * p),pt) * (scratch ? 1 : stroke.opacity * opacityMultiplier));
+          targetCtx.globalAlpha = Math.min(1, 0.58 * inkPressure(stroke,pt.pressure??1,(0.28 + 0.72 * p),pt) * (scratch ? 1 : baseOp));
           targetCtx.drawImage(tip, -w / 2, -h / 2, w, h);
           targetCtx.restore();
         }
@@ -148,7 +151,7 @@ if(!pts.length)return;
             targetCtx.fillRect(ox, oy, bw, bh);
             targetCtx.restore();
           }
-          ctx.globalAlpha = stroke.opacity * opacityMultiplier;
+          ctx.globalAlpha = baseOp;
           ctx.drawImage(scratch.canvas, 0, 0, bw, bh, bx, by, bw, bh);
         }
       } else {
@@ -163,13 +166,10 @@ if(!pts.length)return;
         const pt = dabs[i];
         const p = minRatio >= 0.99 ? 1 : Math.max(0.05, Math.min(1, pt.pressure ?? 1));
         const r = Math.max(2.5, calcRadius(p, i, dabs.length,pt) * 1.45);
-        ctx.globalAlpha = Math.min(1, stroke.opacity * opacityMultiplier * 0.11 * inkPressure(stroke,pt.pressure??1,(0.35 + 0.65 * p),pt));
+        ctx.globalAlpha = Math.min(1, baseOp * 0.11 * inkPressure(stroke,pt.pressure??1,(0.35 + 0.65 * p),pt));
         ctx.drawImage(tip, pt.x - r, pt.y - r, r * 2, r * 2);
       }
-    } else if ((preset === 'blur_soft' || isSmudge(preset)) && stroke.tool !== 'eraser') {
-      smudgeRegion(ctx, curvePts, stroke, baseOp, ecoMult);
-    } else if (preset === 'blur_soft' || isSmudge(preset)) {
-      // Eraser fallback if user selected soft blur/smudge preset as eraser
+    } else if (blur) {
       const tip = getProceduralTip('soft', tipColor);
       const spacing = Math.max(2.0, stroke.size * 0.22) * ecoMult;
       const dabs = resampleByDistance(curvePts, spacing);
@@ -177,7 +177,7 @@ if(!pts.length)return;
         const pt = dabs[i];
         const p = Math.max(0.05, Math.min(1, pt.pressure ?? 1));
         const r = Math.max(2.5, calcRadius(p, i, dabs.length,pt) * 1.45);
-        ctx.globalAlpha = Math.min(1, stroke.opacity * opacityMultiplier * 0.14 * (0.35 + 0.65 * p));
+        ctx.globalAlpha = Math.min(1, baseOp * 0.14 * (0.35 + 0.65 * p));
         ctx.drawImage(tip, pt.x - r, pt.y - r, r * 2, r * 2);
       }
     } else if (preset === 'sai_water') {
@@ -189,7 +189,7 @@ if(!pts.length)return;
         const pt = dabs[i];
         const p = minRatio >= 0.99 ? 1 : Math.max(0.08, Math.min(1, pt.pressure ?? 1));
         const r = Math.max(2, calcRadius(p, i, dabs.length,pt) * 1.15);
-        ctx.globalAlpha = Math.min(0.85, stroke.opacity * opacityMultiplier * 0.22 * (0.4 + 0.6 * p));
+        ctx.globalAlpha = Math.min(0.85, baseOp * 0.22 * (0.4 + 0.6 * p));
         ctx.drawImage(tip, pt.x - r, pt.y - r, r * 2, r * 2);
       }
     } else if (preset === 'sai_brush') {
@@ -204,7 +204,7 @@ if(!pts.length)return;
         ctx.save();
         ctx.translate(pt.x, pt.y);
         ctx.rotate(pt.angle);
-        ctx.globalAlpha = Math.min(1, stroke.opacity * opacityMultiplier * (0.28 + 0.55 * p));
+        ctx.globalAlpha = Math.min(1, baseOp * (0.28 + 0.55 * p));
         ctx.drawImage(tip, -r, -r, r * 2, r * 2);
         ctx.restore();
       }
@@ -212,7 +212,7 @@ if(!pts.length)return;
       // Alcohol Chisel Marker: smooth distance-resampled 45-degree rounded chisel nib
       const spacing = Math.max(1, stroke.size * 0.08) * ecoMult;
       const dabs = resampleByDistance(curvePts, spacing);
-      ctx.globalAlpha = Math.min(1, stroke.opacity * opacityMultiplier * 0.35);
+      ctx.globalAlpha = Math.min(1, baseOp * 0.35);
       for (let i = 0; i < dabs.length; i++) {
         const pt = dabs[i];
         const p = minRatio >= 0.99 ? 1 : Math.max(0.2, Math.min(1, pt.pressure ?? 1));
@@ -242,7 +242,6 @@ if(!pts.length)return;
       }
     } else if (preset === 'sai_opacity_pen') {
       paintOpacityPen(ctx, stroke, curvePts, ecoMult, opacityMultiplier, minRatio, tipColor);
-
     } else if (preset === 'sketch_graphite' || preset === 'sai_pencil') {
       // Authentic Textured Graphite / 2B Pencil: paper-grain dabs with pressure-to-opacity & subtle rotation
       const isGraphite = preset === 'sketch_graphite';
@@ -259,7 +258,7 @@ if(!pts.length)return;
         ctx.rotate(rot);
         ctx.globalAlpha = Math.min(
           1,
-          stroke.opacity * opacityMultiplier * (isGraphite ? 0.22 + 0.72 * p : 0.3 + 0.68 * p)
+          baseOp * (isGraphite ? 0.22 + 0.72 * p : 0.3 + 0.68 * p)
         );
         ctx.drawImage(tip, -r, -r, r * 2, r * 2);
         ctx.restore();

@@ -51,22 +51,21 @@ function imageLimit() {
   return visible.size > 1 ? Math.max(idle, Math.floor(memoryBudgetBytes() * .35)) : idle;
 }
 
-function trimImageCache() {
+// Preserve LRU order within each group. Scan hidden entries once even
+// when a profile change requires reclaiming many images in one pass.
+function trimImageCache(bytesToFree = 0) {
   const cap = imageLimit();
-  while (imageCache.size > 1 && (imageCache.size > MAX_IMAGE_CACHE || imageBytes > cap)) {
-    let oldest = imageCache.keys().next().value!;
-    if (visible.has(oldest)) {
-      for (const key of imageCache.keys()) {
-        if (!visible.has(key)) { oldest = key; break; }
-      }
-    }
-    drop(oldest);
-  }
-}
-
-function evictImageBytes(bytesToFree: number) {
   let freed = 0;
-  while (freed < bytesToFree && imageCache.size > 1) {
+  const needsSpace = () => bytesToFree > 0
+    ? freed < bytesToFree
+    : imageCache.size > MAX_IMAGE_CACHE || imageBytes > cap;
+  if (imageCache.size <= 1 || !needsSpace()) return 0;
+  for (const key of imageCache.keys()) {
+    if (visible.has(key)) continue;
+    freed += drop(key);
+    if (imageCache.size <= 1 || !needsSpace()) return freed;
+  }
+  while (imageCache.size > 1 && needsSpace()) {
     freed += drop(imageCache.keys().next().value!);
   }
   return freed;
@@ -88,7 +87,7 @@ registerGovernedCache({
   id: 'image',
   priority: 30,
   estimateBytes: () => imageBytes + pendingBytes,
-  evict: evictImageBytes
+  evict: trimImageCache
 });
 
 // Keep an export's decoded images alive independently of the interactive LRU.

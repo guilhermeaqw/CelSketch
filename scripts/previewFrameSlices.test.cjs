@@ -23,7 +23,11 @@ class Canvas {
   drawImage(source, x, y) {
     this.trace.push([this.globalCompositeOperation, source.width, source.height, x, y, ...source.trace]);
   }
-  toDataURL() { return JSON.stringify(this.trace); }
+  toBlob(done, type) {
+    assert.equal(type,'image/webp');
+    const value = JSON.stringify(this.trace);
+    setImmediate(()=>done(value));
+  }
 }
 
 const compiled = new Map();
@@ -54,13 +58,13 @@ function fixture(postProcess) {
       const { outputText } = ts.transpileModule(source, {
         compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS }
       });
-      compiled.set(name, new Function('require', 'exports', 'document', 'performance', 'setTimeout', outputText));
+      compiled.set(name, new Function('require', 'exports', 'document', 'performance', 'setTimeout', 'FileReader', outputText));
     }
     const api = modules[name] = {};
     compiled.get(name)(load, api, document, { now: () => now }, resume => {
       pauses.push([...painted]);
       setImmediate(resume);
-    });
+    }, class { readAsDataURL(value){ this.result=value; this.onload(); } });
     return api;
   }
   modules['./canvasRenderer'] = load('./layerResolver');

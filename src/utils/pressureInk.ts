@@ -6,13 +6,13 @@ type Mapping=NonNullable<Stroke['pressureMapping']>;
 export function sizePressure(s:Stroke,p:number,pt?:Point){
   const m=s.pressureMapping;
   if(m?.sizeCode)return evaluate(m.sizeCode,p,pt?.x??0,pt?.y??0,m.seed??0,pt?.elapsedMs);
-  return s.pressureMapping?response(Math.max(0,Math.min(1,p)),s.pressureMapping.size):p;
+  return m?response(Math.max(0,Math.min(1,p)),m.size):p;
 }
 export function inkPressure(s:Stroke,p:number,original:number,pt?:Point){
   const m=s.pressureMapping;
   if(m?.originalInk)return original;
   if(m?.inkCode)return evaluate(m.inkCode,p,pt?.x??0,pt?.y??0,m.seed??0,pt?.elapsedMs);
-  return s.pressureMapping?response(Math.max(0,Math.min(1,p)),s.pressureMapping.opacity):original;
+  return m?response(Math.max(0,Math.min(1,p)),m.opacity):original;
 }
 
 // A hard nib must not accumulate opacity where neighbouring segments overlap.
@@ -153,12 +153,8 @@ function skipSample(a:Point,b:Point,stepSquared:number){
   return (b.x-a.x)**2+(b.y-a.y)**2<stepSquared && Math.abs((a.pressure??1)-(b.pressure??1))<.025;
 }
 
-// Append-only ink field for live ribbon previews. Unlike ribbonInk above,
-// the field lives in absolute canvas coordinates at a fixed scale, so growing
-// the stroke never moves the texture origin or replays earlier segments:
-// each frame only paints segments selected from the new points. Selection
-// matches the final render; the final point is not forced, so a decision
-// never has to be undone when the next point arrives.
+// Append-only field in absolute canvas coordinates. Never force the last
+// point, so future updates only need to sample newly appended points.
 export type RibbonInkField={
   canvas?:HTMLCanvasElement; ctx?:CanvasRenderingContext2D;
   width:number; height:number; scale:number; anchor?:Point; next:number;
@@ -195,6 +191,7 @@ export function paintRibbonInkField(
   }
   const c=field.ctx;
   if(!c || c.isContextLost?.())return null;
+  if(view && field.anchor && field.next===points.length)return null;
   const pad=size+5;
   c.setTransform(scale,0,0,scale,0,0);
   if(view)c.transform(view.a,view.b,view.c,view.d,view.e,view.f);
@@ -223,9 +220,10 @@ export function paintRibbonInkField(
     const alpha=code?evaluate(code,pressure,b.x,b.y,mapping.seed??0,b.elapsedMs)
       :response(pressure,mapping.opacity);
     paintSegment(c,anchor.x,anchor.y,b.x,b.y,alpha);
-    anchor={...b};
+    anchor=b;
   }
-  field.anchor=anchor;
+  // Live points can mutate. Snapshot only the anchor that survives this call.
+  if(anchor!==field.anchor)field.anchor={...anchor};
   field.next=points.length;
   if(view)return null; // Viewport tiles read the field directly without a full pattern snapshot.
   const pattern=target.createPattern(field.canvas,'no-repeat');

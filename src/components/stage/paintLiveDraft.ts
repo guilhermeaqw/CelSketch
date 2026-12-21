@@ -5,6 +5,7 @@ import { invalidateDraft, restoreDraft, segmentDraft } from '../../tiles/draftRe
 import { paintSymmetricDabs } from '../../utils/liveSymmetry';
 import { previewRoundEraser, compositeScratchSymmetry } from '../canvas/strokePreview';
 import type { viewportLayer } from '../canvas/infiniteView';
+import { paintSymmetryRibbons } from '../../utils/symmetryRibbons';
 import { symmetryCopies } from '../../utils/symmetry';
 import type { Stroke, DrawingLayer } from '../../types/harmony';
 import {
@@ -261,7 +262,8 @@ export function paintLiveDraft(context: LiveDraftContext) {
         else renderStroke(lctx, effectiveDraft, undefined, 1, true);
       }
     }
-    if (symmetryMode !== 'none') {
+    if (symmetryMode !== 'none' && (snapshot || shiftLineAxisRef.current ||
+        !paintSymmetryRibbons(lctx, draftStroke, effectiveDraft, symmetrySettings, worldWidth, worldHeight, view?.matrix))) {
       for (const copy of symmetryCopies(effectiveDraft, symmetrySettings, worldWidth, worldHeight))
         paint(lctx, copy);
     }

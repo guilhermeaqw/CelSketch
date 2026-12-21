@@ -47,6 +47,13 @@ test('Navigator replays a cropped, incompatible, lost or recycled surface', t=>{
   assert.equal(calls.length,0);
 });
 
+test('legacy no-op marks and vector shapes do not force a long pen replay',t=>{
+  const {entry,draw,calls}=setup(t);
+  entry.strokesRef=[{}, {tool:'line'}, {tool:'fill'}, {tool:'brush',preset:'node_kuro'}];
+  assert.equal(draw(entry.strokesRef),true);
+  assert.equal(calls.length,1);
+});
+
 test('Navigator never borrows a cel that may depend on late image loading',t=>{
   const {entry,draw,calls}=setup(t);
   for(const mark of [{tool:'image'}, {tool:'brush',pressureMapping:{stamp:{}}}, {tool:'brush',preset:'csp_line'}]){

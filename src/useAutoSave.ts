@@ -15,9 +15,13 @@ export function useAutoSave() {
   const setLastAutoSaveTime = useHarmonyStore(s => s.setLastAutoSaveTime);
 
   useEffect(() => {
-    if (!autoSaveEnabled) return;
+    if (!autoSaveEnabled) {
+      lastAutoSavedRef.current = null;
+      return;
+    }
     const ms = Math.max(5, autoSaveIntervalSec) * 1000;
     let busy = false;
+    let tickWhileBusy = false;
     let disposed = false;
     let dueScene: string | null = null;
 
@@ -29,10 +33,6 @@ export function useAutoSave() {
 
     async function attempt() {
       if (disposed || !window.harmonyAPI) return;
-      if (busy) {
-        deferred.schedule(1000);
-        return;
-      }
       const state = useHarmonyStore.getState();
       // Cena trocou desde o tick: o próximo tick cuida da cena nova, como
       // antes. Reproduzindo/welcome/sem edição: nada a salvar agora.
@@ -46,8 +46,10 @@ export function useAutoSave() {
       try {
         const res = await saveProject('auto');
         if (res.status === 'error') console.error('Auto-save error:', res.error);
-        if (res.status === 'auto') {
-          lastAutoSavedRef.current = res.snapshot;
+        if (res.status === 'auto' && !disposed) {
+          const latest = useHarmonyStore.getState();
+          if (latest.activeSceneId !== dueScene) return;
+          lastAutoSavedRef.current = latest.isDirty ? res.snapshot : null;
           const now = new Date();
           const hh = String(now.getHours()).padStart(2, '0');
           const mm = String(now.getMinutes()).padStart(2, '0');
@@ -58,11 +60,20 @@ export function useAutoSave() {
         console.error('Auto-save error:', err);
       } finally {
         busy = false;
+        if (tickWhileBusy && !disposed) {
+          tickWhileBusy = false;
+          tick();
+        }
       }
     }
 
     const tick = () => {
       if (!window.harmonyAPI || deferred.pending()) return;
+      // A conclusão reavalia a versão atual uma vez, sem polling durante o ZIP.
+      if (busy) {
+        tickWhileBusy = true;
+        return;
+      }
       const state = useHarmonyStore.getState();
       if (state.showWelcome || !state.isDirty) return;
       if (lastAutoSavedRef.current && matchesSave(lastAutoSavedRef.current, state)) return;
@@ -74,7 +85,12 @@ export function useAutoSave() {
     // depois do último traço, não colado num pen-up qualquer. O teto do
     // agendador garante que rajada longa não adia para sempre.
     const unsubscribe = useHarmonyStore.subscribe((next, prev) => {
-      if (deferred.pending() && next.layers !== prev.layers) deferred.schedule();
+      if (next.activeSceneId !== prev.activeSceneId || !next.isDirty || next.showWelcome) {
+        lastAutoSavedRef.current = null;
+        if (deferred.pending()) deferred.cancel();
+      } else if (deferred.pending() && next.layers !== prev.layers) {
+        deferred.schedule();
+      }
     });
 
     const id = window.setInterval(tick, ms);

@@ -12,10 +12,15 @@ export type Program=Instruction[];
 
 // Each reachable branch runs once, even when multiple inputs share it.
 export function compileProgram(graph:Graph,id:number,inputs:ResponseCurve[]):Program|undefined{
-  const code:Program=[], slots=new Map<number,number>();
+  // Direct outputs already use response curves. Avoid allocating a program
+  // that would be discarded at the end of compilation.
+  if(id<3)return undefined;
+  const root=graph.nodes[id-3];
+  if(root.kind==='curve'||root.kind==='stamp')return undefined;
+  const code:Program=[], slots:number[]=[];
   let procedural=false;
   function emit(i:number):number{
-    const slot=slots.get(i);
+    const slot=slots[i];
     if(slot!==undefined)return slot;
     const node=graph.nodes[i-3];
     if(i<3||node.kind==='curve')code.push({kind:'curve',curve:i<3?inputs[i]:node.curve});
@@ -32,7 +37,7 @@ export function compileProgram(graph:Graph,id:number,inputs:ResponseCurve[]):Pro
       const a=emit(node.inputs[0]),b=emit(node.inputs[1]);
       code.push({kind:node.kind,a,b,op:node.op??'multiply',weight:node.percent/100});
     }
-    slots.set(i,code.length-1);
+    slots[i]=code.length-1;
     return code.length-1;
   }
   emit(id);

@@ -147,6 +147,10 @@ test('same layer in two panels paints once and copies the shared thumbnail', () 
   edit('0', 'new');
   settle();
   assert.deepEqual(rows.map(row => row.drawn), [[0, 'new'], []], 'edit also paints once');
+  assert.deepEqual(rows.map(row => row.copies()), [0, 1], 'the other panel waits for a separate idle slice');
+  h.advance(8);
+  h.idle();
+  assert.deepEqual(rows.map(row => row.drawn), [[0, 'new'], []], 'no replay on the next slice');
   assert.deepEqual(rows.map(row => row.copies()), [0, 2]);
   assert.equal(h.timers.size + h.idles.size, 0, 'no waiter left polling');
   rows.forEach(row => row.unmount());

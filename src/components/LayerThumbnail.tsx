@@ -92,6 +92,13 @@ type SharedThumb = {
   strokes: Stroke[]; canvas?: HTMLCanvasElement; owner: symbol; at: number;
 };
 const sharedThumbs = new Map<string, SharedThumb>();
+function rememberThumbnail(key: string, item: SharedThumb) {
+  sharedThumbs.delete(key);
+  sharedThumbs.set(key, item);
+  if (sharedThumbs.size <= 96) return;
+  const oldest = sharedThumbs.keys().next().value;
+  if (oldest !== undefined) sharedThumbs.delete(oldest);
+}
 const sharedClaimMs = 1000;
 
 function DrawingThumbnail({ layer }: { layer: DrawingLayer }) {
@@ -135,13 +142,7 @@ function DrawingThumbnail({ layer }: { layer: DrawingLayer }) {
       copy.width = el.width;
       copy.height = el.height;
       copy.getContext('2d')?.drawImage(el, 0, 0);
-      sharedThumbs.delete(key);
-      sharedThumbs.set(key, { strokes, canvas: copy, owner: token, at: performance.now() });
-      while (sharedThumbs.size > 96) {
-        const oldest = sharedThumbs.keys().next().value;
-        if (oldest === undefined) break;
-        sharedThumbs.delete(oldest);
-      }
+      rememberThumbnail(key, { strokes, canvas: copy, owner: token, at: performance.now() });
     }
     const paint = () => {
       if (isDrawingNow()) {
@@ -174,12 +175,11 @@ function DrawingThumbnail({ layer }: { layer: DrawingLayer }) {
         }
         if (shared && samePixels(shared.strokes, strokes) && shared.owner !== token &&
             performance.now() - shared.at < sharedClaimMs) {
-          // A sibling panel is painting this exact cel; copy its result
-          // instead of replaying the same strokes here.
+          // Wait for a sibling panel painting this exact cel.
           schedule(60);
           return;
         }
-        sharedThumbs.set(key, { strokes, owner: token, at: performance.now() });
+        rememberThumbnail(key, { strokes, owner: token, at: performance.now() });
       }
       const append = last && last.width === width && last.height === height && last.infinite === infinite && strokes &&
         (isDirectStrokeAppend(last.strokes, strokes) ||

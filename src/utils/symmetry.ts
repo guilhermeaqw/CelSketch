@@ -26,7 +26,7 @@ export function pointRotation(x: number, y: number, angle: number) {
 // The active selection stays in artwork space. Only the gesture is repeated.
 export function symmetryCopies(stroke: Stroke, settings: SymmetrySettings, width:number, height:number): Stroke[] {
   if (!stroke.points.length || stroke.tool==='gradient') return [];
-  const {x,y} = symmetryCenter(settings,width,height);
+  const {x} = symmetryCenter(settings,width,height);
   const copies: Stroke[] = [];
   const boxShape = ['rectangle','ellipse','polygon','star'].includes(stroke.tool);
   function copy(transform:(point:Point)=>Point, mirrorX=false, angle=0) {
@@ -45,15 +45,23 @@ export function symmetryCopies(stroke: Stroke, settings: SymmetrySettings, width
       mirroredStampWidth:mirrorX && stroke.pressureMapping?.stamp ? 2*x : undefined
     });
   }
+  visitSymmetry(settings,width,height,copy);
+  return copies;
+}
+
+// Live painters can transform only new samples with the same arithmetic
+// and sector order as the committed stroke.
+export function visitSymmetry(settings: SymmetrySettings, width: number, height: number,
+  visit: (transform: (point: Point) => Point, mirrorX?: boolean, angle?: number) => void) {
+  const {x,y} = symmetryCenter(settings,width,height);
   if (settings.mode==='radial') {
     for (let i=1;i<settings.sectors;i++) {
       const angle=2*Math.PI*i/settings.sectors;
-      copy(pointRotation(x,y,angle),false,angle);
+      visit(pointRotation(x,y,angle),false,angle);
     }
   } else {
-    if (settings.mode!=='horizontal') copy(p=>({...p,x:2*x-p.x}),true);
-    if (settings.mode!=='vertical') copy(p=>({...p,y:2*y-p.y}));
-    if (settings.mode==='cross') copy(p=>({...p,x:2*x-p.x,y:2*y-p.y}),true);
+    if (settings.mode!=='horizontal') visit(p=>({...p,x:2*x-p.x}),true);
+    if (settings.mode!=='vertical') visit(p=>({...p,y:2*y-p.y}));
+    if (settings.mode==='cross') visit(p=>({...p,x:2*x-p.x,y:2*y-p.y}),true);
   }
-  return copies;
 }

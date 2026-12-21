@@ -14,7 +14,7 @@ import { cloneQuad } from '../canvas/transformHelpers';
 import React, { useEffect, useCallback } from 'react';
 import { finishStageFill } from './finishStageFill';
 import { reconcileAltHeld } from './altPickState';
-import type { Stroke } from '../../types/harmony';
+import { finalizeLiveAdoption } from './finalizeLiveAdoption';
 import { clearLiveAdoption } from '../../utils/layerHistoryCache';
 import { createAdoptionSealer } from './sealLiveAdoption';
 type Inputs = {
@@ -177,9 +177,16 @@ export function usePointerRelease({
     const activeDraft = draftStrokeRef.current;
     // A short pen gesture may end before React commits the drawing flag.
     if (activeDraft) {
-      const { finalizeAdoption, extendOfferToCopies } =
-        createAdoptionSealer(surfaces, scene, shiftLineAxisRef, isEcoMode);
-      commitDraftStroke(activeDraft, gesture, ruler, scene, finalizeAdoption, extendOfferToCopies);
+      // Plain strokes have no copy tails to seal. The finalizer already
+      // validates the buffer, cache and context before marking it ready.
+      if (scene.symmetryMode === 'none' && surfaces.liveAdoptionRef.current?.symmetryMode === 'none') {
+        commitDraftStroke(activeDraft, gesture, ruler, scene, stroke =>
+          finalizeLiveAdoption(surfaces, shiftLineAxisRef, isEcoMode, stroke, { endpointsHeldBack: true }));
+      } else {
+        const { finalizeAdoption, extendOfferToCopies } =
+          createAdoptionSealer(surfaces, scene, shiftLineAxisRef, isEcoMode);
+        commitDraftStroke(activeDraft, gesture, ruler, scene, finalizeAdoption, extendOfferToCopies);
+      }
       ellipseRuler.append.current = null;
       draftStrokeRef.current = null;
       stabilizerCursorRef.current = null;

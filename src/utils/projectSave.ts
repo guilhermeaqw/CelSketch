@@ -19,24 +19,25 @@ async function saveProjectThumbnail(filePath: string) {
   const finish = () => { if (!isCancelled()) previews.delete(filePath); };
   try {
     const s = useHarmonyStore.getState();
-    // Pick the first drawn frame (fallback to frame 1) so thumbnails aren't blank when art starts later!
-    let previewFrame = 1;
     let earliest = Infinity;
-    for (const l of s.layers) {
-      if (l.type === 'folder') continue;
-      for (const [k, st] of Object.entries(l.frames || {})) {
-        if (st && st.length > 0) earliest = Math.min(earliest, Number(k));
+    for (const layer of s.layers) {
+      if (layer.type === 'folder') continue;
+      for (const frame in layer.frames) {
+        if (layer.frames[+frame]?.length && +frame < earliest) earliest = +frame;
       }
     }
-    if (Number.isFinite(earliest)) previewFrame = earliest;
+    const previewFrame = Number.isFinite(earliest) ? earliest : 1;
     await preloadFrameImages(s.layers, previewFrame, previewFrame);
     if (isCancelled()) return;
     const src = document.createElement('canvas');
     await renderPreviewFrame(src, s.layers, previewFrame, s.canvasWidth, s.canvasHeight, isCancelled);
     if (isCancelled()) return;
-    const thumb = encodePreview(src, previewCanvas(src.width, src.height, 768), 0.90);
-    const seed = { frame: previewFrame, poster: projectPoster(src), thumb };
+    const thumb = await encodePreview(src, previewCanvas(src.width, src.height, 768), 0.90);
+    if (isCancelled()) { src.width = src.height = 0; return; }
+    const poster = projectPoster(src);
     src.width = src.height = 0;
+    const seed = { frame: previewFrame, poster: await poster, thumb };
+    if (isCancelled()) return;
     const map = JSON.parse(localStorage.getItem(THUMBS_KEY) || '{}');
     map[filePath] = seed.poster;
     // Prune orphaned thumbnails not in the active recent projects list (prevents 5MB localStorage exhaustion!)
@@ -46,7 +47,6 @@ async function saveProjectThumbnail(filePath: string) {
       if (!activeRecents.has(k)) delete map[k];
     }
     try { localStorage.setItem(THUMBS_KEY, JSON.stringify(map)); } catch { /* IndexedDB stores the full preview below. */ }
-    // Also pre-generate & cache animated hover preview frames in IndexedDB on idle so Welcome Screen hover is 0ms instant!
     const snap = {
       layers: s.layers,
       width: s.canvasWidth,

@@ -131,7 +131,7 @@ export default function NavigatorPanel(){
         const slices=frameSlices(buffer,stack.layers,s.currentFrame,Math.max(1,Math.round(area.w*scale)),Math.max(1,Math.round(area.h*scale)),
           separatePaper?null:paper,native && !!camera,post,undefined,{scale,native,
             share:adjusting || camera || s.infiniteCanvas || s.isPlaying ? undefined : (ctx,stack,i,paper)=>
-              drawSharedBand(ctx,stack,i,s.layers,s.currentFrame,s.canvasWidth,s.canvasHeight,scale,paper),
+              drawSharedBand(ctx,stack,i,s.layers,s.currentFrame,s.canvasWidth,s.canvasHeight,scale,paper,post || s.performanceMode==='eco' ? undefined : s.activeLayerId),
             painter:stack.painter});
         let lastPreview = performance.now();
         function present(source=buffer) {

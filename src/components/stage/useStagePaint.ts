@@ -281,7 +281,9 @@ export function useStagePaint({
     // Always bind the new target. RAF, pointer input and export must never
     // skip painting or retag bands belonging to the previous active layer.
     surfaces.drawStageRef.current = () => paintStage();
-    paintStage(undefined, true);
+    // Initial fit runs in a layout effect. Skip the obsolete 55% projection
+    // when the store has already scheduled the fitted zoom for this scene.
+    if (scene.zoom !== .55 || scene.zoom === scene.readSelection().zoom) paintStage(undefined, true);
     if (scene.infiniteCanvas) {
       const exportView = (event: Event) => {
         const receive = (event as CustomEvent<(canvas: HTMLCanvasElement) => void>).detail;

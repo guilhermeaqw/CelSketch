@@ -1,3 +1,5 @@
+import { isDrawingNow } from './deferredWork.ts';
+
 // Agendamento em idle do despejo de memória: request() só anota o
 // pedido e (re)arma o relógio do silêncio. A fatia roda num timer após
 // quietMs sem pedidos novos e, havendo requestIdleCallback, dentro
@@ -101,6 +103,13 @@ export function createIdleSliceScheduler(options: {
   }
 
   function runIdleSlice(ms: number) {
+    // Um traço longo pode não criar entradas novas no cache. Mesmo após
+    // timeout ou entre fatias, aguarde a caneta e um novo período de silêncio.
+    if (isDrawingNow()) {
+      lastRequestAt = nowMs();
+      armQuietTimer();
+      return;
+    }
     const seqAtStart = requestSeq;
     if (runSlice(ms)) {
       // Ainda há trabalho: continua no próximo idle, sem exigir novo

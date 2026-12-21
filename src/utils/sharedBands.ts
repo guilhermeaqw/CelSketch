@@ -1,3 +1,4 @@
+import { navigatorBackdrop } from './navigatorBackdrop.ts';
 import type { DrawingLayer } from '../types/harmony';
 import type { LiveComposition } from '../components/canvas/liveComposition';
 
@@ -10,9 +11,16 @@ export function exposeComposition(source: Pick<LiveComposition,'borrow'>) {
 // Match the complete range before touching the destination. The preview may
 // have yielded since the previous call, so never retain canvases across calls.
 export function drawSharedBand(ctx:CanvasRenderingContext2D, stack:DrawingLayer[], start:number,
-  layers:DrawingLayer[], frame:number, width:number, height:number, scale:number, paper?:string|null) {
+  layers:DrawingLayer[], frame:number, width:number, height:number, scale:number, paper?:string|null, active?:string) {
   const qa = window as Window & {__disableSharedProjection?:boolean; __sharedHits?:number};
   if (qa.__disableSharedProjection || stack[start].clippingMask) return 0;
+  if(active && paper!==undefined) {
+    const reused=navigatorBackdrop(ctx,stack,start,frame,scale,paper,active);
+    if(reused){
+      if(typeof qa.__sharedHits==='number') qa.__sharedHits++;
+      return reused;
+    }
+  }
   for (const source of sources) {
     const band = source.borrow(layers,frame,stack[start]);
     if (!band || band.canvas.width !== width || band.canvas.height !== height) continue;
