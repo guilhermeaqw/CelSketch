@@ -101,7 +101,7 @@ export function useLibraryBoards(paths:string[],names:Map<string,string>,byId:Ma
       {linked.map(b=><button key={b.id} title={b.title||'Sem título'} onClick={()=>open(b.id)}><PanelsTopLeft size={14}/></button>)}
     </div>:null;
   }
-  return {rows,badge,drawer,target,groups,progress,
+  return {rows,badge,drawer,target,groups,progress,save,
     add:(folder:()=>void)=><div className="board-create" onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))setMenu(false)}}
       onKeyDown={e=>{if(e.key==='Escape')setMenu(false)}}>
       <button title="Adicionar" aria-label="Adicionar" aria-expanded={menu} onClick={()=>setMenu(!menu)}><Plus size={16}/></button>

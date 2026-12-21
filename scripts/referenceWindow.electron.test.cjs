@@ -50,6 +50,21 @@ async function check(){
  verify(!find('.ref-recent').open,'recent boards should start collapsed on a populated board');
  find('.ref-recent summary').click();await wait(100);
  verify(find('.ref-recent').open,'recent boards should open');
+ const click=HTMLInputElement.prototype.click;
+ try{
+   HTMLInputElement.prototype.click=function(){
+     const dt=new DataTransfer();
+     const payload={layers:[],referenceBoard:{items:[{kind:'text',text:'Estudo',id:'note',x:0,y:0,w:100,h:90}],groups:[]}};
+     dt.items.add(new File([JSON.stringify(payload)],'Fonte.celsketch'));
+     this.files=dt.files;
+     this.dispatchEvent(new Event('change'));
+   };
+   button('Procurar outro projeto').click();
+ }finally{HTMLInputElement.prototype.click=click}
+ await wait(250);
+ verify(find('dialog[open]') && document.querySelectorAll('[data-ref-item]').length===2,'file preview before merge');
+ find('dialog button[aria-label]').click();await wait(80);
+ find('.ref-recent summary').click();await wait(80);
  find('[aria-label="Próximos projetos"]').click();await wait(100);
  verify(find('.ref-recent strong').textContent==='Projeto 4','next project');
  find('[aria-label="Projetos anteriores"]').click();await wait(100);

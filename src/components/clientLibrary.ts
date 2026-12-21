@@ -1,5 +1,6 @@
 export const libraryKey = 'celsketch_library_v1';
-export type Client = { id: string; name: string; parentId?: string };
+import type { Commission } from './commissionModel';
+export type Client = { commission?:Commission; id: string; name: string; parentId?: string };
 export type Library = { clients: Client[]; projects: Record<string, string> };
 export const normalize = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 
@@ -48,7 +49,8 @@ function folder(id:string,name:string,parentId:string):Client {
 export type Action =
   | { kind: 'sync' }
   | { kind: 'forget'; path: string }
-  | { kind: 'create' | 'rename'; id: string; name: string; parentId?: string }
+  | { kind:'complete'; id:string; path:string }
+  | { kind: 'create' | 'rename'; commission?:Omit<Commission,'completed'>|null; id: string; name: string; parentId?: string }
   | { kind: 'reparent'; id:string; parentId:string }
   | { kind: 'remove'; id: string }
   | { kind: 'move'; id: string; path: string };
@@ -65,7 +67,14 @@ export function updateLibrary(data: Library, paths: string[], action: Action): L
   if (action.kind !== 'sync') {
     const { id, kind } = action;
     if (kind !== 'create' && id && !clients.some(c => c.id === id)) throw Error('A pasta não existe mais.');
-    if (kind === 'move') {
+    if(kind==='complete'){
+      clients=clients.map(c=>{
+        if(c.id!==id||!c.commission)return c;
+        const paths=new Set(c.commission.completed);
+        if(!paths.delete(action.path))paths.add(action.path);
+        return {...c,commission:{...c.commission,completed:[...paths]}};
+      });
+    } else if (kind === 'move') {
       projects = { ...projects, [action.path]: id };
     } else if (kind === 'remove') {
       const parent = clients.find(c=>c.id===id)?.parentId ?? '';
@@ -73,7 +82,7 @@ export function updateLibrary(data: Library, paths: string[], action: Action): L
       clients = clients.filter(c => c.id !== id).map(c=>{
         if(c.parentId!==id) return c;
         if(siblings.has(normalize(c.name))) throw Error('Renomeie a subpasta “'+c.name+'” antes de remover. Já existe outra com esse nome no destino.');
-        return folder(c.id,c.name,parent);
+        return {...folder(c.id,c.name,parent),...(c.commission?{commission:c.commission}:{})};
       });
       projects = Object.fromEntries(Object.entries(projects).map(([path, folder]) => [path, folder === id ? parent : folder]));
     } else {
@@ -85,7 +94,16 @@ export function updateLibrary(data: Library, paths: string[], action: Action): L
       if (clients.some(c => c.id !== id && (c.parentId??'')===parent && normalize(c.name) === normalize(name))) {
         throw Error('Já existe uma pasta com esse nome.');
       }
-      clients = kind === 'create' ? [...clients, folder(id,name,parent)] : clients.map(c => c.id === id ? folder(id,name,parent) : c);
+      const next=folder(id,name,parent);
+      const old=existing?.commission;
+      if(kind==='reparent'||action.commission===undefined){
+        if(old)next.commission=old;
+      }else if(action.commission){
+        const {mode,rate,currency}=action.commission;
+        if(!Number.isFinite(rate)||rate<=0||!/^[A-Z]{3}$/.test(currency))throw Error('Confira o valor e a moeda.');
+        next.commission={mode,rate,currency,completed:old?.completed??[]};
+      }
+      clients = kind === 'create' ? [...clients,next] : clients.map(c => c.id === id ? next : c);
       folderIndex(clients);
       clients.sort((a,b) => a.name.localeCompare(b.name, 'pt-BR'));
     }

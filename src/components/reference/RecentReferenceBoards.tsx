@@ -7,6 +7,7 @@ type Props = {
   onChoose: (id: string, mode: 'open' | 'merge') => void;
   onReadFiles: (files: FileList) => void;
   busy: boolean;
+  previewFile:(file:File)=>void;
   page: (next:boolean)=>void;
   previous:boolean;
   next:boolean;
@@ -17,7 +18,7 @@ export function RecentReferenceBoards(props: Props) {
   return <RecentList key={String(props.empty)} {...props} />;
 }
 
-function RecentList({ entries, onChoose, busy, empty, onReadFiles, page, previous, next }: Props) {
+function RecentList({ entries, onChoose, busy, empty, onReadFiles, previewFile, page, previous, next }: Props) {
   const [expanded, setExpanded] = useState(empty);
   const [selected, setSelected] = useState<string | null>(null);
   const recent = entries.slice(0, 3);
@@ -29,7 +30,15 @@ function RecentList({ entries, onChoose, busy, empty, onReadFiles, page, previou
     input.type='file';
     input.accept=accept;
     input.multiple=accept.includes('*');
-    input.onchange=()=>{ if(input.files) onReadFiles(input.files); };
+    input.onchange=()=>{
+      const files=input.files;
+      if(!files?.length)return;
+      if(files.length===1 && /\.(pur|celsketch)$/i.test(files[0].name)){
+        if(!empty)setExpanded(false);
+        setSelected(null);
+        previewFile(files[0]);
+      }else onReadFiles(files);
+    };
     input.click();
   }
 
@@ -87,7 +96,7 @@ function RecentList({ entries, onChoose, busy, empty, onReadFiles, page, previou
           </div>
         )}
       </fieldset>
-      {!empty && <button disabled={busy} onClick={()=>browse('.celsketch')}>Procurar outro projeto…</button>}
+      {!empty && <button disabled={busy} onClick={()=>browse('.celsketch,.pur')}>Procurar outro projeto…</button>}
     </details>}
     {empty && <div className="ref-import">
       <button onClick={()=>browse('.celsketch')}>Importar projeto</button>

@@ -1,6 +1,7 @@
 import type { PreviewBoard } from './BoardPreview';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { appendBoard, cloneBoard } from './importBoard';
+import { readPureRef } from '../../utils/importPureRef';
+import { appendBoard, cloneBoard, readBoardFile } from './importBoard';
 import type { useReferenceBoardSync } from './useReferenceBoardSync';
 
 type Board = ReturnType<typeof useReferenceBoardSync>;
@@ -98,6 +99,20 @@ export function useRecentBoards(board:Board, visible:boolean, fit:()=>void,
       if(active()) setBusy(false);
     }
   }
+  async function previewFile(file:File){
+    if(busy)return;
+    const token=generation.current;
+    const active=()=>token===generation.current && board.boardVersion.current===version;
+    setBusy(true);
+    try{
+      const {items,groups}=await readBoardFile(file,readPureRef);
+      if(!active())return;
+      if(!items.length)return notify('Nenhuma referência encontrada no arquivo');
+      setPreview({name:file.name,items,groups,grayscale:false});
+    }catch{
+      if(active())notify('Não foi possível abrir as referências deste arquivo');
+    }finally{if(active())setBusy(false)}
+  }
   function mergePreview(){
     if(!preview||board.boardVersion.current!==version)return;
     pending.current=preview.items[0].id;
@@ -106,5 +121,5 @@ export function useRecentBoards(board:Board, visible:boolean, fit:()=>void,
     setPreview(null);
     notify('Referências importadas');
   }
-  return {entries,busy,page,previous:pages.length>0,next:!last&&entries.length>=3,empty:!board.items.length,onChoose,preview,mergePreview,close:()=>setPreview(null)};
+  return {entries,busy,page,previewFile,previous:pages.length>0,next:!last&&entries.length>=3,empty:!board.items.length,onChoose,preview,mergePreview,close:()=>setPreview(null)};
 }

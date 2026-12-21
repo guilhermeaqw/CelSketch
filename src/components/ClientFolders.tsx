@@ -1,4 +1,5 @@
 import { useLibraryBoards } from './LibraryBoards';
+import { CommissionFields, CommissionSummary, readCommission } from './Commission';
 import { Progress } from './BoardDrawer';
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { useFolderDrag } from "./useFolderDrag";
@@ -148,7 +149,11 @@ export function useClientFolders(recents: string[], search: string) {
     <button title="Renomear ou mover pasta" aria-label="Renomear ou mover pasta" onClick={()=>setEdit('rename')}><Pencil size={15}/></button>
     <button title="Remover pasta" aria-label="Remover pasta" onClick={()=>setEdit('remove')}><Trash2 size={15}/></button>
   </div>;
+  const currentFolder=byId.get(filter);
   const toolbar = <>
+    {currentFolder?.commission && <CommissionSummary key={filter} folder={currentFolder} byId={byId}
+      projects={data.projects} groups={boards.groups} toggle={path=>commit({kind:'complete',id:filter,path})}
+      update={board=>boards.save(board)}/>}
     {!edit && error && <p role="alert">{error}</p>}
     {edit && <dialog className="client-dialog" role="dialog" ref={dialog} aria-labelledby="client-title"
       onCancel={()=>{setEdit(undefined);setError('')}}>
@@ -157,7 +162,7 @@ export function useClientFolders(recents: string[], search: string) {
         const id = edit === 'create' ? crypto.randomUUID() : filter;
         const name = String(new FormData(e.currentTarget).get('client') || '');
         const parentId=String(new FormData(e.currentTarget).get('parent') || '');
-        if (!commit(edit === 'remove' ? {kind:edit,id} : {kind:edit,id,name,parentId})) return;
+        if (!commit(edit === 'remove' ? {kind:edit,id} : {kind:edit,id,name,parentId,commission:readCommission(new FormData(e.currentTarget))})) return;
         if (edit === 'remove') setFilter(parent || 'all');
         else {
           const next=new Set(closed);
@@ -178,6 +183,7 @@ export function useClientFolders(recents: string[], search: string) {
             {options.filter(o=>edit==='create' || (o.props.value!==filter && !ancestors(o.props.value).includes(filter)))}
           </select>
         </label>}
+        {edit!=='remove' && <CommissionFields value={edit==='rename'?currentFolder?.commission:undefined}/>}
         {edit==='create' && <p>Arraste projetos para a pasta na lateral. Os arquivos continuam no local original.</p>}
         {error && <p role="alert">{error}</p>}
         <footer>

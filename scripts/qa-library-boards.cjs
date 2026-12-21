@@ -17,5 +17,15 @@ module.exports=async function boards(js){
     q('.board-badges button').click();await wait();
     if(!q('.board-drawer input[type=checkbox]').checked)throw Error('task state');
     q('.board-drawer header button').click();await wait();
+    q('[data-library-folder][title="Cliente X"]').click();await wait();
+    q('[title="Renomear ou mover pasta"]').click();await wait();
+    q('.client-dialog input[name=work]').click();await wait();
+    q('.client-dialog input[name=rate]').value='15';
+    q('.client-dialog select[name=currency]').value='USD';
+    q('.client-dialog button[type=submit]').click();await wait();
+    if(!q('.commission-summary summary').textContent.includes('15,00'))throw Error('commission rate');
+    q('.commission-summary summary').click();await wait();
+    q('.commission-summary input').click();await wait();
+    if(!q('.commission-summary summary span').textContent.includes('1/1'))throw Error('commission completion');
   })()`);
 };
