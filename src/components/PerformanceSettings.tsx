@@ -1,3 +1,4 @@
+import { sampleGestures } from '../utils/actionTrace';
 import type { HarmonyState } from '../store/types';
 import { resolveGraphics } from '../utils/graphicsProfiles';
 import type { GraphicsPreference } from '../utils/graphicsPreference';
@@ -69,6 +70,13 @@ export function PerformanceSettings({
         <option value="hybrid">Ambos</option>
       </select>
     </div>
+    </fieldset>
+    <fieldset>
+      <legend>Diagnóstico local</legend>
+      <label className="cs-pref">Registrar gestos nesta sessão
+        <input type="checkbox" defaultChecked={sampleGestures()} onChange={e=>sampleGestures(e.target.checked)}/>
+      </label>
+      <small>Inclui posição e pressão do traço no log local. Essas amostras podem revelar partes do desenho.</small>
     </fieldset>
   </>
   );

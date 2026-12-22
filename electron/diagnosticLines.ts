@@ -1,4 +1,4 @@
-// No text from the document, stack, hardware identifiers or user input crosses
+// No text from the document, stack, hardware identifiers or keyboard input crosses
 // this channel. The renderer supplies counts, timings and fixed numeric codes.
 const ms=(n:number)=>n<0?'n/d':n.toFixed(1).replace('.',',')+' ms';
 const mib=(n:number)=>n<0?'n/d':(n/1048576).toFixed(1).replace('.',',')+' MiB';
@@ -10,14 +10,27 @@ const modes=['inicial','atualização','filtros','reprodução'];
 const routes=['interface','segundo plano','retomado na interface'];
 const outcomes=['falha','concluído','cancelado','recuperação'];
 const types=['outro','TypeError','RangeError','ReferenceError','SyntaxError','DOMException','Error'];
-const sizes=new Map([['begin',2],['stroke',12],['progress',5],['navigator',9],['save',7],['sample',27],['frame',6],['fault',5],['view',6]]);
+const actions=['','Trocar cena','Redimensionar','Desfazer','Histórico / nova edição','Alterar pilha','Selecionar','Trocar ferramenta ou ponta','Visibilidade','Editar camada'];
+const tools=['Seleção','Contorno','Laço','Laço poligonal','Preencher laço','Preencher polígono','Seleção retangular','Seleção elíptica','Varinha','Pincel','Lápis','Borracha','Liquify','Balde','Preencher','Gradiente','Linha','Retângulo','Elipse','Polígono','Estrela','Seta','Texto','Conta-gotas','Mão','Zoom'];
+const sizes=new Map([['step',11],['begin',2],['stroke',12],['progress',5],['navigator',9],['save',7],['sample',27],['frame',6],['fault',5],['view',6]]);
 export type Detail={message:string;slow?:boolean;error?:boolean;rank?:number;group?:string};
 
 export function diagnosticLine(name:unknown,values:unknown):Detail|undefined {
-  if(typeof name!=='string' || !Array.isArray(values) || sizes.get(name)!==values.length)return;
+  if(typeof name!=='string' || !Array.isArray(values) || (name==='path' ? values.length<5 || values.length>41 || values.length%4!==1 : sizes.get(name)!==values.length))return;
   for(const n of values)if(!Number.isFinite(n) || n< -1 || n>Number.MAX_SAFE_INTEGER)return;
   const v:number[]=values;
   switch(name){
+    case 'path': {
+      if(!v.every((n,i)=>Number.isSafeInteger(n)&&n>=0&&(i===0 || i%4===1 || n<=1000)))return;
+      return {message:'Traço #'+v[0]+' · amostras [ms, x‰, y‰, pressão‰] '+v.slice(1).join(',')};
+    }
+    case 'step': {
+      const [id,action,tool,index,count,selected,frame,zoom,w,h,folder]=v;
+      if(!actions[action] || index>count || !Number.isInteger(id))return;
+      return {message:'Passo #'+id+' · '+actions[action]+' · '+(tools[tool]??'outra ferramenta')+
+        ' · '+(folder?'pasta':'camada')+' '+index+'/'+count+' · seleção '+selected+' · quadro '+frame+
+        ' · '+w+' × '+h+' · zoom '+(zoom*100).toFixed(2)+'%'};
+    }
     case 'begin':{
       const items=['Navegador','Salvamento automático','Salvamento manual'];
       if(!items[v[1]])return;

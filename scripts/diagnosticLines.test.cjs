@@ -108,3 +108,24 @@ test('numeric packets are validated before formatting and session highlights kee
   peaks.add('Traço',5903,'peak');peaks.add('Traço',17,'last');
   assert.deepEqual(peaks.lines(),['Traço · 5903,0 ms\r\n    peak']);
 });
+
+test('step trail and opt-in gesture samples stay bounded and exclude project text', t=>{
+  const {packets}=setup(t);
+  const {traceChange,gestureSamples,sampleGestures}=require('../src/utils/actionTrace.ts');
+  const state={activeTool:'brush',activeLayerId:'a',layers:[{id:'a',name:'secret'}],selectedLayerIds:['a'],
+    zoom:.6789,currentFrame:1,canvasWidth:2184,canvasHeight:1920,redoStack:[],undoStack:[]};
+  traceChange(state,{...state,activeLayerId:'b'});
+  const line=diagnosticLine(...packets[0]).message;
+  assert.match(line,/Selecionar.*Pincel.*camada 1.*2184 × 1920/);
+  assert.ok(!line.includes('secret'));
+  assert.equal(gestureSamples(1,0,null),undefined);
+  sampleGestures(true);
+  t.after(()=>sampleGestures(false));
+  const path=gestureSamples(3,0,{getBoundingClientRect:()=>({left:20,top:40,width:100,height:200})});
+  for(let i=0;i<1000;i++)path.point(70,90,.7,i);
+  path.flush();
+  assert.equal(packets.length,3);
+  assert.deepEqual(packets[1][1].slice(0,5),[3,0,500,250,700]);
+  assert.equal(diagnosticLine('path',[3,0,500,250,1001]),undefined);
+  assert.equal(diagnosticLine('path',Array(45).fill(1)),undefined);
+});

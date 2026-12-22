@@ -31,6 +31,7 @@ import { PanelWorkspace } from './components/PanelWorkspace';
 import { ColorPanel, PropertiesPanel, BrushesPanel } from './components/RightPanel';
 import { TimelinePanel } from './components/TimelinePanel';
 import { DockablePanel } from './components/DockablePanel';
+import { traceChange } from './utils/actionTrace';
 import { useHarmonyStore } from './store/useHarmonyStore';
 import { hasAnyBlockingModal } from './store/storeHelpers';
 import { isTextEditingTarget, decodeAudioBufferTrack } from './utils/appUtils';
@@ -66,6 +67,7 @@ export const App: React.FC = () => {
   const startupStarted=React.useRef(false);
   useActivityClock();
   useEffect(()=>useHarmonyStore.subscribe((next,last)=>{
+    traceChange(next,last);
     const log=window.harmonyAPI?.logEvent;
     if (!log) return;
     if(next.activeSceneId===last.activeSceneId && (next.zoom!==last.zoom || next.panX!==last.panX || next.panY!==last.panY)){

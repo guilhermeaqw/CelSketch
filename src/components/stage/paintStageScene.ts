@@ -223,7 +223,7 @@ export function paintStageScene(
       } else {
         const nativeBands = !viewport && !isThroughCamera && stageCtx === destination && ordered.length >= 3;
         const backdrop = (nativeBands || reduced) && paperPreview && !adjustments && !studyView.study && !hasOnion &&
-          !scene.lightTable && !globalPost && !scene.comparingPost && !ordered[ordered.length-1].clippingMask && ordered[ordered.length-1].id === scene.activeLayerId &&
+          !scene.lightTable && !globalPost && !scene.comparingPost && ordered.some((l,i)=>l.id===scene.activeLayerId && !l.clippingMask && !ordered[i+1]?.clippingMask && (i===ordered.length-1 || (nativeBands && i>=12))) &&
           !ordered.some(l=>l.maskLayerId === scene.activeLayerId || l.solo) && ordered.some(l=>l.blendMode && l.blendMode !== 'source-over');
         const paintBand: typeof paintRange = (target, start, end) => {
           if (backdrop && target !== stageCtx && start === 0) { target.save(); paperPreview(target); target.restore(); }
@@ -256,7 +256,7 @@ export function paintStageScene(
             scene.onionPrev,
             scene.onionNext,
             viewport?.a, viewport?.b, viewport?.c, viewport?.d, viewport?.e, viewport?.f,
-            !!backdrop, scene.showGrid, scene.paperAlpha
+            !!backdrop, scene.showGrid, scene.paperAlpha, scene.transparentPaper
           ],
           paintBand,
           stageCtx !== destination || !!backdrop,

@@ -39,7 +39,7 @@ export interface RecoveryEntry {
 declare global {
   interface Window {
     harmonyAPI?: {
-      logDiagnostic?: (event:'view'|'begin'|'stroke'|'progress'|'navigator'|'save'|'sample'|'frame'|'fault',values:number[])=>void;
+      logDiagnostic?: (event:'step'|'path'|'view'|'begin'|'stroke'|'progress'|'navigator'|'save'|'sample'|'frame'|'fault',values:number[])=>void;
       logStroke?: (phase:string,values:number[],tool?:string,input?:string)=>void;
       logEvent?: (name:string,ms:number)=>void;
       openLogs?: () => Promise<boolean>;

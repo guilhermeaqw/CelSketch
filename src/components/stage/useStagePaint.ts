@@ -248,7 +248,7 @@ export function useStagePaint({
             { scene, bucket, gesture, transformState, surfaces, selection, studyView },
             ctx, ordered, soloActive, draftStroke, snapshot, hasOnion,
             finish && matrix && stageFeatures(scene.layers).adjustments ? tiles.dirty?.documentClip(matrix) : undefined,
-            !snapshot && scene.canvasWidth*scene.canvasHeight > 4194304 ? target => drawStagePaper(target,scene,rect,dpr,false) : undefined,
+            !snapshot && (scene.canvasWidth*scene.canvasHeight > 4194304 || ordered.length >= 16) ? target => drawStagePaper(target,scene,rect,dpr,false) : undefined,
             false,
             finish && matrix ? tiles.dirty?.documentRect(matrix, scene.canvasWidth, scene.canvasHeight) : undefined
           );

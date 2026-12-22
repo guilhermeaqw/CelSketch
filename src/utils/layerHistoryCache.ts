@@ -21,6 +21,7 @@ interface Bitmap {
   lastUse?: number;
   reused?: boolean;
   costly?: boolean;
+  replayMs?: number;
   skips?: number;
 }
 
@@ -114,7 +115,7 @@ export function cachedLayer(
       // stroke must not make the entire rest of the scene cold.
       entry.skips = (entry.skips ?? 0) + 1;
       const stale = entry.skips > Math.max(64, capacity * 4);
-      const rank = stale ? 0 : entry.costly ? 3 : entry.reused ? 2 : 1;
+      const rank = stale ? 0 : entry.costly ? 3 + (entry.replayMs ?? 0) : entry.reused ? 2 : 1;
       // Recycle the newest cheap scratch slot on a sequential scan. Among
       // hot surfaces retain normal least-recently-used ordering.
       if (rank < priority || (rank === priority && rank === 1)) {
@@ -203,7 +204,7 @@ export function cachedLayer(
     adoption.swap(replacement ?? createBitmapCanvas(cache));
     const costly = strokes.length > 1 || (strokes[0]?.points?.length ?? 0) > 128;
     cache.set(key, { canvas: adoption.canvas, strokesRef: strokes, width, height, imgTick,
-      lastUse: tick, reused: allowCheckpoint || !!current, costly });
+      lastUse: tick, reused: allowCheckpoint || !!current, costly, replayMs: current?.replayMs });
     noteCacheGrowth(cache);
     noteAdoptionTaken();
     return adoption.canvas;
@@ -268,6 +269,8 @@ export function cachedLayer(
   const refresh = allowCheckpoint && capacity > 1 && saveAt >= 8 &&
     (!start || !valid(checkpoint) || strokes.length - checkpoint.strokesRef.length > 16);
   if (spareCheckpoint && !refresh) spareCheckpoint.width = spareCheckpoint.height = 0;
+  // Rank expensive cels by replay time so short lines do not evict textured artwork.
+  const started = performance.now();
   for (let i = start; i < strokes.length; i++) {
     if (refresh && i === saveAt) {
       const spare = checkpoint?.canvas ?? spareCheckpoint ?? (cache.size + 1 >= capacity ? takeSpare(true) : undefined);
@@ -290,7 +293,8 @@ export function cachedLayer(
   // Prefer keeping multi-stroke cels and long paths within the slot cap.
   const costly = strokes.length > 1 || (strokes[0]?.points?.length ?? 0) > 128;
   cache.set(key, { canvas, strokesRef: strokes, width, height, imgTick, lastUse:tick,
-    reused:allowCheckpoint || !!current, costly });
+    reused:allowCheckpoint || !!current, costly,
+    replayMs: Math.round(performance.now() - started) + (append ? current?.replayMs ?? 0 : 0) });
   noteCacheGrowth(cache);
   return canvas;
 }

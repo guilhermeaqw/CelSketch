@@ -5,7 +5,9 @@ type Handler = (event:Event)=>void;
 const presets=['','sai_pen','sai_inkpen','fio_ink','node_kuro','air_soft','sai_pencil','sai_binary',
   'csp_line','csp_sketch','sketch_graphite','sai_airbrush','sai_brush','sai_water','sai_marker',
   'node_mina','node_trama','node_sumi','sai_opacity_pen','blur_drag','blur_smudge','blur_soft'];
+import { gestureSamples } from '../../utils/actionTrace.ts';
 type Trace = {
+  samples?:ReturnType<typeof gestureSamples>;
   frames:number; first:number; firstFrame:number; gaps:number; severe:number; peakAt:number;
   nextReport:number; points:number; delay:number; preset:number; recent:{at:number;gap:number}[];
   id:number; start:number; moves:number; worst:number; down:number; last:number; gap:number; raf:number; abort:()=>void };
@@ -52,6 +54,8 @@ export function startTrace(e:Event, handler:Handler, draft:{current:Stroke|null}
   const t:Trace={id:++sequence,start,frames:0,first:0,firstFrame:-1,gaps:0,severe:0,peakAt:0,recent:[],
     nextReport:5000,points:stroke.points.length,delay:-1,preset:Math.max(0,presets.indexOf(stroke.preset??'')),moves:0,worst:0,down:performance.now()-start,last:start,gap:0,raf:0,abort:()=>finishTrace(canvas,'cancel')};
   finishTrace(canvas,'cancel');
+  t.samples=gestureSamples(t.id,start,canvas);
+  t.samples?.point(e.clientX,e.clientY,e.pressure,start);
   traces.set(canvas,t);
   window.addEventListener('blur',t.abort);
   window.harmonyAPI?.logStroke?.('start',[t.id,t.down,stroke.size,stroke.opacity],stroke.tool,e.pointerType);
@@ -75,6 +79,7 @@ export function moveTrace(e:Event,handler:Handler,owned:boolean){
   if(!t)return handler(e);
   const at=performance.now();
   handler(e);
+  t.samples?.point(e.clientX,e.clientY,e.pressure,at);
   t.moves++;
   if(e.timeStamp>0 && e.timeStamp<=at)t.delay=Math.max(t.delay,at-e.timeStamp);
   t.worst=Math.max(t.worst,performance.now()-at);
@@ -89,6 +94,7 @@ export function finishTrace(canvas:HTMLCanvasElement,phase:string,elapsed=0,poin
   const now=performance.now();
   t.points=points??t.points;
   interval(t,now,false);
+  t.samples?.flush();
   send(t,phase,elapsed);
   afterRelease([t.id,t.points,t.frames,t.first,t.recent[0].gap,t.gaps,t.severe,t.peakAt,t.firstFrame,t.delay,-1,t.preset],
     now-elapsed,phase==='end');
