@@ -98,6 +98,7 @@ function fixture(canvasWidth = 64, canvasHeight = 64) {
   const deps = {
     '../../utils/variableRibbon':{previewTargets:new WeakSet()},
     '../../store/filterTargets':{filterTargetIds:(_,id)=>new Set([id])},
+    '../../utils/strokeAssets':require('../src/utils/strokeAssets.ts'),
     '../../utils/layerBitmapGovernor':{drawPreviewBitmap:()=>false},
     '../../utils/canvasRenderer':{getEffectiveCelSourceFrame:(_,f)=>f,renderStroke,getInterpolatedLayerTransform:()=>({x:0,y:0,scale:1,rotation:0}),getEffectiveFrameStrokes:(l,f)=>l.frames[f]},
     '../../utils/layerResolver':{bandAssetsReady:()=>true},

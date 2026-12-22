@@ -1,3 +1,4 @@
+import { shapeFio } from '../utils/fioNib';
 import { isDabPreset } from '../utils/dabEligibility';
 import { useOutputCurve } from '../store/pressureCurves';
 import { response } from '../utils/responseCurve';
@@ -89,6 +90,7 @@ function Sample({size,opacity,anchor,kind,before,value}:Preview & {size:number;o
         return {x:(margin+(220-2*margin)*t)/scale,y:(42+Math.sin(t*2*Math.PI)*10)/scale,
           elapsedMs:t*1000,pressure:s.usePressure?alpha.enabled?Math.max(.08,Math.sin(Math.PI*t)):response(Math.max(.08,Math.sin(Math.PI*t)),curve):1};
       });
+      if(preset==='fio_ink'&&!erase&&s.activeTool!=='pencil'&&s.usePressure&&!alpha.enabled)shapeFio(points,1,size);
       renderStroke(ctx,{id:'quick-sample',pressureMapping:(s.usePressure||alpha.programs)&&alpha.enabled?{...alpha.programs,size:curve,opacity:alpha.curve}:undefined,tool:erase?'eraser':s.activeTool==='pencil'?'pencil':'brush',
         dabErase:erase && isDabPreset(s.eraserPreset),preset:erase?s.eraserPreset:s.activeBrushPreset,artLayer:'LA',swatchId:'preview',
         color:s.activeColor,size,opacity:opacity/100,smoothing:s.brushSmoothing,

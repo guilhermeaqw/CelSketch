@@ -62,3 +62,26 @@ test('Navigator never borrows a cel that may depend on late image loading',t=>{
   }
   assert.equal(calls.length,0);
 });
+
+test('borrow a native imported layer only after its assets were verified',t=>{
+  const {cache,entry,draw}=setup(t);
+  entry.strokesRef=[{tool:'image',imageDataUrl:'local'}];
+  entry.assetsVerified=true;
+  assert.equal(draw(entry.strokesRef),false);
+  cache.clear();
+  cache.set('art:1:base',entry);
+  const view={a:.5,d:.5};
+  assert.equal(draw(entry.strokesRef,view),true);
+  entry.assetsVerified=false;
+  assert.equal(draw(entry.strokesRef,view),false);
+});
+
+test('a transparent layer remains empty under pure smudging, never skip pigment',()=>{
+  const {onlyMixesTransparency}=require('../src/utils/strokeAssets.ts');
+  const mix={tool:'brush',preset:'blur_smudge'};
+  assert.ok(onlyMixesTransparency([mix,{...mix,preset:'blur_drag'}]));
+  for (const ink of [{tool:'image'},{tool:'fill'},{...mix,preset:'air_soft'},
+    {...mix,pressureMapping:{stamp:{}}},{...mix,tool:'line'}]) {
+    assert.equal(onlyMixesTransparency([ink,mix]),false);
+  }
+});

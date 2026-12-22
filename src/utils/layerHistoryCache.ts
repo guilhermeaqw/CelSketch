@@ -20,6 +20,7 @@ interface Bitmap {
   checkpoint?: boolean;
   lastUse?: number;
   reused?: boolean;
+  assetsVerified?: boolean;
   costly?: boolean;
   replayMs?: number;
   skips?: number;
@@ -114,7 +115,8 @@ export function cachedLayer(
       // Age only under eviction pressure. Hundreds of samples of the same
       // stroke must not make the entire rest of the scene cold.
       entry.skips = (entry.skips ?? 0) + 1;
-      const stale = entry.skips > Math.max(64, capacity * 4);
+      const stale = entry.skips > Math.max(64, capacity * 4) ||
+        (!!protectedKey && entry.skips >= 3 && tick - (entry.lastUse ?? tick) > capacity * 2);
       // Replay times are rounded to ms. Break ties without outranking a slower cel.
       const rank = stale ? 0 : entry.costly
         ? 3 + (entry.replayMs ?? 0) + (entry.reused ? 0.5 : 0)

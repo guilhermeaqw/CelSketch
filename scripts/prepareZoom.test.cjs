@@ -7,7 +7,7 @@ function fixture() {
   const h = harness();
   const strokes = [{ tool: 'brush', preset: 'air_soft', size: 5,
     points: [{ x: 0, y: 0 }, { x: 10000, y: 0 }] }];
-  const state = { currentFrame: 1, rotation: 0, canvasWidth: 12000, canvasHeight: 600,
+  const state = { currentFrame: 1, rotation: 0, canvasWidth: 14000, canvasHeight: 600,
     layers: [{ id: 'ink', type: 'drawing', frames: { 1: strokes } }] };
   const ctx = { reset(){run.resets=(run.resets??0)+1}, save(){}, restore(){}, setTransform() {}, translate() {}, rotate() {}, scale() {},
     getTransform: () => ({}), resetTransform() {} };
@@ -283,4 +283,14 @@ test('soft airbrush erasing is sliced on recycled zoom surfaces without changing
   for(let i=0;i<10 && f.frames.size;i++)f.flushFrames();
   assert.deepEqual(f.run.trace,['eraser','slice','slice','eraser']);
   assert.equal(f.run.resets,1);
+});
+
+test('zoom on native resolution documents never displaces the paint cache',()=>{
+  const f=fixture();
+  f.state.canvasWidth=2184;
+  f.state.canvasHeight=1920;
+  f.start();
+  assert.equal(f.run.done,1);
+  assert.equal(f.run.allocations,0);
+  assert.deepEqual([...f.cache],f.protectedEntries);
 });

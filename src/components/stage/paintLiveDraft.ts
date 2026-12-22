@@ -100,7 +100,7 @@ export function paintLiveDraft(context: LiveDraftContext) {
   const revision=baseCacheKey+':'+strokes.length+':'+imageTick+':'+isEcoMode;
   const background=()=>strokes.length ? base() : null;
   if (!snapshot && !viewport && symmetryMode==='none' && !shiftLineAxisRef.current &&
-      (effectiveDraft.preset==='blur_smudge' || effectiveDraft.preset==='blur_drag')) {
+      (effectiveDraft.preset==='blur_smudge' || effectiveDraft.preset==='blur_drag'||effectiveDraft.preset==='smudge:pigment')) {
     const entry=layerBitmapCacheRef.current.get(baseCacheKey);
     if (!pending || pending.canvas!==layerBuffer || pending.strokeId!==effectiveDraft.id ||
         (strokes.length && entry?.strokesRef!==strokes)) invalidateSmudgeAppend(layerBuffer);

@@ -15,6 +15,17 @@ export function layerCacheCapacity(width: number, height: number, eco: boolean) 
   return bitmapCapacity(width, height, memorySliceBytes('layerBitmaps', profile), profile === 'eco' ? 8 : 32);
 }
 
+// In a still composition, a clip group and the layers that blend into it
+// must coexist. Borrow only idle playback space, at most one layer slice.
+export function paintingCapacity(width:number, height:number, eco:boolean, playbackBytes:number) {
+  const profile = bitmapProfile(eco);
+  const base = layerCacheCapacity(width,height,eco);
+  if (profile === 'eco' || base >= 12 || !(playbackBytes >= 0)) return base;
+  const layer = memorySliceBytes('layerBitmaps',profile);
+  const spare = Math.max(0,memorySliceBytes('playback',profile)-playbackBytes);
+  return bitmapCapacity(width,height,layer+Math.min(layer,spare),12);
+}
+
 export function playbackCacheLayout(width: number, height: number, eco: boolean) {
   const profile = bitmapProfile(eco);
   const scale = Math.min(1, (profile === 'eco' ? 960 : 1280) / Math.max(width, height));

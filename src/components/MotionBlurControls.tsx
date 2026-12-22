@@ -23,146 +23,44 @@ export function MotionBlurControls({ angle, direction, setAngle, setDirection }:
   };
 
   const angleRad = (angle * Math.PI) / 180;
-  const dialR = 26;
-  const dotX = 34 + Math.cos(angleRad) * dialR;
-  const dotY = 34 + Math.sin(angleRad) * dialR;
-
-  return (
-    <>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-        {/* Interactive 360° Compass Dial */}
-        <div
-          ref={dialRef}
-          onPointerDown={(e) => {
-            dialDragRef.current = true;
-            (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-            updateAngleFromPointer(e.clientX, e.clientY, e.shiftKey);
-          }}
-          onPointerMove={(e) => {
-            if (!dialDragRef.current) return;
-            updateAngleFromPointer(e.clientX, e.clientY, e.shiftKey);
-          }}
-          onPointerUp={() => {
-            dialDragRef.current = false;
-          }}
-          title="Arraste para escolher a direção do movimento (Shift trava de 15° em 15°)"
-          style={{
-            width: 68,
-            height: 68,
-            borderRadius: '50%',
-            background: '#16181d',
-            border: '1.5px solid #3c4250',
-            position: 'relative',
-            cursor: 'crosshair',
-            flexShrink: 0
-          }}
-        >
-          <svg width={68} height={68} style={{ display: 'block', pointerEvents: 'none' }}>
-            <circle cx={34} cy={34} r={26} fill="none" stroke="#2c313d" strokeDasharray="3 3" />
-            <line x1={34} y1={34} x2={dotX} y2={dotY} stroke="#38bdf8" strokeWidth={2} />
-            {direction === 'both' && (
-              <line
-                x1={34}
-                y1={34}
-                x2={34 - Math.cos(angleRad) * dialR}
-                y2={34 - Math.sin(angleRad) * dialR}
-                stroke="rgba(56,189,248,0.45)"
-                strokeWidth={1.5}
-              />
-            )}
-            <circle cx={34} cy={34} r={2.5} fill="#94a3b8" />
-            <circle cx={dotX} cy={dotY} r={4.5} fill="#38bdf8" stroke="#0f172a" strokeWidth={1.2} />
-          </svg>
-        </div>
-
-        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 6 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <span style={{ fontWeight: 500 }}>Ângulo</span>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 3 }}>
-              <input
-                type="number"
-                min={0}
-                max={360}
-                value={angle}
-                onChange={(e) => {
-                  const n = Number(e.target.value);
-                  if (!Number.isNaN(n)) setAngle(((Math.round(n) % 360) + 360) % 360);
-                }}
-                style={{
-                  width: 48,
-                  background: '#15171b',
-                  border: '1px solid #3c4049',
-                  borderRadius: 4,
-                  color: '#7dd3fc',
-                  fontFamily: 'monospace',
-                  fontSize: 11,
-                  textAlign: 'right',
-                  padding: '2px 4px'
-                }}
-              />
-              <span style={{ color: '#9ca3af' }}>°</span>
-            </div>
-          </div>
-          <input
-            type="range"
-            min={0}
-            max={360}
-            value={angle}
-            onChange={(e) => setAngle(Number(e.target.value))}
-            style={{ width: '100%', accentColor: '#38bdf8' }}
-          />
-          <div style={{ display: 'flex', gap: 4 }}>
-            {[0, 45, 90, 135].map((presetDeg) => (
-              <button
-                key={presetDeg}
-                onClick={() => setAngle(presetDeg)}
-                style={{
-                  flex: 1,
-                  padding: '2px 0',
-                  fontSize: 10,
-                  borderRadius: 4,
-                  border: '1px solid ' + (angle === presetDeg ? '#38bdf8' : '#353944'),
-                  background: angle === presetDeg ? 'rgba(56,189,248,0.2)' : '#252830',
-                  color: angle === presetDeg ? '#e0f2fe' : '#9ca3af',
-                  cursor: 'pointer'
-                }}
-              >
-                {presetDeg}°
-              </button>
-            ))}
-          </div>
-        </div>
+  const sign=direction==='backward' ? -1 : 1;
+  const x=Math.cos(angleRad)*26*sign, y=Math.sin(angleRad)*26*sign;
+  const stop=()=>{dialDragRef.current=false};
+  return <>
+    <div className="adj-motion">
+      <div className="adj-dial" ref={dialRef} title="Arraste para girar. Shift ajusta em passos de 15°."
+        onPointerDown={e=>{
+          if (e.button || !e.isPrimary) return;
+          dialDragRef.current=true;
+          e.currentTarget.setPointerCapture(e.pointerId);
+          updateAngleFromPointer(e.clientX,e.clientY,e.shiftKey);
+        }}
+        onPointerMove={e=>{
+          if(dialDragRef.current && e.currentTarget.hasPointerCapture(e.pointerId))
+            updateAngleFromPointer(e.clientX,e.clientY,e.shiftKey);
+        }}
+        onPointerUp={stop} onPointerCancel={stop} onLostPointerCapture={stop}>
+        <svg viewBox="-36 -36 72 72" aria-hidden="true">
+          {Array.from({length:24},(_,i)=><path key={i} transform={'rotate('+i*15+')'}
+            d={i%6?'M0 -32v2':'M0 -33v6'} stroke="currentColor" opacity={i%6 ? .4 : 1}/>)}
+          <g stroke="var(--adj)" strokeWidth="2" fill="var(--adj)">
+            <line x1={direction==='both'?-x:0} y1={direction==='both'?-y:0} x2={x} y2={y}/>
+            <circle r="2"/><circle cx={x} cy={y} r="3"/>
+            {direction==='both' && <circle cx={-x} cy={-y} r="3"/>}
+          </g>
+        </svg>
       </div>
-
-      {/* Direction mode: Both / Forward / Backward */}
       <div>
-        <div style={{ fontSize: 11, color: '#aaa', marginBottom: 4 }}>Direção do Rastro</div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 4 }}>
-          {(
-            [
-              ['both', 'Ambos'],
-              ['forward', 'Frente →'],
-              ['backward', '← Trás']
-            ] as [MotionDirection, string][]
-          ).map(([d, label]) => (
-            <button
-              key={d}
-              onClick={() => setDirection(d)}
-              style={{
-                padding: '4px 4px',
-                borderRadius: 5,
-                border: '1px solid ' + (direction === d ? '#38bdf8' : '#3a3e4a'),
-                background: direction === d ? 'rgba(56,189,248,0.2)' : '#252830',
-                color: direction === d ? '#e0f2fe' : '#cbd5e1',
-                fontSize: 11,
-                cursor: 'pointer'
-              }}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+        <label>Ângulo <span><input type="number" min={0} max={360} value={angle}
+          onChange={e=>{const n=e.target.valueAsNumber;if(Number.isFinite(n))setAngle((Math.round(n)%360+360)%360)}}/>°</span></label>
+        <input type="range" aria-label="Ângulo" min={0} max={360} value={angle} onChange={e=>setAngle(e.target.valueAsNumber)}/>
+        <div className="adj-segments">{[0,45,90,135].map(v=>
+          <button key={v} aria-pressed={angle===v} onClick={()=>setAngle(v)}>{v}°</button>)}</div>
       </div>
-    </>
-  );
+    </div>
+    <div className="adj-segments" role="group" aria-label="Direção do rastro">
+      {([['backward','← Trás'],['both','Ambos'],['forward','Frente →']] as const).map(([d,label])=>
+        <button key={d} aria-pressed={direction===d} onClick={()=>setDirection(d)}>{label}</button>)}
+    </div>
+  </>;
 }

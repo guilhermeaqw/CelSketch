@@ -31,6 +31,12 @@ const groups: { title: string; icon: typeof Sun; controls: Control[] }[] = [
     ]
   },
   {
+    title:'Desfoque focal', icon:Sun, controls:[
+      ['focusBlur','Desfoque',0,32,1,' px'],['focusRadius','Área nítida',0,70,1,'%'],
+      ['focusX','Centro X',0,100,1,'%'],['focusY','Centro Y',0,100,1,'%']
+    ]
+  },
+  {
     title: 'Movimento', icon: MoveRight,
     controls: [
       ['motionBlur', 'Desfoque de movimento', 0, 24, 1, ' px'],
@@ -54,7 +60,7 @@ export function PostProcessModal({layerId}: {layerId?: string} = {}) {
     : s.layers.find(l => l.id === s.activeLayerId && l.postProcess)
       ?? (s.postProcess.enabled ? undefined : s.layers.find(l => l.postProcess)));
   const global = useHarmonyStore(s => s.postProcess);
-  const settings = layer?.postProcess ?? global;
+  const settings = {...DEFAULT_POST_PROCESS,...(layer?.postProcess ?? global)};
   const [initialGroup] = useState(() => groups.find(group =>
     group.controls.some(([key]) => settings[key] !== DEFAULT_POST_PROCESS[key])) ?? groups[0]);
   const update = (patch: Partial<PostProcessSettings>) => {
@@ -66,6 +72,11 @@ export function PostProcessModal({layerId}: {layerId?: string} = {}) {
       ...target, postProcess: {...DEFAULT_POST_PROCESS, ...target.postProcess, ...patch}
     }), gesture.current);
   };
+  function position(e:React.PointerEvent<HTMLDivElement>){
+    const r=e.currentTarget.getBoundingClientRect();
+    const percent=(v:number)=>Math.max(0,Math.min(100,Math.round(100*v)));
+    update({focusX:percent((e.clientX-r.left)/r.width),focusY:percent((e.clientY-r.top)/r.height)});
+  }
   const reset = () => update(DEFAULT_POST_PROCESS);
   return (
     <section className="cs-post" aria-label="Pós-produção"
@@ -106,10 +117,10 @@ export function PostProcessModal({layerId}: {layerId?: string} = {}) {
           {POST_PROCESS_PRESETS.map(preset => {
             const [label, description] = factoryLabels[preset.id] ?? [preset.label, preset.desc];
             const selected = settings.enabled && groups.every(group =>
-              group.controls.every(([key]) => settings[key] === preset.settings[key]));
+              group.controls.every(([key]) => settings[key] === (preset.settings[key]??DEFAULT_POST_PROCESS[key])));
             return (
               <button key={preset.id} type="button" title={description} aria-pressed={selected}
-                onClick={() => update(preset.settings)}>
+                onClick={() => update({...DEFAULT_POST_PROCESS,...preset.settings})}>
                 <span>{label}</span><small>{description}</small>
               </button>
             );
@@ -127,8 +138,12 @@ export function PostProcessModal({layerId}: {layerId?: string} = {}) {
               <span className="post-changed" title="Ajustes personalizados" aria-label="Ajustes personalizados"/>}
             <ChevronDown size={14} aria-hidden />
           </summary>
+          {title==='Desfoque focal' && <div aria-label="Arraste o centro do foco" style={{height:100,margin:12,touchAction:'none',
+            background:'radial-gradient(circle at '+settings.focusX+'% '+settings.focusY+'%,white 3px,transparent 4px 9px,#aaa 10px,transparent 11px),var(--bg-input)',cursor:'crosshair'}}
+            onPointerDown={e=>{gesture.current={};e.currentTarget.setPointerCapture(e.pointerId);position(e)}}
+            onPointerMove={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId))position(e)}}/>}
           {controls.map(([key, label, min, max, step, unit]) => {
-            const value = settings[key] ?? DEFAULT_POST_PROCESS[key];
+            const value = settings[key] ?? DEFAULT_POST_PROCESS[key] ?? 0;
             const text = value.toFixed(step === 1 ? 0 : 1).replace('.', ',') + unit;
             const restore = () => update({ [key]: DEFAULT_POST_PROCESS[key] });
             return (

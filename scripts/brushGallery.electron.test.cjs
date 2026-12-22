@@ -92,7 +92,7 @@ async function exercise() {
   show('eraser');
   if (!tab('Padrão') || !button(1) || host.querySelector('[title="Arrasto"]')) throw Error('Q → E');
   show();
-  result.blurShown = ['Arrasto','Nuvem'].every(label => host.querySelector('[title="'+label+'"]')) &&
+  result.blurShown = ['Arrasto','Nuvem','Pigmentos'].every(label => host.querySelector('[title="'+label+'"]')) &&
     !host.querySelector('[title="Esfumar Suave"]');
   flushSync(() => window.dispatchEvent(new CustomEvent('celsketch:brush-gallery', { detail: 'padrao' })));
   result.defaultCount = host.querySelectorAll('canvas').length;

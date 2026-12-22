@@ -31,10 +31,10 @@ export function StageCropDialog({
         position: 'absolute',
         left: 16,
         top: 16,
-        width: 265,
-        background: '#2b2b2b',
-        border: '1px solid #4a4a4a',
-        borderRadius: 5,
+        width: 'min(280px, 100% - 32px)', color: 'var(--text-main)',
+        background: 'var(--bg-panel)',
+        border: '1px solid var(--studio-line)',
+        borderRadius: 9,
         boxShadow: '0 8px 24px rgba(0,0,0,0.65)',
         zIndex: 50,
         overflow: 'hidden'
@@ -43,24 +43,24 @@ export function StageCropDialog({
       <div
         style={{
           height: 28,
-          background: '#202020',
-          borderBottom: '1px solid #3a3a3a',
+          background: 'var(--bg-panel-header)',
+          borderBottom: '1px solid var(--studio-line)',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
           padding: '0 10px',
           fontSize: 11.5,
           fontWeight: 600,
-          color: '#e5e5e5'
+          color: 'var(--text-main)'
         }}
       >
         <span>Alterar tamanho da tela</span>
-        <span style={{ fontSize: 10, color: '#888' }}>C</span>
+        <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>C</span>
       </div>
       <div style={{ padding: 10, display: 'flex', gap: 10 }}>
         <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 8 }}>
           <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: 11 }}>
-            <span>Largura:</span>
+            <span>Largura (px)</span>
             <input
               type="number"
               min={64}
@@ -84,7 +84,7 @@ export function StageCropDialog({
             />
           </label>
           <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: 11 }}>
-            <span>Altura:</span>
+            <span>Altura (px)</span>
             <input
               type="number"
               min={64}
@@ -107,7 +107,7 @@ export function StageCropDialog({
               style={{ width: 72 }}
             />
           </label>
-          <div style={{ fontSize: 10, color: '#888' }}>Unidade: px • Arraste as alças</div>
+          <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>Arraste as alças</div>
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 5, width: 72 }}>
           <button
@@ -120,14 +120,14 @@ export function StageCropDialog({
           <button
             className="icon-btn"
             onClick={onCancelCrop}
-            style={{ width: '100%', justifyContent: 'center', background: '#383838' }}
+            style={{ width: '100%', justifyContent: 'center', background: 'var(--bg-panel-header)' }}
           >
             Cancelar
           </button>
           <button
             className="icon-btn"
             onClick={onResetCrop}
-            style={{ width: '100%', justifyContent: 'center', background: '#383838' }}
+            style={{ width: '100%', justifyContent: 'center', background: 'var(--bg-panel-header)' }}
           >
             Redefinir
           </button>

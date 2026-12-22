@@ -1,3 +1,4 @@
+import { onlyMixesTransparency } from '../../utils/strokeAssets';
 import { previewTargets } from '../../utils/variableRibbon';
 import type { useHarmonyStore } from '../../store/useHarmonyStore';
 import type { DrawingLayer, Stroke } from '../../types/harmony';
@@ -17,6 +18,7 @@ type Context = CanvasRenderingContext2D;
 type Paint = (ctx:Context, stroke:Stroke)=>void;
 
 export function navigatorPainter(layer:DrawingLayer, s:Scene, view:DOMMatrix|null, missing:()=>void, minimumRatio=1):Paint {
+  if (onlyMixesTransparency(getEffectiveFrameStrokes(layer,s.currentFrame))) return ()=>{};
   const projected = view && viewportLayer(view,s.canvasWidth,s.canvasHeight,
     getInterpolatedLayerTransform(layer,s.currentFrame));
   const paint = projected?.paintCommitted ?? renderStroke;

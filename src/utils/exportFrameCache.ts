@@ -42,7 +42,7 @@ export function celCacheable(strokes: Stroke[]): boolean {
 function postTokens(pp: PostProcessSettings | null | undefined, out: unknown[]) {
   if (!pp) { out.push(null); return; }
   out.push(pp.enabled, pp.bloomIntensity, pp.bloomRadius, pp.bloomThreshold,
-    pp.chromaticAberration, pp.vignette, pp.motionBlur, pp.motionBlurAngle, pp.filmGrain);
+    pp.chromaticAberration, pp.vignette, pp.motionBlur, pp.motionBlurAngle, pp.focusBlur, pp.focusX, pp.focusY, pp.focusRadius, pp.filmGrain);
 }
 
 function layerTokens(

@@ -10,7 +10,7 @@ test('large document wheel bursts commit once, flush before pen and cancel on ta
   let state={zoom:.1,panX:0,panY:0,canvasWidth:7335,canvasHeight:2606,symmetryMode:'none'};
   const store={getState:()=>state,subscribe(fn){notify=fn;return ()=>{}},
     setState(p){writes++;state={...state,...p};notify(state)}};
-  const {wheelPreview}=h.load('../src/components/stage/wheelPreview.ts',{
+  const {wheelPreview,releaseWheelPreview}=h.load('../src/components/stage/wheelPreview.ts',{
     '../../store/useHarmonyStore':{useHarmonyStore:store}});
   const style={removeProperty(k){delete style[k]}};
   let computed='none';
@@ -18,7 +18,8 @@ test('large document wheel bursts commit once, flush before pen and cancel on ta
   h.sandbox.getComputedStyle=()=>({transform:computed,transformOrigin:center});
   const panel={addEventListener:h.sandbox.addEventListener,removeEventListener:h.sandbox.removeEventListener,
     getBoundingClientRect:()=>({left:0,top:0,width:800,height:600})};
-  const session=wheelPreview({style,offsetWidth:800,offsetHeight:600},panel);
+  const canvas={style,offsetWidth:800,offsetHeight:600};
+  const session=wheelPreview(canvas,panel);
   const step=()=>session.step({clientX:500,clientY:300},1.1);
   step();h.advance(80);step();h.advance(80);
   assert.equal(writes,0);
@@ -26,8 +27,11 @@ test('large document wheel bursts commit once, flush before pen and cancel on ta
   h.advance(60);
   assert.equal(writes,1);
   assert.ok(Math.abs(state.panX+21)<1e-6);
+  assert.ok(style.transform);
+  releaseWheelPreview(canvas,state);
   step();handlers.pointerdown();h.advance(200);
   assert.equal(writes,2);
+  releaseWheelPreview(canvas,state);
   assert.equal(style.transform,undefined);
   step();store.setState({activeSceneId:'another'});h.advance(200);
   assert.equal(writes,3);
@@ -49,8 +53,10 @@ test('large document wheel bursts commit once, flush before pen and cancel on ta
   assert.equal(prevented,1);
   assert.equal(writes,3);
   handlers.pointermove({target:panel,buttons:0});
+  assert.equal(writes,3);
   h.advance(200);
   assert.equal(writes,4);
+  releaseWheelPreview(canvas,state);
   assert.ok(Math.abs(state.zoom-before/1.21)<1e-9);
   step();
   style.transform='rotate(5deg)';
@@ -69,12 +75,13 @@ test('late zoom results never overwrite the next wheel gesture or pen-down',()=>
   const state={zoom:.1,panX:0,panY:0,canvasWidth:7335,canvasHeight:2606,symmetryMode:'none'};
   const writes=[];
   const store={getState:()=>state,subscribe:()=>()=>{},setState:v=>writes.push(v)};
-  const {wheelPreview}=h.load('../src/components/stage/wheelPreview.ts',{
+  const {wheelPreview,releaseWheelPreview}=h.load('../src/components/stage/wheelPreview.ts',{
     '../../store/useHarmonyStore':{useHarmonyStore:store}});
   const panel={addEventListener(){},removeEventListener(){},
     getBoundingClientRect:()=>({left:0,top:0,width:800,height:600})};
   const style={removeProperty(k){delete style[k]}};
-  const view=wheelPreview({style,offsetWidth:800,offsetHeight:600},panel,
+  const canvas={style,offsetWidth:800,offsetHeight:600};
+  const view=wheelPreview(canvas,panel,
     (target,finish,current)=>pending.push({target,finish,current}));
   const step=()=>{view.step({clientX:500,clientY:300},1.1);h.advance(70)};
   const cursor={clientX:617.25,clientY:109.75};
@@ -91,11 +98,13 @@ test('late zoom results never overwrite the next wheel gesture or pen-down',()=>
   view.step({...cursor,clientX:cursor.clientX+11},1/1.1);
   handlers.pointerdown();
   assert.ok(Math.abs(writes.pop().panX-state.panX-1)<1e-12);
+  releaseWheelPreview(canvas);
   state.zoom=7.9;
   view.step(cursor,1.1);
   view.step(cursor,1/1.1);
   handlers.pointerdown();
   assert.equal(writes.pop().zoom,8/1.1);
+  releaseWheelPreview(canvas);
   state.zoom=.137;
   step();step();
   assert.equal(pending[0].current(),false);
@@ -106,6 +115,7 @@ test('late zoom results never overwrite the next wheel gesture or pen-down',()=>
   assert.equal(pending[1].current(),false);
   pending[1].finish();
   assert.deepEqual(writes,[pending[1].target]);
+  releaseWheelPreview(canvas,pending[1].target);
   assert.equal(style.transform,undefined);
   view.dispose();
 });
@@ -118,11 +128,12 @@ test('1920 square with 14 layers coalesces six wheel events without preparing an
     symmetryMode:'none',layers:Array(14)};
   let writes=0;
   const store={getState:()=>state,subscribe(){return ()=>{}},setState(p){writes++;Object.assign(state,p)}};
-  const {wheelPreview}=h.load('../src/components/stage/wheelPreview.ts',{
+  const {wheelPreview,releaseWheelPreview}=h.load('../src/components/stage/wheelPreview.ts',{
     '../../store/useHarmonyStore':{useHarmonyStore:store}});
   const style={removeProperty(k){delete style[k]}};
   const panel={...h.sandbox,getBoundingClientRect:()=>({left:0,top:0,width:800,height:600})};
-  const session=wheelPreview({style,offsetWidth:800,offsetHeight:600},panel,()=>assert.fail('unused preparation'));
+  const canvas={style,offsetWidth:800,offsetHeight:600};
+  const session=wheelPreview(canvas,panel,()=>assert.fail('unused preparation'));
   for(let i=0;i<6;i++){
     assert.equal(session.step({clientX:400,clientY:300},1/1.1),true);
     h.advance(65);
@@ -131,6 +142,10 @@ test('1920 square with 14 layers coalesces six wheel events without preparing an
   h.advance(110);
   assert.equal(writes,1);
   assert.ok(Math.abs(state.zoom-.3832/1.1**6)<1e-9);
+  assert.ok(style.transform, 'old pixels remain projected after commit');
+  releaseWheelPreview(canvas,{...state,zoom:.3832});
+  assert.ok(style.transform,'stale frame must not reset preview');
+  releaseWheelPreview(canvas,state);
   assert.equal(style.transform,undefined);
   session.dispose();
 });

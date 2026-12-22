@@ -34,7 +34,7 @@ export function useStageCrop({ scene }: Inputs) {
   useEffect(() => {
     if (!cropMode) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.target instanceof Element && e.target.closest('.wheel-dialog')) return;
+      if (e.target instanceof Element && e.target.closest('.wheel-dialog, .cs-history, .cs-art-tool')) return;
       if (hasAnyBlockingModal(useHarmonyStore.getState())) return;
       if (e.key === 'Enter') {
         e.preventDefault();

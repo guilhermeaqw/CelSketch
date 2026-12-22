@@ -133,7 +133,11 @@ export function renderWorkspaceMenus(
       </TitleMenu>
 
       {/* Insert / Scene Menu */}
-      <TitleMenu name="insert" label="Inserir" openMenu={openMenu} setOpenMenu={setOpenMenu} width={215}>
+      <TitleMenu name="insert" label="Inserir" openMenu={openMenu} setOpenMenu={setOpenMenu} width={238}>
+        {([['tips','Pincéis personalizados'],['shapes','Construtor de formas']] as const).map(([mode,label])=>
+          <button key={mode} role="menuitem" className="dropdown-item" {...bindCommand('menu:'+mode,label,()=>{
+            setOpenMenu(null);window.dispatchEvent(new CustomEvent('celsketch:art-tool',{detail:mode}));
+          })}>{label}</button>)}
         <TitleMenu label="Camadas e câmera">
           <button role="menuitem" className="dropdown-item" {...bindCommand('menu:layer', 'Nova Camada de Desenho', () => { addLayer(); setOpenMenu(null); })}>
             <span>Nova Camada de Desenho</span><span style={{ color: '#888' }}>Ctrl+R</span>

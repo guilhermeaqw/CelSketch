@@ -5,6 +5,14 @@ const ts = require('typescript');
 const { layerCacheCapacity, playbackCacheLayout, studyPreviewSize } = require('../src/utils/bitmapBudget.ts');
 
 const MiB = 1024 ** 2;
+test('clipping and blend stack borrows only idle playback space',()=>{
+  const {paintingCapacity}=require('../src/utils/bitmapBudget.ts');
+  assert.equal(paintingCapacity(2184,1920,false,0),12);
+  assert.equal(paintingCapacity(2184,1920,false,200*MiB),6);
+  assert.equal(paintingCapacity(2184,1920,false,168*MiB),8);
+  assert.equal(paintingCapacity(2184,1920,true,0),2);
+  assert.equal(paintingCapacity(10240,10240,false,0),1);
+});
 const modes = [
   { eco: true, layers: 32, entries: 8, playback: 48, edge: 960, study: 1024 },
   { eco: false, layers: 96, entries: 32, playback: 200, edge: 1280, study: 1536 }

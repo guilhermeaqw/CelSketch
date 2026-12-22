@@ -64,6 +64,23 @@ function stepHistory(s: HarmonyState, undo: boolean): Partial<HarmonyState> {
   };
 }
 
+// The timeline previews immutable snapshots. Publish one change only after confirmation.
+export function resumeHistory(s:HarmonyState, source:HarmonyState, index:number):Partial<HarmonyState> {
+  const now=s.undoStack.length;
+  if (!Number.isInteger(index) || index<0 || index===now || index>now+s.redoStack.length ||
+      s.activeSceneId!==source.activeSceneId || s.layers!==source.layers || s.currentFrame!==source.currentFrame ||
+      s.undoStack!==source.undoStack || s.redoStack!==source.redoStack || s.postProcess!==source.postProcess ||
+      s.study!==source.study || s.canvasWidth!==source.canvasWidth || s.canvasHeight!==source.canvasHeight) return s;
+  const target=index<now ? s.undoStack[index] : s.redoStack[now+s.redoStack.length-index];
+  const restored=stepHistory({...s,undoStack:[{...target,selectionOnly:false}],redoStack:[]},true);
+  let past=s.undoStack.slice(0,index);
+  if(index>now) {
+    past=pushHistory(past,makeSnapshot(s));
+    for(let i=1;i<index-now;i++) past=pushHistory(past,s.redoStack[s.redoStack.length-i]);
+  }
+  return {...restored,undoStack:past,redoStack:[],isDirty:true};
+}
+
 export const createProjectSlice = (set: HarmonySet, get: HarmonyGet) => ({
   commitStudy: (sceneId, study) =>
     set((s) => {

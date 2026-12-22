@@ -9,6 +9,7 @@ export const DEFAULT_POST_PROCESS: PostProcessSettings = {
   vignette: 0,
   motionBlur: 0,
   motionBlurAngle: 0,
+  focusBlur: 0, focusX: 50, focusY: 50, focusRadius: 18,
   filmGrain: 0
 };
 

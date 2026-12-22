@@ -5,7 +5,7 @@ export type BrushCategory = 'padrao' | 'antigos' | 'borrar';
 // Pasta Padrão (tecla B): pincéis do dia a dia.
 export const DEFAULT_BRUSHES: BrushEntry[] = [
   { id: 'sai_pen', label: 'G-Pen Lineart', previewSize: 10, minRatio: 0.04, opacity: 1 },
-  { id: 'fio_ink', label: 'Fio de Nanquim', previewSize: 16, minRatio: .025, opacity: 1 },
+  { id: 'fio_ink', label: 'Fio de Nanquim', previewSize: 11, minRatio: .04, opacity: 1 },
   { id: 'air_soft', label: 'Aerógrafo Suave', previewSize: 22, minRatio: 0.25, opacity: 0.75 }
 ];
 
@@ -30,7 +30,8 @@ export const PAINT_BRUSHES: BrushEntry[] = [...DEFAULT_BRUSHES, ...OLD_BRUSHES];
 // Pincéis de borrar: sem pasta própria, aparecem ao apertar Q.
 export const BLUR_BRUSHES: BrushEntry[] = [
   { id: 'blur_drag', label: 'Arrasto', previewSize: 24, minRatio: 0.3, opacity: 0.7 },
-  { id: 'blur_smudge', label: 'Nuvem', previewSize: 20, minRatio: 0.2, opacity: 0.8 }
+  { id: 'blur_smudge', label: 'Nuvem', previewSize: 20, minRatio: 0.2, opacity: 0.8 },
+  { id:'smudge:pigment', label:'Pigmentos', previewSize:28, minRatio:0.2, opacity:0.8 }
 ];
 
 export function brushLabel(preset: BrushPresetId) {
@@ -65,7 +66,7 @@ try {
 export function createSmudge(name:string):BrushPresetId{
   const id:BrushPresetId=`smudge:${crypto.randomUUID()}`;
   const entry=customEntry(id,name.trim());
-  localStorage.setItem(customKey,JSON.stringify([...BLUR_BRUSHES.slice(2),entry]));
+  localStorage.setItem(customKey,JSON.stringify([...BLUR_BRUSHES.slice(3),entry]));
   BLUR_BRUSHES.push(entry);
   return id;
 }

@@ -13,13 +13,13 @@ export type { Rect };
 export function postHalo(pp?: PostProcessSettings | null): number {
   if (!pp?.enabled) return 0;
   const active = pp.bloomIntensity > 0 || pp.chromaticAberration > 0 ||
-    pp.vignette > 0 || pp.motionBlur > 0 || pp.filmGrain > 0;
+    pp.vignette > 0 || (pp.focusBlur??0)>0 || pp.motionBlur > 0 || pp.filmGrain > 0;
   if (!active) return 0;
   const radius = Math.max(2, Math.min(36, (pp.bloomRadius || 14) * 0.5));
   const bloom = pp.bloomIntensity > 0 ? Math.ceil(6 * radius) + 16 : 0;
   const offsets = Math.ceil(Math.min(28, Math.abs(pp.motionBlur || 0)) +
     Math.min(24, Math.abs(pp.chromaticAberration || 0)));
-  return bloom + offsets + 4;
+  return Math.ceil(4*Math.min(32,pp.focusBlur||0)) + bloom + offsets + 4;
 }
 
 // One adjustment pass: canvas-filter blur (~3 sigma) plus its post pass.

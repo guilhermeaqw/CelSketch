@@ -1,0 +1,11 @@
+.title-bar .scene-title { display:flex; align-items:center; min-width:0; gap:12px }
+.scene-title > span { overflow:hidden; text-overflow:ellipsis }
+.scene-title .project-time {
+  background:none; border:0; padding:4px 2px; display:flex; align-items:center; gap:5px;
+  color:var(--text-muted); font:inherit; font-variant-numeric:tabular-nums; cursor:pointer;
+  flex:none; -webkit-app-region:no-drag;
+}
+.scene-title .project-time:is(:hover,:focus-visible) { color:var(--text-main) }
+.project-time svg:last-child,.project-time:is(:hover,:focus-visible) svg:first-child { display:none }
+.project-time:is(:hover,:focus-visible) svg:last-child { display:block }
+@media (max-width:840px) { .title-bar .scene-title { display:none } }

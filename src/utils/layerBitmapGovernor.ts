@@ -24,7 +24,8 @@ export function thumbnailSource(id: string, frame: number, strokes: Stroke[], wi
     }
     if (entry && samePixels(entry.strokesRef, strokes) && entry.width === width && entry.height === height &&
         entry.canvas.width === width && entry.canvas.height === height &&
-        !entry.canvas.getContext('2d')?.isContextLost?.() && !strokes.some(s => s.tool === 'image' || s.pressureMapping?.stamp)) {
+        !entry.canvas.getContext('2d')?.isContextLost?.() &&
+        (entry.assetsVerified || !strokes.some(s => s.tool === 'image' || s.pressureMapping?.stamp))) {
       return entry.canvas;
     }
   }
@@ -38,13 +39,14 @@ export function drawPreviewBitmap(
 ) {
   const qa = globalThis as typeof globalThis & { __disableSharedProjection?: boolean; __sharedHits?: number };
   if (qa.__disableSharedProjection || !target || target.b || target.c ||
-      target.a !== target.d || !(target.a > 0) || !independentOfImages(strokes)) return false;
+      target.a !== target.d || !(target.a > 0)) return false;
   const prefix = id + ':' + frame + ':base';
   for (const cache of mounted) {
     for (const [key, entry] of cache) {
       if (entry.checkpoint || !samePixels(entry.strokesRef,strokes)) continue;
       const sourceKey=key.endsWith(':base') && pixelGroup(strokes) ? prefix : key;
       if(sourceKey!==prefix && !sourceKey.startsWith(prefix+':')) continue;
+      if (!independentOfImages(strokes) && !(entry.assetsVerified && sourceKey===prefix)) continue;
       const matrix = sourceKey === prefix ? [1,0,0,1,0,0] : key.slice(prefix.length + 1).split(',').map(Number);
       const [a,b,c,d,e,f] = matrix;
       if (matrix.length !== 6 || !matrix.every(Number.isFinite) || b || c || a !== d || a < target.a * minimumRatio) continue;

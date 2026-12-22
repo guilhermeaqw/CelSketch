@@ -8,6 +8,18 @@ export function stepView(s:View, x:number, y:number, factor:number) {
   return {zoom,panX:clamp(x-(x-s.panX)*(zoom/s.zoom)),panY:clamp(y-(y-s.panY)*(zoom/s.zoom))};
 }
 
+// The store and React's paint effect do not necessarily run in one frame.
+// Keep the old bitmap projected until the stage draws the committed view.
+const pending = new WeakMap<HTMLCanvasElement, {target:View; transform:string}>();
+export function releaseWheelPreview(canvas:HTMLCanvasElement, painted?:View) {
+  const entry = pending.get(canvas);
+  if (!entry) return;
+  const {target,transform} = entry;
+  if (painted && (painted.zoom!==target.zoom || painted.panX!==target.panX || painted.panY!==target.panY)) return;
+  pending.delete(canvas);
+  if (canvas.style.transform===transform) canvas.style.removeProperty('transform');
+}
+
 // Reproject the existing display during a burst. Never make the temporary
 // transform part of the document, history, brush input or a saved project.
 export function wheelPreview(canvas: HTMLCanvasElement, panel: HTMLElement, prepare?: (target:View,done:()=>void,current:()=>boolean)=>void) {
@@ -16,10 +28,11 @@ export function wheelPreview(canvas: HTMLCanvasElement, panel: HTMLElement, prep
   let anchor: { base: View; x: number; y: number; steps: number } | undefined;
   let timer: number | undefined;
   let applied = '';
-  const reset = () => {
+  const reset = (target?: View) => {
     if (!origin) return;
     window.clearTimeout(timer);
-    if (canvas.style.transform === applied) canvas.style.removeProperty('transform');
+    if (target) pending.set(canvas,{target,transform:applied});
+    else if (canvas.style.transform === applied) canvas.style.removeProperty('transform');
     origin=undefined;
     view=undefined;
     anchor=undefined;
@@ -28,11 +41,14 @@ export function wheelPreview(canvas: HTMLCanvasElement, panel: HTMLElement, prep
     if (!origin || !view) return;
     const target=view;
     const initial=origin;
-    reset();
-    if (target.zoom !== initial.zoom || target.panX !== initial.panX ||
-        target.panY !== initial.panY) store.setState(target);
+    if (target.zoom === initial.zoom && target.panX === initial.panX && target.panY === initial.panY) return reset();
+    reset(target);
+    store.setState(target);
   };
   const unsubscribe=store.subscribe(s=>{
+    const waiting=pending.get(canvas);
+    if (waiting && (s.zoom!==waiting.target.zoom || s.panX!==waiting.target.panX ||
+        s.panY!==waiting.target.panY)) releaseWheelPreview(canvas);
     if (origin && (s.infiniteCanvas!==origin.infiniteCanvas || s.activeSceneId!==origin.activeSceneId || s.zoom!==origin.zoom ||
         s.panX!==origin.panX || s.panY!==origin.panY || s.rotation!==origin.rotation ||
         s.canvasWidth!==origin.canvasWidth || s.canvasHeight!==origin.canvasHeight)) reset();
@@ -46,7 +62,7 @@ export function wheelPreview(canvas: HTMLCanvasElement, panel: HTMLElement, prep
         session.step(e, e.deltaY < 0 ? 1.1 : 1 / 1.1)) e.preventDefault();
   };
   const onMove = (e: PointerEvent) => {
-    if (origin && (e.buttons || e.target === panel)) commit();
+    if (origin && e.buttons) commit();
   };
   panel.addEventListener('wheel', onGapWheel, { passive: false });
   window.addEventListener('pointermove', onMove, true);
@@ -109,6 +125,7 @@ export function wheelPreview(canvas: HTMLCanvasElement, panel: HTMLElement, prep
       panel.removeEventListener('wheel', onGapWheel);
       window.removeEventListener('pointermove', onMove, true);
       unsubscribe();
+      releaseWheelPreview(canvas);
       reset();
       for(const event of events) window.removeEventListener(event,commit,true);
     }

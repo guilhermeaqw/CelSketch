@@ -1,3 +1,4 @@
+import { shapeFio } from '../../utils/fioNib';
 import type { useStageSelection } from './useStageSelection';
 import type { useStageScene } from './useStageScene';
 import type { useStrokeSession } from './useStrokeSession';
@@ -268,6 +269,8 @@ export function createPaintDrag({ selection, scene, gesture, surfaces, ruler, in
           stabilizerTipRef.current,
           prev.preset !== 'sai_binary' && ['brush', 'pencil', 'eraser'].includes(prev.tool) ? zoom : 0
         );
+        if(prev.preset==='fio_ink' && prev.tool==='brush' && !prev.pressureMapping && usePressure)
+          shapeFio(prev.points,previousCount,prev.size);
         // Always advance the filter. The guide joins the last emitted point
         // to the raw cursor, even when the filtered tip is below threshold.
         const guideMoved = brushSmoothing > 0 &&

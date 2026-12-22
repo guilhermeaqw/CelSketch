@@ -11,7 +11,7 @@ function check({paintSmudgeAppend,invalidateSmudgeAppend,smudgeRegion,strokeCurv
   const read=ctx=>ctx.getImageData(0,0,width,height).data;
   let resets=0,frames=0;
   const background=()=>{resets++;return base.canvas};
-  for(const preset of ['blur_smudge','blur_drag']) {
+  for(const preset of ['blur_smudge','blur_drag','smudge:pigment']) {
     for(const locked of [false,true]) {
       const stroke={id:'test',tool:'brush',preset,opacity:.83,size:24,minSizeRatio:.18,
         smoothing:locked?35:0,alphaLock:locked,points:[]};

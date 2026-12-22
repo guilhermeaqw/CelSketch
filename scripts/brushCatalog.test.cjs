@@ -13,7 +13,23 @@ const {
   DEFAULT_BRUSHES, OLD_BRUSHES, PAINT_BRUSHES, BLUR_BRUSHES,
   brushCategoryFor, brushLabel
 } = require('../src/utils/brushCatalog.ts');
+const {createToolSlice}=require('../src/store/slices/toolSlice.ts');
 hook.deregister();
+
+test('paint presets start at full opacity without changing smudge strength',()=>{
+  const state={activeBrushPreset:'sai_pen'};
+  const tools=createToolSlice(patch=>Object.assign(state,patch),()=>state);
+  for(const id of [...PAINT_BRUSHES.map(b=>b.id),'sai_airbrush','sketch_graphite','sai_marker','sai_brush']){
+    tools.setBrushOpacity(.45);
+    assert.equal(state.brushOpacity,.45);
+    tools.selectBrushPreset(id);
+    assert.equal(state.brushOpacity,1,id);
+  }
+  tools.selectBrushPreset('blur_drag');
+  assert.equal(state.brushOpacity,.3);
+  tools.selectBrushPreset('air_soft');
+  assert.equal(state.brushOpacity,1);
+});
 
 test('Padrão inclui G-Pen Lineart, Fio de Nanquim e Aerógrafo Suave', () => {
   assert.deepEqual(DEFAULT_BRUSHES.map(b => b.id), ['sai_pen', 'fio_ink', 'air_soft']);

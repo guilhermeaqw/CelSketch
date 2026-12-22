@@ -80,9 +80,9 @@ export const StageFloatingPanels: React.FC<StageFloatingPanelsProps> = ({
               width: Math.min(brushSizeHud.diameter, 520),
               height: Math.min(brushSizeHud.diameter, 520),
               borderRadius: '50%',
-              border: '1.5px solid rgba(96, 165, 250, 0.95)',
+              border: '1.5px solid var(--signal)',
               boxShadow: '0 0 0 1px rgba(0, 0, 0, 0.7), inset 0 0 0 1px rgba(255, 255, 255, 0.35)',
-              background: 'rgba(58, 134, 255, 0.08)'
+              background: 'color-mix(in srgb,var(--signal) 8%,transparent)'
             }}
           />
           <div
@@ -94,13 +94,13 @@ export const StageFloatingPanels: React.FC<StageFloatingPanelsProps> = ({
                 Math.min(containerHeight - 36, brushSizeHud.y + Math.min(brushSizeHud.diameter, 520) / 2 + 12)
               ),
               transform: 'translateX(-50%)',
-              background: 'rgba(20, 23, 30, 0.92)',
-              border: '1px solid rgba(96, 165, 250, 0.45)',
+              background: 'var(--bg-panel)',
+              border: '1px solid var(--studio-line)',
               borderRadius: 99,
               padding: '3px 10px',
               fontSize: 11.5,
               fontWeight: 600,
-              color: '#f3f4f6',
+              color: 'var(--text-main)',
               whiteSpace: 'nowrap',
               boxShadow: '0 6px 18px rgba(0,0,0,0.5)',
               display: 'inline-flex',
@@ -108,8 +108,8 @@ export const StageFloatingPanels: React.FC<StageFloatingPanelsProps> = ({
               gap: 6
             }}
           >
-            <span style={{ color: '#9ca3af', fontWeight: 500 }}>{brushSizeHud.label}</span>
-            <span style={{ fontFamily: 'monospace', color: '#93c5fd' }}>{brushSizeHud.px} px</span>
+            <span style={{ color: 'var(--text-muted)', fontWeight: 500 }}>{brushSizeHud.label}</span>
+            <span style={{ fontFamily: 'monospace', color: 'var(--signal)' }}>{brushSizeHud.px} px</span>
           </div>
         </div>
       )}
@@ -129,15 +129,15 @@ export const StageFloatingPanels: React.FC<StageFloatingPanelsProps> = ({
       />
 
       {/* Floating 2D Camera View Mode Banner */}
-      {activeCameraLayer && (
+      {activeCameraLayer && !transformActive && (
         <div
           style={{
             position: 'absolute',
             top: 10,
             left: '50%',
             transform: 'translateX(-50%)',
-            background: 'rgba(12, 26, 40, 0.94)',
-            border: '1px solid #0284c7',
+            background: 'var(--bg-panel)',
+            border: '1px solid var(--studio-line)',
             borderRadius: 6,
             padding: '5px 12px',
             display: 'flex',
@@ -146,28 +146,28 @@ export const StageFloatingPanels: React.FC<StageFloatingPanelsProps> = ({
             boxShadow: '0 6px 20px rgba(0,0,0,0.55)',
             zIndex: 45,
             fontSize: 11.5,
-            color: '#e0f2fe'
+            color: 'var(--text-main)'
           }}
         >
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 600 }}>
-            <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#38bdf8', boxShadow: '0 0 8px #38bdf8' }} />
+            <span style={{ width: 8, height: 8, borderRadius: '50%', background: 'var(--signal)', boxShadow: '0 0 8px var(--signal)' }} />
             Visão da Câmera 2D
           </span>
-          <span style={{ color: '#7dd3fc', fontFamily: 'monospace' }}>
+          <span style={{ color: 'var(--text-main)', fontFamily: 'monospace' }}>
             Zoom {getInterpolatedCamera(activeCameraLayer, currentFrame).zoom.toFixed(2)}x
           </span>
           <button
             className="icon-btn"
             onClick={onExitCameraView}
             style={{
-              background: '#0284c7',
-              borderColor: '#38bdf8',
-              color: '#fff',
+              background: 'var(--studio-selected)',
+              borderColor: 'var(--signal)',
+              color: 'var(--text-main)',
               fontSize: 11,
               padding: '2px 8px'
             }}
           >
-            Voltar p/ Edição
+            Voltar à edição
           </button>
         </div>
       )}

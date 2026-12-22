@@ -14,12 +14,24 @@ function persist(id: string, name: string, days: Days) {
   }
   data.projects[id] = { name: name || 'Sem título', ms };
   try { localStorage.setItem(activityKey, JSON.stringify(data)); } catch { /* Never interrupt editing. */ }
+  return ms;
 }
 
 export function createActivityClock(scene: Scene, focused: boolean, start = Date.now()) {
   const idle = 90000;
   let last = start;
   const drafts = new Map<string, Days>();
+
+  let recorded: number | undefined;
+  // Read the live interval without flushing, writing storage, or extending idle time.
+  function elapsed(now = Date.now()) {
+    if (scene.showWelcome || !scene.activeSceneId) return 0;
+    const id = isWarmup(scene) ? 'warmup' : scene.projectPath ? 'file:' + scene.projectPath : null;
+    const previous = id ? (recorded ??= readActivity().projects[id]?.ms ?? 0)
+      : Object.values(drafts.get(scene.activeSceneId) ?? {}).reduce((sum, ms) => sum + ms, 0);
+    const live = focused && now - start <= 30000 ? Math.max(0, Math.min(now, last + idle) - start) : 0;
+    return previous + live;
+  }
 
   function flush(now = Date.now()) {
     const from = start;
@@ -37,8 +49,8 @@ export function createActivityClock(scene: Scene, focused: boolean, start = Date
       const next = dayKey(new Date(end));
       days[next] = (days[next] || 0) + (end - midnight);
     }
-    if (warmup) persist('warmup', 'Aquecimento', days);
-    else if (scene.projectPath) persist('file:' + scene.projectPath, scene.projectName, days);
+    if (warmup) recorded = persist('warmup', 'Aquecimento', days);
+    else if (scene.projectPath) recorded = persist('file:' + scene.projectPath, scene.projectName, days);
     else drafts.set(scene.activeSceneId, days);
   }
 
@@ -60,6 +72,7 @@ export function createActivityClock(scene: Scene, focused: boolean, start = Date
         drafts.delete(id);
       }
     }
+    if (changed) recorded = undefined;
     scene = next;
   }
 
@@ -74,5 +87,5 @@ export function createActivityClock(scene: Scene, focused: boolean, start = Date
     if (focused) last = now;
   }
 
-  return { flush, update, interact, focus };
+  return { flush, update, interact, focus, elapsed };
 }

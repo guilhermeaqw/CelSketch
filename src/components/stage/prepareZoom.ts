@@ -23,6 +23,9 @@ export function prepareZoom(latest:{current:Inputs},canvas:HTMLCanvasElement,tar
   const rect=surfaces.containerRectRef.current ?? surfaces.containerRef.current?.getBoundingClientRect();
   if(!rect || target.zoom*dpr>=1 || !current() || s.cameraViewMode || s.infiniteCanvas ||
     s.layers.some(l=>l.adjustment || l.effects?.blur || l.effects?.dropShadow || l.effects?.outline?.enabled || l.effects?.glow || l.cameraEffects?.length)) return done();
+  // viewportPreview only uses projected bitmaps on large documents.
+  // Preparing them on smaller pages displaces the native layers used by the next stroke.
+  if(s.canvasWidth*s.canvasHeight<8_000_000)return done();
   const cache=surfaces.layerBitmapCacheRef.current;
   const {width,height}=canvas;
   const cap=layerCacheCapacity(width,height,scene.isEcoMode);

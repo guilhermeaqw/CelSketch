@@ -67,7 +67,7 @@ export function useStageShortcuts({ transformState, selection, scene, gesture, f
   // Ctrl+T to open Transform, Ctrl+Z / Ctrl+Shift+Z step undo/redo inside Transform, Enter to commit, Escape to cancel, Arrow keys to nudge
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.target instanceof Element && e.target.closest('.wheel-dialog')) return;
+      if (e.target instanceof Element && e.target.closest('.wheel-dialog, .cs-history, .cs-art-tool')) return;
       if (hasAnyBlockingModal(useHarmonyStore.getState())) return;
       if (isTextEditingTarget(e.target)) return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 't') {
@@ -146,7 +146,7 @@ export function useStageShortcuts({ transformState, selection, scene, gesture, f
   // Selection keyboard controls: Ctrl+A (Select All), Alt+Backspace (Fill), Delete/Backspace, Enter, Esc/Ctrl+D
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.target instanceof Element && e.target.closest('.wheel-dialog')) return;
+      if (e.target instanceof Element && e.target.closest('.wheel-dialog, .cs-history, .cs-art-tool')) return;
       if (hasAnyBlockingModal(useHarmonyStore.getState())) return;
       if (isTextEditingTarget(e.target)) return;
 

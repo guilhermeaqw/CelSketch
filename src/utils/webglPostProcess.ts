@@ -288,6 +288,7 @@ function processor() {
   if (typeof document !== 'undefined') return shared ??= new WebGLPostProcessor();
 }
 export function applyPostProcessWebGL(canvas: HTMLCanvasElement, pp: PostProcessSettings, update?:PostUpdate) {
+  if(pp.focusBlur)return false;
   return processor()?.apply(canvas, pp, update) ?? false;
 }
 export function isWebGLPostProcessAvailable() {

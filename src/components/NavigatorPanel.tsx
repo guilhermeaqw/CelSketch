@@ -156,7 +156,7 @@ export default function NavigatorPanel(){
           return;
         }
         const current=store.getState();
-        const superseded = !skippedRefresh && dirty && !current.isPlaying && completedScene === s.activeSceneId &&
+        const superseded = !skippedRefresh && dirty && !current.isPlaying && current.activeSceneId === s.activeSceneId &&
           artworkLayers(current.layers) !== source;
         const changedComparison = comparing !== (usePostComparison.getState().owner !== null);
         if (changedComparison || current.activeSceneId !== s.activeSceneId || superseded) {

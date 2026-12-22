@@ -18,7 +18,6 @@
 - [ ] Repetir o teste de 502 camadas por várias horas com salvamento automático em disco e caneta física.
 
 ### Anotações de 15/12 · Ferramentas e interface
-- [ ] Criar pincel a partir de camada ou seleção e organizar pontas por textura.
 - [ ] Simplificar a lateral de pincéis, propriedades e cor. Ampliar editor, usar ícone para nós e tirar texto e pincéis irrelevantes da borracha.
 - [ ] Revisar pistas visuais de interação e permitir configurar atalhos e favoritos da roda pelo botão direito.
 - [ ] Revisar a legibilidade das miniaturas de camadas nos temas claro e escuro, com traços finos, fundos transparentes e diferentes tamanhos de exibição.
@@ -26,15 +25,10 @@
 - [ ] Excluir pasta com conteúdo e separar Desagrupar, avaliando Ctrl+U sem conflito com ajustes.
 - [ ] Restringir preenchimento inteligente ao laço ou pincel.
 - [ ] Suavizar tremor com intensidade ajustável e pressão preservada.
-- [ ] Oferecer paleta regional opcional no conta-gotas com amostra central ao soltar.
-- [ ] Comparar e restaurar estados do projeto pela linha do tempo do histórico.
 - [ ] Incluir desenho colaborativo por convite e aceite.
-- [ ] Transformar perspectiva com quatro ou mais pontos e misturar pigmentos na tela.
 - [ ] Mapear massas, equilíbrio, contraste e pontos focais por calor.
-- [ ] Ver o desenho e ampliações simultâneas em múltiplas vistas.
 - [ ] Modelar primitivas e posicionar câmera num espaço de referência 3D.
-- [ ] Construir formas por interseção com destaque, união por arraste, subtração, preenchimento, seleção e novas camadas. Preservar originais e ajustar tolerância.
-- [ ] Simplificar pós-produção, incluir mais presets e ponto focal opcional móvel.
+- [ ] Simplificar a pós-produção e incluir mais presets.
 
 ### Fundamentos de UI/UX · [revisão geral](revisao-uiux.md)
 - [ ] Confirmar salvamento de referências, indicar falha e permitir repetir.
@@ -102,6 +96,14 @@
 ---
 
 ## Concluídas
+
+- [x] Pincéis personalizados a partir da camada ou seleção, organizados por textura em Inserir.
+- [x] Vistas auxiliares com zoom independente em Layout → Janela → Nova vista.
+- [x] Perspectiva com quatro cantos em Ctrl+T → Perspectiva.
+- [x] Pincel Pigmentos em Q para misturar a tinta da camada.
+- [x] Construtor de formas com união por arraste, subtração, limiar de opacidade, seleção e preenchimento em nova camada.
+- [x] Desfoque focal com centro móvel e raio ajustável na pós-produção.
+- [x] Histórico visual da sessão em Layout → Janela. Rever o quadro atual por etapa e confirmar antes de descartar as etapas posteriores. Cancelar preserva o histórico.
 
 - [x] Mostrar subpastas, contagens e cartões retos, com FPS ao passar o mouse.
 

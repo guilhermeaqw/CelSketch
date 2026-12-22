@@ -122,7 +122,7 @@ function drag(ctx:CanvasRenderingContext2D, stroke:Stroke, dabs:Dab[], radius:nu
       selection=mask.getImageData(0,0,w,h).data;
     }
     const run=(from:number,to:number)=>mixDabs(dabs,from,to,area,half,image.data,
-      !!stroke.alphaLock,stroke.preset==='blur_drag',selection);
+      !!stroke.alphaLock,stroke.preset==='blur_drag',stroke.preset==='smudge:pigment',selection);
     if (frame ? frame.mix(ctx,dabs,start,end,area,half,image.data,reservoir,visits,run) : run(start,end)) {
       work.putImageData(image,0,0);
       ctx.save();
@@ -148,7 +148,7 @@ function mixRGB(from:number, to:number, amount:number) {
 }
 
 function mixDabs(dabs:Dab[], start:number, end:number, area:ReturnType<typeof bounds>,
-  half:number, pixels:Uint8ClampedArray, locked:boolean, gentle:boolean, selection?:Uint8ClampedArray) {
+  half:number, pixels:Uint8ClampedArray, locked:boolean, gentle:boolean, subtractive:boolean, selection?:Uint8ClampedArray) {
   const {x,y,w,h}=area;
   const paint=reservoir, touched=visits, stride=2*half+1;
   const pigment=new Int32Array(paint.buffer), rgba=new Int32Array(pixels.buffer);
@@ -191,7 +191,7 @@ function mixDabs(dabs:Dab[], start:number, end:number, area:ReturnType<typeof bo
         const alpha=pixels[j+3], load=paint[k+3];
         const feather=gentle ? Math.max(0,1-q) : 1;
         const weight=dab.strength*(1-q)*(1-q)*feather*(selection ? selection[j+3]/255 : 1);
-        if (alpha===load && !locked) {
+        if (!subtractive && alpha===load && !locked) {
           const from=rgba[pos], to=pigment[index];
           pigment[index]=mixRGB(to,from,refreshByte);
           rgba[pos]=mixRGB(from,to,Math.round(256*weight));
@@ -207,12 +207,23 @@ function mixDabs(dabs:Dab[], start:number, end:number, area:ReturnType<typeof bo
         const added=Math.max(0,load-alpha)*weight;
         const out=locked ? alpha : alpha+added;
         const blend=locked ? (alpha ? weight*load/255 : 0) : out ? weight*load/out : 0;
+        if(subtractive && blend>0 && alpha){
+          // Approximate subtractive paint by mixing optical densities. Preserve coverage.
+          const amount=4*blend*(1-blend);
+          const yellowBlue=Math.max(0,Math.min(red,green)-blue)*Math.max(0,db+blue-Math.max(red+dr,green+dg))
+            + Math.max(0,Math.min(red+dr,green+dg)-blue-db)*Math.max(0,blue-Math.max(red,green));
+          const greenLift=amount*yellowBlue*.0019;
+          pixels[j]=red+dr*blend-amount*dr*dr/(2*(red+paint[k]+60));
+          pixels[j+1]=green+dg*blend-amount*dg*dg/(2*(green+paint[k+1]+60))+greenLift;
+          pixels[j+2]=blue+db*blend-amount*db*db/(2*(blue+paint[k+2]+60));
+        }else{
+          pixels[j]=red+dr*blend;
+          pixels[j+1]=green+dg*blend;
+          pixels[j+2]=blue+db*blend;
+        }
         paint[k]-=dr*mix;
         paint[k+1]-=dg*mix;
         paint[k+2]-=db*mix;
-        pixels[j]=red+dr*blend;
-        pixels[j+1]=green+dg*blend;
-        pixels[j+2]=blue+db*blend;
         paint[k+3]=next;
         if (added>0 && !locked) pixels[j+3]=out;
         if (blend>0) modified=true;

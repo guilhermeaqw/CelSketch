@@ -16,3 +16,16 @@ export function independentOfImages(strokes: Stroke[]) {
   independent.set(strokes, safe);
   return safe;
 }
+
+// Layer ink starts transparent. Paper, masks and other layers are composed later.
+// Mixing an empty cel cannot introduce pigment, but reading it back stalls the GPU.
+const blankMixes = new WeakMap<Stroke[],boolean>();
+export function onlyMixesTransparency(strokes:Stroke[]) {
+  const known=blankMixes.get(strokes);
+  if (known!==undefined) return known;
+  const blank=strokes.length>0 && strokes.every(s=>
+    (s.tool==='brush'||s.tool==='pencil') && !s.pressureMapping?.stamp && !s.imageDataUrl &&
+    (s.preset==='blur_smudge'||s.preset==='blur_drag'||s.preset==='smudge:pigment'||s.preset==='blur_soft'));
+  blankMixes.set(strokes,blank);
+  return blank;
+}

@@ -2,10 +2,14 @@ import { useEffect } from 'react';
 import { useHarmonyStore } from './useHarmonyStore';
 import { createActivityClock } from './activityClock';
 
+let current: ReturnType<typeof createActivityClock> | undefined;
+export function projectTimeMs() { return current?.elapsed() ?? 0; }
+
 export function useActivityClock() {
   useEffect(() => {
     const focused = () => document.hasFocus() && !document.hidden;
     const clock = createActivityClock(useHarmonyStore.getState(), focused());
+    current = clock;
     const stop = useHarmonyStore.subscribe(next => clock.update(next));
     const interact = () => clock.interact();
     const focus = () => clock.focus(focused());
@@ -18,6 +22,7 @@ export function useActivityClock() {
     window.addEventListener('pagehide', exit);
     const timer = window.setInterval(exit, 10000);
     return () => {
+      if (current === clock) current = undefined;
       stop();
       clearInterval(timer);
       exit();

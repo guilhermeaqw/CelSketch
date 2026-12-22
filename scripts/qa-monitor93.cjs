@@ -25,6 +25,9 @@ async function exercise(){
   await wait('.perf-monitor [role=status]');
   if(!panel.querySelector('.perf-summary')?.innerText.includes('Pausas') ||
      !panel.querySelector('.perf-scene')?.innerText.includes('camadas'))throw Error('Missing diagnostic summary');
+  if(panel.querySelector('[data-tiles]'))throw Error('Technical counters should start collapsed');
+  panel.querySelector('.perf-tools button[aria-expanded]').click();
+  await wait('.perf-monitor [data-tiles]');
   if(!panel.querySelector('[data-tiles]')?.textContent.includes('Tiles em cache'))throw Error('Missing tile counters');
   const canvas=await wait('[data-drawing-canvas]');
   const box=canvas.getBoundingClientRect();

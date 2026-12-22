@@ -154,6 +154,19 @@ export class SparseDirty extends TileRuns {
     if (this.saturated || !this.used) return false;
     const columns=Math.ceil(canvas.width/64), height=Math.ceil(canvas.height/64);
     if (this.used >= columns*height*PEN_UP_MAX_COVERAGE) return false;
+    // Dense staircases can trigger an expensive GPU stencil pass on the
+    // first release. Expand small dense footprints to a single scissor.
+    // Change the rows too: mask scratch, document clip and display must agree.
+    let left=columns, right=0, top=height, end=0;
+    for (const [y,row] of this.rows) {
+      left=Math.min(left,row.left); right=Math.max(right,row.right);
+      top=Math.min(top,y); end=Math.max(end,y+1);
+    }
+    const box=(right-left)*(end-top);
+    if (box>this.used && box<=columns*height*.25 && this.used>=box*.75) {
+      for (let y=top;y<end;y++) this.rows.set(y,{left,right});
+      this.used=box;
+    }
     this.clip(ctx);
     return true;
   }

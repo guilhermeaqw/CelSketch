@@ -1,3 +1,4 @@
+import { shapeFio } from '../../utils/fioNib';
 import { scheduleSample } from './sampleQueue';
 import { isDabPreset } from '../../utils/dabEligibility';
 import { CorteSample } from './CorteSample';
@@ -94,6 +95,7 @@ export const BrushStrokeThumbnail: React.FC<{
       points.push({ x, y, elapsedMs:t*1000, pressure: pressureEnabled ? alpha.enabled ? Math.max(.08,pressure) : response(Math.max(0.08, pressure),curve) : 1 });
     }
 
+    if(preset==='fio_ink'&&tool==='brush'&&pressureEnabled&&!alpha.enabled)shapeFio(points,1,size);
     const demoStroke: Stroke = {
       pressureMapping:(pressureEnabled||alpha.programs)&&alpha.enabled?{...alpha.programs,size:curve,opacity:alpha.curve}:undefined,
       id: `preview-${preset}`,

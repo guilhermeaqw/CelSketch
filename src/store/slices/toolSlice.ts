@@ -58,28 +58,28 @@ export const createToolSlice = (set: HarmonySet, get: HarmonyGet) => ({
       return { activeTool: next, lastShapeTool: next };
     }),
   selectBrushPreset: (preset) => {
-    const configs: Record<BrushPresetId, { size: number; minSize: number; opacity: number }> = {
-      csp_line: { size: 17, minSize: 5, opacity: 1 },
-      csp_sketch: { size: 14, minSize: 15, opacity: 0.78 },
-      sai_pen: { size: 14, minSize: 5, opacity: 1 },
-      sketch_graphite: { size: 12, minSize: 15, opacity: 0.65 },
-      sai_pencil: { size: 10, minSize: 18, opacity: 0.78 },
-      air_soft: { size: 52, minSize: 25, opacity: 0.35 },
-      sai_airbrush: { size: 52, minSize: 25, opacity: 0.35 },
-      sai_brush: { size: 30, minSize: 15, opacity: 0.85 },
-      sai_water: { size: 36, minSize: 20, opacity: 0.48 },
-      sai_marker: { size: 28, minSize: 65, opacity: 0.58 },
-      fio_ink: { size: 16, minSize: 2.5, opacity: 1 },
-      node_kuro: { size: 18, minSize: 1.5, opacity: 1 },
-      node_mina: { size: 10, minSize: 13, opacity: .84 },
-      node_trama: { size: 44, minSize: 16, opacity: 1 },
-      node_sumi: { size: 38, minSize: 2, opacity: 1 },
-      sai_inkpen: { size: 22, minSize: 3, opacity: 1 },
-      sai_binary: { size: 6, minSize: 100, opacity: 1 },
-      sai_opacity_pen: { size: 18, minSize: 8, opacity: 0.82 },
-      blur_soft: { size: 42, minSize: 30, opacity: 0.22 },
-      blur_drag: { size: 42, minSize: 30, opacity: 0.3 },
-      blur_smudge: { size: 32, minSize: 20, opacity: 0.35 }
+    const configs: Record<BrushPresetId, { size: number; minSize: number; smudgeStrength?: number }> = {
+      csp_line: { size: 17, minSize: 5 },
+      csp_sketch: { size: 14, minSize: 15 },
+      sai_pen: { size: 14, minSize: 5 },
+      sketch_graphite: { size: 12, minSize: 15 },
+      sai_pencil: { size: 10, minSize: 18 },
+      air_soft: { size: 52, minSize: 25 },
+      sai_airbrush: { size: 52, minSize: 25 },
+      sai_brush: { size: 30, minSize: 15 },
+      sai_water: { size: 36, minSize: 20 },
+      sai_marker: { size: 28, minSize: 65 },
+      fio_ink: { size: 11, minSize: 4 },
+      node_kuro: { size: 18, minSize: 1.5 },
+      node_mina: { size: 10, minSize: 13 },
+      node_trama: { size: 44, minSize: 16 },
+      node_sumi: { size: 38, minSize: 2 },
+      sai_inkpen: { size: 22, minSize: 3 },
+      sai_binary: { size: 6, minSize: 100 },
+      sai_opacity_pen: { size: 18, minSize: 8 },
+      blur_soft: { size: 42, minSize: 30, smudgeStrength: 0.22 },
+      blur_drag: { size: 42, minSize: 30, smudgeStrength: 0.3 },
+      blur_smudge: { size: 32, minSize: 20, smudgeStrength: 0.35 }
     };
     const {activeBrushPreset,brushSize,brushMinSize,brushOpacity}=get();
     if(isBlurBrush(activeBrushPreset)!==isBlurBrush(preset)){
@@ -91,7 +91,7 @@ export const createToolSlice = (set: HarmonySet, get: HarmonyGet) => ({
       activeTool: 'brush',
       brushSize: cfg.size,
       brushMinSize: cfg.minSize,
-      brushOpacity: cfg.opacity
+      brushOpacity: cfg.smudgeStrength ?? 1
     });
   },
   setActiveColor: (activeColor) => set({ activeColor }),

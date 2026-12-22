@@ -252,3 +252,22 @@ test('history releases obsolete checkpoints and preserves usable undo prefixes',
     }
   } finally { global.document = prev }
 });
+
+test('a live clip group displaces old expensive bases after the stack changes',()=>{
+  const previous=global.document;
+  global.document={createElement:()=>({getContext:()=>({clearRect(){},drawImage(){}})})};
+  try {
+    const cache=new Map();
+    let paints=0;
+    const rows=Array.from({length:8},(_,i)=>i<4?[{},{}]:[{}]);
+    function draw(i){
+      cachedLayer(cache,i+':base',rows[i],2184,1920,0,4,false,()=>paints++,'4:base');
+    }
+    for(let i=0;i<4;i++) draw(i);
+    for(let i=0;i<5;i++) [4,5,6,7].forEach(draw);
+    paints=0;
+    [4,5,6,7].forEach(draw);
+    assert.equal(paints,0);
+    assert.equal(cache.size,4);
+  } finally {global.document=previous}
+});

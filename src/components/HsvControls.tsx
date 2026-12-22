@@ -11,166 +11,25 @@ export function HsvControls({
   hue, sat, val,
   setHue, setSat, setVal
 }: Props) {
-  const clampNum = (v: number, min: number, max: number) => Math.max(min, Math.min(max, Math.round(v)));
-  const previewHueDeg = ((hue % 360) + 360) % 360;
-  return (
-    <>
-      {/* Hue */}
-      <div>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
-          <span style={{ fontWeight: 500 }}>Matiz (Hue)</span>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 3 }}>
-            <input
-              type="number"
-              min={-180}
-              max={180}
-              aria-label="Matiz"
-              value={hue}
-              onChange={(e) => {
-                const n = Number(e.target.value);
-                if (!Number.isNaN(n)) setHue(clampNum(n, -180, 180));
-              }}
-              style={{
-                width: 52,
-                background: 'var(--bg-input)',
-                border: '1px solid var(--studio-line)',
-                borderRadius: 4,
-                color: 'var(--signal)',
-                fontFamily: 'monospace',
-                fontSize: 11,
-                textAlign: 'right',
-                padding: '2px 4px'
-              }}
-            />
-            <span style={{ color: 'var(--text-muted)', fontSize: 11 }}>°</span>
-          </div>
-        </div>
-        <div
-          style={{
-            height: 6,
-            borderRadius: 3,
-            marginBottom: 3,
-            background:
-              'linear-gradient(to right, #00ffff, #0000ff, #ff00ff, #ff0000, #ffff00, #00ff00, #00ffff)'
-          }}
-        />
-        <input
-          type="range"
-          min={-180}
-          max={180}
-          step={1}
-          aria-label="Matiz"
-          value={hue}
-          onChange={(e) => setHue(Number(e.target.value))}
-          onDoubleClick={() => setHue(0)}
-          title="Duplo clique para zerar"
-          style={{ width: '100%', accentColor: 'var(--accent-blue)', margin: 0 }}
-        />
-      </div>
+  const color='hsl('+((hue%360+360)%360)+',100%,50%)';
+  return <>
+    <ColorRange label="Matiz" limit={180} value={hue} set={setHue} gradient="cyan,blue,magenta,red,yellow,lime,cyan"/>
+    <ColorRange label="Saturação" limit={100} value={sat} set={setSat} gradient={'#808080,'+color}/>
+    <ColorRange label="Luminosidade" limit={100} value={val} set={setVal} gradient="black,#808080,white"/>
+  </>;
+}
 
-      {/* Saturation */}
-      <div>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
-          <span style={{ fontWeight: 500 }}>Saturação</span>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 3 }}>
-            <input
-              type="number"
-              min={-100}
-              max={100}
-              aria-label="Saturação"
-              value={sat}
-              onChange={(e) => {
-                const n = Number(e.target.value);
-                if (!Number.isNaN(n)) setSat(clampNum(n, -100, 100));
-              }}
-              style={{
-                width: 52,
-                background: 'var(--bg-input)',
-                border: '1px solid var(--studio-line)',
-                borderRadius: 4,
-                color: 'var(--signal)',
-                fontFamily: 'monospace',
-                fontSize: 11,
-                textAlign: 'right',
-                padding: '2px 4px'
-              }}
-            />
-            <span style={{ color: 'var(--text-muted)', fontSize: 11 }}>%</span>
-          </div>
-        </div>
-        <div
-          style={{
-            height: 6,
-            borderRadius: 3,
-            marginBottom: 3,
-            background: `linear-gradient(to right, #808080, hsl(${previewHueDeg}, 100%, 50%))`
-          }}
-        />
-        <input
-          type="range"
-          min={-100}
-          max={100}
-          step={1}
-          aria-label="Saturação"
-          value={sat}
-          onChange={(e) => setSat(Number(e.target.value))}
-          onDoubleClick={() => setSat(0)}
-          title="Duplo clique para zerar"
-          style={{ width: '100%', accentColor: 'var(--accent-blue)', margin: 0 }}
-        />
-      </div>
-
-      {/* Lightness / Value */}
-      <div>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
-          <span style={{ fontWeight: 500 }}>Luminosidade</span>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 3 }}>
-            <input
-              type="number"
-              min={-100}
-              max={100}
-              aria-label="Luminosidade"
-              value={val}
-              onChange={(e) => {
-                const n = Number(e.target.value);
-                if (!Number.isNaN(n)) setVal(clampNum(n, -100, 100));
-              }}
-              style={{
-                width: 52,
-                background: 'var(--bg-input)',
-                border: '1px solid var(--studio-line)',
-                borderRadius: 4,
-                color: 'var(--signal)',
-                fontFamily: 'monospace',
-                fontSize: 11,
-                textAlign: 'right',
-                padding: '2px 4px'
-              }}
-            />
-            <span style={{ color: 'var(--text-muted)', fontSize: 11 }}>%</span>
-          </div>
-        </div>
-        <div
-          style={{
-            height: 6,
-            borderRadius: 3,
-            marginBottom: 3,
-            background: 'linear-gradient(to right, #000000, #808080, #ffffff)'
-          }}
-        />
-        <input
-          type="range"
-          min={-100}
-          max={100}
-          step={1}
-          aria-label="Luminosidade"
-          value={val}
-          onChange={(e) => setVal(Number(e.target.value))}
-          onDoubleClick={() => setVal(0)}
-          title="Duplo clique para zerar"
-          style={{ width: '100%', accentColor: 'var(--accent-blue)', margin: 0 }}
-        />
-      </div>
-    </>
-  );
+function ColorRange({label,value,limit,set,gradient}:{
+  label:string; value:number; limit:number; set:(n:number)=>void; gradient:string;
+}) {
+  return <div className="adj-range">
+    <span>{label}<span>
+      <input aria-label={label} type="number" min={-limit} max={limit} value={value}
+        onChange={e=>set(Math.max(-limit,Math.min(limit,Math.round(Number(e.target.value)))))}/>
+      {limit===180?' °':' %'}
+    </span></span>
+    <div className="adj-values" style={{marginTop:6,background:'linear-gradient(to right,'+gradient+')'}}/>
+    <input aria-label={label} type="range" min={-limit} max={limit} value={value}
+      onChange={e=>set(e.target.valueAsNumber)} onDoubleClick={()=>set(0)}/>
+  </div>;
 }

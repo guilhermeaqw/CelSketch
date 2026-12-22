@@ -19,9 +19,9 @@ export function dryGraph(preset:typeof dryIds[number] | 'fio_ink'){
   }
   if (preset==='fio_ink') {
     // Direct pressure response keeps slow corners stable at a fixed load.
-    const fine=put(635,235,'Fio fino',{kind:'curve',curve:[.13,.31]});
-    const flex=put(635,600,'Flexão da pena',{kind:'curve',curve:[.27,.96]});
-    const weight=mix(1130,420,'Peso do contorno',fine,flex,58);
+    const fine=put(635,235,'Fio fino',{kind:'curve',curve:[.08,.25]});
+    const flex=put(635,600,'Flexão da pena',{kind:'curve',curve:[.21,.88]});
+    const weight=mix(1130,420,'Peso do contorno',fine,flex,48);
     const graph:Graph={nodes,outputs:[mix(1580,300,'Largura da pena',weight,1,20),2]};
     return {positions,graph};
   }

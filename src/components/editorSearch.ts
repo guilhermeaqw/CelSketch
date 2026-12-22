@@ -62,6 +62,11 @@ export function editorCommands({wheel,focus}:SearchProps):Command[]{
   add('Arquivo','export','Exportar animação');
   add('Arquivo','exportView');
   add('Arquivo','copyright');
+  add('Janela','projectTime');
+  add('Janela','visualHistory');
+  add('Janela','newView');
+  add('Inserir','tips');
+  add('Inserir','shapes');
   add('Editar','undo',undefined,'Ctrl+Z');
   add('Editar','redo',undefined,'Ctrl+Shift+Z');
   add('Editar','layer',undefined,'Ctrl+R');

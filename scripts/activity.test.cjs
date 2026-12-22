@@ -122,3 +122,30 @@ test('three active hours only enter the dashboard on first save', t => {
   clock.update(scene('A',{A:'icon.celsketch'}),noon+elapsed);
   assert.equal(readActivity().projects['file:icon.celsketch'].ms,elapsed);
 });
+
+test('project clock reads live time without persisting or double counting drafts and saved tabs', t => {
+  const paths = {A:null,B:'b'};
+  const {clock,storage}=startClock(t,scene('A',paths));
+  assert.equal(clock.elapsed(noon+5300),5300);
+  clock.flush(noon+6000);
+  assert.equal(clock.elapsed(noon+7000),7000);
+  assert.equal(storage.size,0);
+  paths.A='a';
+  clock.update(scene('A',paths),noon+8000);
+  assert.equal(clock.elapsed(noon+9000),9000);
+  assert.equal(readActivity().projects['file:a'].ms,8000);
+  clock.update(scene('B',paths),noon+10000);
+  assert.equal(clock.elapsed(noon+11000),1000);
+  clock.focus(false,noon+12000);
+  assert.equal(clock.elapsed(noon+17000),2000);
+  clock.update(scene('A',paths),noon+18000);
+  assert.equal(clock.elapsed(noon+19000),10000);
+});
+
+test('project display stops at idle cutoff even when queried each second', t=>{
+  const {clock}=startClock(t,scene('A',{A:'a'}));
+  for(let i=1;i<=100;i++){
+    if(i%10===0) clock.flush(noon+i*1000);
+    assert.equal(clock.elapsed(noon+i*1000),Math.min(90,i)*1000);
+  }
+});

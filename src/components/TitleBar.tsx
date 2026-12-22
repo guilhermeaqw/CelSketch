@@ -1,4 +1,5 @@
 import { formatShortcutLabel } from '../utils/shortcuts';
+import { ProjectTime, useProjectTimeVisibility } from './ProjectTime';
 import { LayerAdjustments } from './LayerAdjustments';
 import {deleteReel} from '../store/recordings';
 import './TimelapseStudio.css';
@@ -33,6 +34,9 @@ import { useStudio } from '../store/illustration';
 import { useTitleBarMenus } from './useTitleBarMenus';
 import { useTitleProjectFiles } from './useTitleProjectFiles';
 
+const ArtworkView=React.lazy(()=>import('./ArtworkView'));
+const ArtworkTools=React.lazy(()=>import('./ArtworkTools'));
+const HistoryViewer=React.lazy(()=>import('./HistoryViewer'));
 const CopyrightDialog=React.lazy(()=>import('./CopyrightDialog'));
 const TimelapseStudio=React.lazy(()=>import('./TimelapseStudio'));
 export const TitleBar: React.FC<{
@@ -44,6 +48,15 @@ export const TitleBar: React.FC<{
   const design = useDesignPreview() ?? 'classic';
   const shortcuts = useHarmonyStore(s => s.customShortcuts);
   const hasStudy = useHarmonyStore(s => Boolean(s.study));
+  const [views,setViews]=useState<number[]>([]);
+  const [tool,openTool]=useState<'tips'|'shapes'>();
+  useEffect(()=>{
+    const launch=(e:Event)=>openTool((e as CustomEvent).detail);
+    window.addEventListener('celsketch:art-tool',launch);
+    return ()=>window.removeEventListener('celsketch:art-tool',launch);
+  },[]);
+  const [historyOpen,setHistoryOpen]=useState(false);
+  const [showTime, setShowTime] = useProjectTimeVisibility();
   const [adjustId, setAdjustId] = useState<string>();
   const filterLayer = useHarmonyStore(s => {
     const l = s.layers.find(l => l.id === s.activeLayerId);
@@ -93,7 +106,7 @@ export const TitleBar: React.FC<{
   const [preview,setPreview]=useState(false);
   useEffect(()=>{setPreview(false)},[projectName]);
 
-  const bindCommand=useMenuCommands(commandsBlocked || showRecents || copyright,()=>{setOpenMenu(null);setOpenPopover(null)});
+  const bindCommand=useMenuCommands(commandsBlocked || showRecents || copyright || historyOpen || !!tool,()=>{setOpenMenu(null);setOpenPopover(null)});
   // Search-only commands use the same binding, validation and dispatch as menus.
   bindCommand('menu:search','Pesquisar comandos',()=>window.dispatchEvent(new Event('celsketch:open-search')));
   bindCommand('menu:invert','Inverter seleção',()=>useHarmonyStore.getState().requestInvertSelection());
@@ -110,6 +123,10 @@ export const TitleBar: React.FC<{
   const bindings = { openMenu, setOpenMenu, bindCommand };
   return (
     <>
+      {views.map(index=><React.Suspense key={index} fallback={null}>
+        <ArtworkView index={index} close={()=>setViews(v=>v.filter(id=>id!==index))}/>
+      </React.Suspense>)}
+      {tool&&<React.Suspense fallback={null}><ArtworkTools mode={tool} close={()=>openTool(undefined)}/></React.Suspense>}
       {adjustId && <LayerAdjustments key={adjustId} id={adjustId} close={() => setAdjustId(undefined)}/>}
       {/* Native-style Harmony 27.1 Title + Menu Bar */}
       <div className="title-bar drag-region">
@@ -129,15 +146,30 @@ export const TitleBar: React.FC<{
 
         {/* Center Scene Title */}
         <div className="scene-title" style={{ fontSize: 11.5, color: '#999' }}>
-          {projectName}.celsketch — {infiniteCanvas ? 'Tela infinita' : canvasWidth+'×'+canvasHeight}
+          <span>{projectName}.celsketch — {infiniteCanvas ? 'Tela infinita' : canvasWidth+'×'+canvasHeight}</span>
+          {showTime && <ProjectTime hide={() => setShowTime(false)} />}
         </div>
 
         <div className="no-drag" style={{display:'flex',alignItems:'center'}}>
-          <CommandPalette blocked={commandsBlocked || showRecents || copyright}
+          <CommandPalette blocked={commandsBlocked || showRecents || copyright || historyOpen || !!tool}
             prepare={()=>{setOpenMenu(null);setOpenPopover(null)}}
             wheel={onOpenWheel} focus={onToggleFocus}/>
           <div ref={layoutRef} className="layout-trigger">
             <TitleMenu name="layout" label="Layout" openMenu={openMenu} setOpenMenu={setOpenMenu} width={224}>
+              <TitleMenu label="Janela" width={210}>
+                <button role="menuitem" className="dropdown-item" disabled={views.length>=3}
+                  {...bindCommand('menu:newView','Nova vista',()=>{
+                    setOpenMenu(null);setViews(v=>v.length>=3?v:[...v,[0,1,2].find(i=>!v.includes(i))!]);
+                  },views.length>=3)}>Nova vista</button>
+                <button role="menuitem" className="dropdown-item"
+                  {...bindCommand('menu:visualHistory','Histórico visual',()=>{setOpenMenu(null);setHistoryOpen(true)})}>
+                  Histórico visual
+                </button>
+                <button role="menuitemcheckbox" className="dropdown-item" aria-checked={showTime}
+                  {...bindCommand('menu:projectTime','Tempo do projeto',()=>{setShowTime(!showTime);setOpenMenu(null)})}>
+                  <span>Tempo do projeto</span>{showTime && <Check size={14}/>}
+                </button>
+              </TitleMenu>
               <TitleMenu label="Temas" width={175}>
                 {designs.map(([id,name])=><button className="dropdown-item" role="menuitemradio"
                   key={id} aria-checked={design===id} onClick={()=>{selectDesign(id);setOpenMenu(null)}}>
@@ -220,6 +252,7 @@ export const TitleBar: React.FC<{
           <button onClick={()=>void referenceAction(false)}>Fechar janela</button>
         </div>,document.body)}
       {editingLayout&&<LayoutDialog operation={editingLayout} close={()=>setEditingLayout(undefined)}/>}
+      {historyOpen && <React.Suspense fallback={null}><HistoryViewer close={()=>setHistoryOpen(false)}/></React.Suspense>}
       {copyright && <React.Suspense fallback={null}><CopyrightDialog close={() => setCopyright(false)} /></React.Suspense>}
       {showRecents && <RecentProjectsDialog paths={recentProjects} onOpen={handleOpenRecent} onClose={() => setShowRecents(false)} />}
       {preview && <React.Suspense fallback={null}><TimelapseStudio name={projectName} close={()=>setPreview(false)} progress={recProgress} setProgress={setRecProgress}/></React.Suspense>}

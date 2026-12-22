@@ -257,3 +257,16 @@ test('selected eraser releases only around the selection, effect halo and last g
     assert.equal(covers(rects,120,420),inverted);
   }
 });
+
+test('dense pen-up staircase becomes one consistent screen and document rectangle',()=>{
+  const runs=new SparseDirty();
+  runs.addTiles(8,16,4,8,30,17);
+  runs.addTiles(8,15,8,9,30,17);
+  runs.addTiles(9,14,9,10,30,17);
+  let screen;
+  assert.ok(runs.clipSparse({resetTransform(){},clip(path){screen=path.rects}},CANVAS));
+  assert.deepEqual(screen,[{x:512,y:256,w:512,h:384}]);
+  const matrix={a:1,b:0,c:0,d:1,e:0,f:0};
+  assert.deepEqual(runs.documentClip(matrix).rects,screen);
+  assert.deepEqual(runs.documentRect(matrix,1920,1080),{x:512,y:256,width:512,height:384});
+});

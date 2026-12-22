@@ -1,0 +1,76 @@
+.studio-dialog.cs-adjust {
+  --adj:var(--signal,var(--accent-blue)); --round:8px;
+  box-sizing:border-box; position:fixed; top:74px; right:clamp(8px,100vw - 356px,300px);
+  width:min(340px,100vw - 16px); max-height:calc(100vh - 48px); overflow:auto;
+  overscroll-behavior:contain; z-index:9999; background:var(--bg-panel); color:var(--text-main);
+  box-shadow:0 12px 36px #0004; line-height:1.35; font-size:12px;
+  user-select:none; font-variant-numeric:tabular-nums; animation:none;
+}
+:root[data-concept=corte] .studio-dialog.cs-adjust { --round:3px; --adj:var(--text-main); border-radius:4px!important }
+:root[data-concept=corte] .adj-title { border-left:3px solid var(--adj) }
+:root[data-concept=corte] .adj-apply { clip-path:polygon(7px 0,100% 0,calc(100% - 7px) 100%,0 100%) }
+:root[data-concept=prisma] .cs-adjust { --round:5px; --adj:light-dark(#006960,#61ead7) }
+:root[data-concept=prisma] .adj-title { box-shadow:inset 0 2px var(--adj) }
+:root[data-concept=eclipse] .cs-adjust { --round:14px; --adj:light-dark(#604299,#c5baff) }
+:root[data-concept=eclipse] .adj-title strong { font:16px Georgia,serif }
+.cs-adjust :is(button,input) { font:inherit; cursor:pointer; color:inherit; accent-color:var(--adj) }
+.cs-adjust button,.adj-title,.adj-actions,.adj-frames,.adj-target { display:flex; align-items:center; gap:6px }
+.cs-adjust button { justify-content:center; min-height:29px; padding:0 8px; color:var(--text-muted); border:0; border-radius:var(--round); background:none }
+.cs-adjust button:hover:enabled { background:var(--studio-selected); color:var(--text-main) }
+.cs-adjust button:disabled { opacity:.5; cursor:default }
+.cs-adjust :is(input,button):focus-visible { outline:2px solid var(--adj); outline-offset:2px }
+.adj-title,.adj-actions { position:sticky; z-index:1; flex-wrap:wrap; padding:9px 12px; background:var(--bg-panel) }
+.adj-title { top:0; border-bottom:1px solid var(--studio-line); cursor:grab; touch-action:none }
+.adj-title:active { cursor:grabbing }
+.adj-title > svg,.adj-title button[aria-pressed=true] { color:var(--adj) }
+.adj-title strong { margin-right:auto; font-size:13px }
+.adj-target { color:var(--text-muted); font-size:11.5px; padding:12px 16px 0 }
+.adj-target svg { flex:none }
+.adj-target span:first-of-type { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; margin-right:auto }
+.adj-target span+span { flex:none }
+.adj-target[data-blocked=true],.cs-adjust [role=alert] { color:light-dark(#a32e34,#ffa8aa) }
+.cs-adjust fieldset { border:0; min-width:0; margin:0; padding:14px 16px; display:flex; flex-direction:column; gap:13px }
+.adj-range>span,.adj-motion label { display:flex; align-items:center; justify-content:space-between }
+.adj-range .adj-value { color:var(--text-main); font-weight:600 }
+.adj-values { height:9px; border-radius:3px; border:1px solid var(--studio-line) }
+.cs-adjust input[type=range] { width:100%; margin:6px 0 0; display:block; height:14px }
+.cs-adjust input[type=number] { cursor:text; text-align:right; width:56px; padding:3px; border:1px solid var(--studio-line); border-radius:4px; background:var(--bg-input) }
+.adj-modes,.adj-segments,.adj-center { display:flex; gap:4px }
+.adj-modes button,.adj-segments button,.adj-center>* { flex:1; min-width:0 }
+.adj-center { gap:14px }
+.adj-modes,.adj-segments { padding:3px; background:var(--bg-input); border-radius:var(--round) }
+.adj-modes button { flex-direction:column-reverse; padding:8px 0; gap:7px; font-size:11.5px }
+.adj-modes button[aria-pressed=true],.adj-segments button[aria-pressed=true] {
+  color:var(--text-main); background:var(--studio-selected); box-shadow:inset 0 -2px var(--adj);
+}
+.adj-modes i { width:20px; height:20px; background:currentColor; border-radius:50% }
+.adj-modes [aria-pressed=true] i { color:var(--adj) }
+.adj-modes [data-blur=motion] { transform:rotate(-25deg) scale(.8); box-shadow:-6px 0 color-mix(in srgb,currentColor 48%,transparent),-12px 0 color-mix(in srgb,currentColor 20%,transparent) }
+.adj-modes [data-blur=gaussian] { filter:blur(3px) }
+.adj-modes [data-blur=radial] { background:repeating-radial-gradient(circle,currentColor 0 1.5px,transparent 2px 4px) }
+.adj-motion { display:grid; grid-template-columns:78px 1fr; gap:14px; align-items:center }
+.adj-motion .adj-segments { margin-top:6px; font-size:11px }
+.adj-motion .adj-segments button { min-height:24px; padding:0 }
+.adj-dial { background:var(--bg-input); border-radius:50%; touch-action:none; cursor:crosshair }
+.adj-dial svg { display:block; pointer-events:none }
+.adj-frames { color:var(--text-muted); cursor:pointer }
+.adj-frames input { margin:0 }
+.adj-actions { bottom:0; border-top:1px solid var(--studio-line) }
+.adj-actions button:first-child { margin-right:auto }
+.cs-adjust .adj-actions .adj-apply { color:var(--bg-panel); font-weight:600; padding:0 14px; background:var(--text-main) }
+.cs-adjust .adj-actions .adj-apply:hover:enabled { filter:brightness(.86) }
+@media(max-height:340px) { .adj-title,.adj-actions { position:static } }
+@media(prefers-reduced-motion:no-preference) {
+  .cs-adjust button { transition:background-color .14s,color .14s,box-shadow .14s }
+}
+
+@media (forced-colors:none) {
+  .cs-adjust input[type=range] { appearance:none; background:transparent }
+  .cs-adjust input[type=range]::-webkit-slider-runnable-track {
+    height:4px; background:color-mix(in srgb,var(--text-main) 24%,transparent); border-radius:3px;
+  }
+  .cs-adjust input[type=range]::-webkit-slider-thumb {
+    appearance:none; width:12px; height:12px; margin-top:-4px; background:var(--adj);
+    border-radius:50%; box-shadow:0 0 0 2px var(--bg-panel);
+  }
+}

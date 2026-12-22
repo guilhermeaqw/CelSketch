@@ -3,7 +3,7 @@ import { readBackdropTiles } from './canvas/tileBackdrop';
 import { useHarmonyStore } from '../store/useHarmonyStore';
 import { getPerfSnapshot, setPerfMonitorOpen, startPerfCollector, subscribePerf, type PerfSample as Sample } from './perfCollector';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { FolderOpen, GripHorizontal, TriangleAlert, X } from 'lucide-react';
+import { Activity, ChevronDown, Cpu, FolderOpen, Grid2X2, GripHorizontal, MemoryStick, MonitorPlay, Pause, TriangleAlert, X } from 'lucide-react';
 import './PerformanceMonitor.css';
 
 function level(key:'fps'|'gap'|'cpu'|'gpu'|'ram', sample?:Sample) {
@@ -36,6 +36,7 @@ function Monitor({ close }: { close:()=>void }) {
   const samples = snapshot.samples;
   const [logError,setLogError] = useState(false);
   const [details,setDetails] = useState(false);
+  const [technical,setTechnical] = useState(false);
   const panel = useRef<HTMLElement>(null);
   useEffect(()=>{
     const node = panel.current!;
@@ -50,7 +51,7 @@ function Monitor({ close }: { close:()=>void }) {
     return ()=>{ observer.disconnect(); window.removeEventListener('resize',fit); };
   },[]);
   const offset = useRef<{x:number;y:number} | undefined>(undefined);
-  const tiles = readBackdropTiles();
+  const tiles = technical && details ? readBackdropTiles() : undefined;
   const sample = samples[samples.length-1];
   // Totals count the whole session, including while the monitor was closed.
   const stalls=snapshot.stalls;
@@ -59,7 +60,7 @@ function Monitor({ close }: { close:()=>void }) {
   const memoryPeak=snapshot.memoryPeak;
   const levels=(['fps','gap','cpu','gpu','ram'] as const).map(key=>level(key,sample));
   const overall=!sample?undefined:levels.includes('ruim')?'ruim':levels.includes('médio')?'médio':'bom';
-  const overallLabel=!sample?'Coletando…':overall==='ruim'?'Travando':overall==='médio'?'Alerta':'OK';
+  const overallLabel=!sample?'Coletando…':overall==='ruim'?'Crítico':overall==='médio'?'Alerta':'OK';
   return <aside className="perf-monitor" aria-label="Monitor de desempenho" ref={panel}>
     <header onPointerDown={e=>{
       if (e.button || (e.target as Element).closest('button')) return;
@@ -71,69 +72,116 @@ function Monitor({ close }: { close:()=>void }) {
       if (!p || !d || !e.currentTarget.hasPointerCapture(e.pointerId)) return;
       p.style.left = Math.max(0,Math.min(innerWidth-p.offsetWidth,e.clientX-d.x))+'px';
       p.style.top = Math.max(0,Math.min(innerHeight-p.offsetHeight,e.clientY-d.y))+'px';
-    }}><span className="perf-title" title="Arraste para mover o monitor"><GripHorizontal size={14} aria-hidden="true"/>Monitor de desempenho</span>
-      <span className="perf-status" data-level={overall} title="Estado geral a partir dos indicadores abaixo"><i aria-hidden="true"/>{overallLabel}</span>
-      <button className="perf-close" aria-label="Fechar monitor" title="Fechar monitor" onClick={close}><X size={14}/></button></header>
-    {details && <small className="perf-scene">{sample?.scene ?? 'Coletando dados…'}</small>}
-    {(details?(['fps','gap','cpu','gpu','ram'] as const):(['fps','gap'] as const)).map((key)=>{
-      const i = ['fps','gap','cpu','gpu','ram'].indexOf(key);
-      const label = ['FPS da interface','Maior intervalo','CPU do app','GPU do app','RAM do editor'][i];
-      const unit = ['',' ms','%','%',' MiB'][i];
-      const help = [
-        'Quadros por segundo da interface. 55 ou mais: bom · 30 a 54: médio · abaixo de 30: ruim',
-        'Maior espera entre quadros no último segundo. Até 20 ms: bom · 21 a 50 ms: médio · acima de 50 ms: ruim',
-        'Uso do processador pelo app. Abaixo de 70%: bom · 70 a 89%: médio · 90% ou mais: ruim',
-        'Motor mais ocupado do processo gráfico no Windows. Abaixo de 70%: bom · 70 a 89%: médio · 90% ou mais: ruim',
-        'Memória do editor em relação à RAM total. Abaixo de 20%: bom · 20 a 39%: médio · 40% ou mais: ruim'
-      ][i];
-      const max = key==='gpu'||key==='cpu'?100:Math.max(1,...samples.map(s=>s[key]??0));
-      const value = sample?.[key];
-      const state = level(key,sample);
-      return <div className="perf-row" data-metric={key} key={key} title={help}>
-        <span className="perf-label"><i data-level={state} aria-hidden="true"/>{label}</span>
-        <svg width="118" height="28" viewBox="0 0 118 28" aria-hidden="true">
-          {samples.map((s,j)=>{
-            const prev = samples[j-1]?.[key], v = s[key];
-            if (prev==null || v==null) return null;
-            const x = 118-2*(samples.length-1-j);
-            return <line data-level={level(key,s)} key={j} x1={x-2} x2={x} y1={26-24*prev/max} y2={26-24*v/max}/>;
-          })}
-          {value!=null && <circle className="perf-now" data-level={state} cx="116" cy={26-24*value/max} r="2.2"/>}
-        </svg>
-        <output data-level={state} aria-label={label+': '+(value==null?'sem leitura':Math.round(value)+unit)+(state?', '+state:'')}>{value==null?'—':Math.round(value)+unit}</output>
-      </div>;
-    })}
-    {details && sample && <section className="perf-summary" aria-labelledby="perf-summary-title">
-      <h2 id="perf-summary-title">Diagnóstico recente</h2>
-      <small role="status">{sample.accelerated==null?'Aceleração sem leitura':sample.accelerated?'Canvas acelerado':'Canvas por software'} · {samples.length} recentes · {snapshot.totalSamples} coletadas desde a abertura</small>
-      <small title="Intervalos de pelo menos 50 ms entre quadros da interface. A janela oculta não entra na medição.">
-        Pausas ≥ 50 ms <b data-level={stalls?'médio':'bom'}>{stalls}</b> · Maior intervalo <b data-level={slowest>=50?'ruim':slowest>20?'médio':'bom'}>{slowest} ms</b>
-      </small>
-      <small title="Maior tempo de uma chamada de desenho na CPU. A espera pela GPU fica fora da medição.">
-        {peak ? <>Etapa mais lenta <b>{peak.step} · {peak.peak.toFixed(1).replace('.',',')} ms</b></> : 'Desenhe para medir as etapas da cena'}
-      </small>
-      <small data-tiles title="Tiles de 64 px no último quadro da pincelada. O total do traço conta cada tile uma vez. O cache abaixo é da composição de fundo. Memória estimada dos pixels em cache, sem incluir a imagem final.">
-        <StrokeCounters />
-        Tiles em cache <b>{tiles?.cached ?? 0}</b>
-        {tiles ? <> · {(tiles.bytes/1048576).toFixed(2).replace('.',',')} MiB · {tiles.size} px<br/>
-          Última atualização <b>{tiles.updated} de {tiles.total}</b> tiles · {tiles.strokes} desenhos de traço</>
-          : ' · Fundo sem cache por tiles'}
-      </small>
-      <small>Pico do editor <b>{memoryPeak?memoryPeak+' MiB':'—'}</b>
-        {sample.available!=null && <> · RAM livre <b>{(sample.available/1024).toFixed(1).replace('.',',')} GiB</b></>}
-      </small>
-      {(sample.block>=50 || sample.gpu==null || (sample.gpu??0)>=95 || (sample.cpu??0)>=90) &&
-        <small className="perf-alert" data-level="médio"><TriangleAlert size={13} aria-hidden="true"/>{sample.block>=50?'Interface ocupada por '+sample.block+' ms':
-          (sample.cpu??0)>=90?'CPU com carga alta':sample.gpu==null?'GPU sem leitura disponível':'GPU com carga alta'}</small>}
+    }}><span className="perf-title" title="Arraste para mover"><GripHorizontal size={15} aria-hidden="true"/>Desempenho</span>
+      <span className="perf-status" data-level={overall} title="Estado dos indicadores atuais">{overallLabel}</span>
+      <button className="perf-close" aria-label="Fechar monitor" title="Fechar monitor" onClick={close}><X size={15}/></button>
+      <button className="perf-toggle" aria-expanded={details} onClick={()=>setDetails(v=>!v)}
+        title={details?'Recolher detalhes':'Detalhes de uso e diagnóstico'}>
+        <span className="perf-sr">{details?'Menos detalhes':'Detalhes'}</span><ChevronDown size={16}/>
+      </button>
+    </header>
+    <div className="perf-plots">
+      <Plot samples={samples} metric="fps"/>
+      <Plot samples={samples} metric="gap"/>
+    </div>
+    {details && <section className="perf-summary" aria-label="Detalhes de desempenho">
+      <div className="perf-resources">{resources.map(({key,label,icon:Icon,help})=>{
+        const value=sample?.[key];
+        const max=key==='ram'?sample?.totalRam:100;
+        const ratio=value!=null && max ? Math.min(1,value/max) : undefined;
+        const text=value==null?'—':key==='ram'?Math.round(value)+' MiB':Math.round(value)+'%';
+        const state=level(key,sample);
+        return <div key={key} data-metric={key} title={help+(value==null?' · Sem leitura':'')}>
+          <svg viewBox="0 0 72 40" aria-hidden="true">
+            <path d="M5 36a31 31 0 0 1 62 0"/>
+            {ratio!=null && ratio>0 && <path data-level={state} d="M5 36a31 31 0 0 1 62 0"
+              pathLength="100" strokeDasharray={100*ratio+' 100'}/>}
+          </svg>
+          <span><Icon size={13}/>{label}</span>
+          <output aria-label={label+', '+(value==null?'sem leitura':text)+(state?', '+state:'')}>{text}</output>
+        </div>;
+      })}</div>
+      <div className="perf-pair">
+        <span title="Intervalos de pelo menos 50 ms na sessão"><Pause size={13}/>Pausas <b>{stalls}</b></span>
+        <span title="Maior intervalo da sessão"><Activity size={14}/>Máx. <b>{slowest} ms</b></span>
+      </div>
+      <div className="perf-scene">{sample?.scene ?? 'Coletando dados…'}</div>
+      {sample && <div className="perf-info">
+        <span role="status">{sample.accelerated==null?'Aceleração —':sample.accelerated?'Canvas acelerado':'Canvas por software'}</span>
+        {sample.block>=50 && <span data-level="médio" title="Tempo de bloqueio da interface"><TriangleAlert size={12}/> {sample.block} ms</span>}
+      </div>}
+      <div className="perf-tools">
+        <button aria-expanded={technical} onClick={()=>setTechnical(!technical)}>
+          <Grid2X2 size={14}/>Diagnóstico<ChevronDown size={14}/>
+        </button>
+        <button onClick={async()=>{
+          try { setLogError(!await window.harmonyAPI?.openLogs?.()); }
+          catch { setLogError(true); }
+        }} title="Abrir a pasta de registros do CelSketch"><FolderOpen size={14}/>Abrir logs</button>
+      </div>
+      {technical && <div className="perf-tech" data-tiles>
+        <StrokeCounters/>
+        <Stat label="Tiles em cache">{tiles?.cached ?? 0}</Stat>
+        {tiles && <>
+          <Stat label="Cache de fundo">{(tiles.bytes/1048576).toFixed(2).replace('.',',')} MiB · {tiles.size} px</Stat>
+          <Stat label="Atualizados">{tiles.updated} / {tiles.total}</Stat>
+          <Stat label="Traços redesenhados">{tiles.strokes}</Stat>
+        </>}
+        <Stat label="Pico de RAM">{memoryPeak ? memoryPeak+' MiB':'—'}</Stat>
+        <Stat label="RAM livre">{sample?.available!=null?(sample.available/1024).toFixed(1).replace('.',',')+' GiB':'—'}</Stat>
+        <Stat label="Amostras">{samples.length} / {snapshot.totalSamples}</Stat>
+        {peak && <Stat label="Etapa mais lenta">{peak.step} · {peak.peak.toFixed(1).replace('.',',')} ms</Stat>}
+      </div>}
+      {logError && <div data-level="ruim" role="alert">Não foi possível abrir os registros.</div>}
     </section>}
-    <button className="open-logs" aria-expanded={details} onClick={()=>setDetails(v=>!v)}
-      title={details?'Esconder CPU, GPU, RAM, tiles e diagnóstico':'Mostrar CPU, GPU, RAM, tiles e diagnóstico'}>{details?'Menos detalhes':'Detalhes'}</button>
-    {details && <button className="open-logs" onClick={async()=>{
-      try { setLogError(!await window.harmonyAPI?.openLogs?.()); }
-      catch { setLogError(true); }
-    }} title="Abrir a pasta de registros do CelSketch"><FolderOpen size={14} aria-hidden="true"/>Abrir logs</button>}
-    {logError && <small className="perf-error" data-level="ruim" role="alert"><TriangleAlert size={13} aria-hidden="true"/>Não foi possível abrir os registros. Tente de novo.</small>}
   </aside>;
+}
+
+const resources = [
+  {key:'cpu',label:'CPU',icon:Cpu,help:'Processador usado pelo aplicativo'},
+  {key:'gpu',label:'GPU',icon:MonitorPlay,help:'Motor mais ocupado do processo gráfico'},
+  {key:'ram',label:'RAM',icon:MemoryStick,help:'Memória do editor em relação à RAM total'}
+] as const;
+
+function Stat({label,children}:{label:string; children:React.ReactNode}) {
+  return <div><span>{label}</span><b>{children}</b></div>;
+}
+
+// Fixed reference levels. Compress the range beyond 60 FPS or 50 ms so
+// one long stall doesn't flatten the surrounding history.
+function Plot({samples,metric}:{samples:Sample[];metric:'fps'|'gap'}) {
+  const fps=metric==='fps';
+  const latest=samples[samples.length-1];
+  const value=latest?.[metric];
+  const state=level(metric,latest);
+  const label=fps?'Quadros por segundo da interface':'Maior intervalo entre quadros na última amostra';
+  const help=label+(fps?' · Linha em 60 FPS':' · Linha em 20 ms')+' · Até 60 amostras';
+  const y=(v:number)=>{
+    const n=Math.max(0,v)/(fps?60:50);
+    return +(38-26*Math.min(1,n)-Math.min(9,Math.log2(Math.max(1,n))*3)).toFixed(2);
+  };
+  const paths={'bom':'','médio':'','ruim':''};
+  let trace='';
+  let prev='';
+  for(let i=0;i<samples.length;i++){
+    const s=samples[i], x=118-2*(samples.length-1-i);
+    const p=x+' '+y(s[metric]);
+    trace+=(i?'L':'M')+p;
+    const bucket=level(metric,s)!;
+    if(!fps) paths[bucket]+='M'+x+' 38V'+y(s[metric]);
+    else if(i) paths[bucket]+='M'+prev+'L'+p;
+    prev=p;
+  }
+  return <div className="perf-plot" title={help} data-metric={metric}>
+    <div><output data-level={state} aria-label={label+', '+(value==null?'sem leitura':value+(fps?' FPS':' ms')+', '+state)}>
+      {value??'—'}</output><span>{fps?'FPS':'ms'}</span></div>
+    <svg viewBox="0 0 120 40" aria-hidden="true">
+      {fps && trace && <path className="perf-fill" d={trace+'V38H'+(120-2*samples.length)+'Z'}/>}
+      <path className="perf-guide" d={'M0 '+y(fps?60:20)+'H120'}/>
+      {Object.entries(paths).map(([key,d])=>d && <path key={key} data-level={key} d={d}/>)}
+      {fps && value!=null && <circle data-level={state} cx="118" cy={y(value)} r="2"/>}
+    </svg>
+  </div>;
 }
 
 function StrokeCounters() {
@@ -150,15 +198,13 @@ function StrokeCounters() {
   const stats=liveTiles;
   const valid=stats.time>0 && stats.scene===useHarmonyStore.getState().activeSceneId;
   return <>
-    Tiles em uso: <b data-live-tiles>{valid ? stats.count : 0}</b>
-    {valid && (stats.partial ? ' de '+stats.total : ' · quadro inteiro')}<br/>
-    Tiles únicos no traço: <b data-unique-tiles>{valid ? stats.unique : 0}</b><br/>
-    Quadros do traço: <b data-stroke-frames>{valid ? stats.frames : 0}</b>
-    {valid && <> · Inteiros: <b>{stats.full}</b></>}<br/>
-    Pen-up local: <b data-penup-local>{penUpStats.local}</b>
-    {' · quadro inteiro: '}<b data-penup-fallback>{penUpStats.fallback}</b><br/>
-    Adoção do buffer: <b data-adoption-taken>{penUpStats.adopted}</b>
-    {' · replay: '}<b data-adoption-replay>{penUpStats.replay}</b>
-    {penUpStats.lastReason && <> · último motivo: <b data-penup-reason>{penUpStats.lastReason}</b></>}<br/>
+    <Stat label="Tiles em uso"><span data-live-tiles>{valid ? stats.count : 0}</span>
+      {valid && (stats.partial ? ' / '+stats.total : ' · quadro inteiro')}</Stat>
+    <Stat label="Únicos no traço"><span data-unique-tiles>{valid ? stats.unique : 0}</span></Stat>
+    <Stat label="Quadros do traço"><span data-stroke-frames>{valid ? stats.frames : 0}</span></Stat>
+    <Stat label="Quadros inteiros">{valid ? stats.full : 0}</Stat>
+    <Stat label="Soltura local / integral"><span data-penup-local>{penUpStats.local}</span> / <span data-penup-fallback>{penUpStats.fallback}</span></Stat>
+    <Stat label="Reuso / redesenho"><span data-adoption-taken>{penUpStats.adopted}</span> / <span data-adoption-replay>{penUpStats.replay}</span></Stat>
+    {penUpStats.lastReason && <Stat label="Último motivo"><span data-penup-reason>{penUpStats.lastReason}</span></Stat>}
   </>;
 }

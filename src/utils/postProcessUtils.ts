@@ -11,7 +11,7 @@ export function hasActivePostProcess(pp?: PostProcessSettings | null): boolean {
     pp.bloomIntensity > 0 ||
     pp.chromaticAberration > 0 ||
     pp.vignette > 0 ||
-    pp.motionBlur > 0 ||
+    (pp.focusBlur??0)>0 || pp.motionBlur > 0 ||
     pp.filmGrain > 0
   );
 }
@@ -93,7 +93,8 @@ export function applyPostProcessToCanvas(
   const regional = write && write.width * write.height < w * h ? write : undefined;
 
   // GPU Fast-Path (WebGL2 multi-pass shaders: < 1ms at 1080p!). Seamlessly falls back to Canvas 2D if unavailable.
-  if (!update?.cpuOnly && applyPostProcessWebGL(canvas, pp, update)) {
+  const focus=Math.max(0,Math.min(32,pp.focusBlur||0));
+  if (!focus && !update?.cpuOnly && applyPostProcessWebGL(canvas, pp, update)) {
     return;
   }
 
@@ -115,6 +116,26 @@ export function applyPostProcessToCanvas(
     ctx.rect(r.x, r.y, r.width, r.height);
     ctx.clip();
   };
+
+  if(focus){
+    const reach=motionHalo+chromaHalo+bloomHalo;
+    const target=stepRect(reach), src=stepRect(reach+Math.ceil(focus*4));
+    const buf=ensureScratch('A',src.width,src.height);
+    if(buf){
+      const {x,y,width,height}=src;
+      const cx=w*(pp.focusX??50)/100-x, cy=h*(pp.focusY??50)/100-y;
+      const unit=Math.min(w,h), inner=unit*Math.max(0,Math.min(100,pp.focusRadius??18))/100;
+      const mask=buf.ctx.createRadialGradient(cx,cy,inner,cx,cy,inner+unit*.28);
+      mask.addColorStop(0,'transparent');mask.addColorStop(1,'black');
+      buf.ctx.filter='blur('+focus+'px)';
+      buf.ctx.drawImage(canvas,x,y,width,height,0,0,width,height);
+      buf.ctx.filter='none';buf.ctx.globalCompositeOperation='destination-in';
+      buf.ctx.fillStyle=mask;buf.ctx.fillRect(0,0,width,height);
+      ctx.save();clipTo(target);ctx.translate(x,y);
+      ctx.globalCompositeOperation='destination-out';ctx.fillStyle=mask;ctx.fillRect(0,0,width,height);
+      ctx.globalCompositeOperation='lighter';ctx.drawImage(buf.canvas,0,0);ctx.restore();
+    }
+  }
 
   // 1. Directional Motion Blur (multi-tap smooth velocity trail)
   if (pp.motionBlur > 0.5) {

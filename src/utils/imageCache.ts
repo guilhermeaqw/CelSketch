@@ -248,6 +248,14 @@ function collectImageUrls(strokes: Stroke[], urls: Set<string>) {
 }
 // Settled (loaded or failed) without starting a decode: raster caches must
 // not freeze a still-loading image as missing.
+export function imageDecoded(url:string):boolean {
+  for (const held of exportsInProgress) {
+    const img=held.get(url);
+    if (img) return img.complete && img.naturalWidth>0;
+  }
+  const img=imageCache.get(url)?.img;
+  return !!img?.complete && img.naturalWidth>0;
+}
 export function imageReady(url: string): boolean {
   for (const held of exportsInProgress) {
     const img = held.get(url);

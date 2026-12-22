@@ -1,3 +1,5 @@
+import type { PostProcessSettings } from './postProcess';
+export type { PostProcessSettings } from './postProcess';
 import type { SavedStudy } from './study';
 export type {
   InstallMode, RecoveryEntry,
@@ -207,18 +209,6 @@ export interface DrawingLayer {
   // Node view position
   nodeX: number;
   nodeY: number;
-}
-
-export interface PostProcessSettings {
-  enabled: boolean;
-  bloomIntensity: number;
-  bloomRadius: number;
-  bloomThreshold: number;
-  chromaticAberration: number;
-  vignette: number;
-  motionBlur: number;
-  motionBlurAngle: number;
-  filmGrain: number;
 }
 
 export interface TaskCategory {

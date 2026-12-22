@@ -42,7 +42,7 @@ export function useStageHeldKeys({ gesture, feedback }: Inputs) {
     const dKey = createHeldKey(setDHeld);
     const onKeyDown = (e: KeyboardEvent) => {
       applyAlt({ type: 'keydown', key: e.key, altKey: e.altKey });
-      if (e.target instanceof Element && e.target.closest('.wheel-dialog')) return;
+      if (e.target instanceof Element && e.target.closest('.wheel-dialog, .cs-history, .cs-art-tool')) return;
       if (hasAnyBlockingModal(useHarmonyStore.getState())) return;
       if (isTextEditingTarget(e.target)) return;
       if (e.code === 'Space' && !e.shiftKey) {

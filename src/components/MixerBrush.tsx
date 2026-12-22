@@ -1,4 +1,4 @@
-import React,{useEffect,useRef,useState} from 'react';
+import React,{useEffect,useLayoutEffect,useRef,useState} from 'react';
 import { Pipette,X } from 'lucide-react';
 import {useHarmonyStore} from '../store/useHarmonyStore';
 import {renderFrameToCanvas} from '../utils/canvasRenderer';
@@ -47,7 +47,7 @@ export function MixerBrush({map,blocked,setStamp}:Props){
     start.current=undefined;show(undefined);
   }
   useEffect(()=>{if(tool!=='brush')close()},[tool]);
-  useEffect(()=>{close()},[preset]);
+  useLayoutEffect(()=>{close()},[preset]);
   useEffect(()=>()=>{generation.current++},[]);
   useEffect(()=>{
     const begin=()=>{if(!blocked&&!busy){warn('');select(true)}};
@@ -56,9 +56,22 @@ export function MixerBrush({map,blocked,setStamp}:Props){
         e.preventDefault();e.stopPropagation();close();
       }
     };
+    function tip(e:Event){
+      const id=++generation.current;
+      const img=new Image();
+      img.onload=()=>{
+        if(id!==generation.current)return;
+        const c=document.createElement('canvas');
+        c.width=img.width;c.height=img.height;
+        c.getContext('2d')!.drawImage(img,0,0);
+        setTile(c);setMix(0);select(false);loading(false);
+      };
+      img.src=(e as CustomEvent).detail.url;
+    }
+    window.addEventListener('celsketch:use-tip',tip);
     window.addEventListener('celsketch:mixer-sample',begin);
     window.addEventListener('keydown',cancel,true);
-    return ()=>{window.removeEventListener('celsketch:mixer-sample',begin);window.removeEventListener('keydown',cancel,true)};
+    return ()=>{window.removeEventListener('celsketch:use-tip',tip);window.removeEventListener('celsketch:mixer-sample',begin);window.removeEventListener('keydown',cancel,true)};
   },[blocked,busy,selecting,tile]);
   useEffect(()=>{
     if(!tile)return;

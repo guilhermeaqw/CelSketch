@@ -1,3 +1,4 @@
+import { releaseWheelPreview } from './wheelPreview';
 import { shiftPage, rememberPage, fullPage } from './panPreview';
 import { hasActiveAdjustment, stageFeatures } from './stageFeatures';
 import { stackHalo } from '../../tiles/postHalo';
@@ -177,6 +178,7 @@ export function useStagePaint({
         surfaces.setCanvasRecoveryKey((k) => k + 1);
         return;
       }
+      if (!snapshot) releaseWheelPreview(canvas,viewScene);
       const clean=!snapshot && !draftStroke && !drawing && !transformState.transformActive && !studyView.study &&
         !gesture.liquifySessionRef.current && !ruler.linePreview.current && !selection.freeLasso.current &&
         !gesture.enclosePointsRef.current.length && !selection.lassoPoints.length && !selection.lassoClosed &&

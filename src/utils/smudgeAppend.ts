@@ -137,7 +137,7 @@ export class SmudgeFrame {
 // true includes an empty result: the destination then contains exactly the base.
 export function paintSmudgeAppend(ctx:Context,stroke:Stroke,background:Background,revision:string,final=false) {
   const {canvas}=ctx;
-  if ((stroke.preset!=='blur_smudge' && stroke.preset!=='blur_drag') ||
+  if ((stroke.preset!=='blur_smudge' && stroke.preset!=='blur_drag' && stroke.preset!=='smudge:pigment') ||
       (stroke.tool!=='brush' && stroke.tool!=='pencil') || stroke.pressureMapping?.stamp ||
       stroke.clipPolys?.length || !ctx.getTransform().isIdentity) {
     invalidateSmudgeAppend(canvas);

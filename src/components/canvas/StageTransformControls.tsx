@@ -1,3 +1,4 @@
+import { FlipHorizontal2, FlipVertical2, RotateCw, Check, X } from 'lucide-react';
 import { useMenuBounds } from '../useMenuBounds';
 import type { Point } from '../../types/harmony';
 
@@ -33,53 +34,24 @@ export function StageTransformControls({
     <>
       {/* Floating Free Transform / Perspective Action Bar (Ctrl+T) */}
       {transformActive && transformQuad && (
-        <div
-          style={{
-            position: 'absolute',
-            top: 10,
-            left: '50%',
-            transform: 'translateX(-50%)',
-            background: 'rgba(34, 34, 34, 0.96)',
-            border: '1px solid #4a4a4a',
-            borderRadius: 5,
-            padding: '5px 10px',
-            display: 'flex',
-            alignItems: 'center',
-            gap: 6,
-            boxShadow: '0 6px 20px rgba(0,0,0,0.6)',
-            zIndex: 55
-          }}
-        >
-          <span style={{ fontSize: 11, color: '#bbb', fontWeight: 600, marginRight: 4 }}>Transform:</span>
-          <button
-            className={`icon-btn ${transformSubMode === 'scale' ? 'active' : ''}`}
-            onClick={() => onSetTransformSubMode('scale')}
-          >
-            Escala / Girar
-          </button>
-          <button
-            className={`icon-btn ${transformSubMode === 'perspective' ? 'active' : ''}`}
-            onClick={() => onSetTransformSubMode('perspective')}
-          >
-            Perspectiva
-          </button>
-          <div className="tb-sep" />
-          <button className="icon-btn" onClick={onFlipQuadH}>
-            Flip H
-          </button>
-          <button className="icon-btn" onClick={onFlipQuadV}>
-            Flip V
-          </button>
-          <button className="icon-btn" onClick={() => onRotateQuadBy(90)} title="Girar 90° Horário">
-            90° ↻
-          </button>
-          <div className="tb-sep" />
-          <button className="icon-btn active" onClick={onCommitTransform} style={{ fontWeight: 600 }}>
-            Aplicar (Enter)
-          </button>
-          <button className="icon-btn" onClick={onCancelTransform}>
-            Cancelar (Esc)
-          </button>
+        <div role="group" aria-label="Transformação" style={{
+          position:'absolute', top:10, left:'50%', transform:'translateX(-50%)', zIndex:55,
+          display:'flex', flexWrap:'wrap', justifyContent:'center', alignItems:'center', gap:5,
+          width:'max-content', maxWidth:'calc(100% - 16px)', padding:5,
+          background:'var(--bg-panel)', border:'1px solid var(--studio-line)',
+          borderRadius:8, boxShadow:'0 5px 16px #0003'
+        }}>
+          <button className={transformSubMode==='scale'?'icon-btn active':'icon-btn'}
+            aria-pressed={transformSubMode==='scale'} onClick={()=>onSetTransformSubMode('scale')}>Escala / Girar</button>
+          <button className={transformSubMode==='perspective'?'icon-btn active':'icon-btn'}
+            aria-pressed={transformSubMode==='perspective'} onClick={()=>onSetTransformSubMode('perspective')}>Perspectiva</button>
+          <div className="tb-sep"/>
+          <button className="icon-btn" onClick={onFlipQuadH} title="Espelhar na horizontal" aria-label="Espelhar na horizontal"><FlipHorizontal2 size={16}/></button>
+          <button className="icon-btn" onClick={onFlipQuadV} title="Espelhar na vertical" aria-label="Espelhar na vertical"><FlipVertical2 size={16}/></button>
+          <button className="icon-btn" onClick={()=>onRotateQuadBy(90)} title="Girar 90° no sentido horário" aria-label="Girar 90° no sentido horário"><RotateCw size={16}/></button>
+          <div className="tb-sep"/>
+          <button className="icon-btn" onClick={onCancelTransform} title="Cancelar (Esc)" aria-label="Cancelar"><X size={16}/></button>
+          <button className="icon-btn active" onClick={onCommitTransform} title="Aplicar (Enter)"><Check size={16}/>Aplicar</button>
         </div>
       )}
 

@@ -29,6 +29,7 @@ export function applyScaledPost(canvas: HTMLCanvasElement, pp?: PostProcessSetti
   applyPostProcessToCanvas(canvas, scale === 1 ? pp : {
     ...pp,
     bloomRadius: (pp.bloomRadius || 14) * scale,
+    ...(pp.focusBlur ? {focusBlur:pp.focusBlur*scale} : {}),
     motionBlur: Math.min(28, pp.motionBlur) * scale,
     chromaticAberration: Math.min(24, pp.chromaticAberration) * scale
   });
@@ -71,7 +72,7 @@ export function applyAdjustment(
   // A full-strength vignette needs only the current pixel. Lower layers and
   // their masks are already composed, so no copy of the stack is needed.
   if (opacity === 1 && !layer.clippingMask && !layer.maskLayerId && !tonal &&
-      post?.enabled && post.vignette > 0 && !post.motionBlur && !post.chromaticAberration &&
+      post?.enabled && post.vignette > 0 && !post.focusBlur && !post.motionBlur && !post.chromaticAberration &&
       !post.bloomIntensity && !post.filmGrain && ctx.globalAlpha === 1 &&
       ctx.filter === 'none' && ctx.getTransform().isIdentity) {
     if (r && post) {
