@@ -17,6 +17,15 @@ async function exercise() {
     })));
   }
   const nextFrame = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+  // Samples share a frame budget. Measure invalidations only after every
+  // initial thumbnail has actually painted, including on software renderers.
+  const samplesReady = async () => {
+    const remaining = new Set(host.querySelectorAll('canvas'));
+    for (const canvas of remaining)
+      canvas.addEventListener('sample-ready', () => remaining.delete(canvas), { once:true });
+    for (let i=0;remaining.size && i<20;i++) await nextFrame();
+    if (remaining.size) throw Error('Missing brush samples: ' + remaining.size);
+  };
   const button = index => host.querySelector('[title="' + presets[index].label + '"]');
   await Promise.all([lineSutImg, sketchSutImg, sketchPaperImg].map(img => img.decode()));
   window.curveCalls = 0;
@@ -42,7 +51,7 @@ async function exercise() {
   }
   const result = { count: canvases.length, initialCalls, switchesMs: performance.now() - start,
     switchCalls: window.curveCalls, switchPaints: paints };
-  await nextFrame();
+  await samplesReady();
   paints = 0;
   flushSync(() => window.dispatchEvent(new Event('celsketch:image-loaded')));
   await nextFrame();
@@ -72,12 +81,12 @@ async function exercise() {
     const clear = ctx.clearRect.bind(ctx);
     ctx.clearRect = (...args) => { paints++; clear(...args); };
   }
-  await nextFrame();
+  await samplesReady();
   paints = 0;
   flushSync(() => sketchPaperImg.dispatchEvent(new Event('load')));
   await nextFrame();
   result.paperPaints = paints;
-  // Q mostra os pincéis de borrar; B volta para a pasta Padrão (só 2).
+  // Q mostra os pincéis de borrar; B volta para a pasta Padrão.
   flushSync(() => window.dispatchEvent(new CustomEvent('celsketch:brush-gallery', { detail: 'borrar' })));
   if (tab('Padrão') || tab('Antigos')) throw Error('Painting categories visible while smudging');
   show('eraser');
@@ -92,10 +101,10 @@ async function exercise() {
     const clear = ctx.clearRect.bind(ctx);
     ctx.clearRect = (...args) => { paints++; clear(...args); };
   }
-  await nextFrame();
+  await samplesReady();
   paints = 0;
   show('eraser');
-  await nextFrame();
+  await samplesReady();
   result.eraserPaints = paints;
   button(0).click();
   if (erased !== presets[0].id) throw Error('eraser selection');
@@ -104,7 +113,7 @@ async function exercise() {
 }
 
 app.whenReady().then(async () => {
-  const win = new BrowserWindow({ show: false, webPreferences: { partition: 'gallery-test' } });
+  const win = new BrowserWindow({ show: false, webPreferences: { partition: 'gallery-test', backgroundThrottling:false } });
   await win.loadURL('data:text/html,<body></body>');
   const bundle = await build({
     stdin: { resolveDir: process.cwd(), contents: `
