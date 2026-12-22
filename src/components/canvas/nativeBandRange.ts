@@ -132,3 +132,31 @@ export function stableFolderPrefix(previous: DrawingLayer[], layers: DrawingLaye
   }
   return true;
 }
+
+// An isolated adjustment stack starts transparent. Snapshot the exact
+// bottom-up composition after a closed root folder, before the active group.
+// Anything outside the prefix that can affect its pixels disqualifies it.
+export function folderCheckpoint(layers: DrawingLayer[], end: number) {
+  if (end < 8) return 0;
+  let split = end - 1;
+  while (split >= 6) {
+    const root = layers[split-1];
+    if (root.type === 'folder' && !root.parentId && !layers[split].clippingMask) break;
+    split--;
+  }
+  if (split < 6) return 0;
+  const ids = new Set<string>();
+  for (let i = 0; i < layers.length; i++) {
+    const layer = layers[i];
+    if (!layer.id || layer.solo || ids.has(layer.id)) return 0;
+    if (i < split) {
+      if (layer.maskLayerId || layer.adjustment) return 0;
+      ids.add(layer.id);
+    }
+  }
+  for (let i = 0; i < split; i++) {
+    const parent = layers[i].parentId;
+    if (parent && !ids.has(parent)) return 0;
+  }
+  return split;
+}

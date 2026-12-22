@@ -1,4 +1,4 @@
-import { stableFolderPrefix, sameStaticLayers, canReuseNativeBands, stableBand, bandReady, independent, longestBand, lowerBand } from './nativeBandRange.ts';
+import { folderCheckpoint, stableFolderPrefix, sameStaticLayers, canReuseNativeBands, stableBand, bandReady, independent, longestBand, lowerBand } from './nativeBandRange.ts';
 import { TileBackdrop } from './tileBackdrop.ts';
 import { DistantBand } from './distantBand.ts';
 import { requestMemoryEnforce } from '../../utils/memoryGovernor.ts';
@@ -177,7 +177,9 @@ export class LiveComposition {
     // can be restored without replaying hundreds of layers when moving down.
     const checkpoint = native && slots >= 3 && !isolatedStack && below.from === 0 &&
       belowEnd === index && index >= 128 && (sameCheckpoint || layers.every(independent))
-      ? (sameCheckpoint ? this.checkpointEnd : Math.floor((index-3)/8)*8) : 0;
+      ? (sameCheckpoint ? this.checkpointEnd : Math.floor((index-3)/8)*8)
+      : isolatedStack && !native && matrix?.isIdentity && slots >= 3 && below.from === 0
+        ? (repeat ? this.checkpointEnd : folderCheckpoint(layers, belowEnd)) : 0;
     if (this.bands[2] && (!checkpoint || checkpoint !== this.checkpointEnd ||
         !sameView || (!unchanged && !sameRange(0,checkpoint)))) {
       this.bands[2].context.canvas.width = 0;

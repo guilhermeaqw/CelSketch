@@ -82,6 +82,7 @@ function fixture(canvasWidth = 64, canvasHeight = 64) {
     './canvas/navigatorDocumentBounds': { *bounds(s){ return {x:0,y:0,w:s.canvasWidth,h:s.canvasHeight}; } },
     '../store/layerPresentation': {pixelRevision: layers => layers,  artworkLayers: layers => layers },
     react,
+    './canvas/navigatorVisibility': require('../src/components/canvas/navigatorVisibility.ts'),
     './stage/postProjection': { borrowPost:()=>undefined },
     'react/jsx-runtime': { jsx() {}, jsxs() {} },
     'zustand/react/shallow': { useShallow: fn => fn },

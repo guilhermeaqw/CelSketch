@@ -4,6 +4,7 @@ import { usePostComparison } from './canvas/postComparison';
 import { originalLayers } from './ComparePost';
 import { hasActivePostProcess } from '../utils/postProcessUtils';
 import { artworkLayers, pixelRevision } from '../store/layerPresentation';
+import { navigatorVisibility } from './canvas/navigatorVisibility';
 import { borrowPost } from './stage/postProjection';
 import { drawSharedBand } from '../utils/sharedBands';
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
@@ -19,13 +20,11 @@ import { NavigatorFilters, navigatorPainter } from './canvas/navigatorFilters';
 import { bounds } from './canvas/navigatorDocumentBounds';
 import { frameSlices } from '../utils/frameRenderer';
 import './NavigatorPanel.css';
-
 type Box = { x:number; y:number; w:number; h:number };
 function viewMatrix(){
   const {canvasWidth:w,canvasHeight:h,rotation,zoom,panX,panY,flipX}=store.getState();
   return new DOMMatrix().translate(panX,panY).rotate(rotation).scale(flipX?-zoom:zoom,zoom).translate(-w/2,-h/2);
 }
-
 export default function NavigatorPanel(){
   const canvas=useRef<HTMLCanvasElement>(null);
   const [loadingPreview,setLoadingPreview]=useState(true);
@@ -56,7 +55,7 @@ export default function NavigatorPanel(){
     const editDelay = 120;
     let skippedRefresh = false;
     let completedScene:string | undefined;
-    const buffer=document.createElement('canvas');
+    const buffer=document.createElement('canvas'), projection=navigatorVisibility();
     let retry=false, live=false, pendingLive=false, droppedLive=false;
     let cancelJob:(()=>void)|undefined, filters:NavigatorFilters|undefined;
     let loading:ReturnType<typeof exportImages>|undefined;
@@ -111,13 +110,12 @@ export default function NavigatorPanel(){
         const paper=paperColor(s);
         const inStack=!!paper && !!orderedPaper(s.layers);
         const separatePaper=post && !inStack && hasTransparentPaper(s);
-        const processed = !comparing && !s.infiniteCanvas && !s.isPlaying && !s.cameraViewMode &&
-          !s.lightTable && !adjusting &&
-          !(window as Window & {__disableSharedProjection?:boolean}).__disableSharedProjection && borrowPost(s);
-        if (processed) {
-          present(processed);
-          return;
-        }
+        const shareable = !comparing && !s.infiniteCanvas && !s.isPlaying && !s.cameraViewMode &&
+          !s.lightTable && !adjusting && !(window as Window & {__disableSharedProjection?:boolean}).__disableSharedProjection;
+        const cached=shareable && projection(s,width,height);
+        if(cached){ present(cached,true); return; }
+        const processed=shareable && borrowPost(s);
+        if(processed){ present(processed); projection(s,width,height,el); return; }
         const camera=s.cameraViewMode && getActiveCameraLayer(s.layers);
         let view=native ? null : new DOMMatrix().scale(scale).translate(-area.x,-area.y);
         if(camera && view){
@@ -134,12 +132,12 @@ export default function NavigatorPanel(){
               drawSharedBand(ctx,stack,i,s.layers,s.currentFrame,s.canvasWidth,s.canvasHeight,scale,paper,post || s.performanceMode==='eco' ? undefined : s.activeLayerId),
             painter:stack.painter});
         let lastPreview = performance.now();
-        function present(source=buffer) {
+        function present(source=buffer, restored=false) {
           if(el.width!==width)el.width=width;
           if(el.height!==height)el.height=height;
           const ctx=el.getContext('2d')!;
           ctx.clearRect(0,0,width,height);
-          if((separatePaper || (source!==buffer && !post)) && paper && !inStack){ctx.fillStyle=paper;ctx.fillRect(0,0,width,height)}
+          if(!restored && (separatePaper || (source!==buffer && !post)) && paper && !inStack){ctx.fillStyle=paper;ctx.fillRect(0,0,width,height)}
           ctx.imageSmoothingQuality='high';
           ctx.drawImage(source,0,0,width,height);
           setBox(b=>b.x===area.x && b.y===area.y && b.w===area.w && b.h===area.h ? b : area);
@@ -149,7 +147,7 @@ export default function NavigatorPanel(){
         };
         yield* slices;
         if(pendingLive && !droppedLive) droppedLive=true;
-        else { present(); droppedLive=false; }
+        else { present(); if(shareable && !missing) projection(s,width,height,el); droppedLive=false; }
       }
       function advance() {
         raf=timer=0;

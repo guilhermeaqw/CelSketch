@@ -54,3 +54,35 @@ test('visibility reuse is limited to the same eye with identical ink and view',(
     assert.ok(calls.every(c=>!c.width));
   }finally{global.document=old}
 });
+
+test('Navigator reuses the matching miniature after a visibility round trip only',()=>{
+  const {reuseVisibility}=require('../src/components/stage/visibilityPreview.ts');
+  const {navigatorVisibility}=require('../src/components/canvas/navigatorVisibility.ts');
+  const projection=navigatorVisibility(), key={};
+  const layers=Array.from({length:12},(_,i)=>({visible:true,id:i,frames:{}}));
+  const old=global.document;
+  global.document={createElement:()=>({getContext:()=>({drawImage(){}}),addEventListener(){}})};
+  try{
+    const ctx={canvas:{...rect},save(){},restore(){},resetTransform(){},drawImage(){}};
+    const scene={...view,currentFrame:1,layers};
+    const toggle=visible=>({...scene,layers:layers.map((l,i)=>i===2?{...l,visible}:l)});
+    const paint=s=>reuseVisibility(ctx,key,s,rect,1,true);
+    paint(scene);
+    const initial=projection(scene,120,130,{});
+    const off=toggle(false);
+    paint(off);
+    const hidden=projection(off,120,130,{});
+    const on=toggle(true);
+    assert.equal(projection(on,120,130),undefined);
+    assert.equal(paint(on),true);
+    assert.equal(projection(on,120,130),initial);
+    assert.notEqual(initial,hidden);
+    assert.equal(projection(on,150,130),undefined);
+    assert.equal(projection({...on,currentFrame:2},120,130),undefined);
+    assert.equal(projection({...on,performanceMode:'eco'},120,130),undefined);
+    const edit=toggle(true);
+    edit.layers[2].frames={};
+    assert.equal(paint(edit),false);
+    assert.equal(projection(edit,120,130),undefined);
+  }finally{global.document=old}
+});

@@ -47,6 +47,7 @@ function mount() {
     '../store/useHarmonyStore': {useHarmonyStore:store},
     './canvas/navigatorDocumentBounds': { *bounds(s){ return {x:0,y:0,w:s.canvasWidth,h:s.canvasHeight}; } },
     '../store/layerPresentation': {pixelRevision: layers => layers, artworkLayers: layers => layers},
+    './canvas/navigatorVisibility': require('../src/components/canvas/navigatorVisibility.ts'),
     './stage/postProjection': {borrowPost: () => undefined},
     '../utils/canvasPaper': {hasTransparentPaper: () => true, paperColor: () => null},
     '../utils/frameRenderer': {

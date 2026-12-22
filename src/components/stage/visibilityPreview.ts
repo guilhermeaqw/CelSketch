@@ -3,6 +3,15 @@ import type { DrawingLayer } from '../../types/harmony';
 
 type Layers=DrawingLayer[];
 type State={view:object;geometry:string;layers:Layers;flip?:number;copies:Map<boolean,HTMLCanvasElement>};
+// A restored frame may reuse its matching Navigator miniature. An opaque
+// token never retains the layer list or the full viewport canvas.
+const tokens = new WeakMap<Layers,object>();
+const saved = new WeakMap<HTMLCanvasElement,object>();
+export function visibilityToken(layers:Layers) {
+  let id=tokens.get(layers);
+  if (!id) tokens.set(layers,id={});
+  return id;
+}
 const prior=new WeakMap<HTMLCanvasElement,State>();
 
 // Only the exact inverse of a visibility toggle can reuse the earlier result.
@@ -31,6 +40,7 @@ export function reuseVisibility(ctx:CanvasRenderingContext2D,view:object,s:Input
   const reset=()=>{
     state?.copies.forEach(c=>{c.width=0;});
     prior.delete(canvas);
+    tokens.delete(s.layers);
     if(allowed)prior.set(canvas,{view,geometry,layers:s.layers,copies:new Map()});
     return false;
   };
@@ -46,12 +56,14 @@ export function reuseVisibility(ctx:CanvasRenderingContext2D,view:object,s:Input
     if(!target || target.isContextLost?.())return reset();
     target.drawImage(canvas,0,0);
     copy.addEventListener('contextlost',()=>{if(prior.get(canvas)===state)prior.delete(canvas);});
+    saved.set(copy,visibilityToken(state.layers));
     state.copies.set(before,copy);
   }
   state.layers=s.layers;
   state.flip=index;
   const cached=state.copies.get(!before);
   if(!cached || cached.getContext('2d')?.isContextLost?.())return false;
+  tokens.set(s.layers,saved.get(cached)!);
   ctx.save();
   ctx.resetTransform();
   ctx.drawImage(cached,0,0);

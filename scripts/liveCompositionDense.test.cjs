@@ -16,7 +16,7 @@ function fixture(t, width=1920, height=1080) {
       get width(){return w},set width(v){w=v;this.keys=[];track()},
       get height(){return h},set height(v){h=v;this.keys=[];track()}};
     const ctx={canvas,save(){},restore(){},resetTransform(){},setTransform(){},
-      getTransform(){return {a:1,d:1}},clearRect(){canvas.keys=[]},
+      getTransform(){return {a:1,d:1,isIdentity:true}},clearRect(){canvas.keys=[]},
       drawImage(other){canvas.keys.push(...other.keys)}};
     canvas.getContext=()=>ctx;
     return canvas;
@@ -27,13 +27,13 @@ function fixture(t, width=1920, height=1080) {
   global.document={createElement(){const c=create();surfaces.push(c);return c}};
   const comp=new LiveComposition();
   let stack=Array.from({length:533},(_,i)=>({type:'drawing',id:String(i),visible:true,opacity:1}));
-  function draw(active,epoch=1){
+  function draw(active,epoch=1,isolated=false){
     let calls=0;
     target.clearRect();
     comp.draw(target,stack,String(active),true,false,[epoch],(ctx,start,end)=>{
       calls+=end-start;
       ctx.canvas.keys.push(...stack.slice(start,end));
-    });
+    },isolated);
     assert.deepEqual(target.canvas.keys,stack);
     return calls;
   }
@@ -214,3 +214,33 @@ test(`502 layers: deferred post stays live with clipped active mask = ${masked}`
   assert.deepEqual(draw(true),[[end,502]]);
 });
 }
+
+test('isolated folder checkpoint reuses only a closed prefix at identity scale',t=>{
+  const f=fixture(t,1763,1920);
+  t.after(()=>f.comp.dispose());
+  f.edit(16,{type:'folder'});
+  f.edit(1,{parentId:'16'});
+  f.edit(31,{type:'folder'});
+  f.edit(22,{parentId:'31'});
+  f.edit(532,{adjustment:true,postProcess:{enabled:true}});
+  assert.equal(f.draw(30,1,true),533);
+  f.edit(31,{visible:false});
+  assert.equal(f.draw(30,1,true),533-17);
+  f.edit(1,{opacity:.7});
+  assert.equal(f.draw(30,1,true),533);
+  f.edit(31,{visible:true});
+  assert.equal(f.draw(30,2,true),533);
+  f.edit(1,{parentId:'31'});
+  assert.equal(f.draw(30,2,true),533);
+  f.edit(31,{visible:false});
+  assert.equal(f.draw(30,2,true),533);
+  assert.ok(f.peak<=64*1024*1024);
+});
+
+test('folder checkpoint rejects masks, split clipping chains and solo visibility',()=>{
+  const {folderCheckpoint}=require('../src/components/canvas/nativeBandRange.ts');
+  const stack=Array.from({length:14},(_,i)=>({id:String(i),type:i===7?'folder':'drawing'}));
+  assert.equal(folderCheckpoint(stack,12),8);
+  for (const [i,patch] of [[1,{maskLayerId:'10'}],[8,{clippingMask:true}],[13,{solo:true}],[13,{id:'3'}]])
+    assert.equal(folderCheckpoint(stack.with(i,{...stack[i],...patch}),12),0);
+});
