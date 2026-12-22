@@ -32,7 +32,9 @@ async function configure({ post, navigator, binary }) {
   }
   const paper = document.querySelector('[data-move-layer="background"] .layer-name');
   if (paper && post && document.querySelector('[data-move-layer=effects]')) await click(paper);
-  const filters = find('.menu-btn', 'Ajustes');
+  // Published builds through 1.30.35 call this menu Filtros.
+  const filters = find('.menu-btn', 'Ajustes') ?? find('.menu-btn', 'Filtros');
+  if (!filters) throw Error('Missing adjustments menu in comparison build');
   await click(filters);
   await click(find('.dropdown-item', 'Efeitos'));
   const status = find('.dropdown-item', 'Pós-produção').lastElementChild.textContent.trim();

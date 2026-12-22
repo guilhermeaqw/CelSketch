@@ -44,7 +44,7 @@ async function exercise(){
     }
   };
   await sleep(700);
-  byText('Ajustes').click();
+  (byText('Ajustes') ?? byText('Filtros')).click();
   (await wait(()=>byText('Efeitos'),'effects')).click();
   (await wait(()=>byText('Desfoque…'),'blur')).click();
   (await wait(()=>byText('Gaussiano'),'gaussian')).click();
@@ -58,7 +58,7 @@ async function exercise(){
   byText('Cancelar').click();
   await sleep(300);
   if(stats.encoded)throw Error('cancel failed');
-  byText('Ajustes').click();
+  (byText('Ajustes') ?? byText('Filtros')).click();
   (await wait(()=>byText('Efeitos'),'effects')).click();
   (await wait(()=>byText('Desfoque…'),'blur')).click();
   await wait(apply,'apply');
