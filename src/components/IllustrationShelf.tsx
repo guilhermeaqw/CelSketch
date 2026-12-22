@@ -14,7 +14,8 @@ import './PanelContents.css';
 import './LayerPanel.css';
 import { LayerThumbnail, usePanelLayers } from './LayerThumbnail';
 import { memo, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { Eye, EyeOff, Plus, Contrast, Folder, FolderOpen, Layers, Camera, Lock, Unlock, Blend, Shield, Trash2, CornerDownRight } from 'lucide-react';
+import { addPaintMask } from '../store/paintMask';
+import { CircleDot, SquareDashed, Eye, EyeOff, Plus, Contrast, Folder, FolderOpen, Layers, Camera, Lock, Unlock, Blend, Shield, Trash2, CornerDownRight } from 'lucide-react';
 import { useHarmonyStore } from '../store/useHarmonyStore';
 
 const blendModes = {
@@ -40,7 +41,7 @@ export const IllustrationShelf = memo(function IllustrationShelf() {
   const [editing,setEditing] = useState<string | null>(null);
   const selectedIds = useHarmonyStore(s=>s.selectedLayerIds);
   const clips = useMemo(() => layerClips(layers), [layers]);
-  const names = useMemo(()=>new Map(layers.map(l=>[l.id,l.name])),[layers]);
+  const names = useMemo(()=>new Map(layers.map(l=>[l.id,l])),[layers]);
   const selectedSet = useMemo(()=>new Set(selectedIds),[selectedIds]);
   const selected = layers.filter(l=>selectedSet.has(l.id) || l.id===activeId);
   const animated = selected.some(l => l.keyframes);
@@ -72,14 +73,24 @@ export const IllustrationShelf = memo(function IllustrationShelf() {
     priorIndex.current = activeIndex;
   }, [activeIndex]);
 
+  const outline=active?.effects?.outline;
   const drawing = selected.every(l=>l.type==='drawing');
 
   return <section className="illustration-shelf panel-layers" data-size={size} aria-label="Camadas">
     <header><strong>Camadas{selected.length>1 && <small>{selected.length}</small>}</strong><div className="layer-actions" role="group" aria-label="Ações de camada">
+      {active && outline && selected.length===1 && !active.adjustment && !active.paintMask &&
+        <button className="icon-btn" aria-label="Contorno externo" aria-pressed={outline.enabled}
+          title={outline.enabled?'Ocultar contorno':'Mostrar contorno'} disabled={active.locked}
+          onClick={()=>actions.setLayerEffects(active.id,{outline:{...outline,enabled:!outline.enabled}})}>
+          <CircleDot size={15}/>
+        </button>}
       <div className="layer-create">
         <button className="icon-btn" title="Nova camada" aria-label="Nova camada" onClick={()=>actions.addLayer()}><Plus size={15}/></button>
         <button className="icon-btn" title="Nova pasta" aria-label="Nova pasta" onClick={()=>actions.addFolderLayer()}><Folder size={14}/></button>
       </div>
+      <button className="icon-btn" title={hasSelection?'Criar máscara a partir da seleção':'Criar máscara de camada'}
+        aria-label="Criar máscara de camada" disabled={!active || !drawing || selected.length!==1 || active.locked || active.adjustment || active.paintMask || !!(active.maskLayerId && names.has(active.maskLayerId))}
+        onClick={addPaintMask}><svg width="16" height="16" viewBox="0 0 20 20" aria-hidden="true"><path fill="currentColor" fillRule="evenodd" d="M1 3H19V17H1Z M14 10a4 4 0 1 0-8 0a4 4 0 1 0 8 0"/></svg></button>
       <button className="icon-btn" title="Nova camada de ajuste" aria-label="Nova camada de ajuste"
         onClick={()=>{const id=actions.addAdjustmentLayer();if(id)setAdjustId(id);}}><Contrast size={15}/></button>
     </div></header>
@@ -128,7 +139,7 @@ interface EntryProps {
   selected: boolean;
   editing: boolean;
   clipBase?: string | null;
-  maskName?: string;
+  maskName?: ReturnType<typeof usePanelLayers>[number];
   canSelect: boolean;
   beginMove?: ReturnType<typeof useLayerDrag>;
   setEditing: (id:string|null)=>void;
@@ -141,7 +152,7 @@ type BlockProps = Pick<EntryProps, 'lazy' | 'canSelect' | 'beginMove' | 'setEdit
   activeId: string | null;
   editing: string | null;
   clips: ReturnType<typeof layerClips>;
-  names: Map<string, string>;
+  names: Map<string, EntryProps['layer']>;
 };
 
 const LayerBlock = memo(function LayerBlock({block, lazy, selection, activeId, editing, clips, names,
@@ -181,7 +192,8 @@ const LayerControls = memo(function LayerControls({
   }
   return <>
         {show && <>
-        <button className="icon-btn" title={(layer.visible?'Ocultar · ':'Mostrar · ')+layer.name} aria-pressed={layer.visible} onClick={()=>actions.toggleLayerVisibility(layer.id)}>{layer.visible?<Eye size={14}/>:<EyeOff size={14}/>}</button>
+        {layer.paintMask ? <span title="Máscara de camada · Preto oculta, branco revela"><SquareDashed size={14}/></span> :
+        <button className="icon-btn" title={(layer.visible?'Ocultar · ':'Mostrar · ')+layer.name} aria-pressed={layer.visible} onClick={()=>actions.toggleLayerVisibility(layer.id)}>{layer.visible?<Eye size={14}/>:<EyeOff size={14}/>}</button>}
         <button className="icon-btn layer-lock" title={(layer.locked?'Desbloquear · ':'Bloquear · ')+layer.name} aria-pressed={layer.locked} onClick={()=>actions.toggleLayerLock(layer.id)}>{layer.locked?<Lock size={12}/>:<Unlock size={12}/>}</button>
         {depth>0 && <i className="layer-indent" aria-hidden="true"/>}
         {layer.type==='folder'?<button className="icon-btn" title={(layer.collapsed?'Expandir pasta':'Recolher pasta') + (canSelect ? ' · Ctrl+clique para selecionar o conteúdo visível' : '')}
@@ -203,7 +215,11 @@ const LayerControls = memo(function LayerControls({
                 else select(layer.id,e);
               }}><LayerThumbnail layer={layer}/></button>
           </>:<Layers size={14}/>}
-        {layer.maskLayerId && maskName !== undefined && <span title={'Máscara · '+maskName}><Blend size={12}/></span>}
+        {maskName && (maskName.paintMask ?
+          <button className="layer-preview paint-mask-preview" title="Editar máscara · Preto oculta, branco revela" aria-label={'Editar máscara de '+layer.name}
+            onPointerDown={e=>e.stopPropagation()} onClick={e=>{e.stopPropagation();actions.setActiveLayer(maskName.id)}}>
+            <LayerThumbnail layer={maskName}/>
+          </button> : <span title={'Máscara · '+maskName.name}><Blend size={12}/></span>)}
         {layer.type==='drawing' && <>
           <button className="icon-btn layer-quick" aria-pressed={!!layer.alphaLock}
             title={layer.alphaLock?'Destravar alfa':'Travar alfa'} aria-label={'Travar alfa · '+layer.name}

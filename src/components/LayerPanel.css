@@ -169,3 +169,5 @@
 }
 .illustration-shelf .layer-shortcuts .icon-btn:disabled { opacity:.4; }
 .illustration-shelf .layer-shortcuts svg { stroke-width:1.7; }
+
+.illustration-shelf .layer-actions [aria-pressed=true] {color:var(--signal);background:var(--selection-wash)}

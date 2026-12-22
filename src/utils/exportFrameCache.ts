@@ -58,7 +58,7 @@ function layerTokens(
     layer === paper, kf.x, kf.y, kf.scale, kf.rotation,
     getLayerEffectiveOpacity(layer, layers, frame, kf.opacity),
     e?.blur || 0, e?.glow || 0, e?.glowColor || '', !!e?.dropShadow,
-    e?.curveMid ?? 128, e?.curvePoints ?? null
+    e?.outline?.enabled ? e.outline : null, e?.curveMid ?? 128, e?.curvePoints ?? null
   );
   if (layer.adjustment) postTokens(layer.postProcess, out);
 }

@@ -1,3 +1,4 @@
+import { outlined } from './layerOutline';
 import { rasterPreviewLayer } from './rasterPreviewLayer';
 import { applyAdjustment, applyScaledPost, beginAdjustmentStack, compositionOrder } from './adjustmentStack';
 import { applyTonalCurve } from './tonalCurve';
@@ -158,7 +159,8 @@ export function* frameSlices(
         targetCtx.rotate((kf.rotation * Math.PI) / 180);
         targetCtx.scale(kf.scale, kf.scale);
       }
-      targetCtx.drawImage(applyTonalCurve(layer === paper ? onWhite(sourceCanvas) : sourceCanvas,layer.effects?.curveMid,layer.effects?.curvePoints), -width / 2, -height / 2);
+      const toned=applyTonalCurve(layer === paper ? onWhite(sourceCanvas) : sourceCanvas,layer.effects?.curveMid,layer.effects?.curvePoints);
+      targetCtx.drawImage(outlined(toned,layer.effects?.outline,preview && !preview.native ? scale*Math.abs(kf.scale) : 1), -width / 2, -height / 2);
       targetCtx.restore();
       return true;
     };

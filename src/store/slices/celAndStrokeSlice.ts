@@ -64,6 +64,7 @@ export const createCelAndStrokeSlice = (set: HarmonySet, _get: HarmonyGet) => ({
           ? {
               ...l,
               effects: {
+                ...l.effects,
                 curveMid: l.effects?.curveMid,
                 curvePoints: l.effects?.curvePoints,
                 blur: l.effects?.blur ?? 0,

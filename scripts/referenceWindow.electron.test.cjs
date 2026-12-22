@@ -13,7 +13,7 @@ let emptyOnce=false;
 ipcMain.handle('ref:listRecentProjects',(_,after)=>{
  if(emptyOnce){emptyOnce=false;return []}
  lists++;
- return (after?[4]:[1,2,3]).map(i=>({id:String(i),name:'Projeto '+i,count:1}));
+ return (after?[4]:[1,2,3]).map(i=>({id:String(i),name:'Projeto '+i,count:1,cover:src,extras:[src,src]}));
 });
 ipcMain.handle('ref:loadRecentProject',()=>({items:[image],groups:[]}));
 async function check(){
@@ -23,8 +23,8 @@ async function check(){
  const verify=(test,msg)=>{if(!test)throw Error(msg)};
  for(let n=0;n<50&&!find('[data-ref-item=a]');n++)await wait(100);
  verify(find('[data-ref-item=a]'),'missing image');
- for(let n=0;n<50&&!find('.ref-recent button[aria-pressed]');n++)await wait(100);
- verify(document.querySelectorAll('.ref-recent button[aria-pressed]').length===3,'recent boards');
+ for(let n=0;n<50&&!find('.ref-recent button.ref-card');n++)await wait(100);
+ verify(document.querySelectorAll('.ref-recent button.ref-card').length===3,'recent boards');
  find('[title="Desenhar"]').click();
  await wait(60);
  const simulate=(node,x,y,endX,endY)=>{
@@ -57,7 +57,7 @@ async function check(){
  const beforePicker=a.getBoundingClientRect();
  find('.ref-recent summary').click();await wait(100);
  verify(find('.ref-recent').open,'recent boards should open');
- const first=find('.ref-recent button[aria-pressed]');
+ const first=find('.ref-recent button.ref-card');
  const card=first.getBoundingClientRect();
  verify(card.width>0 && card.height>0 && first.contains(document.elementFromPoint(card.x+card.width/2,card.y+card.height/2)),'unreachable project');
  verify(Math.abs(a.getBoundingClientRect().top-beforePicker.top)<2,'opening the picker shifted the board');
@@ -70,7 +70,7 @@ async function check(){
      this.files=dt.files;
      this.dispatchEvent(new Event('change'));
    };
-   button('Procurar outro projeto').click();
+   button('Escolher arquivo').click();
  }finally{HTMLInputElement.prototype.click=click}
  await wait(250);
  verify(find('dialog[open]') && document.querySelectorAll('[data-ref-item]').length===2,'file preview before merge');
@@ -79,13 +79,13 @@ async function check(){
  find('[aria-label="Próximos projetos"]').click();await wait(100);
  verify(find('.ref-recent strong').textContent==='Projeto 4','next project');
  find('[aria-label="Projetos anteriores"]').click();await wait(100);
- find('.ref-recent button[aria-pressed]').click();await wait(80);
- button('Visualizar referências').click();await wait(160);
+ find('.ref-recent button.ref-card').click();await wait(80);
+ await wait(160);
  verify(find('dialog[open]'),'preview');
  verify(document.querySelectorAll('[data-ref-item]').length===2,'overwrote current board');
  find('dialog button[aria-label]').click();await wait(80);
  find('.ref-recent summary').click();await wait(80);
- find('.ref-recent button[aria-pressed]').click();await wait(80);
+ find('.ref-recent button.ref-card').click();await wait(80);
  button('Importar e mesclar').click();await wait(500);
  verify(document.querySelectorAll('[data-ref-item]').length===3,'merge');
  const current=()=>find('[data-ref-item=a]').getBoundingClientRect();
@@ -126,7 +126,7 @@ app.whenReady().then(async()=>{
    const retry=find('.ref-list-message button');
    if(!retry)return false;
    retry.click();await wait();
-   return document.querySelectorAll('.ref-recent button[aria-pressed]').length===3;
+   return document.querySelectorAll('.ref-recent button.ref-card').length===3;
  })()`);
  assert.ok(recovered,'retry should restore the gallery');
  assert.ok(sent.every(entry=>entry.scene==='A'));
@@ -154,6 +154,20 @@ app.whenReady().then(async()=>{
    }
    console.log('Two displays OK');
  }
+ win.setSize(544,632);
+ win.webContents.send('ref:boardUpdated',JSON.stringify({items:[],groups:[]}),'empty');
+ const opened=await win.webContents.executeJavaScript(`(async()=>{
+   const wait=()=>new Promise(r=>setTimeout(r,80));
+   for(let i=0;i<30&&!document.querySelector('.ref-start .ref-card');i++)await wait();
+   const cards=document.querySelectorAll('.ref-start .ref-card');
+   if(cards.length!==3||document.querySelectorAll('.ref-card img').length!==9)return false;
+   if(document.body.innerText.includes('PureRef'))return false;
+   document.querySelector('.ref-library-title button').click();await wait();
+   if(!document.querySelector('.ref-browse'))return false;
+   cards[1].click();await wait();
+   return !!document.querySelector('[data-ref-item]')&&!document.querySelector('dialog[open]');
+ })()`);
+ assert.ok(opened,'open recent references with one click on an empty board');
  console.log('Reference board gestures and sync OK');
  app.exit(0);
 }).catch(e=>{console.error(e);app.exit(1)});

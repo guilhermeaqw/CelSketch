@@ -126,6 +126,9 @@ function LayerOptions({active, selected, size, resize, adjust, close, run}: Para
       <hr/>
       <label>Travar alfa<input type="checkbox" checked={!!active.alphaLock} onChange={()=>actions.toggleLayerAlphaLock(active.id)}/></label>
       <label>Máscara de recorte<input type="checkbox" checked={!!active.clippingMask} onChange={()=>actions.toggleLayerClippingMask(active.id)}/></label>
+      {active.maskLayerId && drawings.some(l=>l.id===active.maskLayerId && l.paintMask) && <button
+        onClick={()=>run(()=>drawings.some(l=>l!==active && l.id!==active.id && l.maskLayerId===active.maskLayerId)
+          ? editLayers(ids,{maskLayerId:undefined}) : actions.deleteLayer(active.maskLayerId!))}><Trash2/>Remover máscara de camada</button>}
       <label title="Usa o alfa da camada escolhida, mesmo oculta">Máscara<select value={drawings.some(l=>l.id===active.maskLayerId)?active.maskLayerId:''}
         onChange={e=>editLayers(ids,{maskLayerId:e.target.value||undefined})}>
         <option value="">Nenhuma</option>

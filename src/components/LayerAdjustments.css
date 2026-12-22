@@ -73,3 +73,10 @@ dialog.layer-adjustments::backdrop {
 .layer-adjustments #tone-help { display:block; color:var(--text-muted); line-height:1.4; margin:6px 0 12px; }
 .layer-adjustments .tone-tools { align-items:center; justify-content:space-between; margin-bottom:8px; font-size:12px; }
 .layer-adjustments .tone-tools button { padding:4px 7px; font-size:11px; }
+
+.layer-outline {border-bottom:1px solid var(--border-light);margin-bottom:16px}
+.layer-outline label {align-items:center;accent-color:var(--signal)}
+.layer-outline input[type=color] {width:44px;height:24px;padding:1px;cursor:pointer}
+@media (min-width:671px) {
+  .layer-adjustments form {max-height:93vh;box-sizing:border-box;overflow-y:auto}
+}

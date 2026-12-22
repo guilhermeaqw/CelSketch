@@ -170,6 +170,7 @@ export interface LayerEffects {
   glow: number;
   glowColor: string;
   dropShadow: boolean;
+  outline?: { enabled:boolean; width:number; color:string; blur:number };
 }
 
 export type PoseTag = 'key' | 'breakdown' | 'inbetween';
@@ -189,7 +190,7 @@ export interface DrawingLayer {
   holdFrames?: boolean;
   alphaLock?: boolean;
   clippingMask?: boolean;
-  maskLayerId?: string;
+  maskLayerId?: string; paintMask?: boolean;
   collapsed?: boolean;
   opacity: number;
   blendMode?: GlobalCompositeOperation;
@@ -202,8 +203,7 @@ export interface DrawingLayer {
   completedSheets?: number[];
   frameTags?: Record<number, PoseTag>;
   tagColor: string;
-  // Map of frame number (1-based) to array of strokes
-  frames: Record<number, Stroke[]>;
+  frames: Record<number, Stroke[]>; // 1-based frame numbers
   // Node view position
   nodeX: number;
   nodeY: number;

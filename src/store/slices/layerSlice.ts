@@ -6,10 +6,7 @@ import { layerBlock, layerTree } from '../layerMove';
 import type { DrawingLayer, Stroke } from '../../types/harmony';
 import type { HarmonyGet, HarmonySet, HarmonyState } from '../types';
 import {
-  createEmptyDrawing,
-  cloneStrokesWithNewIds,
-  makeSnapshot,
-  sanitizeBucketReference
+  createEmptyDrawing, cloneStrokesWithNewIds, makeSnapshot, sanitizeBucketReference
 } from '../storeHelpers';
 import { createCameraSlice } from './cameraSlice';
 import { createLayerMergeSlice } from './layerMergeSlice';
@@ -22,7 +19,9 @@ function removeLayers(s: HarmonyState, ids: string[]): Partial<HarmonyState> {
     removed.delete(guideId);
     exercises.forEach((_,i)=>removed.delete(sheetId(i+1)));
   }
-  const layers = s.layers.filter(l => !removed.has(l.id));
+  for (const l of s.layers) if (l.paintMask && s.layers.some(t=>removed.has(t.id) && t.maskLayerId===l.id)
+      && !s.layers.some(t=>!removed.has(t.id) && t.maskLayerId===l.id)) removed.add(l.id);
+  const layers = s.layers.filter(l => !removed.has(l.id)).map(l=>l.maskLayerId && removed.has(l.maskLayerId) ? {...l,maskLayerId:undefined} : l);
   if (layers.length === s.layers.length) return s;
 
   const parents = new Map(s.layers.map(l=>[l.id,l.parentId]));
@@ -38,7 +37,7 @@ function removeLayers(s: HarmonyState, ids: string[]): Partial<HarmonyState> {
     }
   }
 
-  const drawing = layers.find(l => l.type === 'drawing' && !l.adjustment);
+  const drawing = layers.find(l => l.type === 'drawing' && !l.adjustment && !l.paintMask);
   const fallback = drawing ?? createEmptyDrawing(crypto.randomUUID(), 'Camada 1', s.currentFrame);
   if (!drawing) layers.push(fallback);
   const activeLayerId = !drawing || removed.has(s.activeLayerId) ? fallback.id : s.activeLayerId;

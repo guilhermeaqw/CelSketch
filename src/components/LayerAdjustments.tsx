@@ -1,3 +1,4 @@
+import { defaultOutline } from '../utils/layerOutline';
 import { usePostComparison } from './canvas/postComparison';
 import { PostProcessModal } from './PostProcessModal';
 import { useEffect, useMemo, useLayoutEffect, useRef, useState } from 'react';
@@ -67,6 +68,7 @@ function AdjustmentPreview({ id, draft }: { id: string; draft: LayerEffects }) {
 
 export function LayerAdjustments({ id, close }: { id: string; close: () => void }) {
   const layer = useHarmonyStore(s => s.layers.find(l => l.id === id));
+  const [outline,setOutline]=useState(layer?.effects?.outline ?? defaultOutline);
   const [blur, setBlur] = useState(layer?.effects?.blur ?? 0);
   const [glow, setGlow] = useState(layer?.effects?.glow ?? 0);
   const [glowColor, setGlowColor] = useState(layer?.effects?.glowColor ?? '#38bdf8');
@@ -90,16 +92,16 @@ export function LayerAdjustments({ id, close }: { id: string; close: () => void 
   const active = knots[selected];
   const legacy = knots.length === 1 && knots[0][0] === 128;
   const draft = useMemo<LayerEffects>(() => ({
-    ...layer?.effects, glow, glowColor, dropShadow,
+    ...layer?.effects, outline:outline===defaultOutline ? undefined : outline, glow, glowColor, dropShadow,
     blur, curveMid: table[128], curvePoints: legacy || !knots.length ? undefined : knots
-  }), [layer?.effects, glow, glowColor, dropShadow, blur, table, knots, legacy]);
+  }), [layer?.effects, outline, glow, glowColor, dropShadow, blur, table, knots, legacy]);
   if (!editable) return null;
   if (layer.postProcess) return createPortal(
     <dialog ref={dialog} className="post-layer-editor" aria-label="Pós-produção" onCancel={close}>
       <header className="post-layer-title"><strong title={layer.name}>{layer.name}</strong><button type="button" aria-label="Fechar" onClick={close}>×</button></header>
       <PostProcessModal layerId={id}/>
     </dialog>, document.body);
-  const changed = glow !== (layer.effects?.glow ?? 0) || dropShadow !== !!layer.effects?.dropShadow ||
+  const changed = JSON.stringify(outline)!==JSON.stringify(layer.effects?.outline ?? defaultOutline) || glow !== (layer.effects?.glow ?? 0) || dropShadow !== !!layer.effects?.dropShadow ||
     glowColor !== (layer.effects?.glowColor ?? '#38bdf8') || blur !== (layer.effects?.blur ?? 0) ||
     JSON.stringify(knots.length ? knots : [[128,128]]) !== JSON.stringify(initial);
   const limits = (index:number) => [(knots[index-1]?.[0] ?? 0)+1, (knots[index+1]?.[0] ?? 255)-1];
@@ -167,6 +169,22 @@ export function LayerAdjustments({ id, close }: { id: string; close: () => void 
       }}>
         <h2 id="adjust-title">Ajustes da camada</h2>
         <p title={layer.name}>{layer.name}</p>
+        {!layer.adjustment && !layer.paintMask && <section className="layer-outline">
+          <label>Contorno externo<input type="checkbox" checked={outline.enabled}
+            onChange={e=>setOutline({...outline,enabled:e.target.checked})}/></label>
+          {outline.enabled && <>
+            <label>Cor do contorno<input type="color" value={outline.color}
+              onChange={e=>setOutline({...outline,color:e.target.value})}/></label>
+            <label>Espessura <output>{outline.width} px</output>
+              <input type="range" aria-label="Espessura do contorno" min={1} max={128} value={outline.width}
+                onChange={e=>setOutline({...outline,width:e.target.valueAsNumber})}/>
+            </label>
+            <label>Desfoque do contorno <output>{outline.blur} px</output>
+              <input type="range" aria-label="Desfoque do contorno" min={0} max={64} step={0.5} value={outline.blur}
+                onChange={e=>setOutline({...outline,blur:e.target.valueAsNumber})}/>
+            </label>
+          </>}
+        </section>}
         <label>Desfoque gaussiano <output>{blur} px</output>
           <input aria-label="Desfoque gaussiano" type="range" min={0} max={Math.max(100,layer.effects?.blur ?? 0)}
             step={0.5} value={blur} onChange={e => setBlur(e.target.valueAsNumber)}/>
@@ -228,7 +246,7 @@ export function LayerAdjustments({ id, close }: { id: string; close: () => void 
         </>}
         <div className="adjust-actions">
           <button type="button" onClick={() => { setBlur(0);
-            if (!layer.adjustment) { setGlow(0); setShadow(false); setGlowColor('#38bdf8'); }
+            if (!layer.adjustment) { setOutline(defaultOutline); setGlow(0); setShadow(false); setGlowColor('#38bdf8'); }
             setKnots([[128,128]]); select(0); }}>Redefinir</button>
           <button type="button" onClick={close}>Cancelar</button>
           <button type="submit" disabled={!changed}>Aplicar</button>

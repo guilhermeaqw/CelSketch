@@ -1,3 +1,4 @@
+import { isDabPreset } from '../../utils/dabEligibility';
 import { CorteSample } from './CorteSample';
 import { useOutputCurve } from '../../store/pressureCurves';
 import { response } from '../../utils/responseCurve';
@@ -96,6 +97,7 @@ export const BrushStrokeThumbnail: React.FC<{
       pressureMapping:(pressureEnabled||alpha.programs)&&alpha.enabled?{...alpha.programs,size:curve,opacity:alpha.curve}:undefined,
       id: `preview-${preset}`,
       tool,
+      dabErase:tool==='eraser' && isDabPreset(preset),
       preset,
       artLayer: 'LA',
       swatchId: 'preview',
@@ -107,6 +109,12 @@ export const BrushStrokeThumbnail: React.FC<{
       points
     };
     renderStroke(ctx, demoStroke);
+    if (tool==='eraser' && !blur) {
+      ctx.globalCompositeOperation='destination-over';
+      ctx.fillStyle='#f4f2ea';
+      ctx.fillRect(0,0,canvas.width,canvas.height);
+      ctx.globalCompositeOperation='source-over';
+    }
     if (listPreview) canvas.dispatchEvent(new Event('sample-ready'));
     });
     return () => cancelAnimationFrame(frame);

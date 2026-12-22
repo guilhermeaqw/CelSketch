@@ -1,3 +1,4 @@
+import { outlined } from '../../utils/layerOutline';
 import { onWhite } from '../../utils/orderedPaper';
 import { applyHslToCanvas, isNoopHsv } from '../../utils/hsvUtils';
 import { applyLevelsToCanvas, isNoopLevels } from '../../utils/levelsUtils';
@@ -35,6 +36,7 @@ export function layerPresentation(
     const lightTableDim = !snapshot && !asMask && lightTable && !isCurrent ? 0.3 : 1;
 
     const effects = layer.effects;
+    const outlineScale=viewport ? Math.hypot(viewport.a,viewport.b)*Math.abs(kf.scale) : 1;
     let filter = '';
     if (effects) {
       if (effects.blur > 0) filter = `blur(${effects.blur}px)`;
@@ -127,7 +129,7 @@ export function layerPresentation(
       targetCtx.scale(kf.scale, kf.scale);
     }
     targetCtx.drawImage(
-      activeColorAdj && !hasSelectionHsv && hsvFilteredCanvas ? hsvFilteredCanvas : sourceCanvas,
+      outlined(activeColorAdj && !hasSelectionHsv && hsvFilteredCanvas ? hsvFilteredCanvas : sourceCanvas,effects?.outline,outlineScale),
       -canvasWidth / 2,
       -canvasHeight / 2, canvasWidth, canvasHeight
     );
@@ -147,7 +149,7 @@ export function layerPresentation(
         targetCtx.rotate((kf.rotation * Math.PI) / 180);
         targetCtx.scale(kf.scale, kf.scale);
       }
-      targetCtx.drawImage(hsvFilteredCanvas, -canvasWidth / 2, -canvasHeight / 2, canvasWidth, canvasHeight);
+      targetCtx.drawImage(outlined(hsvFilteredCanvas,effects?.outline,outlineScale), -canvasWidth / 2, -canvasHeight / 2, canvasWidth, canvasHeight);
       targetCtx.restore();
     }
   };

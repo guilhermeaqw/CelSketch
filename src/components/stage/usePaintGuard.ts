@@ -14,6 +14,8 @@ export function usePaintGuard({ scene }: Inputs) {
     const layer = layers.find((item) => item.id === activeLayerId);
     if (!layer || layer.type !== 'drawing' || layer.adjustment) return 'Selecione uma camada de desenho.';
     if (layer.locked) return 'Camada bloqueada. Desbloqueie em Camadas.';
+    if (layer.paintMask && !layer.visible && layers.some(l=>l.maskLayerId===layer.id && isLayerEffectivelyVisible(l,layers)))
+      return null;
     if (!layer.visible) return 'Camada oculta. Ative o olho em Camadas.';
     if (!isLayerEffectivelyVisible(layer, layers)) return 'Camada oculta. Verifique a pasta e o modo Solo.';
     return null;

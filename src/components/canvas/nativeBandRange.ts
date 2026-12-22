@@ -15,7 +15,7 @@ export function longestBand(layers: DrawingLayer[], native: boolean, start: numb
       const layer=layers[k];
       if(layer.adjustment || (layer.maskLayerId && (!activeId || layer.maskLayerId === activeId)))safe=false;
       // Screen-space filters and animated transforms must keep their own sampling.
-      if(native && (layer.effects?.blur || layer.effects?.dropShadow || layer.effects?.glow ||
+      if(native && (layer.effects?.blur || layer.effects?.dropShadow || layer.effects?.outline?.enabled || layer.effects?.glow ||
         (layer.keyframes && Object.keys(layer.keyframes).length)))safe=false;
     }
     run=safe?run+next-i:0;

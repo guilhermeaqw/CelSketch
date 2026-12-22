@@ -22,7 +22,7 @@ export function prepareZoom(latest:{current:Inputs},canvas:HTMLCanvasElement,tar
   const dpr=Math.min(scene.graphics.scale,window.devicePixelRatio||1);
   const rect=surfaces.containerRectRef.current ?? surfaces.containerRef.current?.getBoundingClientRect();
   if(!rect || target.zoom*dpr>=1 || !current() || s.cameraViewMode || s.infiniteCanvas ||
-    s.layers.some(l=>l.adjustment || l.effects?.blur || l.effects?.dropShadow || l.effects?.glow || l.cameraEffects?.length)) return done();
+    s.layers.some(l=>l.adjustment || l.effects?.blur || l.effects?.dropShadow || l.effects?.outline?.enabled || l.effects?.glow || l.cameraEffects?.length)) return done();
   const cache=surfaces.layerBitmapCacheRef.current;
   const {width,height}=canvas;
   const cap=layerCacheCapacity(width,height,scene.isEcoMode);

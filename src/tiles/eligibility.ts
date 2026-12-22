@@ -13,7 +13,7 @@ export function supportsLayer(layer: DrawingLayer): boolean {
   // New drawing layers can carry the default, neutral effects object.
   const effects = layer.effects;
   return !effects || (
-    (effects.blur ?? 0) === 0 && (effects.glow ?? 0) === 0 && !effects.dropShadow &&
+    (effects.blur ?? 0) === 0 && (effects.glow ?? 0) === 0 && !effects.dropShadow && !effects.outline?.enabled &&
     (effects.curveMid ?? 128) === 128 && !effects.curvePoints?.length
   );
 }

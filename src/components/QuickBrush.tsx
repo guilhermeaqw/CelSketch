@@ -1,3 +1,4 @@
+import { isDabPreset } from '../utils/dabEligibility';
 import { useOutputCurve } from '../store/pressureCurves';
 import { response } from '../utils/responseCurve';
 import { useEffect, useRef, useState } from 'react';
@@ -89,7 +90,7 @@ function Sample({size,opacity,anchor,kind,before,value}:Preview & {size:number;o
           elapsedMs:t*1000,pressure:s.usePressure?alpha.enabled?Math.max(.08,Math.sin(Math.PI*t)):response(Math.max(.08,Math.sin(Math.PI*t)),curve):1};
       });
       renderStroke(ctx,{id:'quick-sample',pressureMapping:(s.usePressure||alpha.programs)&&alpha.enabled?{...alpha.programs,size:curve,opacity:alpha.curve}:undefined,tool:erase?'eraser':s.activeTool==='pencil'?'pencil':'brush',
-        preset:erase?s.eraserPreset:s.activeBrushPreset,artLayer:'LA',swatchId:'preview',
+        dabErase:erase && isDabPreset(s.eraserPreset),preset:erase?s.eraserPreset:s.activeBrushPreset,artLayer:'LA',swatchId:'preview',
         color:s.activeColor,size,opacity:opacity/100,smoothing:s.brushSmoothing,
         minSizeRatio:s.usePressure||alpha.programs?.sizeCode?(erase?s.eraserMinSize:s.brushMinSize)/100:1,points});
       ctx.restore();

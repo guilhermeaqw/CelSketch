@@ -212,7 +212,7 @@ export function createLayerPainter(
       }
       sourceCanvas = layerBuffer;
     } else if (coldRegion && eraseRegion && !view && !layerBitmapCacheRef.current.has(baseCacheKey) &&
-        !layer.effects?.blur && !layer.effects?.glow && !layer.effects?.dropShadow &&
+        !layer.effects?.blur && !layer.effects?.glow && !layer.effects?.dropShadow && !layer.effects?.outline?.enabled &&
         !layer.effects?.curvePoints?.length && (layer.effects?.curveMid ?? 128) === 128 &&
         paintColdRegion(lctx, strokes, eraseRegion)) {
       dropAdoption();

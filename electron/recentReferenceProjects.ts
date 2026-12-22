@@ -31,20 +31,22 @@ async function readBoard(file: string, hydrate: boolean) {
   const board = scene?.referenceBoard;
   if (!Array.isArray(scene?.layers) || !Array.isArray(board?.items) || !board.items.length) return null;
 
-  let cover: string | undefined;
+  const previews:string[]=[];
+  // Keep the first reference and sample recent additions before shared older images.
+  const candidates = hydrate ? board.items : [board.items[0], ...board.items.slice(1).reverse()];
   const cache = new Map<string, string>();
-  for (const item of board.items) {
+  for (const item of candidates) {
     if (!item || typeof item.id !== 'string' || typeof item.kind !== 'string') return null;
     if (item.src != null && typeof item.src !== 'string') return null;
-    if (!hydrate && !cover && item.kind==='image' && item.src?.length < 2800000 &&
-        /^data:image\/(png|jpeg|webp);base64,/i.test(item.src)) cover=item.src;
+    if (!hydrate && previews.length<3 && item.kind==='image' && item.src?.length < 2800000 &&
+        /^data:image\/(png|jpeg|webp);base64,/i.test(item.src)) previews.push(item.src);
     if (!item.src || /^data:(image\/|video\/|application\/octet-stream;)/i.test(item.src)) continue;
     const match = /^@asset:(assets\/[\w-]+\.([a-z0-9]+))$/i.exec(item.src);
     const type = match && mime.get(match[2].toLowerCase());
     const entry = match && zip?.file(match[1]);
     if (!entry || !type) return null;
     if (!hydrate) {
-      if (!cover && item.kind==='image' && ['image/png','image/jpeg','image/webp'].includes(type)) {
+      if (previews.length<3 && item.kind==='image' && ['image/png','image/jpeg','image/webp'].includes(type)) {
         const chunks:Buffer[]=[];
         let size=0;
         for await (const chunk of new Readable().wrap(entry.nodeStream())) {
@@ -52,7 +54,7 @@ async function readBoard(file: string, hydrate: boolean) {
           if(size>2*1024*1024) break;
           chunks.push(chunk);
         }
-        if(size && size<=2*1024*1024) cover='data:'+type+';base64,'+Buffer.concat(chunks).toString('base64');
+        if(size && size<=2*1024*1024) previews.push('data:'+type+';base64,'+Buffer.concat(chunks).toString('base64'));
       }
       continue;
     }
@@ -63,21 +65,22 @@ async function readBoard(file: string, hydrate: boolean) {
     }
     item.src = url;
   }
-  return { cover, items: board.items, groups: Array.isArray(board.groups) ? board.groups : [],
+  return { cover:previews[0], extras:previews.slice(1), items: board.items, groups: Array.isArray(board.groups) ? board.groups : [],
     view: board.view, grayscale: board.grayscale };
 }
 
-type Entry = { id:string; name:string; count:number;cover?:string };
+type Entry = { id:string; name:string; count:number;cover?:string;extras?:string[] };
 type Job = { files:string[] } | { file:string };
 async function run(job:Job) {
   if ('file' in job) return readBoard(job.file,true);
-  const matches: { file:string; count:number;cover?:string }[] = [];
+  const matches: { file:string; count:number;cover?:string;extras?:string[] }[] = [];
   for(const file of job.files) {
     const board = await readBoard(file,false).catch(error=>{
+      if(error.code==='MODULE_NOT_FOUND')throw error;
       console.warn('Recent reference read failed', error.code ?? error.name);
       return null;
     });
-    if (board) matches.push({file,count:board.items.length,cover:board.cover});
+    if (board) matches.push({file,count:board.items.length,cover:board.cover,extras:board.extras});
     if (matches.length===3) break;
   }
   return matches;
@@ -121,12 +124,13 @@ export async function listRecentProjects(owner: WebContents, current?:string | n
     !!v && (!current || !!path.relative(current,v))))];
   const candidates=previous?all.slice(all.indexOf(previous)+1):all;
   if (!candidates.length || lists.get(owner)!==files) return result;
-  const matches = await offload<{file:string;count:number;cover?:string}[]>({files:candidates});
+  const matches = await offload<{file:string;count:number;cover?:string;extras?:string[]}[]>({files:candidates});
   if (lists.get(owner)!==files) return result;
-  for (const {file,count,cover} of matches ?? []) {
+  if (!matches) throw Error('Reference library unavailable');
+  for (const {file,count,cover,extras} of matches) {
     const id = [...files].find(pair=>pair[1]===file)?.[0]??randomUUID();
     files.set(id,file);
-    result.push({id,name:path.parse(file).name,count,cover});
+    result.push({id,name:path.parse(file).name,count,cover,extras});
   }
   return result;
 }

@@ -28,7 +28,10 @@ test('recent boards skip current and empty files, load linked assets only on dem
   const fs=require('node:fs/promises'), path=require('node:path');
   const dir=await fs.mkdtemp(path.join(require('node:os').tmpdir(),'cs-refs-'));
   t.after(()=>fs.rm(dir,{recursive:true,force:true}));
-  const {listRecentProjects,loadRecentProject}=require('../dist-electron/recentReferenceProjects.js');
+  // Installed builds ship dist-electron without the development node_modules.
+  const isolated=path.join(dir,'recentReferenceProjects.js');
+  await fs.copyFile(require.resolve('../dist-electron/recentReferenceProjects.js'),isolated);
+  const {listRecentProjects,loadRecentProject}=require(isolated);
   const {packProjectToZip}=require('../src/utils/projectCodec.ts');
   const src='data:image/png;base64,AQID';
   const bytes=await packProjectToZip({layers:[],referenceBoard:{groups,items:[{...items[0],kind:'image',src,marks:[[[12,20],[30,40]]]}]}});

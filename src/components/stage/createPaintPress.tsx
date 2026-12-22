@@ -14,6 +14,7 @@ import { type Point, type Stroke } from '../../types/harmony';
 import { getEffectiveFrameStrokes, isLayerEffectivelyVisible } from '../../utils/canvasRenderer';
 import { performOutsideClickSilhouetteFill } from '../../utils/smartFill';
 import { getCachedImage } from '../../utils/layerResolver';
+import { maskInk } from '../../store/paintMask';
 import { isDabPreset } from '../../utils/dabEligibility';
 type Inputs = {
   scene: ReturnType<typeof useStageScene>;
@@ -248,7 +249,6 @@ export function createPaintPress({
         gradientMode: effectiveTool === 'gradient' ? gradientMode : undefined,
         gradientToTransparent: effectiveTool === 'gradient' ? gradientToTransparent : undefined,
         size: isEr ? eraserSize : brushSize,
-        // When Pen Pressure is OFF, force minSizeRatio = 1 (100% uniform single-size stroke!)
         minSizeRatio:
           usePressure || (isEr ? eraserAlpha : brushAlpha).programs?.sizeCode
             ? (isEr ? eraserMinSize : brushMinSize) / 100
@@ -269,6 +269,7 @@ export function createPaintPress({
           originalInk: true
         };
       }
+      if (activeLayer.paintMask) maskInk(newStroke);
       const mapping = newStroke.pressureMapping;
       timedStart.current =
         mapping?.stamp ||
