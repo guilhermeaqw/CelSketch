@@ -91,7 +91,7 @@ test('isolated post layer is reused for zoom and Navigator only with a matching 
 
 test('zoom with selection reuses a complete tonal or blur stack, never an incomplete one',()=>{
   const {paintWithPostProjection,hasPostLayer}=loaded.exports;
-  for (const effects of [{blur:3},{curveMid:90},{curvePoints:[{}]}]) {
+  for (const effects of [undefined,{blur:0,curveMid:128},{blur:3},{curveMid:90},{curvePoints:[{}]}]) {
     const layer={visible:true,adjustment:true,effects};
     assert.equal(hasPostLayer([{...layer,clippingMask:true}]),false);
     const canvas={width:2184,height:1920,getContext:()=>({}),addEventListener(){}};

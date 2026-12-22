@@ -6,6 +6,8 @@ const src='data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.or
 const image={kind:'image',id:'a',x:100,y:110,w:160,h:120,src};
 const board={items:[image,{...image,id:'b',x:430,groupId:'g'}],groups:[{id:'g',name:'Estudo',color:'#996688'}]};
 const sent=[];
+let closes=0;
+ipcMain.handle('ref:closePopout',()=>{closes++;return {ok:true}});
 ipcMain.handle('ref:getBoardState',()=>({scene:'A',json:JSON.stringify(board)}));
 ipcMain.handle('ref:setBoardState',(_,json,scene)=>{sent.push({scene,data:JSON.parse(json)});return {ok:sent.length!==1}});
 let lists=0;
@@ -23,8 +25,7 @@ async function check(){
  const verify=(test,msg)=>{if(!test)throw Error(msg)};
  for(let n=0;n<50&&!find('[data-ref-item=a]');n++)await wait(100);
  verify(find('[data-ref-item=a]'),'missing image');
- for(let n=0;n<50&&!find('.ref-recent button.ref-card');n++)await wait(100);
- verify(document.querySelectorAll('.ref-recent button.ref-card').length===3,'recent boards');
+ verify(!find('.ref-recent button.ref-card'),'do not preload a collapsed picker');
  find('[title="Desenhar"]').click();
  await wait(60);
  const simulate=(node,x,y,endX,endY)=>{
@@ -57,6 +58,7 @@ async function check(){
  const beforePicker=a.getBoundingClientRect();
  find('.ref-recent summary').click();await wait(100);
  verify(find('.ref-recent').open,'recent boards should open');
+ verify(document.querySelectorAll('.ref-recent button.ref-card').length===3,'recent boards');
  const first=find('.ref-recent button.ref-card');
  const card=first.getBoundingClientRect();
  verify(card.width>0 && card.height>0 && first.contains(document.elementFromPoint(card.x+card.width/2,card.y+card.height/2)),'unreachable project');
@@ -117,7 +119,12 @@ app.whenReady().then(async()=>{
  await win.loadFile(path.resolve('dist/index.html'),{query:{mode:'reference'}});
  const result=await win.webContents.executeJavaScript('('+check+')().catch(e=>e.stack)');
  assert.equal(result,true);
- assert.ok(lists>=4,"refresh on expand");
+ await win.webContents.executeJavaScript(`for(const repeat of [false,true]){
+   window.dispatchEvent(new KeyboardEvent('keydown',{key:'r',code:'KeyR',altKey:true,repeat}));
+ }`);
+ for(let n=0;n<20&&!closes;n++)await new Promise(r=>setTimeout(r,20));
+ assert.equal(closes,1,'Alt+R closes the board once, without recentering');
+ assert.ok(lists>=3,"refresh on expand");
  emptyOnce=true;
  const recovered=await win.webContents.executeJavaScript(`(async()=>{
    const find=s=>document.querySelector(s);

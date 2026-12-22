@@ -1,6 +1,6 @@
 import { shapeKeys } from './toolShortcutConflict';
 import React from 'react';
-import { Lasso, Pentagon, Hexagon, Star, ArrowUpRight, SquareDashed, CircleDashed, Paintbrush, Pencil, Eraser, PaintBucket, Minus, Square, Circle, Pipette, Hand, ZoomIn, Wand2, Waves, Type, Contrast, Sparkles } from 'lucide-react';
+import { Spline, Lasso, Pentagon, Hexagon, Star, ArrowUpRight, SquareDashed, CircleDashed, Paintbrush, Pencil, Eraser, PaintBucket, Minus, Square, Circle, Pipette, Hand, ZoomIn, Wand2, Waves, Type, Contrast, Sparkles } from 'lucide-react';
 import { type ToolId } from '../types/harmony';
 import { formatShortcutLabel, type ShortcutActionId } from '../utils/shortcuts';
 
@@ -53,6 +53,7 @@ export const FILL_TOOLS: ToolItem[] = [
 export const SHAPE_TOOLS: ToolItem[] = [
   { id: 'line', label: 'Linha (Shift = 45°)', shortcut: 'L', icon: <Minus size={16} style={{ transform: 'rotate(-45deg)' }} /> },
   { id: 'rectangle', label: 'Retângulo (Shift = Quadrado)', shortcut: 'U', icon: <Square size={15} /> },
+  { id: 'curve', label: 'Curva Bézier', shortcut: '', icon: <Spline size={15} /> },
   { id: 'ellipse', label: 'Elipse (Shift = Círculo)', shortcut: 'O', icon: <Circle size={15} /> },
   { id: 'polygon', label: 'Polígono (Triângulo / Hexágono)', shortcut: formatShortcutLabel(shapeKeys.polygon), icon: <Hexagon size={15} /> },
   { id: 'star', label: 'Estrela', shortcut: formatShortcutLabel(shapeKeys.star), icon: <Star size={15} /> },

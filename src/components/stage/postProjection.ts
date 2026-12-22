@@ -31,9 +31,9 @@ const layered = new WeakMap<Signature['layers'], boolean>();
 export function hasPostLayer(layers: Signature['layers']) {
   const cached = layered.get(layers);
   if (cached !== undefined) return cached;
-  const active = layers.some(l => l.visible && l.adjustment && !l.clippingMask &&
-    (l.effects?.blur || l.effects?.curvePoints?.length || (l.effects?.curveMid ?? 128)!==128 ||
-      (!!l.postProcess && hasActivePostProcess(l.postProcess))));
+  // Even neutral adjustments isolate the stack on transparent pixels. The
+  // compositor already paid for this surface: retain it for zoom and pan.
+  const active = layers.some(l => l.visible && l.adjustment && !l.clippingMask);
   layered.set(layers, active);
   return active;
 }

@@ -13,10 +13,8 @@ export function ensureRfScratch(
   h: number
 ): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } | null {
   const c = scratchCanvases[slot] ??= document.createElement('canvas');
-  if (c.width !== w || c.height !== h) {
-    c.width = w;
-    c.height = h;
-  }
+  if (c.width !== w) c.width = w;
+  if (c.height !== h) c.height = h;
   const ctx = c.getContext('2d');
   return ctx ? { canvas: c, ctx } : null;
 }
@@ -50,9 +48,8 @@ export function withLayerMasks<T extends DrawingLayer>(
       target.beginPath();
       target.rect(r.x, r.y, r.width, r.height);
       target.clip();
-      const result = draw(target, layer, 'source-over', asMask);
-      target.restore();
-      return result;
+      try { return draw(target, layer, 'source-over', asMask); }
+      finally { target.restore(); }
     };
     if (r) content.ctx.clearRect(r.x, r.y, r.width, r.height);
     else content.ctx.clearRect(0, 0, width, height);
@@ -61,10 +58,19 @@ export function withLayerMasks<T extends DrawingLayer>(
     else mask.ctx.clearRect(0, 0, width, height);
     paintInto(mask.ctx, source, true);
     content.ctx.save();
-    content.ctx.globalCompositeOperation = 'destination-in';
-    if (r) content.ctx.drawImage(mask.canvas, r.x, r.y, r.width, r.height, r.x, r.y, r.width, r.height);
-    else content.ctx.drawImage(mask.canvas, 0, 0);
-    content.ctx.restore();
+    try {
+      // destination-in clears pixels outside the source as well. Bound the
+      // composite itself, rounding out to avoid a second antialiased edge.
+      if (r) {
+        const x = Math.floor(r.x), y = Math.floor(r.y);
+        content.ctx.beginPath();
+        content.ctx.rect(x, y, Math.ceil(r.x+r.width)-x, Math.ceil(r.y+r.height)-y);
+        content.ctx.clip();
+      }
+      content.ctx.globalCompositeOperation = 'destination-in';
+      if (r) content.ctx.drawImage(mask.canvas, r.x, r.y, r.width, r.height, r.x, r.y, r.width, r.height);
+      else content.ctx.drawImage(mask.canvas, 0, 0);
+    } finally { content.ctx.restore(); }
     ctx.save();
     ctx.globalCompositeOperation = op;
     if (r) ctx.drawImage(content.canvas, r.x, r.y, r.width, r.height, r.x, r.y, r.width, r.height);

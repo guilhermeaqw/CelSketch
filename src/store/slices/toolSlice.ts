@@ -28,7 +28,7 @@ export const createToolSlice = (set: HarmonySet, get: HarmonyGet) => ({
   setTool: (activeTool) =>
     set((s) => {
       const selGroup: ToolId[] = ['lasso', 'polylasso', 'lassofill', 'polylassofill', 'rectselect', 'ellipseselect'];
-      const shapeGroup: ToolId[] = ['line', 'rectangle', 'ellipse', 'polygon', 'star', 'arrow'];
+      const shapeGroup: ToolId[] = ['line', 'curve', 'rectangle', 'ellipse', 'polygon', 'star', 'arrow'];
       const fillGroup: ToolId[] = ['paint', 'enclosefill', 'gradient'];
       return {
         activeTool,
@@ -49,7 +49,7 @@ export const createToolSlice = (set: HarmonySet, get: HarmonyGet) => ({
     }),
   activateShapeGroup: (cycle = false) =>
     set((s) => {
-      const shapeGroup: ToolId[] = ['line', 'rectangle', 'ellipse', 'polygon', 'star', 'arrow'];
+      const shapeGroup: ToolId[] = ['line', 'curve', 'rectangle', 'ellipse', 'polygon', 'star', 'arrow'];
       if (!cycle) {
         return { activeTool: s.lastShapeTool };
       }

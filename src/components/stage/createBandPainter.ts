@@ -62,6 +62,9 @@ export function createBandPainter(
 
   type Region = { x: number; y: number; width: number; height: number };
   const paintRange = (stageCtx: CanvasRenderingContext2D, start: number, end: number, region?: Region) => {
+    // A cached band must include complete adjustment pixels, even when
+    // the final destination is clipped to a small live segment.
+    const regional = region ? postRegion : undefined;
     // Live segment region: mask/clip scratch surfaces work only inside it.
     // Band-cache paints pass no region, so cached bands stay complete.
     const r = region && region.width > 0 && region.height > 0 ? region : undefined;
@@ -70,14 +73,14 @@ export function createBandPainter(
     // dirty+halo, and this pass must also cover the sampling ring of
     // every spatial pass after it.
     const writeRect = (layer: DrawingLayer): Rect | undefined => {
-      if (!postRegion) return undefined;
-      let suffix = postRegion.suffixHalo ?? 0;
+      if (!regional) return undefined;
+      let suffix = regional.suffixHalo ?? 0;
       let seen = false;
       for (const other of ordered) {
         if (other === layer) { seen = true; continue; }
         if (seen) suffix += adjustmentHalo(other);
       }
-      return expandRect(postRegion.dirty, postRegion.halo + suffix, canvasWidth, canvasHeight);
+      return expandRect(regional.dirty, regional.halo + suffix, canvasWidth, canvasHeight);
     };
     const spatial = (layer: DrawingLayer) => {
       const post = layer.postProcess;
@@ -85,7 +88,7 @@ export function createBandPainter(
         (post.bloomIntensity > 0 || post.motionBlur > 0.5 || post.chromaticAberration > 0)));
     };
     const adjustmentRegion = (layer: DrawingLayer) =>
-      postRegion ? writeRect(layer) : spatial(layer) ? undefined : r;
+      regional ? writeRect(layer) : spatial(layer) ? undefined : r;
     let idx = start;
     while (idx < end) {
       const layer = ordered[idx];
@@ -241,7 +244,7 @@ export function createBandPainter(
           // that adjustment's write rect; blitting the whole work rect
           // would erase the adjustment effect in the ring around it.
           let blit = r;
-          if (postRegion) {
+          if (regional) {
             for (let i = idx + 1; i < look; i++) {
               if (ordered[i].adjustment && isLayerEffectivelyVisible(ordered[i], layers, soloActive)) {
                 blit = writeRect(ordered[i]);

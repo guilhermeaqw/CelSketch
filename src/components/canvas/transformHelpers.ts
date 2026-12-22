@@ -121,11 +121,24 @@ export function mapStrokesToQuadPure(
         imageQuad: newQuad
       };
     }
+    // Two opposite corners cannot describe an ellipse after a rotation or skew.
+    if (st.tool === 'ellipse' && st.points.length >= 2 && !st.ellipseQuad &&
+        (st.shapeRotationRad || quad.tl.y !== quad.tr.y || quad.tl.x !== quad.bl.x ||
+         quad.br.x !== quad.tr.x || quad.br.y !== quad.bl.y)) {
+      const a = st.points[0], b = st.points[st.points.length-1];
+      const cx=(a.x+b.x)/2, cy=(a.y+b.y)/2;
+      const rx=Math.abs(b.x-a.x)/2, ry=Math.abs(b.y-a.y)/2;
+      const angle=st.shapeRotationRad || 0, cos=Math.cos(angle), sin=Math.sin(angle);
+      const corner=(x:number,y:number)=>mapPt(cx+x*cos-y*sin,cy+x*sin+y*cos);
+      return {...st,...mappedPolys,shapeRotationRad:undefined,ellipseQuad:true,
+        size:Math.max(.5,Math.min(10000,st.size*avgScale)),
+        points:[corner(-rx,-ry),corner(rx,-ry),corner(rx,ry),corner(-rx,ry)]};
+    }
     if (st.tool === 'text') return { ...transformText(st, mapPt), ...mappedPolys };
     return {
       ...st,
       ...mappedPolys,
-      size: Math.max(0.5, Math.min(400, st.size * avgScale)),
+      size: Math.max(0.5, Math.min(10000, st.size * avgScale)),
       points: st.points.map((pt) => {
         const m = mapPt(pt.x, pt.y);
         return { ...pt, x: m.x, y: m.y };

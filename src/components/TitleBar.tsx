@@ -1,3 +1,4 @@
+import { formatShortcutLabel } from '../utils/shortcuts';
 import { LayerAdjustments } from './LayerAdjustments';
 import {deleteReel} from '../store/recordings';
 import './TimelapseStudio.css';
@@ -32,6 +33,7 @@ import { useStudio } from '../store/illustration';
 import { useTitleBarMenus } from './useTitleBarMenus';
 import { useTitleProjectFiles } from './useTitleProjectFiles';
 
+const CopyrightDialog=React.lazy(()=>import('./CopyrightDialog'));
 const TimelapseStudio=React.lazy(()=>import('./TimelapseStudio'));
 export const TitleBar: React.FC<{
   onOpenWheel: () => void;
@@ -87,10 +89,11 @@ export const TitleBar: React.FC<{
 
   const editLayout=(operation:ProfileEdit)=>{ setOpenMenu(null); setEditingLayout(operation) };
 
+  const [copyright,setCopyright] = useState(false);
   const [preview,setPreview]=useState(false);
   useEffect(()=>{setPreview(false)},[projectName]);
 
-  const bindCommand=useMenuCommands(commandsBlocked || showRecents,()=>{setOpenMenu(null);setOpenPopover(null)});
+  const bindCommand=useMenuCommands(commandsBlocked || showRecents || copyright,()=>{setOpenMenu(null);setOpenPopover(null)});
   // Search-only commands use the same binding, validation and dispatch as menus.
   bindCommand('menu:search','Pesquisar comandos',()=>window.dispatchEvent(new Event('celsketch:open-search')));
   bindCommand('menu:invert','Inverter seleção',()=>useHarmonyStore.getState().requestInvertSelection());
@@ -120,7 +123,7 @@ export const TitleBar: React.FC<{
             CelSketch
           </span>
 
-          {renderProjectMenus(bindings, status, files)}
+          {renderProjectMenus(bindings, status, files, () => setCopyright(true))}
           {renderWorkspaceMenus(bindings, status, workspace, hidden, shortcuts, hasStudy, onOpenWheel, filterLayer ? () => setAdjustId(filterLayer) : undefined)}
         </div>
 
@@ -130,7 +133,7 @@ export const TitleBar: React.FC<{
         </div>
 
         <div className="no-drag" style={{display:'flex',alignItems:'center'}}>
-          <CommandPalette blocked={commandsBlocked || showRecents}
+          <CommandPalette blocked={commandsBlocked || showRecents || copyright}
             prepare={()=>{setOpenMenu(null);setOpenPopover(null)}}
             wheel={onOpenWheel} focus={onToggleFocus}/>
           <div ref={layoutRef} className="layout-trigger">
@@ -185,7 +188,7 @@ export const TitleBar: React.FC<{
         <button className="scene-history" onClick={redo} disabled={!canRedo} title="Refazer (Ctrl+Shift+Z)" aria-label="Refazer"><Redo2 size={14}/></button>
         {Math.round(rotation)!==0 && <button onClick={resetRotation} title="Zerar rotação">{Math.round(rotation)}°</button>}
         <button ref={referenceButton} data-ref-btn aria-label="Referências" aria-pressed={window.harmonyAPI?.refOpenPopout ? undefined : referenceWindowOpen}
-          title="Referências" aria-controls={refMenu ? "reference-options" : undefined} aria-expanded={!!refMenu}
+          title={['Referências',formatShortcutLabel(shortcuts.toggle_ref)].filter(Boolean).join(' · ')} aria-controls={refMenu ? "reference-options" : undefined} aria-expanded={!!refMenu}
           onPointerEnter={e=>{
             if (!openPopover && !refMenu) revealRefs(e.currentTarget,280);
             else clearTimeout(refDelay.current);
@@ -217,6 +220,7 @@ export const TitleBar: React.FC<{
           <button onClick={()=>void referenceAction(false)}>Fechar janela</button>
         </div>,document.body)}
       {editingLayout&&<LayoutDialog operation={editingLayout} close={()=>setEditingLayout(undefined)}/>}
+      {copyright && <React.Suspense fallback={null}><CopyrightDialog close={() => setCopyright(false)} /></React.Suspense>}
       {showRecents && <RecentProjectsDialog paths={recentProjects} onOpen={handleOpenRecent} onClose={() => setShowRecents(false)} />}
       {preview && <React.Suspense fallback={null}><TimelapseStudio name={projectName} close={()=>setPreview(false)} progress={recProgress} setProgress={setRecProgress}/></React.Suspense>}
       <TitleBarPopovers

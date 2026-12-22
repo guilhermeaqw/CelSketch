@@ -109,6 +109,22 @@ test('preserve recovery on non-discard close or failed disposal', async () => {
   assert.deepEqual(next.log, [['editor', 'close']]);
 });
 
+test('reference shortcut closes, restores or opens without recentering',()=>{
+  const {call,windows,log}=fixture();
+  const ref=windows.reference;
+  ref.isMinimized=()=>false;
+  ref.restore=()=>log.push('restore');
+  ref.focus=()=>log.push('focus');
+  const toggle=role=>call(role,'ref:togglePopout');
+  assert.equal(toggle('launcher').ok,false);
+  toggle('editor');
+  ref.isMinimized=()=>true;
+  toggle('editor');
+  ref.isDestroyed=()=>true;
+  toggle('editor');
+  assert.deepEqual(log,[['reference','close'],'restore','focus','open']);
+});
+
 test('board relay, popout and color capabilities respect roles and parameters', () => {
   const { call, log } = fixture();
   const json = '{"items":[],"groups":[],"grayscale":false}';

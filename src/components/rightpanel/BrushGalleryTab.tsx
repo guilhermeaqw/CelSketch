@@ -1,3 +1,4 @@
+import { scheduleSample } from './sampleQueue';
 import { isDabPreset } from '../../utils/dabEligibility';
 import { CorteSample } from './CorteSample';
 import { useOutputCurve } from '../../store/pressureCurves';
@@ -68,7 +69,7 @@ export const BrushStrokeThumbnail: React.FC<{
     // (same rAF pattern as the QuickBrush sample). DPR backing stays
     // 220x38 for now: smudgeRegion reads ctx.canvas in device pixels,
     // so scaling the context would corrupt blur/smudge previews.
-    const frame = requestAnimationFrame(() => {
+    return scheduleSample(!!listPreview, () => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
@@ -117,8 +118,7 @@ export const BrushStrokeThumbnail: React.FC<{
     }
     if (listPreview) canvas.dispatchEvent(new Event('sample-ready'));
     });
-    return () => cancelAnimationFrame(frame);
-  }, [preset, size, minRatio, opacity, imgTick, color, pressureEnabled, tool, curve, alpha.enabled, alpha.curve, alpha.programs]);
+  }, [listPreview, preset, size, minRatio, opacity, imgTick, color, pressureEnabled, tool, curve, alpha.enabled, alpha.curve, alpha.programs]);
 
   return <canvas ref={canvasRef} width={220} height={38} style={{ display: 'block', width: '100%', height: 38 }} />;
 };

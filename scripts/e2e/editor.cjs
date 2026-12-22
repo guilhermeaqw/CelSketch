@@ -57,7 +57,7 @@ module.exports = `(async () => {
     await sleep(100);
   };
   if (!document.querySelector('.illustration-shelf') || document.querySelector('.top-toolbar, .timeline-pane')) throw Error('Layout inicial de ilustração');
-  for (const label of ['Arquivo','Editar','Exibir','Inserir','Filtros','Opções']) {
+  for (const label of ['Arquivo','Editar','Exibir','Inserir','Ajustes','Opções']) {
     const button = Array.from(document.querySelectorAll('.menu-btn')).find(el=>el.textContent.trim()===label);
     button.click(); await sleep(90);
     const categories = [...button.parentElement.querySelectorAll('.dropdown-item')];

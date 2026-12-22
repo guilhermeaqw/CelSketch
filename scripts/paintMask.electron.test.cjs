@@ -10,7 +10,7 @@ app.commandLine.appendSwitch('disable-renderer-backgrounding');
 app.commandLine.appendSwitch('disable-background-timer-throttling');
 app.setPath('userData', mkdtempSync(require('node:path').join(app.getPath('temp'), 'folder-test-')));
 
-async function verify({ store, render, mount, exportImages, DEFAULT_POST_PROCESS }, profile, distinct) {
+async function verify({ store, render, mount, exportImages, DEFAULT_POST_PROCESS, withLayerMasks, scratchCanvases }, profile, distinct) {
   const check = (ok, msg) => { if (!ok) throw Error(msg); };
   const canvas = Object.assign(document.createElement('canvas'), {width:16,height:16});
   const ctx = canvas.getContext('2d');
@@ -24,6 +24,19 @@ async function verify({ store, render, mount, exportImages, DEFAULT_POST_PROCESS
     solo:false,opacity:1,type:'drawing',frames:{},...props});
   const layers=[layer('group',null,{type:'folder'}),layer('red','group',{frames:{1:drawing('red')}}),
     layer('blue','group',{frames:{1:drawing('blue')}}),layer('outside',null,{frames:{1:drawing('green')}})];
+  // A local destination-in must not clear the rest of the scratch surface.
+  const masked=layer('target',null,{maskLayerId:'source'});
+  const source=layer('source',null,{visible:false});
+  const paintRegion=(target,_,op,mask)=>{
+    target.fillStyle=mask?'white':'red';
+    target.fillRect(0,0,mask?8:16,16);
+  };
+  withLayerMasks([masked,source],16,16,paintRegion)(ctx,masked,'source-over');
+  const scratch=scratchCanvases.content.getContext('2d');
+  const alpha=x=>scratch.getImageData(x,6,1,1).data[3];
+  check(alpha(1)===255 && alpha(10)===0,'full mask');
+  withLayerMasks([masked,source],16,16,paintRegion,{x:5,y:4,width:7,height:5})(ctx,masked,'source-over');
+  check(alpha(1)===255 && alpha(6)===255 && alpha(10)===0,'local mask composite');
   const get=store.getState;
   store.setState({layers,canvasWidth:160,canvasHeight:160,currentFrame:1,totalFrames:1,zoom:1,panX:0,panY:0,
     activeTool:'eraser',eraserSize:26,eraserOpacity:1,usePressure:false,eraserPreset:'sai_pen',
@@ -125,7 +138,35 @@ async function verify({ store, render, mount, exportImages, DEFAULT_POST_PROCESS
   get().setBrushSize(3000);
   await tap();
   check(dot(340)[3]>0 && dot(1000)[3]>dot(340)[3],'large soft tap '+dot(340)+' '+dot(1000));
-  return 'PASS paint mask, airbrush samples, layer outline and large single taps';
+  get().setTool('curve');
+  get().setBrushSize(10);
+  store.setState({activeBrushPreset:'sai_pen'});
+  await wait();
+  const startCurve=async()=>{
+    fire('pointerdown',-100,0);fire('pointermove',100,0);fire('pointerup',100,0);
+    await wait();
+    const handles=document.querySelectorAll('[data-curve-editor] circle');
+    check(handles.length===4,'missing curve handles '+handles.length);
+    return handles;
+  };
+  const press=key=>window.dispatchEvent(new KeyboardEvent('keydown',{key,bubbles:true}));
+  const count=()=>get().layers[0].frames[1].length;
+  const initial=count();
+  const handles=await startCurve();
+  const handle=handles[1];
+  handle.setPointerCapture=()=>{};
+  const box=handle.getBoundingClientRect();
+  for(const type of ['pointerdown','pointermove','pointerup']){
+    handle.dispatchEvent(new PointerEvent(type,{bubbles:true,pointerId:4,button:0,
+      clientX:box.x+6,clientY:box.y+6-(type==='pointerdown'?0:80)}));
+    await wait();
+  }
+  press('Enter');await wait();
+  const curve=get().layers[0].frames[1].at(-1);
+  check(count()===initial+1 && curve.tool==='curve' && curve.points[1].y<curve.points[0].y-150,'curve commit');
+  get().undo();await wait();check(count()===initial,'curve undo');
+  await startCurve();press('Escape');await wait();check(count()===initial,'curve cancel');
+  return 'PASS paint mask, large tips and Bezier edit, commit, undo and cancel';
 }
 
 app.whenReady().then(async()=>{
@@ -139,6 +180,7 @@ app.whenReady().then(async()=>{
       export {useHarmonyStore as store} from './src/store/useHarmonyStore';
       export {renderFrameToCanvas as render} from './src/utils/frameRenderer';
       export {DEFAULT_POST_PROCESS} from './src/utils/postProcessUtils';
+      export {withLayerMasks,scratchCanvases} from './src/utils/frameScratch';
       export {exportImages} from './src/utils/layerResolver';
       export function mount(){
         createRoot(document.body.appendChild(document.createElement('div'))).render(React.createElement(IllustrationShelf));

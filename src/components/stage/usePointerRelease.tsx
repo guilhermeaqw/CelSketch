@@ -100,6 +100,13 @@ export function usePointerRelease({
   const { scheduleLivePaint, liveStrokeIdRef, liveStrokeRenderedCountRef } = surfaces;
   const { ellipseRuler } = ruler;
 
+  const {curve,setCurve} = gesture;
+  useEffect(()=>setCurve(null),[scene.activeTool,scene.activeLayerId,scene.activeSceneId,scene.currentFrame,
+    scene.layers,scene.isPlaying,scene.cameraViewMode,transformState.transformActive]);
+  const finishCurve = (stroke:typeof curve)=>{
+    setCurve(null);
+    if (stroke && scene.activeTool==='curve') commitDraftStroke(stroke,gesture,ruler,scene);
+  };
   const handlePointerUp = (event: React.PointerEvent<HTMLCanvasElement>) => {
     if (!ownsPointer(activePointer.current, event)) return;
     // Ending a pick drag without Alt held (keyup lost under pointer
@@ -180,7 +187,13 @@ export function usePointerRelease({
     if (activeDraft) {
       // Plain strokes have no copy tails to seal. The finalizer already
       // validates the buffer, cache and context before marking it ready.
-      if (scene.symmetryMode === 'none' && surfaces.liveAdoptionRef.current?.symmetryMode === 'none') {
+      if (activeDraft.tool==='curve') {
+        const a=activeDraft.points[0], b=activeDraft.points[activeDraft.points.length-1];
+        if (a && b && Math.hypot(b.x-a.x,b.y-a.y)>.01) {
+          const at=(t:number)=>({x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t});
+          setCurve({...activeDraft,points:[a,at(1/3),at(2/3),b]});
+        }
+      } else if (scene.symmetryMode === 'none' && surfaces.liveAdoptionRef.current?.symmetryMode === 'none') {
         commitDraftStroke(activeDraft, gesture, ruler, scene, stroke =>
           finalizeLiveAdoption(surfaces, shiftLineAxisRef, isEcoMode, stroke, { endpointsHeldBack: true }));
       } else {
@@ -277,5 +290,5 @@ export function usePointerRelease({
     }
   };
 
-  return { handlePointerUp, handlePointerCancel, handleDoubleClick };
+  return { curve, finishCurve, handlePointerUp, handlePointerCancel, handleDoubleClick };
 }

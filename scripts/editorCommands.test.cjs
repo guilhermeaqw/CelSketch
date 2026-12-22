@@ -16,7 +16,7 @@ test('wheel dispatches each saved ID exactly once without loading the store', ()
     onion: 'toggleOnionSkin', duplicate: 'duplicateFrameToNext', prev: 'prevFrame',
     next: 'nextFrame', swap: 'swapColors', values: 'toggleGrayscaleMode'
   };
-  const tools = 'brush pencil eraser paint eyedropper lasso hand zoom enclosefill magicwand liquify gradient line rectangle ellipse polygon star arrow text polylasso lassofill polylassofill rectselect ellipseselect'.split(' ');
+  const tools = 'brush pencil eraser paint eyedropper lasso hand zoom enclosefill magicwand liquify gradient line curve rectangle ellipse polygon star arrow text polylasso lassofill polylassofill rectselect ellipseselect'.split(' ');
   const presets=wheelActions.filter(a=>a.kind==='preset').map(a=>a.id);
   assert.ok(presets.includes('sai_pen'));
   const calls = [];

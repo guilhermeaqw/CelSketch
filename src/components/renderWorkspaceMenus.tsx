@@ -118,7 +118,7 @@ export function renderWorkspaceMenus(
         <TitleMenu label="Referências e notas">
           <button role="menuitem" className="dropdown-item" data-action="reference" {...bindCommand('menu:study', 'Referência 3D', () => { window.dispatchEvent(new Event('celsketch:edit-study')); setOpenMenu(null); })}>{hasStudy ? 'Editar referência 3D…' : 'Adicionar referência 3D…'}</button>
           <button role="menuitemcheckbox" aria-checked={referenceWindowOpen} className="dropdown-item" {...bindCommand('menu:toggle_ref', 'Janela de Referência (Cena)', () => { toggleReferenceWindow(); setOpenMenu(null); }, false, 'toggle_ref')}>
-            <span>Janela de Referência (Cena)</span><span>{referenceWindowOpen ? '✓' : ''}</span>
+            <span>Referências</span><span>{formatShortcutLabel(shortcuts.toggle_ref)}</span>
           </button>
           <button role="menuitemcheckbox" aria-checked={notesPanelOpen} className="dropdown-item" {...bindCommand('menu:toggle_notes', 'Notas', () => { toggleNotesPanel(); setOpenMenu(null); }, false, 'toggle_notes')}>
             <span>Notas ({formatShortcutLabel(shortcuts.toggle_notes)})</span><span>{notesPanelOpen ? '✓' : ''}</span>
@@ -150,11 +150,14 @@ export function renderWorkspaceMenus(
         </TitleMenu>
       </TitleMenu>
 
-      {/* Filtros & Efeitos Menu */}
-      <TitleMenu name="filters" label="Filtros" openMenu={openMenu} setOpenMenu={setOpenMenu} width={260}>
+      {/* Ajustes */}
+      <TitleMenu name="filters" label="Ajustes" openMenu={openMenu} setOpenMenu={setOpenMenu} width={260}>
         <TitleMenu label="Cor e luz">
           <button role="menuitem" className="dropdown-item" {...bindCommand('menu:hsv', 'Matiz e saturação…', () => { setHsvModalOpen(true); setOpenMenu(null); })}>
             <span>Matiz e saturação…</span><span className="filter-shortcut">Ctrl+U</span>
+          </button>
+          <button role="menuitem" className="dropdown-item" {...bindCommand('menu:contrast', 'Contraste…', () => { setLevelsModalOpen(true, 'contrast'); setOpenMenu(null); })}>
+            <span>Contraste…</span>
           </button>
           <button role="menuitem" className="dropdown-item" {...bindCommand('menu:levels', 'Níveis…', () => { setLevelsModalOpen(true); setOpenMenu(null); })}>
             <span>Níveis…</span><span className="filter-shortcut">Ctrl+L</span>
@@ -164,7 +167,7 @@ export function renderWorkspaceMenus(
           <button role="menuitem" className="dropdown-item" disabled={!openEditable}
             title={openEditable ? 'Desfoque, brilho, sombra e curva tonal' : 'Selecione uma camada de desenho desbloqueada'}
             onClick={() => { setOpenMenu(null); openEditable?.(); }}>
-            Filtros não destrutivos…
+            Efeitos da camada…
           </button>
           <button role="menuitem" className="dropdown-item" {...bindCommand('menu:blur', 'Desfoque…', () => { setBlurModalOpen(true); setOpenMenu(null); })}>
             <span>Desfoque…</span><span className="filter-shortcut">Ctrl+Shift+B</span>

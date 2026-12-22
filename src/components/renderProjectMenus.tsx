@@ -10,7 +10,7 @@ type ProjectStatus = Pick<ReturnType<typeof useTitleBarStatus>, 'projectName' | 
 export function renderProjectMenus(
   { openMenu, setOpenMenu, bindCommand }: TitleMenuBindings,
   { projectName, infiniteCanvas, canUndo, canRedo }: ProjectStatus,
-  files: ReturnType<typeof useTitleProjectFiles>
+  files: ReturnType<typeof useTitleProjectFiles>, openCopyright: () => void
 ) {
   const { recentProjects, setShowRecents, handleSave, handleOpen, handleOpenRecent,
     handleImportAudio, handleImportArtwork } = files;
@@ -90,6 +90,13 @@ export function renderProjectMenus(
             })}
           >
             <span>Exportar animação…</span>
+          </button>
+          <button role="menuitem" className="dropdown-item"
+            {...bindCommand('menu:copyright', 'Copyright · Marca-d’água…', () => {
+              setOpenMenu(null);
+              openCopyright();
+            })}>
+            <span>Copyright · Marca-d’água…</span>
           </button>
           {infiniteCanvas && (
             <button role="menuitem" className="dropdown-item"

@@ -11,13 +11,14 @@ import { DEFAULT_LEVELS, isNoopLevels } from '../utils/levelsUtils';
 
 export const LevelsModal: React.FC = () => {
   const {
-    levelsModalOpen,
+    levelsModalOpen, contrastOnly,
     setLevelsModalOpen,
     setLevelsPreview,
     applyLayerLevels
   } = useHarmonyStore(
     useShallow((s) => ({
       levelsModalOpen: s.levelsModalOpen,
+      contrastOnly: s.levelsMode === 'contrast',
       setLevelsModalOpen: s.setLevelsModalOpen,
       setLevelsPreview: s.setLevelsPreview,
       applyLayerLevels: s.applyLayerLevels
@@ -53,7 +54,7 @@ export const LevelsModal: React.FC = () => {
     } else {
       setLevelsPreview(null);
     }
-  }, [levelsModalOpen, setLevelsPreview]);
+  }, [levelsModalOpen, contrastOnly, setLevelsPreview]);
 
   useEffect(() => {
     if (!levelsModalOpen) return;
@@ -147,7 +148,7 @@ export const LevelsModal: React.FC = () => {
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: 7, fontWeight: 600 }}>
           <SlidersHorizontal size={14} color="#f59e0b" />
-          <span>Níveis / Brilho & Contraste</span>
+          <span>{contrastOnly ? 'Contraste' : 'Níveis / Brilho e contraste'}</span>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
           <button
@@ -206,7 +207,7 @@ export const LevelsModal: React.FC = () => {
         </div>
 
         <fieldset disabled={busy} style={{display:"contents"}}>
-        <LevelsControls
+        <LevelsControls contrastOnly={contrastOnly}
           blackPoint={blackPoint}
           gamma={gamma}
           whitePoint={whitePoint}

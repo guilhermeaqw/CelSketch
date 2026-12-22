@@ -1,3 +1,4 @@
+import { tapSize } from '../utils/tipHold';
 import { useHarmonyStore, switchBrush } from '../store/useHarmonyStore';
 import { useStudio } from '../store/illustration';
 import { names, panels, useLayoutStore } from '../store/panelLayout';
@@ -17,10 +18,9 @@ export function captureMixerSample(){
 export function editorCommands({wheel,focus}:SearchProps):Command[]{
   const s=useHarmonyStore.getState();
   function resize(direction:number){
-    const delta=(size:number)=>direction*((direction>0?size>=20:size>20)?4:2);
-    if(s.activeTool==='eraser')s.setEraserSize(s.eraserSize+delta(s.eraserSize));
+    if(s.activeTool==='eraser')s.setEraserSize(tapSize(s.eraserSize,direction));
     else if(s.activeTool==='liquify')s.setLiquifySize(s.liquifySize+10*direction);
-    else s.setBrushSize(s.brushSize+delta(s.brushSize));
+    else s.setBrushSize(tapSize(s.brushSize,direction));
   }
   const shortcuts:Record<ShortcutActionId,()=>void>={
     tool_brush:()=>switchBrush(false),tool_smudge:()=>switchBrush(true),
@@ -61,6 +61,7 @@ export function editorCommands({wheel,focus}:SearchProps):Command[]{
   add('Arquivo','audio');
   add('Arquivo','export','Exportar animação');
   add('Arquivo','exportView');
+  add('Arquivo','copyright');
   add('Editar','undo',undefined,'Ctrl+Z');
   add('Editar','redo',undefined,'Ctrl+Shift+Z');
   add('Editar','layer',undefined,'Ctrl+R');
@@ -80,10 +81,11 @@ export function editorCommands({wheel,focus}:SearchProps):Command[]{
   add(animation,'grid','Mostrar ou ocultar grade');
   add(animation,'symmetry','Alternar simetria');
   add(animation,'gray',undefined,'Ctrl+Y');
-  add('Filtros','hsv',undefined,'Ctrl+U');
-  add('Filtros','levels',undefined,'Ctrl+L');
-  add('Filtros','blur',undefined,'Ctrl+Shift+B');
-  add('Filtros','post');
+  add('Ajustes','hsv',undefined,'Ctrl+U');
+  add('Ajustes','contrast');
+  add('Ajustes','levels',undefined,'Ctrl+L');
+  add('Ajustes','blur',undefined,'Ctrl+Shift+B');
+  add('Ajustes','post');
   const workspace=useStudio.getState().workspace;
   for(const id of panels){
     const hidden=useLayoutStore.getState()[workspace].hidden.includes(id);

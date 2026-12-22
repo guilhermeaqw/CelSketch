@@ -17,7 +17,7 @@ export const wheelActions: Action[] = [
   tool('paint','Balde',PaintBucket), tool('eyedropper','Conta-gotas',Pipette), tool('lasso','Laço',Lasso),
   tool('hand','Mão',Hand), tool('zoom','Zoom',ZoomIn), tool('enclosefill','Fechar e preencher',ScanLine),
   tool('magicwand','Varinha',Wand2), tool('liquify','Deformar',Waves), tool('gradient','Degradê',Blend),
-  tool('line','Linha',Minus), tool('rectangle','Retângulo',Square), tool('ellipse','Elipse',Circle),
+  tool('line','Linha',Minus), tool('curve','Curva Bézier',Spline), tool('rectangle','Retângulo',Square), tool('ellipse','Elipse',Circle),
   tool('polygon','Polígono',Pentagon), tool('star','Estrela',Star), tool('arrow','Seta',MoveUpRight),
   tool('text','Texto',Type), tool('polylasso','Laço poligonal',Spline),
   tool('lassofill','Laço de preenchimento',PaintBucket), tool('polylassofill','Laço poligonal de preenchimento',Pentagon),

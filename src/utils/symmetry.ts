@@ -28,7 +28,7 @@ export function symmetryCopies(stroke: Stroke, settings: SymmetrySettings, width
   if (!stroke.points.length || stroke.tool==='gradient') return [];
   const {x} = symmetryCenter(settings,width,height);
   const copies: Stroke[] = [];
-  const boxShape = ['rectangle','ellipse','polygon','star'].includes(stroke.tool);
+  const boxShape = !stroke.ellipseQuad && ['rectangle','ellipse','polygon','star'].includes(stroke.tool);
   function copy(transform:(point:Point)=>Point, mirrorX=false, angle=0) {
     let points: Point[];
     if (angle && boxShape) {

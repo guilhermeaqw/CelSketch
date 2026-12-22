@@ -137,6 +137,7 @@ declare global {
       ) => Promise<{ ok: boolean; needsSave?: boolean; error?: string }>;
       onUpdateProgress?: (callback: (progress: UpdateDownloadProgress) => void) => () => void;
       onUpdateStatusChanged?: (callback: (result: UpdateCheckResult) => void) => () => void;
+      refTogglePopout?: () => Promise<{ ok: boolean }>;
       refOpenPopout?: () => Promise<{ ok: boolean }>;
       refClosePopout?: () => Promise<{ ok: boolean }>;
       refSetAlwaysOnTop?: (flag: boolean) => Promise<{ ok: boolean }>;

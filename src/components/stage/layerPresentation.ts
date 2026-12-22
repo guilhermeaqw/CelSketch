@@ -32,10 +32,15 @@ export function layerPresentation(
   ) {
     const effOpacity = getLayerEffectiveOpacity(layer, layers, currentFrame, kf.opacity);
     if (scene.orderedPaperId && layer.id === scene.orderedPaperId) sourceCanvas = onWhite(sourceCanvas);
+    const rawSource = sourceCanvas;
     sourceCanvas = applyTonalCurve(sourceCanvas, layer.effects?.curveMid, layer.effects?.curvePoints);
     const lightTableDim = !snapshot && !asMask && lightTable && !isCurrent ? 0.3 : 1;
 
     const effects = layer.effects;
+    const outlineKey=effects?.outline?.enabled && !isCurrent && !snapshot && !viewport && rawSource===sourceCanvas &&
+      !scene.hsvPreview && !scene.levelsPreview && !scene.blurPreview && !scene.isPlaying &&
+      !scene.lightTable && !scene.cameraViewMode && scene.orderedPaperId!==layer.id && sourceCanvas!==layerBuffer
+      ? {strokes,effects,tick:imageTick,view:viewKey,eco:scene.isEcoMode} : undefined;
     const outlineScale=viewport ? Math.hypot(viewport.a,viewport.b)*Math.abs(kf.scale) : 1;
     let filter = '';
     if (effects) {
@@ -129,7 +134,7 @@ export function layerPresentation(
       targetCtx.scale(kf.scale, kf.scale);
     }
     targetCtx.drawImage(
-      outlined(activeColorAdj && !hasSelectionHsv && hsvFilteredCanvas ? hsvFilteredCanvas : sourceCanvas,effects?.outline,outlineScale),
+      outlined(activeColorAdj && !hasSelectionHsv && hsvFilteredCanvas ? hsvFilteredCanvas : sourceCanvas,effects?.outline,outlineScale,outlineKey),
       -canvasWidth / 2,
       -canvasHeight / 2, canvasWidth, canvasHeight
     );

@@ -146,6 +146,14 @@ export function registerWindowIpc(ipc: Pick<IpcMain, 'handle'>, services: Window
     });
   });
 
+  ipc.handle('ref:togglePopout', event => {
+    if (!sender(event, boards)) return { ok: false };
+    const win = live('reference');
+    if (!win) services.openReference();
+    else if (win.isMinimized()) { win.restore(); win.focus(); }
+    else win.close();
+    return { ok: true };
+  });
   ipc.handle('ref:openPopout', event => {
     if (!sender(event, boards)) return { ok: false };
     services.openReference();

@@ -29,8 +29,7 @@ export function paintStageScene(
 ) {
   const { scene, bucket, gesture, transformState, surfaces, selection, studyView } = inputs;
   const { width: targetW, height: targetH } = ctx.canvas;
-  const worldWidth = scene.canvasWidth,
-    worldHeight = scene.canvasHeight;
+  const { canvasWidth: worldWidth, canvasHeight: worldHeight } = scene;
   const { camera: activeCamLayer, adjustments } = stageFeatures(scene.layers);
   let partialSurface = false; // regional adjustment: surface exact only inside out
   const activeCamState = activeCamLayer ? getInterpolatedCamera(activeCamLayer, scene.currentFrame) : null;
@@ -217,7 +216,7 @@ export function paintStageScene(
       const repaintAll = groupRelease || (scene.eraseIds && draftStroke?.tool === 'eraser') || transformState.transformActive && (transformState.transformCuts ||
         (targets && (targets.size > 1 || !targets.has(scene.activeLayerId))));
       const bandSafe = regional && !globalPost && stageCtx !== destination && !viewport &&
-        ordered.every((layer, i) => !layer.adjustment || i === ordered.length - 1);
+        ordered.every((layer, i) => !layer.adjustment || !layer.postProcess || i === ordered.length - 1);
       if ((regional && !bandSafe) || repaintAll || snapshot || scene.isPlaying || (!nativePost && (destination !== ctx || useOffscreenStage))) {
         paintRange(stageCtx, 0, ordered.length, segmentRegion);
       } else {
@@ -243,7 +242,8 @@ export function paintStageScene(
           stageCtx,
           ordered,
           anchor ?? scene.activeLayerId,
-          reduced || nativeBands || !!draftStroke || transformState.transformActive || ordered.length > capacity,
+          reduced || nativeBands || !!draftStroke || transformState.transformActive || ordered.length > capacity ||
+          (adjustments && !viewport && !globalPost && !hasOnion && !scene.lightTable && ordered.length >= 12),
           scene.isEcoMode,
           [
             canvasWidth, canvasHeight, worldWidth, worldHeight,

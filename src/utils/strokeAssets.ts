@@ -4,7 +4,7 @@ import type { Stroke } from '../types/harmony';
 // Legacy marks without a tool draw nothing. Vector shapes, fills and gradients
 // have no decoded source unless a stamp or textured tip is present.
 const intrinsic = new Set(['brush','pencil','eraser','line','rectangle','ellipse',
-  'polygon','star','arrow','gradient','fill','erase_poly']);
+  'polygon','star','curve','arrow','gradient','fill','erase_poly']);
 const independent = new WeakMap<Stroke[], boolean>();
 export function independentOfImages(strokes: Stroke[]) {
   const prior = independent.get(strokes);

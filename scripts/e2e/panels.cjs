@@ -1,6 +1,6 @@
 module.exports = async function checkPanels(sleep, workspaceMenu, menuLayout, toolbarTexts) {
-  // Test Filtros -> Lazy PostProcessModal (GPU WebGL2)
-  const filtrosBtn = Array.from(document.querySelectorAll('.menu-btn')).find(b => b.textContent.trim() === 'Filtros');
+  // Test Ajustes -> Lazy PostProcessModal (GPU WebGL2)
+  const filtrosBtn = Array.from(document.querySelectorAll('.menu-btn')).find(b => b.textContent.trim() === 'Ajustes');
   filtrosBtn && filtrosBtn.click();
   await sleep(120);
   Array.from(document.querySelectorAll('.dropdown-item')).find(b=>b.textContent.includes('Efeitos')).click(); await sleep(100);
@@ -71,10 +71,21 @@ module.exports = async function checkPanels(sleep, workspaceMenu, menuLayout, to
   window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
   await sleep(100);
 
+  filtrosBtn.click();
+  await sleep(120);
+  Array.from(document.querySelectorAll('.dropdown-item')).find(b=>b.textContent.includes('Cor e luz')).click();
+  await sleep(100);
+  Array.from(document.querySelectorAll('.dropdown-item')).find(b=>b.textContent.includes('Contraste')).click();
+  await sleep(300);
+  if (!document.querySelector('input[aria-label="Contraste"]') || document.body.innerText.includes('Sombras (Preto)'))
+    throw Error('O ajuste de contraste deve abrir com um único controle');
+  window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  await sleep(100);
+
   // Test Lazy LevelsModal (Ctrl+L -> GPU LUT Levels)
   window.dispatchEvent(new KeyboardEvent('keydown', { key: 'l', ctrlKey: true, bubbles: true }));
   await sleep(300);
-  const levelsModalOpened = /Níveis|Brilho/i.test(document.body.innerText);
+  const levelsModalOpened = document.body.innerText.includes('Sombras (Preto)');
   window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
   await sleep(100);
 

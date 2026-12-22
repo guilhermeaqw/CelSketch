@@ -151,7 +151,7 @@ export function useStageSelection({ scene }: Inputs) {
           }
           if (
             (st.tool === 'rectangle' ||
-              st.tool === 'ellipse' ||
+              (st.tool === 'ellipse' && !st.ellipseQuad) ||
               st.tool === 'line' ||
               st.tool === 'polygon' ||
               st.tool === 'star' ||

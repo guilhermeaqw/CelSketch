@@ -160,7 +160,7 @@ export function DrawingControls({ onOpen }: { onOpen: () => void }) {
         </div>
       ) : (
       <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-main)', marginBottom: 8, textTransform: 'uppercase' }}>
-        {activeTool === 'line'
+        {activeTool === 'curve' ? 'Curva Bézier' : activeTool === 'line'
               ? 'Linha (Shift = 45°)'
               : activeTool === 'rectangle'
                 ? 'Retângulo (Shift = Quadrado)'

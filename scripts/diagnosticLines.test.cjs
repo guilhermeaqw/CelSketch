@@ -78,6 +78,15 @@ test('zoom burst includes a stall after the final input and stops scheduling fra
   assert.equal(c.frames.size,0);
 });
 
+test('switching windows ends the view sample before the renderer is throttled',t=>{
+  const c=setup(t);
+  noteViewChange(.5,.55);c.frame(16);
+  c.handlers.blur();c.frame(3277);
+  assert.equal(c.frames.size,0);
+  noteViewChange(.55,.6);for(let i=0;i<32;i++)c.frame(16);
+  assert.deepEqual(c.packets,[['view',[1,.55,.6,1,0,16]]]);
+});
+
 test('frame and exception logs exclude URLs, message text and stacks',t=>{
   const c=setup(t);
   let on;

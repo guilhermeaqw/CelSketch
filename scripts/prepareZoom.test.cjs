@@ -9,7 +9,7 @@ function fixture() {
     points: [{ x: 0, y: 0 }, { x: 10000, y: 0 }] }];
   const state = { currentFrame: 1, rotation: 0, canvasWidth: 12000, canvasHeight: 600,
     layers: [{ id: 'ink', type: 'drawing', frames: { 1: strokes } }] };
-  const ctx = { save(){}, restore(){}, setTransform() {}, translate() {}, rotate() {}, scale() {},
+  const ctx = { reset(){run.resets=(run.resets??0)+1}, save(){}, restore(){}, setTransform() {}, translate() {}, rotate() {}, scale() {},
     getTransform: () => ({}), resetTransform() {} };
   const out = { getContext: () => ctx };
   const protectedEntries = [
@@ -269,4 +269,18 @@ test('zoom releases unfinished work if the scheduler rejects a task', async () =
   assert.equal(f.run.done, 1);
   assert.deepEqual([f.out.width, f.out.height], [0,0]);
   assert.deepEqual([...f.cache], f.protectedEntries);
+});
+
+test('soft airbrush erasing is sliced on recycled zoom surfaces without changing legacy replay',()=>{
+  const f=fixture();
+  Object.assign(f.strokes[0],{tool:'eraser',dabErase:true});
+  f.strokes.push({...f.strokes[0],dabErase:false});
+  Object.assign(f.out,{width:800,height:600});
+  f.cache.set('ink:1:base:old',{canvas:f.out});
+  f.cache.set('ink:1:base:other',{canvas:{}});
+  f.run.trace=[];
+  f.start();
+  for(let i=0;i<10 && f.frames.size;i++)f.flushFrames();
+  assert.deepEqual(f.run.trace,['eraser','slice','slice','eraser']);
+  assert.equal(f.run.resets,1);
 });

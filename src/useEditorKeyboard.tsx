@@ -1,3 +1,4 @@
+import { installTipKeys } from './tipKeys';
 import { handleFrameShortcut } from './frameShortcuts';
 import { openProject } from './utils/openProject';
 import { copyLayer, pasteLayer } from './components/editorClipboard';
@@ -16,8 +17,10 @@ import { type WheelOrigin } from './components/ToolWheel';
 
 export function useEditorKeyboard(pointer: React.RefObject<{x:number;y:number}>, workspace:ReturnType<typeof useStudio.getState>["workspace"],focused:boolean,warmup:boolean,setFocused:React.Dispatch<React.SetStateAction<boolean>>,setWheelOrigin:React.Dispatch<React.SetStateAction<WheelOrigin|null>>,closeConfirmOpenRef:React.MutableRefObject<boolean>,savingRef:React.MutableRefObject<boolean>){
   useEffect(() => {
+    const hold = installTipKeys(closeConfirmOpenRef);
     const onKeyDown = async (e: KeyboardEvent) => {
-      if(document.querySelector('dialog.rec-studio[open]')) return;
+      if (!e.repeat) hold.stop();
+      if(document.querySelector('dialog.rec-studio[open],dialog.cs-copyright[open]')) return;
       const s = useHarmonyStore.getState();
       if (s.showWelcome || hasAnyBlockingModal(s) || closeConfirmOpenRef.current) {
         return;
@@ -180,20 +183,7 @@ export function useEditorKeyboard(pointer: React.RefObject<{x:number;y:number}>,
         if (!e.repeat) setFocused(value => !value);
         return;
       }
-      if (matchesShortcutCombo(e, sc.brush_size_inc)) {
-        e.preventDefault();
-        if (s.activeTool === 'eraser') s.setEraserSize(s.eraserSize + (s.eraserSize >= 20 ? 4 : 2));
-        else if (s.activeTool === 'liquify') s.setLiquifySize(s.liquifySize + 10);
-        else s.setBrushSize(s.brushSize + (s.brushSize >= 20 ? 4 : 2));
-        return;
-      }
-      if (matchesShortcutCombo(e, sc.brush_size_dec)) {
-        e.preventDefault();
-        if (s.activeTool === 'eraser') s.setEraserSize(s.eraserSize - (s.eraserSize > 20 ? 4 : 2));
-        else if (s.activeTool === 'liquify') s.setLiquifySize(s.liquifySize - 10);
-        else s.setBrushSize(s.brushSize - (s.brushSize > 20 ? 4 : 2));
-        return;
-      }
+      if (hold.handle(e)) return;
       if (matchesShortcutCombo(e, sc.toggle_play)) {
         if (!e.repeat) {
           e.preventDefault();
@@ -221,10 +211,10 @@ export function useEditorKeyboard(pointer: React.RefObject<{x:number;y:number}>,
         return;
       }
       if (matchesShortcutCombo(e, sc.toggle_ref)) {
-        if (!e.repeat) {
-          e.preventDefault();
-          s.toggleReferenceWindow();
-        }
+        e.preventDefault();
+        if (e.repeat) return;
+        if (s.referenceWindowOpen || !window.harmonyAPI?.refTogglePopout) s.toggleReferenceWindow();
+        else await window.harmonyAPI.refTogglePopout();
         return;
       }
       if (matchesShortcutCombo(e, sc.toggle_notes)) {
@@ -294,7 +284,7 @@ export function useEditorKeyboard(pointer: React.RefObject<{x:number;y:number}>,
       }
     };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    return () => { hold.dispose(); window.removeEventListener('keydown',onKeyDown); };
   }, [workspace, focused, warmup]);
 
 }

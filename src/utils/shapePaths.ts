@@ -1,3 +1,4 @@
+import { createQuadProjection } from '../components/canvas/perspectiveTransform';
 import type { Point, Stroke } from '../types/harmony';
 
 export interface ShapePaths {
@@ -11,6 +12,20 @@ export function shapePaths(stroke: Stroke): ShapePaths {
   const a = points[0], b = points[points.length - 1];
   const start = { x: a.x, y: a.y }, end = { x: b.x, y: b.y };
   const dx = b.x - a.x, dy = b.y - a.y;
+  if (tool === 'curve') {
+    if (points.length !== 4) return {outlines:[[start,end]]};
+    const [,p,q] = points;
+    // Bound the chord error using the largest second derivative.
+    const bend=(r:Point,s:Point,t:Point)=>Math.hypot(r.x-2*s.x+t.x,r.y-2*s.y+t.y);
+    const n=Math.min(2048,Math.max(4,Math.ceil(Math.sqrt(3*Math.max(bend(a,p,q),bend(p,q,b))))));
+    const path=[start];
+    for(let i=1;i<n;i++){
+      const t=i/n,u=1-t;
+      const value=(k:'x'|'y')=>u*u*u*a[k]+3*u*u*t*p[k]+3*u*t*t*q[k]+t*t*t*b[k];
+      path.push({x:value('x'),y:value('y')});
+    }
+    return {outlines:[[...path,end]]};
+  }
   if (tool === 'line') return { outlines: [[start, end]] };
   if (tool === 'arrow') {
     const length = Math.hypot(dx, dy);
@@ -31,7 +46,13 @@ export function shapePaths(stroke: Stroke): ShapePaths {
     vertices.push(start, { x: b.x, y: a.y }, end, { x: a.x, y: b.y });
   } else {
     const rx = Math.abs(dx) / 2, ry = Math.abs(dy) / 2;
-    const radius = Math.max(rx, ry);
+    const [tl,tr,br,bl]=points;
+    const project=tool==='ellipse' && stroke.ellipseQuad && points.length===4
+      ? createQuadProjection({tl,tr,br,bl}) : undefined;
+    const radius = project ? Math.max(...points.map((p,i)=>{
+      const q=points[(i+1)%4];
+      return Math.hypot(q.x-p.x,q.y-p.y)/2;
+    })) : Math.max(rx, ry);
     if (tool !== 'ellipse' && radius <= 0.5) return { outlines: [] };
     const star = tool === 'star';
     const sides = Math.min(16, Math.max(star ? 4 : 3, Math.round(stroke.polygonSides || (star ? 5 : 6))));
@@ -42,7 +63,7 @@ export function shapePaths(stroke: Stroke): ShapePaths {
     for (let i = 0; i < count; i++) {
       const angle = -Math.PI / 2 + i * Math.PI * 2 / count;
       const scale = star && i % 2 ? 0.42 : 1;
-      vertices.push({
+      vertices.push(project ? project(.5+.5*Math.cos(angle),.5+.5*Math.sin(angle)) : {
         x: a.x + dx / 2 + rx * scale * Math.cos(angle),
         y: a.y + dy / 2 + ry * scale * Math.sin(angle)
       });

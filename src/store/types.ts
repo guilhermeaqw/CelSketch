@@ -92,6 +92,7 @@ export interface HarmonyState extends EditorToolState {
   hsvModalOpen: boolean;
   hsvPreview: { h: number; s: number; v: number; allFrames: boolean; colorize?: boolean } | null;
   levelsModalOpen: boolean;
+  levelsMode?: 'contrast' | 'levels';
   levelsPreview: (LevelsAdjustment & { allFrames: boolean }) | null;
   blurModalOpen: boolean;
   blurPreview: (BlurSettings & { allFrames: boolean }) | null;
@@ -147,7 +148,7 @@ export interface HarmonyState extends EditorToolState {
   toggleAttentionMode: () => void;
   setHsvModalOpen: (open: boolean) => void;
   setHsvPreview: (preview: { h: number; s: number; v: number; allFrames: boolean; colorize?: boolean } | null) => void;
-  setLevelsModalOpen: (open: boolean) => void;
+  setLevelsModalOpen: (open: boolean, mode?: 'contrast' | 'levels') => void;
   setLevelsPreview: (preview: (LevelsAdjustment & { allFrames: boolean }) | null) => void;
   applyLayerLevels: (adj: LevelsAdjustment, allFrames: boolean) => void;
   setBlurModalOpen: (open: boolean) => void;

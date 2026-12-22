@@ -99,7 +99,7 @@ export function useReferenceKeyboard({
       if (isTextEditingTarget(e.target)||document.querySelector('[data-board-preview][open]')) return;
       if (standalone && matchesShortcutCombo(e, useHarmonyStore.getState().customShortcuts.toggle_ref)) {
         e.preventDefault();
-        if (!e.repeat) void window.harmonyAPI?.refOpenPopout?.();
+        if (!e.repeat) void window.harmonyAPI?.refClosePopout?.();
         return;
       }
       // Require focus (or standalone) BEFORE handling board shortcuts so passing cursor over Ref never hijacks canvas H/F1/Shift+R!

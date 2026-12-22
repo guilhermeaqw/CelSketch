@@ -1,0 +1,41 @@
+.cs-copyright {
+  margin:auto; padding:0; width:min(810px,94vw); max-height:92vh; overflow:auto;
+  color:var(--text-main); font-size:13px; background:var(--bg-panel);
+  border:1px solid var(--studio-line); border-radius:12px; box-shadow:0 20px 64px #0006;
+  -webkit-app-region:no-drag;
+}
+.cs-copyright::backdrop { background:#0008 }
+.cs-copyright :is(header,footer,label span) { display:flex; align-items:center; justify-content:space-between; gap:12px }
+.cs-copyright header { padding:12px 18px; border-bottom:1px solid var(--studio-line) }
+.cs-copyright footer { padding:0 18px 18px; color:var(--text-muted); font-size:12px }
+.copyright-body { display:grid; grid-template-columns:minmax(0,1fr) 244px; padding:18px; gap:22px }
+.copyright-view {
+  display:grid; place-items:center; min-height:220px; border-radius:6px; overflow:hidden;
+  background:repeating-conic-gradient(#737373 0 25%,#686868 25% 50%) 0 0/18px 18px;
+  color:white;
+}
+.copyright-view canvas { width:100%; height:100%; max-height:400px; object-fit:contain }
+.cs-copyright fieldset { border:none; padding:0; margin:0; min-width:0; display:flex; flex-direction:column; gap:15px }
+.copyright-mode,.copyright-name { display:flex; gap:6px }
+.cs-copyright :is(button,input,.copyright-file) { font:inherit; color:var(--text-main); cursor:pointer }
+.cs-copyright :is(.copyright-mode button,.copyright-file,.copyright-name input,.copyright-save) {
+  background:var(--bg-panel-header); border:1px solid var(--studio-line); border-radius:6px; height:34px; box-sizing:border-box;
+}
+.cs-copyright :is(.copyright-mode button,input[type=text]) { flex:1; min-width:0 }
+.cs-copyright input[type=text] { padding:0 9px; cursor:text }
+.cs-copyright input[type=color] { width:36px; padding:3px }
+.cs-copyright input[type=range] { width:100%; margin:7px 0 0; accent-color:var(--text-main) }
+.cs-copyright output { color:var(--text-muted); font-variant-numeric:tabular-nums }
+.cs-copyright .copyright-file { display:grid; place-items:center; position:relative; overflow:hidden }
+.copyright-file input { position:absolute; inset:0; width:100%; opacity:0 }
+.cs-copyright :is(button,.copyright-file):hover { background:var(--studio-selected) }
+.cs-copyright .copyright-mode [aria-pressed=true],.cs-copyright .copyright-save { background:var(--text-main); color:var(--bg-panel) }
+.cs-copyright .copyright-save { padding:0 16px; font-weight:600 }
+.cs-copyright button:disabled { opacity:.45; cursor:default }
+.cs-copyright :is(button,input):focus-visible,.copyright-file:focus-within { outline:2px solid currentColor; outline-offset:2px }
+.cs-copyright [role=alert] { padding:0 18px 14px; color:var(--text-main) }
+@media(max-width:680px) {
+  .copyright-body { grid-template-columns:1fr }
+  .copyright-view canvas { max-height:30vh }
+  .cs-copyright footer { flex-wrap:wrap }
+}

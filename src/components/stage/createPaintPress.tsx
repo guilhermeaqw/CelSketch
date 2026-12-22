@@ -213,7 +213,7 @@ export function createPaintPress({
       effectiveTool === 'brush' ||
       effectiveTool === 'pencil' ||
       effectiveTool === 'eraser' ||
-      effectiveTool === 'line' ||
+      effectiveTool === 'line' || effectiveTool === 'curve' ||
       effectiveTool === 'rectangle' ||
       effectiveTool === 'ellipse' ||
       effectiveTool === 'polygon' ||

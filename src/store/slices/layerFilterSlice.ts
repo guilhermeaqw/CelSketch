@@ -82,7 +82,7 @@ export const createLayerFilterSlice = (set: HarmonySet) => ({
         isDirty: true
       };
     }),
-  setLevelsModalOpen: (levelsModalOpen) => set({ levelsModalOpen, levelsPreview: levelsModalOpen ? null : null }),
+  setLevelsModalOpen: (levelsModalOpen, levelsMode = 'levels') => set({ levelsModalOpen, levelsMode, levelsPreview: null }),
   setLevelsPreview: (levelsPreview) => set({ levelsPreview }),
   applyLayerLevels: (adj, allFrames) =>
     set((s) => {

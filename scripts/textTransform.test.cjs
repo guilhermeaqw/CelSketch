@@ -81,3 +81,25 @@ test('horizontal reflection maps clipping and glyphs together without changing t
   assert.deepEqual(result.clipPolys[0][0], { x: 44, y: 24 });
   assert.equal(source.clipPolys[0][0].x, 12);
 });
+
+const {shapePaths}=load('utils/shapePaths',{
+  '../components/canvas/perspectiveTransform':load('components/canvas/perspectiveTransform')
+});
+
+test('ellipse keeps both axes through rotation, perspective and repeat resizing',()=>{
+  const ellipse={tool:'ellipse',size:600,points:[{x:0,y:0},{x:100,y:100}]};
+  const diamond={tl:{x:50,y:0},tr:{x:100,y:50},br:{x:50,y:100},bl:{x:0,y:50}};
+  const rotated=map(ellipse,diamond);
+  const outline=shapePaths(rotated).outlines[0];
+  assert.ok(rotated.size>400);
+  for(const p of outline)assert.ok(Math.abs(Math.hypot(p.x-50,p.y-50)-Math.sqrt(1250))<.0001);
+  const rect={tl:{x:0,y:0},tr:{x:200,y:0},br:{x:200,y:100},bl:{x:0,y:100}};
+  const resized=map(rotated,rect);
+  for(const p of shapePaths(resized).outlines[0])
+    assert.ok(Math.abs(Math.hypot((p.x-100)/2,p.y-50)-Math.sqrt(1250))<.0001);
+  const skew=map({...ellipse,filled:true},{...rect,tr:{x:160,y:25}});
+  assert.ok(shapePaths(skew).fill.every(p=>Number.isFinite(p.x+p.y)));
+  const flat=map(ellipse,rect);
+  assert.equal(flat.points.length,2);
+  assert.equal(flat.size,900);
+});

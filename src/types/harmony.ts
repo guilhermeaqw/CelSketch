@@ -1,7 +1,6 @@
 import type { SavedStudy } from './study';
 export type {
-  InstallMode,
-  RecoveryEntry,
+  InstallMode, RecoveryEntry,
   UpdateCheckResult,
   UpdateDownloadProgress
 } from './desktopBridge';
@@ -24,7 +23,7 @@ export type ToolId =
   | 'gradient'
   | 'line'
   | 'rectangle'
-  | 'ellipse'
+  | 'curve' | 'ellipse'
   | 'polygon'
   | 'star'
   | 'arrow'
@@ -73,7 +72,7 @@ export interface Point {
 
 export interface Stroke {
   id: string;
-  tool: 'brush' | 'pencil' | 'eraser' | 'line' | 'rectangle' | 'ellipse' | 'polygon' | 'star' | 'arrow' | 'fill' | 'erase_poly' | 'image' | 'text' | 'gradient';
+  tool: 'brush' | 'pencil' | 'eraser' | 'line' | 'rectangle' | 'curve' | 'ellipse' | 'polygon' | 'star' | 'arrow' | 'fill' | 'erase_poly' | 'image' | 'text' | 'gradient';
   preset?: BrushPresetId;
   artLayer: ArtLayerId;
   swatchId: string;
@@ -95,6 +94,7 @@ export interface Stroke {
   filled?: boolean;
   polygonSides?: number;
   /** Radians around the center of the unrotated shape box. */
+  ellipseQuad?: boolean;
   shapeRotationRad?: number;
   inverted?: boolean;
   text?: string;

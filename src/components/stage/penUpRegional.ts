@@ -4,7 +4,7 @@ import { preserveRegion } from '../../utils/regionPreserve';
 import { applyPostProcessToCanvas } from '../../utils/postProcessUtils';
 import { finishDraftRect, stagePostUpdate } from './stagePostUpdate';
 import { hasPostLayer } from './postProjection';
-import { canClipPost } from './stageFeatures';
+import { canClipPost, hasActiveAdjustment } from './stageFeatures';
 import type { paintStageScene } from './paintStageScene';
 import type { DrawingLayer, PostProcessSettings, Stroke } from '../../types/harmony';
 
@@ -137,7 +137,7 @@ export function beginStackRegional(
   const draftRect = finishDraftRect(surfaces.postProcessCanvasRef.current, inputs,
     options.draftStroke,
     adjustments && !options.snapshot && !options.hasOnion && !options.globalPost &&
-    !options.viewport && !options.useOffscreenStage && hasPostLayer(scene.layers) &&
+    !options.viewport && !options.useOffscreenStage && hasActiveAdjustment(scene.layers) && hasPostLayer(scene.layers) &&
     (canClipPost(scene.layers) || !!dirtyRect), !!options.adjustmentClip, options.seeded, !!dirtyRect);
   // Keep post visible during the stroke. The screen clip already covers
   // the effect spread. Read an additional halo for filters near its edge.

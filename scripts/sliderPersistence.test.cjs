@@ -94,6 +94,8 @@ test('node/curve saves go through rememberSoon, preview redraws via rAF', () => 
   assert.match(curves, /rememberSoon\(key,\(\)=>useCurves\.getState\(\)\)/);
   assert.doesNotMatch(curves, /remember\(graphKey/);
   const gallery = read('src/components/rightpanel/BrushGalleryTab.tsx');
-  assert.match(gallery, /requestAnimationFrame\(\(\) => \{/);
-  assert.match(gallery, /cancelAnimationFrame\(frame\)/);
+  assert.match(gallery, /return scheduleSample\(!!listPreview,/);
+  const queue = read('src/components/rightpanel/sampleQueue.ts');
+  assert.match(queue, /requestAnimationFrame\(job\)/);
+  assert.match(queue, /cancelAnimationFrame\(id\)/);
 });

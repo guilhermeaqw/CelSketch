@@ -16,6 +16,7 @@ export function useStrokeSession() {
   const [panStart, setPanStart] = useState<Point>({ x: 0, y: 0 });
   // Zero-re-render refs for live pen strokes (coalesced to 1 requestAnimationFrame per display refresh!)
   const timedStart = useRef<number | null>(null);
+  const [curve,setCurve] = useState<Stroke|null>(null);
   const draftStrokeRef = useRef<Stroke | null>(null);
   const stabilizerCursorRef = useRef<Point | null>(null);
   const stabilizerTipRef = useRef<Point | null>(null);
@@ -84,7 +85,7 @@ export function useStrokeSession() {
     liquifySessionRef,
     isDrawing,
     drawingRef,
-    draftStrokeRef,
+    curve, setCurve, draftStrokeRef,
     stabilizerCursorRef,
     setIsDrawing,
     setTextDraft,

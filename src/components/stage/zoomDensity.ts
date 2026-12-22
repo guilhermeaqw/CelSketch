@@ -1,7 +1,7 @@
 import type { Stroke } from '../../types/harmony';
 
 export function canSlice(st: Stroke) {
-  return st.preset==='air_soft' && st.tool==='brush' && !st.clipPolys?.length && !st.pressureMapping?.stamp;
+  return st.preset==='air_soft' && (st.tool==='brush' || (st.tool==='eraser' && !!st.dabErase)) && !st.clipPolys?.length && !st.pressureMapping?.stamp;
 }
 
 // Committed strokes and frame arrays are immutable. A cancelled scan must

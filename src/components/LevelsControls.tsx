@@ -1,4 +1,5 @@
 interface Props {
+  contrastOnly?: boolean;
   blackPoint: number;
   gamma: number;
   whitePoint: number;
@@ -12,11 +13,12 @@ interface Props {
 }
 
 export function LevelsControls({
-  blackPoint, gamma, whitePoint, brightness, contrast,
+  contrastOnly, blackPoint, gamma, whitePoint, brightness, contrast,
   setBlackPoint, setGamma, setWhitePoint, setBrightness, setContrast
 }: Props) {
   return (
     <>
+      {!contrastOnly && <>
       {/* Sombras (Black Point) */}
       <div>
         <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 3 }}>
@@ -87,6 +89,7 @@ export function LevelsControls({
         />
       </div>
 
+      </>}
       {/* Contraste */}
       <div>
         <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 3 }}>
@@ -97,6 +100,7 @@ export function LevelsControls({
           type="range"
           min={-100}
           max={100}
+          aria-label="Contraste"
           value={contrast}
           onChange={(e) => setContrast(Number(e.target.value))}
           onDoubleClick={() => setContrast(0)}

@@ -99,9 +99,13 @@ export function prepareZoom(latest:{current:Inputs},canvas:HTMLCanvasElement,tar
       const out=spare?.[1].canvas ?? createBitmapCanvas(cache);
       let complete=false;
       try {
-        out.width=width;out.height=height;
+        // Resize only changed axes. Reset a reused, same-sized surface in place.
+        const reuse=out.width===width && out.height===height;
+        if(out.width!==width)out.width=width;
+        if(out.height!==height)out.height=height;
         const ctx=out.getContext('2d');
         if(!ctx || ctx.isContextLost?.())return;
+        if(reuse)ctx.reset();
         const skip=view.offscreenBlocks(strokes,width,height);
         const queue:Array<()=>boolean>=[];
         let index=0;

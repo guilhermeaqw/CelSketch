@@ -1,3 +1,4 @@
+import { CurveHandles } from './CurveHandles';
 import { AttentionOverlay } from './AttentionOverlay';
 import { startTrace, moveTrace, finishTrace } from './strokeTrace';
 import { ownsPointer } from './pointerOwner';
@@ -43,7 +44,7 @@ type Inputs = {
   gesture: ReturnType<typeof useStrokeSession>;
   press: Pick<ReturnType<typeof usePointerPress>, 'handlePointerDown'>;
   motion: Pick<ReturnType<typeof usePointerMotion>, 'handlePointerMove'>;
-  release: Pick<ReturnType<typeof usePointerRelease>, 'handlePointerUp' | 'handlePointerCancel' | 'handleDoubleClick'>;
+  release: Pick<ReturnType<typeof usePointerRelease>, 'curve' | 'finishCurve' | 'handlePointerUp' | 'handlePointerCancel' | 'handleDoubleClick'>;
   bucket: Pick<ReturnType<typeof useStageBucket>, 'clearBucketHover'>;
   feedback: ReturnType<typeof useStageFeedback>;
   cursorState: Pick<
@@ -169,6 +170,8 @@ export function renderStage({
         }}
       />
 
+      {release.curve && <CurveHandles stroke={release.curve} scene={scene}
+        map={ruler.screenToCanvas} finish={release.finishCurve} />}
       <AttentionOverlay scene={scene} drawing={gesture.isDrawing} />
       {selection.lassoClosed && selection.selectionPolys.length > 0 &&
         separateSelection(scene, transformState.transformActive) &&

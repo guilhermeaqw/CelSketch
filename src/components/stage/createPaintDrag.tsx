@@ -198,6 +198,7 @@ export function createPaintDrag({ selection, scene, gesture, surfaces, ruler, in
     if (
       prev.tool === 'line' ||
       prev.tool === 'rectangle' ||
+      prev.tool === 'curve' ||
       prev.tool === 'ellipse' ||
       prev.tool === 'polygon' ||
       prev.tool === 'star' ||
@@ -209,7 +210,7 @@ export function createPaintDrag({ selection, scene, gesture, surfaces, ruler, in
       if (e.shiftKey) {
         const dx = lastPt.x - p0.x;
         const dy = lastPt.y - p0.y;
-        if (prev.tool === 'line' || prev.tool === 'arrow' || prev.tool === 'gradient') {
+        if (prev.tool === 'curve' || prev.tool === 'line' || prev.tool === 'arrow' || prev.tool === 'gradient') {
           const ang = Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) * (Math.PI / 4);
           const dist = Math.hypot(dx, dy);
           endPt = { ...lastPt, x: p0.x + Math.cos(ang) * dist, y: p0.y + Math.sin(ang) * dist };

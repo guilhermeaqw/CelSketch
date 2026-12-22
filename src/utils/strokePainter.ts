@@ -66,7 +66,7 @@ function paintStroke(
     paintBrush(ctx,stroke,activeColor,opacityMultiplier,exactPath,liveInk);
 
   } else if (pts.length >= 2 && (
-    stroke.tool === 'line' || stroke.tool === 'rectangle' || stroke.tool === 'ellipse' ||
+    stroke.tool === 'curve' || stroke.tool === 'line' || stroke.tool === 'rectangle' || stroke.tool === 'ellipse' ||
     stroke.tool === 'polygon' || stroke.tool === 'star' || stroke.tool === 'arrow'
   )) {
     let { outlines, fill } = shapePaths(stroke);

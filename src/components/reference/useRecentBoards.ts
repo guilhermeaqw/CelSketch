@@ -21,6 +21,7 @@ export function useRecentBoards(board:Board, visible:boolean, fit:()=>void,
   const current = useRef(board);
   current.current = board;
   const version = board.boardVersion.current;
+  const empty=board.items.length===0;
 
   async function refresh() {
     if (busy || listing) return;
@@ -49,9 +50,16 @@ export function useRecentBoards(board:Board, visible:boolean, fit:()=>void,
   useEffect(()=>{
     setBusy(false);
     setPreview(null);
-    if (visible) void loadFirst();
+    // A populated board only needs other projects when the picker opens.
+    if (visible && empty) void loadFirst();
+    else {
+      setListing(false);
+      setEntries([]);
+      setPages([]);
+      setFailed(false);
+    }
     return ()=>{ generation.current++; };
-  },[visible,version]);
+  },[visible,version,empty]);
 
   useLayoutEffect(()=>{
     if (!pending.current || !board.items.some(i=>i.id===pending.current)) return;
@@ -138,5 +146,5 @@ export function useRecentBoards(board:Board, visible:boolean, fit:()=>void,
     setPreview(null);
     notify('Referências importadas');
   }
-  return {entries,busy,listing,failed,refresh,page,previewFile,previous:pages.length>0,next:!last&&entries.length>=3,empty:!board.items.length,onChoose,preview,mergePreview,close:()=>setPreview(null)};
+  return {entries,busy,listing,failed,refresh,page,previewFile,previous:pages.length>0,next:!last&&entries.length>=3,empty,onChoose,preview,mergePreview,close:()=>setPreview(null)};
 }

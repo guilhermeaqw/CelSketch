@@ -104,6 +104,7 @@ contextBridge.exposeInMainWorld('harmonyAPI', {
   },
 
   // Multi-monitor Reference Window APIs
+  refTogglePopout: () => invoke('ref:togglePopout'),
   refOpenPopout: () => invoke('ref:openPopout'),
   refListRecentProjects: (after?:string) => invoke('ref:listRecentProjects',after),
   refLoadRecentProject: (id: string) => invoke('ref:loadRecentProject', id),
