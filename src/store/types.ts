@@ -210,6 +210,7 @@ export interface HarmonyState extends EditorToolState {
   updateCameraEffect: (layerId: string, effectId: string, patch: Partial<CameraEffect>, pushUndo?: boolean) => void;
   removeCameraEffect: (layerId: string, effectId: string) => void;
   toggleCameraEffect: (layerId: string, effectId: string) => void;
+  pasteFolder: (block: DrawingLayer[]) => void;
   duplicateLayer: (id: string) => void;
   mergeLayerDown: (id: string) => void;
   mergeSelectedLayers: () => void;

@@ -153,8 +153,8 @@ export function useStageShortcuts({ transformState, selection, scene, gesture, f
       if (
         (e.ctrlKey || e.metaKey) &&
         (e.key.toLowerCase() === 'c' || e.key.toLowerCase() === 'x') &&
-        lassoClosed &&
-        selectionPolys.length > 0
+        lassoClosed && selectionPolys.length > 0 &&
+        !(e.key.toLowerCase() === 'c' && layers.some(l => l.id === activeLayerId && l.type === 'folder'))
       ) {
         e.preventDefault();
         e.stopPropagation();

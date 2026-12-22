@@ -1,3 +1,4 @@
+import { layerBlock } from '../store/layerMove';
 import {imageURL,imageSize,viewCenter} from './canvasImages';
 import {useHarmonyStore as store} from '../store/useHarmonyStore';
 import {getCachedImage} from '../utils/layerResolver';
@@ -5,21 +6,23 @@ import type { DrawingLayer, Stroke } from '../types/harmony';
 
 // Preserve editable strokes within the editor. Check the system clipboard after a focus change.
 let local:Stroke[]|undefined;
+let copiedFolder: DrawingLayer[]|undefined;
 let copiedLayer: DrawingLayer|undefined;
 export function copyLayer(){
   const s=store.getState();
   const layer=s.layers.find(l=>l.id===s.activeLayerId);
-  if(!layer || layer.type!=='drawing')return;
+  if(!layer || (layer.type!=='drawing' && layer.type!=='folder'))return;
   // The immutable document already owns these strokes. Clone only when pasted.
   s.setClipboardStrokes([]);
-  copiedLayer=layer;
+  if(layer.type==='folder') copiedFolder=layerBlock(s.layers,[layer.id]).block;
+  else copiedLayer=layer;
 }
 
 export function watchCopies(){
   const blur=()=>{local=undefined};
   window.addEventListener('blur',blur);
   const unsub=store.subscribe((s,p)=>{
-    if(s.clipboardStrokes!==p.clipboardStrokes){local=s.clipboardStrokes;copiedLayer=undefined}
+    if(s.clipboardStrokes!==p.clipboardStrokes){local=s.clipboardStrokes;copiedLayer=undefined;copiedFolder=undefined}
   });
   return ()=>{unsub();window.removeEventListener('blur',blur)};
 }
@@ -50,6 +53,13 @@ export async function pasteLayer(){
         opacity:1,smoothing:0,points:[{x,y}],imageDataUrl:url,imageX:x,imageY:y,imageW:w,imageH:h}]);
       return;
     }else strokes=s.clipboardStrokes;
+  }
+  if(copiedFolder && strokes===s.clipboardStrokes){
+    const current=store.getState();
+    if(current.activeSceneId===s.activeSceneId && current.activeLayerId===s.activeLayerId &&
+       current.clipboardStrokes===strokes)
+      s.pasteFolder(copiedFolder);
+    return;
   }
   for(const stroke of strokes){
     if(stroke.imageDataUrl){

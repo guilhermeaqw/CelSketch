@@ -82,6 +82,8 @@ function LayerOptions({active, selected, size, resize, adjust, close, run}: Para
       </select></label>}
     </>}
     {!multi && active.type==='folder' && <button onClick={()=>run(()=>editLayers(ids,{group:'remove'}))}><FolderMinus/>Desagrupar</button>}
+    {!multi && active.type==='folder' &&
+      <button onClick={()=>run(()=>actions.duplicateLayer(active.id))}><Copy/>Duplicar pasta</button>}
     {multi ? <>
       <button onClick={()=>run(()=>editLayers(ids,{visible:!selected.every(l=>l.visible)}))}><Eye/>{selected.every(l=>l.visible)?'Ocultar':'Mostrar'} seleção</button>
       <button onClick={()=>run(()=>editLayers(ids,{locked:!selected.every(l=>l.locked)}))}><Lock/>{selected.every(l=>l.locked)?'Desbloquear':'Bloquear'} seleção</button>

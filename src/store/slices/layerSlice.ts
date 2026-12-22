@@ -2,7 +2,7 @@ import { isWarmup } from '../isWarmup';
 import { guideId, selectSheetLayer, exercises, sheetId } from '../warmupSheets';
 import { blankInsertion, toggleDisclosure } from '../layerPresentation';
 import { pushHistory } from '../historyBudget';
-import { layerTree } from '../layerMove';
+import { layerBlock, layerTree } from '../layerMove';
 import type { DrawingLayer, Stroke } from '../../types/harmony';
 import type { HarmonyGet, HarmonySet, HarmonyState } from '../types';
 import {
@@ -51,6 +51,35 @@ function removeLayers(s: HarmonyState, ids: string[]): Partial<HarmonyState> {
     bucketReference: sanitizeBucketReference(layers, s.bucketReference),
     isDirty: true
   };
+}
+
+function pasteFolderBlock(s: HarmonyState, block: DrawingLayer[], target: string): Partial<HarmonyState> {
+  const root = block[0];
+  if (root?.type !== 'folder') return s;
+  const index = s.layers.findIndex(layer => layer.id === target);
+  const parent = s.layers[index]?.parentId ?? null;
+  const members = block.filter(layer => layer.type !== 'camera');
+  const ids = new Map<string,string>(members.map(layer => [layer.id, crypto.randomUUID()]));
+  const existing = new Set(s.layers.map(layer => layer.id));
+  const reference = (id?: string) => id ? ids.get(id) ?? (existing.has(id) ? id : undefined) : undefined;
+  const copies = members.map(layer => {
+    const frames: Record<number, Stroke[]> = {};
+    for (const [key, strokes] of Object.entries(layer.frames ?? {}))
+      frames[Number(key)] = cloneStrokesWithNewIds(strokes, 'st-dup');
+    const copy: DrawingLayer = {
+      ...layer, id: ids.get(layer.id)!, frames,
+      name: layer === root ? root.name + ' · cópia' : layer.name,
+      parentId: layer === root ? parent : ids.get(layer.parentId ?? '') ?? ids.get(root.id),
+      maskLayerId: reference(layer.maskLayerId), fillSourceId: reference(layer.fillSourceId)
+    };
+    delete copy.background;
+    return copy;
+  });
+  const layers = s.layers.slice();
+  layers.splice(Math.max(0,index), 0, ...copies);
+  const activeLayerId = copies[0].id;
+  return { layers, activeLayerId, selectedLayerIds:[activeLayerId], isDirty:true,
+    undoStack:pushHistory(s.undoStack, makeSnapshot(s)), redoStack:[] };
 }
 
 export const createLayerSlice = (set: HarmonySet, get: HarmonyGet) => ({
@@ -167,6 +196,7 @@ export const createLayerSlice = (set: HarmonySet, get: HarmonyGet) => ({
     }),
 
   ...createCameraSlice(set),
+  pasteFolder: block => set(s => pasteFolderBlock(s, block, s.activeLayerId)),
   duplicateLayer: (id) =>
     set((s) => {
       const idx = s.layers.findIndex((l) => l.id === id);
@@ -174,6 +204,7 @@ export const createLayerSlice = (set: HarmonySet, get: HarmonyGet) => ({
       const orig = s.layers[idx];
       // Preserve single-camera invariant (only 1 2D camera layer per scene)
       if (orig.type === 'camera') return s;
+      if (orig.type === 'folder') return pasteFolderBlock(s, layerBlock(s.layers, [id]).block, id);
       const cloned: DrawingLayer = { ...orig };
       delete cloned.background;
       const freshFrames: Record<number, Stroke[]> = {};
@@ -183,7 +214,7 @@ export const createLayerSlice = (set: HarmonySet, get: HarmonyGet) => ({
       const copy: DrawingLayer = {
         ...cloned,
         frames: freshFrames,
-        id: `${orig.type === 'folder' ? 'folder' : 'layer'}-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+        id: `layer-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
         name: `${orig.name}_Copy`
       };
       const next = [...s.layers];
