@@ -3,13 +3,20 @@ import { addPostLayer } from '../store/postLayers';
 import { EmptyLayers } from './EmptyLayers';
 import { useCallback, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { Paintbrush, SlidersHorizontal, Copy, FolderPlus, FolderMinus, Eye, Lock, Trash2, MoreHorizontal } from 'lucide-react';
+import { Paintbrush, SlidersHorizontal, Copy, FolderPlus, FolderMinus, Eye, Lock, Trash2, Settings2, Workflow, WandSparkles, EyeOff, Unlock, type LucideIcon } from 'lucide-react';
 import { useHarmonyStore } from '../store/useHarmonyStore';
 import { editLayers } from '../store/editLayers';
 import type { DrawingLayer } from '../types/harmony';
 
 export const sizes = ['Pequena','Média','Grande'] as const;
 export const sizeKey = 'studio.layerThumbnailSize';
+
+function Command({icon:Icon,label,click,disabled=false}:{
+  icon:LucideIcon; label:string; click:()=>void; disabled?:boolean
+}) {
+  return <button className="icon-btn" title={label} aria-label={label} disabled={disabled}
+    onClick={click}><Icon size={15}/></button>;
+}
 
 export function LayerMenu({adjust, active, selected, size, resize}: {
   adjust:(id:string)=>void; active:DrawingLayer; selected:DrawingLayer[]; size:number; resize:(size:number)=>void
@@ -28,7 +35,33 @@ export function LayerMenu({adjust, active, selected, size, resize}: {
   }, []);
   const close = () => panel.current?.hidePopover();
   const run = (fn:()=>void) => { close(); fn(); };
+  const multi = selected.length > 1;
+  const folder = active.type === 'folder';
+  const drawing = active.type === 'drawing';
+  const ids = selected.map(l=>l.id);
+  const visible = selected.every(l=>l.visible);
+  const locked = selected.every(l=>l.locked);
+  const groupable = selected.every(l=>l.type==='drawing'||l.type==='folder');
   return <>
+    <div className="layer-shortcuts" role="group" aria-label="Ações da seleção">
+      {multi ? <>
+        <Command icon={visible?EyeOff:Eye} label={visible?'Ocultar seleção':'Mostrar seleção'}
+          click={()=>editLayers(ids,{visible:!visible})}/>
+        <Command icon={locked?Unlock:Lock} label={locked?'Desbloquear seleção':'Bloquear seleção'}
+          click={()=>editLayers(ids,{locked:!locked})}/>
+      </> : (drawing || folder) &&
+        <Command icon={Copy} label={folder?'Duplicar pasta':'Duplicar camada'} click={()=>actions.duplicateLayer(active.id)}/>}
+      {groupable && <Command icon={FolderPlus} label="Agrupar · Ctrl+G" click={()=>editLayers(ids,{group:'new'})}/>}
+      {!multi && folder && <Command icon={FolderMinus} label="Desagrupar" click={()=>editLayers(ids,{group:'remove'})}/>}
+      {!multi && drawing && <>
+        <Command icon={SlidersHorizontal} label={active.adjustment?'Editar ajuste':'Ajustes da camada'}
+          disabled={active.locked} click={()=>adjust(active.id)}/>
+        {!active.adjustment && <Command icon={Paintbrush} label="Line colorida" disabled={active.locked}
+          click={()=>colorLine(active.id)}/>}
+      </>}
+      <span className="layer-shortcuts-gap" />
+      <Command icon={WandSparkles} label="Pós-produção" click={()=>adjust(addPostLayer())}/>
+      <Command icon={Workflow} label="Nós de camadas" click={()=>window.dispatchEvent(new Event('celsketch:layer-graph'))}/>
     <button className="icon-btn" title="Opções da camada" aria-label="Opções da camada" aria-expanded={open}
       aria-controls="layer-options" {...{popovertarget:'layer-options'}} onClick={e=>{
         const el = panel.current!;
@@ -39,17 +72,18 @@ export function LayerMenu({adjust, active, selected, size, resize}: {
         el.style.left = Math.max(6,(left > el.offsetWidth+12 ? left-8 : rect.right)-el.offsetWidth)+'px';
         el.style.top = Math.max(6,Math.min(rect.top-24,window.innerHeight-el.offsetHeight-8))+'px';
         });
-      }}><MoreHorizontal size={16}/></button>
+      }}><Settings2 size={15}/></button>
+    </div>
     <div ref={bindPanel}
       {...{popover:'auto'}} id="layer-options" className="layer-pop" role="group" aria-label="Opções da camada"
       onKeyDown={e=>e.stopPropagation()}>
-      <button onClick={()=>run(()=>window.dispatchEvent(new Event('celsketch:layer-graph')))}>Nós de camadas</button>
+      <button onClick={()=>run(()=>window.dispatchEvent(new Event('celsketch:layer-graph')))}><Workflow/>Nós de camadas</button>
       <strong>{selected.length > 1 ? selected.length+' camadas' : active.name}</strong>
       <button onClick={()=>run(()=>{
         const id = actions.addAdjustmentLayer();
         if (id) adjust(id);
       })}><SlidersHorizontal/>Nova camada de ajuste</button>
-      <button onClick={()=>run(()=>adjust(addPostLayer()))}><SlidersHorizontal/>Pós-produção</button>
+      <button onClick={()=>run(()=>adjust(addPostLayer()))}><WandSparkles/>Pós-produção</button>
       {open && <LayerOptions {...{active, selected, size, resize, adjust, close, run}} />}
     </div>
   </>;

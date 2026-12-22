@@ -14,7 +14,7 @@ import './PanelContents.css';
 import './LayerPanel.css';
 import { LayerThumbnail, usePanelLayers } from './LayerThumbnail';
 import { memo, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { Eye, EyeOff, Plus, Folder, FolderOpen, Layers, Camera, Lock, Unlock, Blend, Shield, Trash2, CornerDownRight } from 'lucide-react';
+import { Eye, EyeOff, Plus, Contrast, Folder, FolderOpen, Layers, Camera, Lock, Unlock, Blend, Shield, Trash2, CornerDownRight } from 'lucide-react';
 import { useHarmonyStore } from '../store/useHarmonyStore';
 
 const blendModes = {
@@ -77,10 +77,11 @@ export const IllustrationShelf = memo(function IllustrationShelf() {
   return <section className="illustration-shelf panel-layers" data-size={size} aria-label="Camadas">
     <header><strong>Camadas{selected.length>1 && <small>{selected.length}</small>}</strong><div className="layer-actions" role="group" aria-label="Ações de camada">
       <div className="layer-create">
-        <button className="icon-btn" title="Nova camada" onClick={()=>actions.addLayer()}><Plus size={15}/></button>
-        <button className="icon-btn" title="Nova pasta" onClick={()=>actions.addFolderLayer()}><Folder size={14}/></button>
+        <button className="icon-btn" title="Nova camada" aria-label="Nova camada" onClick={()=>actions.addLayer()}><Plus size={15}/></button>
+        <button className="icon-btn" title="Nova pasta" aria-label="Nova pasta" onClick={()=>actions.addFolderLayer()}><Folder size={14}/></button>
       </div>
-      {active && <LayerMenu adjust={setAdjustId} active={active} selected={selected} size={size} resize={n=>{setSize(n);localStorage.setItem(sizeKey,String(n));}}/>}
+      <button className="icon-btn" title="Nova camada de ajuste" aria-label="Nova camada de ajuste"
+        onClick={()=>{const id=actions.addAdjustmentLayer();if(id)setAdjustId(id);}}><Contrast size={15}/></button>
     </div></header>
     {active && <div className="layer-properties" role="group" aria-label={`Propriedades de ${active.name}`}>
       {!active.postProcess && <select aria-label="Modo de mesclagem" disabled={!drawing} value={selected.every(l=>(l.blendMode||'source-over')===(active.blendMode||'source-over')) ? active.blendMode || 'source-over' : 'mixed'} onChange={e=>editLayers(selected.map(l=>l.id),{blendMode:e.target.value as GlobalCompositeOperation})}>
@@ -113,6 +114,7 @@ export const IllustrationShelf = memo(function IllustrationShelf() {
           beginMove={editing===null?beginMove:undefined} setEditing={setEditing} setAdjustId={setAdjustId}/>;
       })}
     </div></div>
+      {active && <LayerMenu adjust={setAdjustId} active={active} selected={selected} size={size} resize={n=>{setSize(n);localStorage.setItem(sizeKey,String(n));}}/>}
   {adjustId && <LayerAdjustments key={adjustId} id={adjustId} close={() => setAdjustId(null)} />}
   </section>;
 });
