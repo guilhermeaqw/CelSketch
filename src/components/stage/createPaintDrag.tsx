@@ -1,4 +1,4 @@
-import { shapeFio } from '../../utils/fioNib';
+import { shapeFio } from '../../utils/fioNib.ts';
 import type { useStageSelection } from './useStageSelection';
 import type { useStageScene } from './useStageScene';
 import type { useStrokeSession } from './useStrokeSession';
