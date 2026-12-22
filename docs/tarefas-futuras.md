@@ -97,7 +97,7 @@
 
 ## Concluídas
 
-- [x] Pincéis personalizados a partir da camada ou seleção, organizados por textura em Inserir.
+- [x] Pincéis personalizados a partir da camada ou seleção, organizados por textura em Inserir → Pincéis e formas.
 - [x] Vistas auxiliares com zoom independente em Layout → Janela → Nova vista.
 - [x] Perspectiva com quatro cantos em Ctrl+T → Perspectiva.
 - [x] Pincel Pigmentos em Q para misturar a tinta da camada.
