@@ -64,8 +64,9 @@ export function PostPresets({postProcess, setPostProcess}: {
 
   return (
     <div className="cs-post-presets" role="group" aria-label="Meus presets de pós-produção">
+      <h3>Meus estilos</h3>
       <div className="cs-post-preset-row">
-        <input aria-label="Nome do preset" placeholder="Nome do preset" maxLength={48}
+        <input aria-label="Nome do preset" placeholder="Nome do novo estilo" maxLength={48}
           value={draft} onChange={e => setDraft(e.currentTarget.value)}
           onKeyDown={e => {
             if (e.key !== 'Enter' || e.nativeEvent.isComposing) return;

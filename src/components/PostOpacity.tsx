@@ -14,7 +14,7 @@ export function PostOpacity({layer}: {layer: DrawingLayer}) {
   const action = (keyed ? 'Remover' : 'Criar') + ' chave de opacidade no quadro ' + frame;
   return <div className="post-opacity">
     <label>Opacidade
-      <input type="range" min="0" max="100" value={value} disabled={layer.locked}
+      <input type="range" style={{'--amount':value+'%'} as React.CSSProperties} min="0" max="100" value={value} disabled={layer.locked}
         onPointerDown={() => {gesture.current = {};}}
         onLostPointerCapture={() => {gesture.current = undefined;}}
         onPointerUp={() => {gesture.current = undefined;}}

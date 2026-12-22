@@ -23,10 +23,12 @@
   margin: auto 16px auto auto;
   padding: 0;
   width: min(330px, 90vw);
-  height: min(640px, 85vh);
+  max-height:90vh;
+  height:min(552px,90vh);
+  overflow:hidden;
   background: var(--bg-panel);
   color: var(--text-main);
-  border-radius: 10px;
+  border-radius:var(--radius,10px);
   border: 1px solid var(--studio-line);
   box-shadow: 0 10px 36px #0004;
 }

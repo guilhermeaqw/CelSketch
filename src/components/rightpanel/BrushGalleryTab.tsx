@@ -140,9 +140,15 @@ export const BrushGalleryTab: React.FC<BrushGalleryTabProps> = ({
     brushCategoryFor(eraserPreset) === 'antigos' ? 'antigos' : 'padrao');
   const [brushCategory, setBrushCategory] = activeTool === 'eraser'
     ? [tipCategory, setTipCategory] as const : [paintCategory, setPaintCategory] as const;
+  const [onlyPinned, setOnlyPinned] = useState(false);
+  const pinned = (brushCategory === 'borrar' ? BLUR_BRUSHES : PAINT_BRUSHES).filter(b=>favorites.includes(b.id));
+  const filtered = onlyPinned && pinned.length > 0;
+  useEffect(()=>setOnlyPinned(false),[activeTool,brushCategory]);
+  useEffect(()=>{if (!pinned.length) setOnlyPinned(false)},[pinned.length]);
   // B mostra a pasta Padrão; Q mostra os pincéis de borrar (sem pasta própria).
   useEffect(() => {
     const show = (e: Event) => {
+      setOnlyPinned(false);
       const category = (e as CustomEvent<BrushCategory>).detail;
       if (category === 'padrao' || category === 'borrar') setPaintCategory(category);
     };
@@ -151,18 +157,18 @@ export const BrushGalleryTab: React.FC<BrushGalleryTabProps> = ({
   }, []);
 
   return (
-    <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+    <div className="brush-gallery-list" style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
       {brushCategory !== 'borrar' && <div style={{ display: 'flex', gap: 4, padding: '8px 8px 4px 8px' }}>
         <button
-          onClick={() => setBrushCategory('padrao')}
-          className={`icon-btn ${brushCategory === 'padrao' ? 'active' : ''}`}
+          onClick={() => {setOnlyPinned(false);setBrushCategory('padrao')}}
+          className={`icon-btn ${!filtered && brushCategory === 'padrao' ? 'active' : ''}`}
           style={{ flex: 1, justifyContent: 'center', height: 24 }}
         >
           Padrão
         </button>
         <button
-          onClick={() => setBrushCategory('antigos')}
-          className={`icon-btn ${brushCategory === 'antigos' ? 'active' : ''}`}
+          onClick={() => {setOnlyPinned(false);setBrushCategory('antigos')}}
+          className={`icon-btn ${!filtered && brushCategory === 'antigos' ? 'active' : ''}`}
           style={{ flex: 1, justifyContent: 'center', height: 24 }}
         >
           Antigos
@@ -175,13 +181,16 @@ export const BrushGalleryTab: React.FC<BrushGalleryTabProps> = ({
         </div>
       )}
 
+      {!!pinned.length && <button className="icon-btn brush-favorites" aria-pressed={filtered}
+        title={filtered?'Mostrar todos os pincéis':'Mostrar apenas favoritos'}
+        aria-label={`Pincéis favoritos (${pinned.length})`} onClick={()=>setOnlyPinned(!filtered)}>★ {pinned.length}</button>}
       <div onWheel={event=>{
         const el=event.currentTarget;
         if(!event.deltaY || event.deltaX || event.ctrlKey || el.scrollWidth<=el.clientWidth ||
            !el.closest('[data-concept=corte] .rail-bottom [data-group=brushes]')) return;
         el.scrollLeft+=event.deltaY*(event.deltaMode===1?20:1);
       }} style={{ flex: 1, overflowY: 'auto', padding: 8, display: 'flex', flexDirection: 'column', gap: 6 }}>
-        {brushCategory==='borrar'&&activeTool!=='eraser'&&(draft===null?
+        {!filtered&&brushCategory==='borrar'&&activeTool!=='eraser'&&(draft===null?
           <button className="icon-btn" data-new-smudge onClick={()=>{setDraft('');setFailure('')}}>+ Novo pincel de borrar</button>:
           <form onSubmit={e=>{
             e.preventDefault();
@@ -202,7 +211,7 @@ export const BrushGalleryTab: React.FC<BrushGalleryTabProps> = ({
             </div>
             {failure&&<small role="alert">{failure}</small>}
           </form>)}
-        {(brushCategory === 'padrao' ? DEFAULT_BRUSHES : brushCategory === 'antigos' ? OLD_BRUSHES : BLUR_BRUSHES).map((brush) => {
+        {(filtered ? pinned : brushCategory === 'padrao' ? DEFAULT_BRUSHES : brushCategory === 'antigos' ? OLD_BRUSHES : BLUR_BRUSHES).map((brush) => {
           const active = activeTool === 'eraser' ? eraserPreset === brush.id : activeBrushPreset === brush.id;
           return (
             <div key={brush.id} className="preset-row">
@@ -224,7 +233,7 @@ export const BrushGalleryTab: React.FC<BrushGalleryTabProps> = ({
                 opacity={brush.opacity}
               />
             </CorteSample>
-            <button className="icon-btn preset-pin" aria-pressed={favorites.includes(brush.id)} title={'Favoritar ' + brush.label} disabled={!favorites.includes(brush.id) && favorites.length >= 6} onClick={() => useStudio.getState().pin(brush.id)}>{favorites.includes(brush.id) ? '★' : '☆'}</button>
+            <button className="icon-btn preset-pin" aria-pressed={favorites.includes(brush.id)} title={favorites.includes(brush.id)?'Remover dos favoritos · '+brush.label:favorites.length>=6?'Limite de 6 favoritos · desmarque uma estrela':'Favoritar '+brush.label} disabled={!favorites.includes(brush.id) && favorites.length >= 6} onClick={() => useStudio.getState().pin(brush.id)}>{favorites.includes(brush.id) ? '★' : '☆'}</button>
             </div>
           );
         })}

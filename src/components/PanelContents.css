@@ -73,3 +73,11 @@
   min-height: min(260px, 49%);
   border-top: 1px solid var(--studio-line);
 }
+
+.brush-gallery-list > button.brush-favorites {
+  flex:none; align-self:center; min-width:40px; height:27px; margin:2px 6px;
+  justify-content:center; color:var(--text-main); font-variant-numeric:tabular-nums;
+}
+.brush-gallery-list > button.brush-favorites[aria-pressed=true] {
+  background:var(--studio-selected); box-shadow:inset 0 -2px var(--accent-blue);
+}

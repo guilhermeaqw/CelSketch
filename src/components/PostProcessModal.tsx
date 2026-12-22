@@ -1,13 +1,14 @@
-import { useRef } from 'react';
+import { useId, useRef, useState } from 'react';
 import { addPostLayer, editPostLayer, type PostGesture } from '../store/postLayers';
 import { PostOpacity } from './PostOpacity';
-import { ChevronDown, Film, MoveRight, RotateCcw, Sun } from 'lucide-react';
+import { ChevronDown, EyeOff, Film, MoveRight, RotateCcw, Sun } from 'lucide-react';
 import { useHarmonyStore } from '../store/useHarmonyStore';
 import type { PostProcessSettings } from '../types/harmony';
 import { DEFAULT_POST_PROCESS, POST_PROCESS_PRESETS } from '../utils/postProcessUtils';
 import { PostPresets } from './PostPresets';
 import { ComparePost } from './ComparePost';
 import './PostProcessModal.css';
+import './PostThemes.css';
 
 type Parameter = Exclude<keyof PostProcessSettings, 'enabled'>;
 type Control = [Parameter, string, number, number, number, string];
@@ -46,12 +47,16 @@ const factoryLabels: Record<string, [string, string]> = {
 };
 
 export function PostProcessModal({layerId}: {layerId?: string} = {}) {
+  const accordion = useId();
+  const [styles, showStyles] = useState(false);
   const gesture = useRef<PostGesture | undefined>(undefined);
   const layer = useHarmonyStore(s => layerId ? s.layers.find(l => l.id === layerId)
     : s.layers.find(l => l.id === s.activeLayerId && l.postProcess)
       ?? (s.postProcess.enabled ? undefined : s.layers.find(l => l.postProcess)));
   const global = useHarmonyStore(s => s.postProcess);
   const settings = layer?.postProcess ?? global;
+  const [initialGroup] = useState(() => groups.find(group =>
+    group.controls.some(([key]) => settings[key] !== DEFAULT_POST_PROCESS[key])) ?? groups[0]);
   const update = (patch: Partial<PostProcessSettings>) => {
     if (!layer) {
       if (!layerId) addPostLayer(patch, false, gesture.current);
@@ -69,13 +74,14 @@ export function PostProcessModal({layerId}: {layerId?: string} = {}) {
       }}
       onLostPointerCapture={() => {gesture.current = undefined;}}
       onPointerUpCapture={() => {gesture.current = undefined;}}>
+      <div className="post-head">
       {layer ? <>
         {!layerId && <div className="post-layer-title">{layer.name}</div>}
         <PostOpacity layer={layer}/>
       </> : <button type="button" className="post-create" onClick={() => addPostLayer()}>
         {global.enabled ? 'Converter em camada' : '+ Criar camada de pós-produção'}
       </button>}
-      <fieldset disabled={layer?.locked} style={{border:0,margin:0,padding:0,minWidth:0}}>
+      <fieldset disabled={layer?.locked}>
       <div className="cs-post-actions">
         <label>
           <input type="checkbox" role="switch" checked={settings.enabled}
@@ -83,10 +89,17 @@ export function PostProcessModal({layerId}: {layerId?: string} = {}) {
           Aplicar efeitos
         </label>
         <button type="button" onClick={reset} title="Restaurar todos os efeitos de fábrica">
-          <RotateCcw size={13} aria-hidden />Redefinir
+          <RotateCcw size={14} aria-hidden />Redefinir
         </button>
       </div>
-      <ComparePost />
+      </fieldset>
+      <div className="post-pages" role="group" aria-label="Controles de pós-produção">
+        <button type="button" aria-pressed={!styles} onClick={()=>showStyles(false)}>Ajustes</button>
+        <button type="button" aria-pressed={styles} onClick={()=>showStyles(true)}>Estilos</button>
+      </div>
+      </div>
+      <fieldset className="post-body" disabled={layer?.locked}>
+      <div hidden={!styles}>
       <div className="cs-post-factory" role="group" aria-label="Estilos de fábrica">
         <h3>Estilos de fábrica</h3>
         <div>
@@ -97,17 +110,22 @@ export function PostProcessModal({layerId}: {layerId?: string} = {}) {
             return (
               <button key={preset.id} type="button" title={description} aria-pressed={selected}
                 onClick={() => update(preset.settings)}>
-                {label}
+                <span>{label}</span><small>{description}</small>
               </button>
             );
           })}
         </div>
       </div>
       <PostPresets postProcess={settings} setPostProcess={update} />
+      </div>
+      <div hidden={styles}>
       {groups.map(({ title, icon: Icon, controls }) => (
-        <details key={title} className="cs-post-group" open>
+        <details key={title} className="cs-post-group" {...{name:accordion}} open={title===initialGroup.title}>
           <summary>
-            <Icon size={14} aria-hidden />{title}<ChevronDown size={14} aria-hidden />
+            <Icon size={14} aria-hidden />{title}
+            {settings.enabled && controls.some(([key])=>settings[key] !== DEFAULT_POST_PROCESS[key]) &&
+              <span className="post-changed" title="Ajustes personalizados" aria-label="Ajustes personalizados"/>}
+            <ChevronDown size={14} aria-hidden />
           </summary>
           {controls.map(([key, label, min, max, step, unit]) => {
             const value = settings[key] ?? DEFAULT_POST_PROCESS[key];
@@ -117,7 +135,7 @@ export function PostProcessModal({layerId}: {layerId?: string} = {}) {
               <div key={key} className="cs-post-control">
                 <label>
                   <span>{label}</span>
-                  <input type="range" min={min} max={max} step={step} value={value}
+                  <input type="range" style={{'--amount': `${100*(value-min)/(max-min)}%`} as React.CSSProperties} min={min} max={max} step={step} value={value}
                     aria-valuetext={text} title="Clique duas vezes para restaurar o valor padrão"
                     onChange={e => update({ enabled: true, [key]: e.currentTarget.valueAsNumber })}
                     onDoubleClick={restore} />
@@ -131,7 +149,12 @@ export function PostProcessModal({layerId}: {layerId?: string} = {}) {
           })}
         </details>
       ))}
+      </div>
       </fieldset>
+      {layer && !layer.visible ?
+        <button type="button" className="compare-post" onClick={()=>useHarmonyStore.getState().toggleLayerVisibility(layer.id)}>
+          <EyeOff size={15}/>Mostrar camada oculta
+        </button> : <ComparePost />}
     </section>
   );
 }

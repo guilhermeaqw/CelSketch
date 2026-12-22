@@ -11,7 +11,7 @@
   --ink:#e1ecf2; --paper:#111117; --plate:#1c1d25; --high:#333343;
   --quiet:#b3b4c6; --type:Georgia,serif; --radius:9px;
 }
-:root[data-concept] :is(.app-shell[data-workspace],.project-library[data-launcher-shell][data-design]) {
+:root[data-concept] :is(.app-shell[data-workspace],.project-library[data-launcher-shell][data-design],dialog.post-layer-editor) {
   --signal:var(--ink);--accent-blue:var(--ink);--violet:var(--ink);
   --bg-app:var(--paper);--bg-toolbar:var(--paper);--bg-panel:var(--plate);
   --bg-panel-header:var(--high);--bg-input:var(--paper);--studio-selected:var(--high);

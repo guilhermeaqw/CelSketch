@@ -96,7 +96,7 @@ export function LayerAdjustments({ id, close }: { id: string; close: () => void 
   if (!editable) return null;
   if (layer.postProcess) return createPortal(
     <dialog ref={dialog} className="post-layer-editor" aria-label="Pós-produção" onCancel={close}>
-      <header className="post-layer-title">{layer.name}<button type="button" aria-label="Fechar" onClick={close}>×</button></header>
+      <header className="post-layer-title"><strong title={layer.name}>{layer.name}</strong><button type="button" aria-label="Fechar" onClick={close}>×</button></header>
       <PostProcessModal layerId={id}/>
     </dialog>, document.body);
   const changed = glow !== (layer.effects?.glow ?? 0) || dropShadow !== !!layer.effects?.dropShadow ||

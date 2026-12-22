@@ -9,9 +9,13 @@ module.exports = async function checkPanels(sleep, workspaceMenu, menuLayout, to
   await sleep(300);
   const postRoot = document.querySelector('[data-group=post]');
   const postProcessOpened = !!postRoot?.querySelector('input[type=range]');
+  postRoot.querySelector('.post-pages button:last-child').click();
+  await sleep(60);
   postRoot.querySelector('.cs-post-factory button').click();
   await sleep(120);
-  const comparePost = postRoot.querySelector('.compare-post');
+  const reveal = postRoot.querySelector('.compare-post:not([aria-pressed])');
+  if (reveal) { reveal.click(); await sleep(100); }
+  const comparePost = postRoot.querySelector('.compare-post[aria-pressed]');
   if(comparePost.disabled) throw Error('Comparação indisponível');
   for(const event of ['keydown','keyup']){
     comparePost.dispatchEvent(new KeyboardEvent(event,{key:'Enter',bubbles:true}));
