@@ -214,3 +214,21 @@ test('recording borrows the exact ink for a mirrored batch and replays stale fra
     layer.frames[1] = strokes;
   }
 });
+
+test('clipped ink yields inside a group and survives a concurrent export at another size',()=>{
+  const api=fixture();
+  const ink=(prefix,clippingMask)=>drawing(prefix,{clippingMask,frames:{1:Array.from({length:5},
+    (_,i)=>({tool:'brush',id:prefix+i}))}});
+  const stack=[ink('top',true),ink('middle',true),ink('bottom',false)];
+  const expected=new Canvas(),actual=new Canvas();
+  api.renderFrameToCanvas(expected,stack,1,70,50);
+  api.painted.length=0;
+  const job=api.frameSlices(actual,stack,1,70,50,'#ffffff',true,null,undefined,undefined,true);
+  let yields=0;
+  while(!job.next().done){
+    yields++;
+    api.renderFrameToCanvas(new Canvas(),[drawing('x',{clippingMask:true}),drawing('y')],1,11,14);
+  }
+  assert.ok(yields>=12);
+  assert.deepEqual(actual.trace,expected.trace);
+});

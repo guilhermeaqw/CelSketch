@@ -72,3 +72,17 @@ test('a recycled surface cannot leak into an equivalent layer through an old hin
   cache.delete(key);
   assert.equal(read(),undefined);
 });
+
+test('reopened hand-drawn cels require equal ink including pressure and nested preset identifiers',()=>{
+  const a=[{id:'a',tool:'brush',points:[{x:0,y:3,pressure:.84}],pressureMapping:{seed:10,id:3}}];
+  const b=structuredClone(a);
+  b[0].id='copy';
+  const c=structuredClone(b), d=structuredClone(b), e=structuredClone(b);
+  c[0].points[0].pressure=.85;
+  d[0].pressureMapping.id=42;
+  e[0].pressureMapping.stamp={};
+  indexCopies([{frames:{a,b,c,d,e}}]);
+  assert.equal(samePixels(a,b),true);
+  assert.notEqual(a[0].points,b[0].points);
+  for(const other of [c,d,e])assert.equal(samePixels(a,other),false);
+});

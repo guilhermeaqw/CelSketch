@@ -85,3 +85,19 @@ test('visible imports borrow for decoded pixels without retaining a hidden stack
   assert.equal(getCachedImage('img:4096x4096:thumbnail'),big);
   assert.equal(imageCacheStats().bytes,96*MiB);
 });
+
+test('a quick folder comparison reuses recently decoded images under the global ceiling',t=>{
+  const original=global.Image;
+  global.Image=FakeImage;
+  const cache=require('../src/utils/imageCache.ts');
+  const urls=Array.from({length:6},(_,i)=>'img:2048x2048:folder'+i);
+  const stack=[{id:'x',type:'drawing',visible:true,opacity:1,frames:{1:urls.map(imageDataUrl=>({tool:'image',imageDataUrl}))}}];
+  let off=cache.trackVisibleImages(stack,1);
+  t.after(()=>{off();retainSceneImages([[]]);gov.cancelMemoryEnforce();global.Image=original});
+  const images=urls.map(url=>getCachedImage(url));
+  off();off=cache.trackVisibleImages([],1);
+  assert.equal(cache.imageCacheStats().bytes,96*MiB);
+  assert.ok(cache.imageCacheStats().capBytes<=gov.memoryBudgetBytes()*.35);
+  off();off=cache.trackVisibleImages(stack,1);
+  urls.forEach((url,i)=>assert.equal(getCachedImage(url),images[i]));
+});

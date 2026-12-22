@@ -31,3 +31,26 @@ test('reversing pan never samples the shifted result, and edits discard the copy
     assert.equal(shiftPage(ctx,key,view,rect,1,true,true),false);
   } finally { global.document=old; }
 });
+
+test('visibility reuse is limited to the same eye with identical ink and view',()=>{
+  const {reuseVisibility,visibilityChange}=require('../src/components/stage/visibilityPreview.ts');
+  const layers=Array.from({length:12},(_,i)=>({visible:true,id:i,frames:{}}));
+  const hide=layers.map((l,i)=>i===2?{...l,visible:false}:l);
+  assert.equal(visibilityChange(layers,hide),2);
+  assert.equal(visibilityChange(layers,hide.map((l,i)=>i===2?{...l,frames:{}}:l)),-1);
+  const old=global.document;
+  const calls=[];
+  global.document={createElement:()=>({getContext:()=>({drawImage(){}}),addEventListener(){}})};
+  try{
+    const ctx={canvas:rect,save(){},restore(){},resetTransform(){},drawImage(c){calls.push(c)}};
+    const key={};
+    const paint=(stack,k=key)=>reuseVisibility(ctx,k,{...view,layers:stack},rect,1,true);
+    assert.equal(paint(layers),false);
+    assert.equal(paint(hide),false);
+    assert.equal(paint(layers),true);
+    assert.equal(paint(hide),true);
+    assert.equal(paint(layers,{}),false);
+    assert.equal(calls.length,2);
+    assert.ok(calls.every(c=>!c.width));
+  }finally{global.document=old}
+});

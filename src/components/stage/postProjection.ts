@@ -1,4 +1,4 @@
-import { bandAssetsReady } from '../../utils/layerResolver';
+import { bandAssetsReady, isLayerEffectivelyVisible } from '../../utils/layerResolver';
 import { hasActivePostProcess } from '../../utils/postProcessUtils';
 import type { paintStageScene } from './paintStageScene';
 
@@ -100,10 +100,28 @@ export function paintWithPostProjection(paint:typeof paintStageScene, ...args:Pa
     }
     entries.set(canvas,{key,result});
     if (args[6]===false && !scene.lightTable && !scene.cameraViewMode &&
-        scene.layers.every(l=>bandAssetsReady(l,scene.currentFrame))) {
+        projectionReady(scene.layers,scene.currentFrame)) {
       const {activeSceneId,layers,currentFrame,canvasWidth,canvasHeight,postProcess}=scene;
       clean.set(canvas,{activeSceneId,layers,currentFrame,canvasWidth,canvasHeight,postProcess});
     }
   }
   return result;
+}
+
+// Images in hidden folders can stay unloaded. A hidden mask source, however,
+// may still contribute to a visible layer, so it must pass the asset check.
+export function projectionReady(layers:Signature['layers'],frame:number) {
+  let masks:Set<string>|undefined;
+  let solo:boolean|undefined;
+  for(const layer of layers) {
+    if (bandAssetsReady(layer,frame)) continue;
+    solo ??= layers.some(l=>l.type!=='folder' && l.solo);
+    if(isLayerEffectivelyVisible(layer,layers,solo))return false;
+    if(!masks) {
+      masks=new Set();
+      for(const source of layers) if(source.maskLayerId)masks.add(source.maskLayerId);
+    }
+    if(masks.has(layer.id))return false;
+  }
+  return true;
 }

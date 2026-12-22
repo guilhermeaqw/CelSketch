@@ -69,6 +69,7 @@ export function* frameSlices(
 
   const camLayer = useCamera ? getActiveCameraLayer(layers) : null;
   let cameraSaved = false;
+  let privateGroup: CanvasRenderingContext2D | undefined;
   let privateOutput: CanvasRenderingContext2D | undefined;
   try {
     if (camLayer) {
@@ -170,6 +171,19 @@ export function* frameSlices(
     const output = privateOutput ?? beginAdjustmentStack(ctx, layers, width, height);
     let deadline = incremental ? performance.now()+3 : Infinity;
     const drawTransformedLayer = withLayerMasks(layers, width, height, drawRawLayer);
+    function* prepareLayer(layer:DrawingLayer) {
+      prepared=undefined;
+      if (!privateLayer) return;
+      const strokes=getEffectiveFrameStrokes(layer,frame);
+      if (strokes.length<=1 || (borrow && borrow(layer,strokes,frame,width,height))) return;
+      if (performance.now()>=deadline) {
+        yield;
+        deadline=performance.now()+3;
+      }
+      const paint=preview?.painter(layer) ?? renderStroke;
+      deadline=yield* rasterPreviewLayer(lctx,strokes,paint,deadline);
+      prepared=layer;
+    }
     for (let i = 0; i < drawingStack.length; i++) {
       if (incremental && performance.now() >= deadline) {
         yield;
@@ -202,28 +216,28 @@ export function* frameSlices(
         continue;
       }
       if (visibleChildren.length === 0) {
-        if (privateLayer) {
-          const strokes = getEffectiveFrameStrokes(layer, frame);
-          if (strokes.length > 1 && !(borrow && borrow(layer, strokes, frame, width, height))) {
-            const paint = preview?.painter(layer) ?? renderStroke;
-            deadline = yield* rasterPreviewLayer(lctx, strokes, paint, deadline);
-            prepared = layer;
-          }
-        }
+        yield* prepareLayer(layer);
         drawTransformedLayer(output, layer, layer.blendMode || 'source-over');
         prepared = undefined;
       } else {
-        const groupScratch = ensureRfScratch('group', width, height);
+        // A preview may suspend between any two clipped children. Never
+        // retain the global scratch while the stage or an export can use it.
+        if (privateLayer) privateGroup ??= isolatedOutput(width,height);
+        const groupScratch = privateGroup ? {canvas:privateGroup.canvas,ctx:privateGroup}
+          : ensureRfScratch('group', width, height);
         if (groupScratch) {
           const { canvas: groupCanvas, ctx: gctx } = groupScratch;
           gctx.clearRect(0, 0, width, height);
+          yield* prepareLayer(layer);
           const drewBase = drawTransformedLayer(gctx, layer, 'source-over');
           if (drewBase) {
             for (const child of visibleChildren) {
+              prepared=undefined;
               if (child.adjustment) {
                 applyAdjustment(gctx, child, layers, frame, drawRawLayer, scale);
                 continue;
               }
+              yield* prepareLayer(child);
               const childBlend = child.blendMode || 'source-over';
               if (childBlend === 'source-over') {
                 drawTransformedLayer(gctx, child, 'source-atop');
@@ -251,6 +265,7 @@ export function* frameSlices(
             output.restore();
           }
         }
+        prepared=undefined;
         i = j - 1;
       }
     }
@@ -259,6 +274,7 @@ export function* frameSlices(
     if (cameraSaved) ctx.restore();
     if (privateLayer) privateLayer.canvas.width = 0;
     if (privateOutput) privateOutput.canvas.width = 0;
+    if (privateGroup) privateGroup.canvas.width = 0;
   }
   applyScaledPost(canvas, postProcess, preview?.scale);
 }

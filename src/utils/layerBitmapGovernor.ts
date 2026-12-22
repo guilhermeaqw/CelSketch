@@ -1,3 +1,4 @@
+import { samePixels, pixelGroup } from './celIdentity.ts';
 import { independentOfImages } from './strokeAssets.ts';
 import type { Stroke } from '../types/harmony';
 import type { LayerBitmapCache } from './layerHistoryCache.ts';
@@ -12,8 +13,16 @@ export function exposeStageBitmaps(cache: LayerBitmapCache) {
 
 export function thumbnailSource(id: string, frame: number, strokes: Stroke[], width: number, height: number) {
   for (const cache of mounted) {
-    const entry = cache.get(id + ':' + frame + ':base');
-    if (entry?.strokesRef === strokes && entry.width === width && entry.height === height &&
+    let entry = cache.get(id + ':' + frame + ':base');
+    if (pixelGroup(strokes) && (!entry || entry.strokesRef!==strokes)) {
+      for (const [key, other] of cache) {
+        if (!other.checkpoint && key.endsWith(':base') && samePixels(other.strokesRef,strokes)) {
+          entry=other;
+          break;
+        }
+      }
+    }
+    if (entry && samePixels(entry.strokesRef, strokes) && entry.width === width && entry.height === height &&
         entry.canvas.width === width && entry.canvas.height === height &&
         !entry.canvas.getContext('2d')?.isContextLost?.() && !strokes.some(s => s.tool === 'image' || s.pressureMapping?.stamp)) {
       return entry.canvas;
@@ -33,9 +42,10 @@ export function drawPreviewBitmap(
   const prefix = id + ':' + frame + ':base';
   for (const cache of mounted) {
     for (const [key, entry] of cache) {
-      if (entry.strokesRef !== strokes || entry.checkpoint ||
-          (key !== prefix && !key.startsWith(prefix + ':'))) continue;
-      const matrix = key === prefix ? [1,0,0,1,0,0] : key.slice(prefix.length + 1).split(',').map(Number);
+      if (entry.checkpoint || !samePixels(entry.strokesRef,strokes)) continue;
+      const sourceKey=key.endsWith(':base') && pixelGroup(strokes) ? prefix : key;
+      if(sourceKey!==prefix && !sourceKey.startsWith(prefix+':')) continue;
+      const matrix = sourceKey === prefix ? [1,0,0,1,0,0] : key.slice(prefix.length + 1).split(',').map(Number);
       const [a,b,c,d,e,f] = matrix;
       if (matrix.length !== 6 || !matrix.every(Number.isFinite) || b || c || a !== d || a < target.a * minimumRatio) continue;
       const ratio = a / target.a;

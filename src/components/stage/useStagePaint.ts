@@ -5,7 +5,8 @@ import { hasActivePostProcess } from '../../utils/postProcessUtils';
 import { startPaint, finishPaint, notePenUpLocal, notePenUpFallback } from '../../tiles/paintStats';
 import { stageMeter } from '../../utils/stageMeter';
 import { StageTiles, localStack } from '../../tiles/stageTiles';
-import { artworkLayers } from '../../store/layerPresentation';
+import { reuseVisibility } from './visibilityPreview';
+import { artworkLayers, pixelRevision } from '../../store/layerPresentation';
 import { separateSelection } from './SelectionOutline';
 import { paintWithPostProjection } from './postProjection';
 import { hasNeighborInk } from './onionFrames';
@@ -69,7 +70,6 @@ export type Inputs = {
   >;
   crop: Pick<ReturnType<typeof useStageCrop>, 'cropRect'>;
 };
-
 export function useStagePaint({
   scene: current,
   gesture,
@@ -107,12 +107,12 @@ export function useStagePaint({
     width: number;
     height: number;
   } | null>(null);
-
   const detached = separateSelection(scene, transformState.transformActive);
   const drawing = gesture.isDrawing;
-  const content = useMemo(() => ({}), stagePaintRevisionDeps(
+  const background = useMemo(() => ({}), stagePaintRevisionDeps(
     { scene, gesture, surfaces, transformState, studyView, ruler, bucket, selection, crop },
-    detached,false));
+    detached,false,false));
+  const content=useMemo(()=>({}),[background,pixelRevision(scene.layers)]);
   const revision=useMemo(()=>({}),[content,scene.panX,scene.panY,gesture.isPanning]);
   useEffect(() => {
     const targetType = drawing ? undefined : scene.layers.find(layer => layer.id === scene.activeLayerId)?.type;
@@ -122,7 +122,6 @@ export function useStagePaint({
       !scene.cropMode && (detached || !selection.lassoClosed) && !selection.lassoPoints.length &&
       !selection.lassoCursor && !ruler.ellipseRuler.guide &&
       (targetType === 'drawing' || targetType === 'folder');
-
     const tiles = tilesRef.current!;
     const selectionBlocks = selection.lassoClosed && !(detached && scene.activeTool === 'eraser');
     const local = gesture.isDrawing && (scene.activeTool === 'brush' || scene.activeTool === 'pencil' || scene.activeTool === 'eraser') && !scene.infiniteCanvas &&
@@ -160,7 +159,6 @@ export function useStagePaint({
       const canvas = snapshot ? document.createElement('canvas') : surfaces.canvasRef.current;
       const container = surfaces.containerRef.current;
       if (!canvas || !container) return;
-
       const dpr = Math.min(viewScene.graphics.scale, window.devicePixelRatio || 1);
       const rect = surfaces.containerRectRef.current || container.getBoundingClientRect();
       if (!rect || rect.width <= 0 || rect.height <= 0) return;
@@ -173,14 +171,12 @@ export function useStagePaint({
         canvas.style.width = `${rect.width}px`;
         canvas.style.height = `${rect.height}px`;
       }
-
       const ctx = canvas.getContext('2d', { alpha: !!snapshot, willReadFrequently: false });
       if (!ctx) return;
       if (ctx.isContextLost?.()) {
         surfaces.setCanvasRecoveryKey((k) => k + 1);
         return;
       }
-
       const clean=!snapshot && !draftStroke && !drawing && !transformState.transformActive && !studyView.study &&
         !gesture.liquifySessionRef.current && !ruler.linePreview.current && !selection.freeLasso.current &&
         !gesture.enclosePointsRef.current.length && !selection.lassoPoints.length && !selection.lassoClosed &&
@@ -192,6 +188,12 @@ export function useStagePaint({
         else tiles.clear();
         return;
       }
+      if (!snapshot && reuseVisibility(ctx,background,viewScene,rect,dpr,clean && (!page || page===viewScene) &&
+          !viewScene.isPlaying && !viewScene.cropMode && !viewScene.infiniteCanvas && !viewScene.cameraViewMode &&
+          !viewScene.hsvPreview && !viewScene.levelsPreview && !viewScene.blurPreview && !viewScene.perspectiveMode &&
+          !penUpFrame && !gesture.isPanning && layerSwitch && !resized && !selection.lassoCursor)) {
+        tiles.clear(); if(page) rememberPage(canvas,content,viewScene,rect,dpr); return;
+      }
       const scene=page && !penUpFrame ? page : viewScene;
       const reusable = !snapshot && stableDrawing && !draftStroke && !gesture.liquifySessionRef.current &&
         !ruler.linePreview.current && !selection.freeLasso.current && !gesture.enclosePointsRef.current.length;
@@ -202,7 +204,6 @@ export function useStagePaint({
         displayed.current = previous;
         return;
       }
-
       if (!snapshot) {
         surfaces.cancelLivePaint();
         if (advanceTip(gesture, scene.brushSmoothing, scene.zoom, performance.now())) {
@@ -268,7 +269,6 @@ export function useStagePaint({
           }
         }
         if (reusable && composed && matrix) {
-
           displayed.current = { revision, matrix, canvas, dpr, width: rect.width, height: rect.height };
         }
       } finally {

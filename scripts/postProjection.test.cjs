@@ -6,7 +6,7 @@ const {runInNewContext}=require('node:vm');
 const source=readFileSync(require.resolve('../src/components/stage/postProjection.ts'),'utf8');
 const loaded={exports:{}};
 runInNewContext(transformSync(source,{loader:'ts',format:'cjs'}).code,{
-  module:loaded,require:()=>({hasActivePostProcess:post=>post.enabled,bandAssetsReady:()=>true})
+  module:loaded,require:()=>({hasActivePostProcess:post=>post.enabled,bandAssetsReady:l=>!l.missing,isLayerEffectivelyVisible:l=>!!l.visible})
 });
 
 test('post processing reuses only stable artwork and invalidates after overlays and recovery',()=>{
@@ -114,4 +114,13 @@ test('zoom with selection reuses a complete tonal or blur stack, never an incomp
     draw();draw();
     assert.equal(count,5);
   }
+});
+
+test('hidden missing assets do not block Navigator except when they contribute a mask',()=>{
+  const {projectionReady}=loaded.exports;
+  const hidden={id:'unloaded',visible:false,missing:true};
+  const art={id:'painting',visible:true};
+  assert.equal(projectionReady([hidden,art],1),true);
+  assert.equal(projectionReady([hidden,{...art,maskLayerId:hidden.id}],1),false);
+  assert.equal(projectionReady([{...hidden,visible:true},art],1),false);
 });
