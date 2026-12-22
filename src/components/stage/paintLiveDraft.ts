@@ -1,3 +1,4 @@
+import { invalidateSmudgeAppend, paintSmudgeAppend } from '../../utils/smudgeAppend';
 import type { Inputs } from './layerPainterInputs';
 import { dabAppendRect } from '../../tiles/dabAppend';
 import { layerCacheCapacity } from '../../utils/bitmapBudget';
@@ -56,7 +57,7 @@ type LiveDraftContext = {
     | 'layerBitmapCacheRef'
   >;
   recordAdoption: (
-    kind: 'ribbon' | 'dab' | 'scratch',
+    kind: 'ribbon' | 'dab' | 'scratch' | 'smudge',
     draft: Stroke,
     baseKey: string,
     baseStrokes: Stroke[],
@@ -98,6 +99,22 @@ export function paintLiveDraft(context: LiveDraftContext) {
   const viewportGesture=view && !snapshot && symmetryMode==='none' && !shiftLineAxisRef.current;
   const revision=baseCacheKey+':'+strokes.length+':'+imageTick+':'+isEcoMode;
   const background=()=>strokes.length ? base() : null;
+  if (!snapshot && !viewport && symmetryMode==='none' && !shiftLineAxisRef.current &&
+      (effectiveDraft.preset==='blur_smudge' || effectiveDraft.preset==='blur_drag')) {
+    const entry=layerBitmapCacheRef.current.get(baseCacheKey);
+    if (!pending || pending.canvas!==layerBuffer || pending.strokeId!==effectiveDraft.id ||
+        (strokes.length && entry?.strokesRef!==strokes)) invalidateSmudgeAppend(layerBuffer);
+    if (paintSmudgeAppend(lctx,effectiveDraft,background,revision)) {
+      invalidateDraft(layerBuffer);
+      invalidateRibbonAppend(layerBuffer);
+      invalidateStampAppend(layerBuffer);
+      liveStrokeIdRef.current=null;
+      liveStrokeRenderedCountRef.current=0;
+      recordAdoption('smudge',effectiveDraft,baseCacheKey,strokes,!!effectiveDraft.alphaLock,offerKey,adoptableTarget);
+      return layerBuffer;
+    }
+  }
+  invalidateSmudgeAppend(layerBuffer);
   const dabs=viewportGesture && viewportDabs(lctx,effectiveDraft,view,background,revision);
   if(!dabs)discardViewportDabs(layerBuffer);
   if(dabs || (viewportGesture && viewportRibbon(lctx,effectiveDraft,view,background,revision))){

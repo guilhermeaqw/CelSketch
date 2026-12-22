@@ -4,6 +4,7 @@
 // QA_APP_ROOT may select another asar or extracted build for comparison.
 'use strict';
 const assert = require('node:assert/strict');
+const { summarize } = require('./qa-pen-latency86-stats.cjs');
 const path = require('node:path');
 const fs = require('node:fs');
 const crypto = require('node:crypto');
@@ -146,37 +147,10 @@ async function benchmark(moves, binary, dense) {
   return { width: canvas.width, height: canvas.height, x, y };
 }
 
-function stats(samples, key) {
-  const values = samples.map(({ event, round, move }) => ({ ms: event[key], round, move }));
-  assert.ok(values.length && values.every(v => Number.isFinite(v.ms) && v.ms >= 0), key);
-  const rounded = ms => +ms.toFixed(2);
-  const first = rounded(values[0].ms);
-  values.sort((a, b) => a.ms - b.ms);
-  const quantile = p => rounded(values[Math.ceil(values.length * p) - 1].ms);
-  const worst = values.slice(-3).reverse().map(v => ({ ...v, ms: rounded(v.ms) }));
-  return { count: values.length, first, p50: quantile(.5), p95: quantile(.95), max: quantile(1), worst };
-}
-
-function summarize(pairs, startRound) {
-  const ms = {};
+function summarizeRun(pairs, startRound) {
+  const ms = summarize(pairs, startRound, moves);
   for (const tool of ['brush', 'eraser']) {
-    const events = ms[tool] = {};
-    for (const type of ['pointerdown', 'pointermove', 'pointerup']) {
-      const moving = type === 'pointermove';
-      const samples = pairs.flatMap((pair, index) => {
-        const data = pair[tool][type];
-        const list = moving ? data : [data];
-        assert.equal(list.length, moving ? moves : 1);
-        return list.map((event, i) => ({ event: moving ? {...event, queue:pair[tool].queue[i]} : event,
-          round: startRound + index, move: moving ? i + 1 : undefined }));
-      });
-      events[type] = { dispatch: stats(samples, 'dispatch'), raf2: stats(samples, 'raf2') };
-      if (moving) {
-        // Down waits two frames, so exclude down-to-first from inter-move gaps.
-        events[type].gap = stats(samples.filter(s => s.move > 1), 'gap');
-        console.log('InputQueueP95ms',layers,tool,stats(samples,'queue').p95);
-      }
-    }
+    console.log('InputQueueP95ms', layers, tool, ms[tool].pointermove.queue.p95);
   }
   return ms;
 }
@@ -249,7 +223,7 @@ async function exercise(app, win) {
       const tiles = await js("document.querySelector('[data-tiles]')?.innerText");
       console.log(JSON.stringify({ tiles }));
     }
-    const ms = summarize([pair], i);
+    const ms = summarizeRun([pair], i);
     if (!i) firstPair = ms;
     const compact = tool => ({ ...pair[tool], pointermove: ms[tool].pointermove });
     console.log(JSON.stringify({ config, round: i, initial:pair.initial, final:pair.final, active: pair.active, before: pair.before,
@@ -274,7 +248,7 @@ async function exercise(app, win) {
     }
   }
   console.log(JSON.stringify({ result: 'PASS', layers, rounds, config, warmupPairs: 1,
-    firstPair, ms: summarize(pairs, 1) }));
+    firstPair, ms: summarizeRun(pairs, 1) }));
 }
 
 async function main() {

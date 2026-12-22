@@ -9,13 +9,14 @@ import { createLivePaint } from '../canvas/livePaint';
 import { LiveComposition } from '../canvas/liveComposition';
 import { clearLiveAdoption, exposeStageBitmaps, type LayerBitmapCache } from '../../utils/layerHistoryCache';
 import { transferRibbonAppend } from '../../utils/ribbonAppend';
+import { invalidateSmudgeAppend } from '../../utils/smudgeAppend';
 import { invalidateDraft } from '../../tiles/draftRestore';
 
 // What the layer painter sealed into the live buffer during a draft, so
 // pen-up can paint only the final delta and adopt the buffer as the
 // committed bitmap (see LiveAdoption in layerHistoryCache).
 export interface LiveAdoptionCandidate {
-  kind: 'ribbon' | 'dab' | 'scratch';
+  kind: 'ribbon' | 'dab' | 'scratch' | 'smudge';
   strokeId: string;
   cacheKey: string;
   projection?: { key:string; matrix:DOMMatrix; revision:string };
@@ -88,7 +89,7 @@ export function useStageSurfaces({ scene }: Inputs) {
     invalidateDraft(replacement);
     if (!draftWatched.has(replacement)) {
       draftWatched.add(replacement);
-      replacement.addEventListener('contextrestored', () => invalidateDraft(replacement));
+      replacement.addEventListener('contextrestored', () => { invalidateDraft(replacement); invalidateSmudgeAppend(replacement); });
     }
     layerBufferRef.current = replacement;
   }, []);
@@ -132,6 +133,7 @@ export function useStageSurfaces({ scene }: Inputs) {
   const hsvPreviewCacheRef = useRef(new Map<string, { canvas: HTMLCanvasElement; key: string; strokes: Stroke[] | null }>());
 
   const clearLayers = useCallback(() => {
+    if (layerBufferRef.current) invalidateSmudgeAppend(layerBufferRef.current);
     clearLiveAdoption(layerBitmapCacheRef.current);
     liveAdoptionRef.current = null;
     for (const { canvas } of layerBitmapCacheRef.current.values()) {

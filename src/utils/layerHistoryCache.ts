@@ -63,7 +63,7 @@ export function cachedLayer(
   // Borrow only completed base pixels. Never give two cache entries ownership
   // of the same mutable canvas or reuse a different viewport or tint.
   const base = key.indexOf(':base');
-  if (base >= 0 && current?.strokesRef !== strokes && !pendingLiveAdoption(cache)) {
+  if (base >= 0 && cache.size <= capacity && current?.strokesRef !== strokes && !pendingLiveAdoption(cache)) {
     const group=pixelGroup(strokes);
     const shared=group && borrowBase(cache,group,key.slice(base),valid,tick);
     if (shared) return shared;
@@ -115,10 +115,13 @@ export function cachedLayer(
       // stroke must not make the entire rest of the scene cold.
       entry.skips = (entry.skips ?? 0) + 1;
       const stale = entry.skips > Math.max(64, capacity * 4);
-      const rank = stale ? 0 : entry.costly ? 3 + (entry.replayMs ?? 0) : entry.reused ? 2 : 1;
-      // Recycle the newest cheap scratch slot on a sequential scan. Among
+      // Replay times are rounded to ms. Break ties without outranking a slower cel.
+      const rank = stale ? 0 : entry.costly
+        ? 3 + (entry.replayMs ?? 0) + (entry.reused ? 0.5 : 0)
+        : entry.reused ? 2 : 1;
+      // Recycle the newest cold slot on equal replay cost. Among
       // hot surfaces retain normal least-recently-used ordering.
-      if (rank < priority || (rank === priority && rank === 1)) {
+      if (rank < priority || (rank === priority && !stale && !entry.reused)) {
         victim = id;
         priority = rank;
       }
@@ -130,6 +133,8 @@ export function cachedLayer(
   }
 
   function prepare(canvas = createBitmapCanvas(cache)) {
+    // Shrink first to avoid a transient square backing store on rotation.
+    if (height < canvas.height) canvas.height = height;
     if (canvas.width !== width) canvas.width = width;
     if (canvas.height !== height) canvas.height = height;
     return canvas;
@@ -155,16 +160,8 @@ export function cachedLayer(
     const checkpointKey = key + ':history';
     const checkpoint = cache.get(checkpointKey);
     const checkpointUsable = valid(checkpoint) && matchesPrefix(checkpoint.strokesRef, strokes);
-    // A usable checkpoint is kept while its replay tail stays short. Once
-    // the tail passes the replay-refresh threshold (or no usable checkpoint
-    // exists), renew it by promoting the previous base bitmap: it already
-    // holds exactly the prefix before the adopted stroke, so the tail
-    // resets to one with no full-canvas copy on pen-up and no idle copy to
-    // race the next stroke. Without this, adopted strokes grew the tail
-    // without bound and undo replayed every one of them. The retired
-    // checkpoint surface becomes the live buffer, keeping the retained
-    // surface count flat; with no retired surface, mirror the replay
-    // refresh budget (free slot, or recycle another checkpoint only).
+    // Promote the previous base without copying pixels at pen-up. Recycle
+    // the old checkpoint as the live buffer when the replay tail exceeds 16.
     const lost = (canvas: HTMLCanvasElement) => !!canvas.getContext('2d')?.isContextLost?.();
     const renew = allowCheckpoint && capacity > 1 && adoption.baseCount >= 8 &&
       valid(current) && current.strokesRef.length === adoption.baseCount &&

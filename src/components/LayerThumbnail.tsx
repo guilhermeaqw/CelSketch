@@ -18,7 +18,6 @@ function sameRow(a: DrawingLayer, b: DrawingLayer, timeline: boolean) {
   if (keys.length !== Object.keys(b).length ||
       keys.some(key => key !== 'frames' && (!(key in b) || !Object.is(a[key], b[key])))) return false;
   if (!timeline || a.frames === b.frames) return true;
-
   // Exposures distinguish absent, blank and drawn cels, never individual marks.
   const before = indexFrames(a.frames);
   const after = indexFrames(b.frames);
@@ -104,7 +103,6 @@ const sharedClaimMs = 1000;
 function DrawingThumbnail({ layer }: { layer: DrawingLayer }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const id = layer.id;
-
   useEffect(() => {
     const el = canvas.current!;
     // Only pixels change on pen-up. Subscribe while visible and paint the latest
@@ -113,6 +111,7 @@ function DrawingThumbnail({ layer }: { layer: DrawingLayer }) {
     let partial: (NonNullable<typeof previous> & { next: number }) | undefined;
     let unsubscribe: (() => void) | undefined;
     let deferredFor: Stroke[] | undefined;
+    let claim: string | undefined;
     const token = Symbol();
     const pending = new Set<HTMLImageElement>();
     function detachImages() {
@@ -136,6 +135,7 @@ function DrawingThumbnail({ layer }: { layer: DrawingLayer }) {
     const sharedKey = (strokes: Stroke[], width: number, height: number, infinite: boolean) =>
       `${pixelGroup(strokes) ?? id}|${width}x${height}|${infinite ? 1 : 0}|${el.width}x${el.height}`;
     function publishShared(strokes: Stroke[], width: number, height: number, infinite: boolean) {
+      claim = undefined;
       if (typeof document === 'undefined') return;
       const key = sharedKey(strokes, width, height, infinite);
       const copy = document.createElement('canvas');
@@ -145,10 +145,7 @@ function DrawingThumbnail({ layer }: { layer: DrawingLayer }) {
       rememberThumbnail(key, { strokes: new WeakRef(strokes), canvas: copy, owner: token, at: performance.now() });
     }
     const paint = () => {
-      if (isDrawingNow()) {
-        schedule();
-        return;
-      }
+      if (isDrawingNow()) return schedule();
       const ctx = el.getContext('2d');
       if (!ctx) return;
       const state = useHarmonyStore.getState();
@@ -171,7 +168,6 @@ function DrawingThumbnail({ layer }: { layer: DrawingLayer }) {
           ctx.clearRect(0, 0, el.width, el.height);
           ctx.drawImage(shared.canvas, 0, 0);
           previous = { strokes, width, height, infinite };
-          partial = undefined;
           return;
         }
         if (shared && sourceStrokes && samePixels(sourceStrokes, strokes) && shared.owner !== token &&
@@ -180,6 +176,7 @@ function DrawingThumbnail({ layer }: { layer: DrawingLayer }) {
           schedule(60);
           return;
         }
+        claim = key;
         rememberThumbnail(key, { strokes: new WeakRef(strokes), owner: token, at: performance.now() });
       }
       const append = last && last.width === width && last.height === height && last.infinite === infinite && strokes &&
@@ -253,38 +250,41 @@ function DrawingThumbnail({ layer }: { layer: DrawingLayer }) {
         paint();
       }
     }, { quietMs: 90, maxWaitMs: 600, idleTimeoutMs: 250 });
-    function schedule(quietMs?: number) {
-      deferredWork.schedule(quietMs);
-    }
+    function schedule(quietMs?: number) { deferredWork.schedule(quietMs); }
     function onImageLoad() { schedule(0); }
-    function stop() {
-      unsubscribe?.();
-      unsubscribe = undefined;
-      deferredWork.cancel();
+    function discardPending() {
       if (largeQueue.delete(paint) && !largeQueue.size && largeFrame !== null) {
         cancelAnimationFrame(largeFrame);
         largeFrame = null;
       }
       detachImages();
+      partial = undefined;
+      deferredFor = undefined;
+      if (claim && sharedThumbs.get(claim)?.owner === token) sharedThumbs.delete(claim);
+      claim = undefined;
+    }
+    function invalidate() { discardPending(); schedule(); }
+    function stop() {
+      unsubscribe?.();
+      unsubscribe = undefined;
+      deferredWork.cancel();
+      discardPending();
     }
     const observer = thumbnailObserver ??= new IntersectionObserver(entries => {
       for (const entry of entries) visibility.get(entry.target)?.(entry.isIntersecting);
     });
     visibility.set(el, visible => {
-      if (!visible) {
-        stop();
-        return;
-      }
+      if (!visible) return stop();
       if (unsubscribe) return;
       unsubscribe = useHarmonyStore.subscribe((next, prev) => {
         if (next.canvasWidth !== prev.canvasWidth || next.canvasHeight !== prev.canvasHeight ||
-            next.infiniteCanvas !== prev.infiniteCanvas) return schedule();
+            next.infiniteCanvas !== prev.infiniteCanvas) return invalidate();
         const sameFrame = next.currentFrame === prev.currentFrame;
         if (sameFrame && next.layers === prev.layers) return;
         const before = currentLayer(prev.layers);
         const after = currentLayer(next.layers);
         if (sameFrame && before === after) return;
-        if (strokesFor(after, next.currentFrame) !== strokesFor(before, prev.currentFrame)) schedule();
+        if (strokesFor(after, next.currentFrame) !== strokesFor(before, prev.currentFrame)) invalidate();
       });
       schedule(0);
     });
@@ -295,6 +295,5 @@ function DrawingThumbnail({ layer }: { layer: DrawingLayer }) {
       stop();
     };
   }, [id]);
-
   return <canvas ref={canvas} width={120} height={72} className="layer-thumbnail" style={layer.background ? { background: "#fff" } : undefined} aria-hidden="true" />;
 }

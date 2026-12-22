@@ -1,3 +1,4 @@
+import type { SmudgeFrame } from './smudgeAppend';
 import type { Point, Stroke } from '../types/harmony';
 import { traceSelectionPath } from './selectionUtils';
 import { inkPressure, sizePressure } from './pressureInk';
@@ -89,16 +90,19 @@ function soften(ctx:CanvasRenderingContext2D, stroke:Stroke, dabs:Dab[], radius:
 
 let reservoir = new Uint8ClampedArray(0);
 let visits = new Int32Array(0);
-function drag(ctx:CanvasRenderingContext2D, stroke:Stroke, dabs:Dab[], radius:number) {
-  if (dabs.length<2) return;
+function drag(ctx:CanvasRenderingContext2D, stroke:Stroke, dabs:Dab[], radius:number, frame?:SmudgeFrame) {
+  if (dabs.length<2) { frame?.reset(ctx); return; }
   const half=Math.ceil(radius), length=(2*half+1)**2*4;
   if (reservoir.length<length) {
     reservoir=new Uint8ClampedArray(length);
     visits=new Int32Array(length/4);
-  } else visits.fill(0,0,length/4);
+  }
   // Carry one independent paint sample per bristle. The feather belongs to
   // deposition only; repeatedly masking the reservoir quickly loses pigment.
-  for (let start=0; start<dabs.length;) {
+  let start=frame?.begin(ctx,dabs,half,reservoir,visits) ?? 0;
+  // Building the base can itself replay smudges into the shared scratch arrays.
+  if (!frame?.resumed) visits.fill(0,0,length/4);
+  while (start<dabs.length) {
     let end=start+1;
     const first=dabs[start];
     while (end<dabs.length && Math.abs(dabs[end].x-first.x)<512 && Math.abs(dabs[end].y-first.y)<512) end++;
@@ -117,7 +121,9 @@ function drag(ctx:CanvasRenderingContext2D, stroke:Stroke, dabs:Dab[], radius:nu
       mask.restore();
       selection=mask.getImageData(0,0,w,h).data;
     }
-    if (mixDabs(dabs,start,end,area,half,image.data,!!stroke.alphaLock,stroke.preset==='blur_drag',selection)) {
+    const run=(from:number,to:number)=>mixDabs(dabs,from,to,area,half,image.data,
+      !!stroke.alphaLock,stroke.preset==='blur_drag',selection);
+    if (frame ? frame.mix(ctx,dabs,start,end,area,half,image.data,reservoir,visits,run) : run(start,end)) {
       work.putImageData(image,0,0);
       ctx.save();
       ctx.resetTransform();
@@ -216,8 +222,11 @@ function mixDabs(dabs:Dab[], start:number, end:number, area:ReturnType<typeof bo
   }
 }
 
-export function smudgeRegion(ctx:CanvasRenderingContext2D, points:Point[], stroke:Stroke, opacity:number, eco:number) {
-  if (!points.length || opacity<=0 || stroke.size<=0) return;
+export function smudgeRegion(ctx:CanvasRenderingContext2D, points:Point[], stroke:Stroke, opacity:number, eco:number, frame?:SmudgeFrame) {
+  if (!points.length || opacity<=0 || stroke.size<=0) {
+    frame?.reset(ctx);
+    return;
+  }
   const soft=stroke.preset==='blur_soft';
   const gentle=stroke.preset==='blur_drag';
   const m=ctx.getTransform();
@@ -247,7 +256,11 @@ export function smudgeRegion(ctx:CanvasRenderingContext2D, points:Point[], strok
     const strength=Math.max(0,Math.min(1,opacity*pressure*gain));
     dabs.push({x,y,radius:r,strength});
   }
-  if (!dabs.some(d=>d.strength>0)) return;
+  if (!dabs.some(d=>d.strength>0)) {
+    frame?.reset(ctx);
+    return;
+  }
   if (soft) soften(ctx,stroke,dabs,radius);
-  else drag(ctx,stroke,dabs,radius);
+  // A constant bristle grid avoids reindexing when pressure grows.
+  else drag(ctx,stroke,dabs,frame ? maxRadius : radius,frame);
 }

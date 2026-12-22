@@ -1,3 +1,4 @@
+import { invalidateSmudgeAppend, paintSmudgeAppend } from '../../utils/smudgeAppend';
 import type { useStageSurfaces } from './useStageSurfaces';
 import type { useStrokeSession } from './useStrokeSession';
 import type { Stroke } from '../../types/harmony';
@@ -33,6 +34,7 @@ export function finalizeLiveAdoption(
   const pending = pendingLiveAdoption(cache);
   // Every drop replays the committed stroke on pen-up; record why.
   const drop = (reason: string) => {
+    if (candidate?.kind==='smudge' && pending) invalidateSmudgeAppend(pending.canvas);
     noteAdoptionReplay(reason);
     surfaces.liveAdoptionRef.current = null;
     clearLiveAdoption(cache, committed.id);
@@ -76,6 +78,16 @@ export function finalizeLiveAdoption(
       const paint=candidate.kind==='ribbon' ? viewportRibbon : viewportDabs;
       if(!paint(lctx,effective,projection,()=>candidate.baseCount?baseCanvas:null,
           projection.revision,true))return drop('vista-invalida');
+    } else if (candidate.kind === 'smudge') {
+      const entry=cache.get(candidate.cacheKey);
+      if (candidate.baseCount && (!entry || entry.imgTick!==pending.imgTick ||
+          entry.strokesRef.length!==candidate.baseCount ||
+          entry.strokesRef[candidate.baseCount-1]?.points!==pending.baseLastPoints ||
+          entry.canvas.width!==candidate.width || entry.canvas.height!==candidate.height ||
+          entry.canvas.getContext('2d')?.isContextLost?.())) return drop('base-mudou');
+      if (!paintSmudgeAppend(lctx,effective,()=>candidate.baseCount?baseCanvas:null,
+          candidate.ribbonBaseKey+':'+isEcoMode,true)) return drop('mistura-invalida');
+      invalidateSmudgeAppend(layerBuffer);
     } else if (candidate.kind === 'ribbon') {
       const background = () => candidate.baseCount ? baseCanvas : null;
       const mirrored = candidate.symmetryMode && candidate.symmetryMode !== 'none';

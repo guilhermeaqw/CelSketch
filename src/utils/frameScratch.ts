@@ -1,3 +1,4 @@
+import { maskLookup } from './maskLookup.ts';
 import type { DrawingLayer } from '../types/harmony';
 
 // Shared scratch surfaces for frame compositing (layer/group/blend/mask).
@@ -34,11 +35,9 @@ export function withLayerMasks<T extends DrawingLayer>(
   // already correct outside the region.
   region?: ScratchRegion
 ) {
+  const sourceOf = maskLookup(layers);
   return (ctx: CanvasRenderingContext2D, layer: T, op: GlobalCompositeOperation) => {
-    const id = layer.maskLayerId;
-    const source = layer.type === 'drawing' && id && id !== layer.id
-      ? layers.find(l => l.id === id && l.type === 'drawing' && !l.adjustment)
-      : undefined;
+    const source = sourceOf(layer);
     if (!source) return draw(ctx, layer, op, false);
 
     const content = ensureRfScratch('content', width, height);

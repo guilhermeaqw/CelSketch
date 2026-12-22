@@ -6,7 +6,7 @@ import type { Inputs } from './useStagePaint';
 // paint independently, so touching the pen can seed from the idle frame.
 export function stagePaintRevisionDeps(
   { scene, gesture, surfaces, transformState, studyView, ruler, bucket, selection, crop }: Inputs,
-  detached: boolean
+  detached: boolean, includePan=true
 ) {
   const previewInk = !!bucket.bucketMask ||
     (scene.activeTool === 'polylassofill' && selection.lassoPoints.length >= 2);
@@ -25,8 +25,8 @@ export function stagePaintRevisionDeps(
     scene.currentFrame,
     scene.isPlaying,
     scene.zoom,
-    scene.panX,
-    scene.panY,
+    includePan && scene.panX, includePan && scene.panY, includePan && gesture.isPanning,
+
     scene.rotation,
     scene.flipX,
     scene.showGrid,
@@ -41,7 +41,7 @@ export function stagePaintRevisionDeps(
     scene.onionNext,
     previewInk ? scene.brushOpacity : null,
     previewInk ? scene.activeColor : null,
-    gesture.isPanning,
+
     selection.lassoPoints.length ? selection.lassoPoints : null,
     !detached && selection.lassoClosed,
     !detached && selection.lassoInverted,

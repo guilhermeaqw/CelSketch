@@ -1,3 +1,4 @@
+import { invalidateSmudgeAppend } from '../../utils/smudgeAppend';
 import { ownsPointer } from './pointerOwner';
 import type { useStrokeSession } from './useStrokeSession';
 import type { useStageTransform } from './useStageTransform';
@@ -238,6 +239,7 @@ export function usePointerRelease({
     stabilizerCursorRef.current = null;
     liveStrokeIdRef.current = null;
     liveStrokeRenderedCountRef.current = 0;
+    if (surfaces.layerBufferRef.current) invalidateSmudgeAppend(surfaces.layerBufferRef.current);
     surfaces.liveAdoptionRef.current = null;
     clearLiveAdoption(surfaces.layerBitmapCacheRef.current);
     setIsDrawing(false);

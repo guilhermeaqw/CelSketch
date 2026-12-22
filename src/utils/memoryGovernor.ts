@@ -38,6 +38,7 @@ export type { MemoryProfile, MemorySliceId } from './memoryBudget.ts';
  */
 let observeOnly = false;
 let enforcing = false;
+let deferredProfile: MemoryProfile | undefined;
 
 /**
  * Fixa o perfil (ex.: 'alto'); null volta a seguir o modo eco global.
@@ -45,6 +46,7 @@ let enforcing = false;
  * estado atual (evicted vazio, deferred true se há pressão).
  */
 export function setMemoryProfile(profile: MemoryProfile | null): MemoryEnforceResult {
+  deferredProfile = undefined;
   setExplicitMemoryProfile(profile);
   const report = memoryReport();
   if (report.overBytes > 0) requestMemoryEnforce();
@@ -212,7 +214,11 @@ export function enforceMemoryBudget(options?: { sliceMs?: number; now?: () => nu
     deferred: false,
     evicted: []
   };
-  if (observeOnly || enforcing || before.overBytes <= 0) return result;
+  if (enforcing) return result;
+  // Uma fatia pode cruzar o teto antes de atingir a marca baixa.
+  const resume = deferredProfile === before.profile && before.totalBytes > result.targetBytes;
+  deferredProfile = undefined;
+  if (observeOnly || (!resume && before.overBytes <= 0) || !before.evictableBytes) return result;
   enforcing = true;
   stats.enforceRuns++;
   try {
@@ -258,6 +264,9 @@ export function enforceMemoryBudget(options?: { sliceMs?: number; now?: () => nu
     enforcing = false;
   }
   const after = memoryReport();
+  if (result.deferred && after.totalBytes > result.targetBytes && after.evictableBytes > 0) {
+    deferredProfile = before.profile;
+  } else result.deferred = false;
   result.afterBytes = after.totalBytes;
   result.overBytes = after.overBytes;
   return result;
@@ -284,5 +293,6 @@ export function requestMemoryEnforce() {
 
 /** Cancela um despejo agendado ainda não executado (teardown/testes). */
 export function cancelMemoryEnforce() {
+  deferredProfile = undefined;
   idleScheduler.cancel();
 }

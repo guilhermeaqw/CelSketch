@@ -1,3 +1,4 @@
+import { maskLookup } from '../../utils/maskLookup.ts';
 import type { DrawingLayer } from '../../types/harmony';
 
 // A complete source-over clip group is independent of the backdrop.
@@ -60,5 +61,42 @@ export function sameStaticLayers(previous: DrawingLayer[], layers: DrawingLayer[
   if (previous.length !== layers.length) return false;
   for (let i = 0; i < index; i++) if (previous[i] !== layers[i]) return false;
   for (let i = index + 1; i < layers.length; i++) if (previous[i] !== layers[i]) return false;
+  return true;
+}
+
+// Range selection already excludes partial groups and readers of live ink.
+// Across edits, preserve only identical members with unchanged external inputs.
+export function stableBand(previous: DrawingLayer[], layers: DrawingLayer[], start: number, end: number) {
+  if (previous === layers) return !layers.some(layer => layer.adjustment);
+  if (previous.length !== layers.length) return false;
+  const changed = new Set<string>();
+  for (let i = 0; i < layers.length; i++) {
+    const layer = layers[i], old = previous[i];
+    if (layer.adjustment || old.adjustment) return false;
+    if (layer === old) continue;
+    if ((i >= start && i < end) || layer.id !== old.id || layer.type !== 'drawing' ||
+        old.type !== 'drawing' || layer.solo !== old.solo) return false;
+    changed.add(layer.id);
+  }
+  for (const layer of layers) {
+    if (layer.parentId && changed.has(layer.parentId)) return false;
+  }
+  for (let i = start; i < end; i++) {
+    const mask = layers[i].maskLayerId;
+    if (mask && changed.has(mask)) return false;
+  }
+  return true;
+}
+
+// Mask pixels come from the raw source even when hidden or outside the band.
+export function bandReady(layers: DrawingLayer[], start: number, end: number,
+  share: import('./bandSurfaces.ts').Share) {
+  const sourceOf = maskLookup(layers);
+  for (let i = start; i < end; i++) {
+    const layer = layers[i];
+    if (!share.ready(layer, share.frame)) return false;
+    const source = sourceOf(layer);
+    if (source && !share.ready(source, share.frame)) return false;
+  }
   return true;
 }

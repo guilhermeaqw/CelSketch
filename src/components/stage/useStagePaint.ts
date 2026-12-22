@@ -1,3 +1,4 @@
+import { shiftPage, rememberPage, fullPage } from './panPreview';
 import { hasActiveAdjustment, stageFeatures } from './stageFeatures';
 import { stackHalo } from '../../tiles/postHalo';
 import { hasActivePostProcess } from '../../utils/postProcessUtils';
@@ -81,7 +82,6 @@ export function useStagePaint({
   crop
 }: Inputs) {
   const advanceTip = useMemo(createIdleStabilizer, []);
-  // Only rendering consumes this view. Input and document edits use the live list.
   const layers = artworkLayers(current.layers);
   const sole = current.activeTool === 'eraser' && !current.lightTable && current.eraseIds?.size === 1
     ? current.eraseIds.values().next().value : undefined;
@@ -93,16 +93,12 @@ export function useStagePaint({
     [scene.layers]
   );
   const soloActive = useMemo(() => scene.layers.some((l) => l.solo && l.type !== 'folder'), [scene.layers]);
-  // Determine this once per stack/frame, never once per switch or pen sample.
   const hasOnion = useMemo(() => scene.onionSkin && ordered.some(layer => {
     return hasNeighborInk(layer,scene.currentFrame,scene.onionPrev,scene.onionNext) &&
       isLayerEffectivelyVisible(layer, scene.layers, soloActive);
   }), [ordered, scene.layers, scene.onionSkin, scene.currentFrame, scene.onionPrev, scene.onionNext, soloActive]);
-  // Tile state survives the pen-up effect rerun so the final frame can clip
-  // to the draft footprint instead of recomposing the whole canvas.
   const tilesRef = useRef<StageTiles | null>(null);
   if (!tilesRef.current) tilesRef.current = new StageTiles();
-  // Count only the first frame after release.
   const wasDrawingRef = useRef(false);
   const displayed = useRef<{
     revision: object; matrix: DOMMatrix;
@@ -112,14 +108,12 @@ export function useStagePaint({
     height: number;
   } | null>(null);
 
-  // Every paint dependency except the editing target belongs to this revision.
-  // The visible canvas itself is reused. No second frame or bitmap is retained.
   const detached = separateSelection(scene, transformState.transformActive);
   const drawing = gesture.isDrawing;
-  const revision = useMemo(() => ({}), stagePaintRevisionDeps(
+  const content = useMemo(() => ({}), stagePaintRevisionDeps(
     { scene, gesture, surfaces, transformState, studyView, ruler, bucket, selection, crop },
-    detached));
-  // Mask and adjustment pixels depend on the stack and frame, not the editing target.
+    detached,false));
+  const revision=useMemo(()=>({}),[content,scene.panX,scene.panY,gesture.isPanning]);
   useEffect(() => {
     const targetType = drawing ? undefined : scene.layers.find(layer => layer.id === scene.activeLayerId)?.type;
     const stableDrawing = !scene.lightTable && !hasOnion && !scene.isPlaying &&
@@ -136,10 +130,6 @@ export function useStagePaint({
       !scene.hsvPreview && !scene.levelsPreview && !scene.blurPreview &&
       scene.symmetryMode === 'none' && !selectionBlocks && !selection.lassoPoints.length &&
       !ruler.ellipseRuler.guide && !studyView.study && !scene.lightTable && localStack(ordered, true, scene.eraseIds ? undefined : scene.activeLayerId);
-    // First paint after release: same locality. Deferred post/adjustment
-    // passes no longer veto it: the clip grows by their spatial halo
-    // (penUpHalo below) and paintStageScene recomposes dirty+halo, or
-    // falls back to an exact full composition blitted inside the clip.
     const penUpFrame = wasDrawingRef.current && !gesture.isDrawing;
     wasDrawingRef.current = gesture.isDrawing;
     let penUpCounted = false;
@@ -157,14 +147,12 @@ export function useStagePaint({
       scene.lightTable ? 'mesa-de-luz' :
       !localStack(ordered, true, scene.eraseIds ? undefined : scene.activeLayerId) ? 'pilha-nao-local' : '';
     const penUpLocal = !gesture.isDrawing && !penUpBlocker;
-    // Document-space reach of every spatial pass that resumes on
-    // release. Comparing post applies no global pass, so it adds none.
     const penUpHalo = (local || penUpLocal) &&
       (hasActiveAdjustment(scene.layers) || hasActivePostProcess(scene.postProcess))
       ? stackHalo(scene.layers, scene.comparingPost ? null : scene.postProcess)
       : 0;
+    const viewScene=scene;
     const drawScene = (snapshot?: (canvas: HTMLCanvasElement) => void, layerSwitch = false) => {
-      // An incomplete paint must never certify the canvas for another switch.
       const previous = displayed.current;
       if (!snapshot) displayed.current = null;
       const draftStroke = gesture.draftStrokeRef.current;
@@ -173,7 +161,7 @@ export function useStagePaint({
       const container = surfaces.containerRef.current;
       if (!canvas || !container) return;
 
-      const dpr = Math.min(scene.graphics.scale, window.devicePixelRatio || 1);
+      const dpr = Math.min(viewScene.graphics.scale, window.devicePixelRatio || 1);
       const rect = surfaces.containerRectRef.current || container.getBoundingClientRect();
       if (!rect || rect.width <= 0 || rect.height <= 0) return;
       const targetW = Math.floor(rect.width * dpr);
@@ -186,7 +174,6 @@ export function useStagePaint({
         canvas.style.height = `${rect.height}px`;
       }
 
-      // Never use desynchronized: true on Windows Electron 33 — avoids silent 2D GPU surface loss / blanking!
       const ctx = canvas.getContext('2d', { alpha: !!snapshot, willReadFrequently: false });
       if (!ctx) return;
       if (ctx.isContextLost?.()) {
@@ -194,7 +181,18 @@ export function useStagePaint({
         return;
       }
 
-      // Only seed tiles from a complete frame of the same immutable view.
+      const clean=!snapshot && !draftStroke && !drawing && !transformState.transformActive && !studyView.study &&
+        !gesture.liquifySessionRef.current && !ruler.linePreview.current && !selection.freeLasso.current &&
+        !gesture.enclosePointsRef.current.length && !selection.lassoPoints.length && !selection.lassoClosed &&
+        !ruler.ellipseRuler.guide && !bucket.bucketMask && !hasOnion && !viewScene.lightTable;
+      const page=clean && fullPage(viewScene,rect,dpr);
+      if (!snapshot && shiftPage(ctx,content,viewScene,rect,dpr,gesture.isPanning,
+          !!page && !resized && (gesture.isPanning || layerSwitch))) {
+        if(previous?.revision===revision) displayed.current=previous;
+        else tiles.clear();
+        return;
+      }
+      const scene=page && !penUpFrame ? page : viewScene;
       const reusable = !snapshot && stableDrawing && !draftStroke && !gesture.liquifySessionRef.current &&
         !ruler.linePreview.current && !selection.freeLasso.current && !gesture.enclosePointsRef.current.length;
       const unchanged = !resized && previous?.revision === revision &&
@@ -205,7 +203,6 @@ export function useStagePaint({
         return;
       }
 
-      // Only a valid on-screen paint consumes the queued draft. Exports are separate.
       if (!snapshot) {
         surfaces.cancelLivePaint();
         if (advanceTip(gesture, scene.brushSmoothing, scene.zoom, performance.now())) {
@@ -215,13 +212,10 @@ export function useStagePaint({
       ctx.save();
       try {
         if (!snapshot && draftStroke) startPaint();
-        // Live post keeps the same effect stack as idle. The padded tile
-        // region covers its reach, including the first dab on the idle view.
         const seed = unchanged && !hasOnion ? previous.matrix : undefined;
         const view = [rect.width, rect.height, dpr, scene.zoom, scene.panX, scene.panY,
           scene.rotation, scene.flipX, scene.activeLayerId, scene.currentFrame,
           scene.activeSceneId, scene.canvasWidth, scene.canvasHeight].join('/');
-        // A whole viewport can still be a small fraction of each group bitmap.
         const keepView = !!scene.eraseIds && targetW*targetH*2 <
           scene.canvasWidth*scene.canvasHeight*(scene.zoom*dpr)**2;
         const finish = !snapshot && (local
@@ -230,7 +224,6 @@ export function useStagePaint({
           : penUpLocal && !draftStroke && !resized
             ? tiles.beginPenUp(ctx, view, penUpHalo, keepView)
             : undefined);
-        // Any other full paint invalidates the retained footprint.
         if (!snapshot && !finish && !draftStroke) tiles.clear();
         if (penUpFrame && !snapshot && !penUpCounted) {
           penUpCounted = true;
@@ -267,7 +260,15 @@ export function useStagePaint({
         } finally { finishOverlay?.(); }
         if (draftStroke && !ctx.isContextLost?.()) finishPaint(canvas,draftStroke.id,scene.activeSceneId);
         if (finish && matrix && composed && !ctx.isContextLost?.()) finish(matrix);
+        if (page && composed && scene===page && !ctx.isContextLost?.()) {
+          rememberPage(canvas,content,scene,rect,dpr);
+          if (scene!==viewScene) {
+            shiftPage(ctx,content,viewScene,rect,dpr,gesture.isPanning,true);
+            return;
+          }
+        }
         if (reusable && composed && matrix) {
+
           displayed.current = { revision, matrix, canvas, dpr, width: rect.width, height: rect.height };
         }
       } finally {
@@ -279,11 +280,7 @@ export function useStagePaint({
       const finish = stageMeter.begin('Cena');
       try { return drawScene(snapshot, layerSwitch); } finally { finish(); }
     };
-    // Always bind the new target. RAF, pointer input and export must never
-    // skip painting or retag bands belonging to the previous active layer.
     surfaces.drawStageRef.current = () => paintStage();
-    // Initial fit runs in a layout effect. Skip the obsolete 55% projection
-    // when the store has already scheduled the fitted zoom for this scene.
     if (scene.zoom !== .55 || scene.zoom === scene.readSelection().zoom) paintStage(undefined, true);
     if (scene.infiniteCanvas) {
       const exportView = (event: Event) => {

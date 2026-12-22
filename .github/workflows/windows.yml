@@ -74,6 +74,14 @@ jobs:
             pen-base.log
           retention-days: 90
           if-no-files-found: error
+      - name: Compare zoom across packaged builds
+        run: node scripts/compare-zoom.cjs
+      - uses: actions/upload-artifact@v6
+        with:
+          name: zoom-latency
+          path: |
+            zoom.json
+            zoom.md
       - name: Compare pen latency against main
         shell: pwsh
         env:

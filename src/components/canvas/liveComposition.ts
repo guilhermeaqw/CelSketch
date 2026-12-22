@@ -1,4 +1,4 @@
-import { sameStaticLayers, canReuseNativeBands, independent, longestBand, lowerBand } from './nativeBandRange.ts';
+import { sameStaticLayers, canReuseNativeBands, stableBand, bandReady, independent, longestBand, lowerBand } from './nativeBandRange.ts';
 import { TileBackdrop } from './tileBackdrop.ts';
 import { DistantBand } from './distantBand.ts';
 import { requestMemoryEnforce } from '../../utils/memoryGovernor.ts';
@@ -141,29 +141,23 @@ export class LiveComposition {
     const extendGroups = reuse && lower?.shareable && below.from === this.belowStart && belowEnd > this.belowEnd;
     const appendFrom = (canAppend || extendLower || extendGroups) && lower?.ready ? this.belowEnd : null;
     if (!unchanged) {
-      // A change on one side of the active cel need not replay the other side.
-      // Require both the old and the new stack to be independent, including
-      // when a solo flag or a mask has just been removed.
-      const split = sameView && this.activeId === activeId && previous.length === layers.length &&
-        previous[index]?.id === activeId && previous.every(independent) && layers.every(independent);
-      // Ctrl+E merge removes layers and moves the active cel, shifting every
-      // index on one side. A band whose layer sequence is unchanged (same
-      // objects, same order) still holds the exact composite, wherever it
-      // now sits; only the merged layers repaint. Require a fully
-      // independent stack on both sides so no mask/blend reads across.
-      const flat = sameView && previous.every(independent) && layers.every(independent);
-      const sameSequence = (start: number, end: number, prevStart: number, prevEnd: number) =>
-        flat && end - start === prevEnd - prevStart &&
-        layers.slice(start, end).every((layer, i) => layer === previous[prevStart + i]);
-      if (lower?.ready && !sameSequence(below.from, belowEnd, this.belowStart, this.belowEnd) &&
-          (below.from !== this.belowStart || belowEnd !== this.belowEnd ||
-           !(reuse && lower.shareable || split && sameRange(below.from, belowEnd)))) lower.ready = false;
-      if (upper?.ready && !sameSequence(above.from, above.from + above.length, this.above.from, this.above.from + this.above.length) &&
-          (above.from !== this.above.from || above.length !== this.above.length ||
-           !(reuse && upper.shareable || split && sameRange(above.from, above.from + above.length)))) upper.ready = false;
+      const flat = sameView && previous.every(independent) && (switching || layers.every(independent));
+      const checkGroups = sameView && native && !isolatedStack && lastShare && paper.share &&
+        lastShare.frame === paper.share.frame && (switching
+          ? lastShare.layers === paper.share.layers
+          : this.activeId === activeId && this.activeIndex === index);
+      const keep = (band: Band, start: number, length: number, oldStart: number, oldLength: number) =>
+        length === oldLength && (flat
+          ? sameRange(start, start + length, oldStart)
+          : start === oldStart && band.shareable && (reuse ||
+            (checkGroups && stableBand(previous, layers, start, start + length))));
+      if (lower?.ready && !keep(lower, below.from, below.length, this.belowStart, this.belowEnd - this.belowStart))
+        lower.ready = false;
+      if (upper?.ready && !keep(upper, above.from, above.length, this.above.from, this.above.length))
+        upper.ready = false;
     }
-    function sameRange(start: number, end: number) {
-      for (let i = start; i < end; i++) if (layers[i] !== previous[i]) return false;
+    function sameRange(start: number, end: number, oldStart = start) {
+      for (let i = start; i < end; i++) if (layers[i] !== previous[oldStart + i - start]) return false;
       return true;
     }
     this.signature=signature;
@@ -268,10 +262,8 @@ export class LiveComposition {
           paint(ctx, offset, end);
         }
         if (ctx.isContextLost?.()) return paint(target, start, end);
-        band.shareable = !!paper?.share && (appendFrom === null || slot !== 0 || !!band.shareable);
-        for(let j=start; band.shareable && j<end; j++){
-          band.shareable = paper!.share!.ready(layers[j],paper!.share!.frame);
-        }
+        band.shareable = !!paper?.share && (appendFrom === null || slot !== 0 || !!band.shareable) &&
+          bandReady(layers, start, end, paper.share);
         band.revision = {};
         band.ready = true;
       }

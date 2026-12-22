@@ -53,3 +53,72 @@ test('release requires a complete matching baseline with no latency warnings', (
   assert.ok(block(parse(sample(200, 12)), base));
   assert.equal(block(parse(sample(200, 11)), base), null);
 });
+
+const { summarize } = require('./qa-pen-latency86-stats.cjs');
+const { schedule } = require('./measure-pen86.cjs');
+
+test('alternates packages between scenarios without changing log destinations or CPU mode', () => {
+  const builds = [{ root: 'base', log: 'pen-base.log' }, { root: 'current', log: 'pen.log' }];
+  assert.deepEqual(schedule(builds).map(({ layers, root, log, cpu }) => [layers, root, log, !!cpu]), [
+    [200, 'base', 'pen-base.log', false],
+    [200, 'current', 'pen.log', false],
+    [502, 'current', 'pen.log', true],
+    [502, 'base', 'pen-base.log', true],
+  ]);
+});
+
+test('queue uses every move including the first and retains worst sample coordinates', () => {
+  const event = { dispatch: 1, raf2: 3, gap: 8 };
+  const stroke = offset => ({
+    pointerdown: event, pointerup: event, pointermove: Array(50).fill(event),
+    queue: Array.from({ length: 50 }, (_, i) => offset + i),
+  });
+  const pairs = [0, 50].map(n => ({ brush: stroke(n), eraser: stroke(100 + n) }));
+  const ms = summarize(pairs, 1, 50);
+  const { count, p50, p95, p99, max, worst } = ms.brush.pointermove.queue;
+  assert.deepEqual([count, p50, p95, p99, max], [100, 49, 94, 98, 99]);
+  assert.deepEqual(worst[0], { ms: 99, round: 2, move: 50 });
+  assert.equal(ms.eraser.pointermove.queue.p95, 194);
+  assert.equal(ms.brush.pointermove.gap.count, 98);
+  pairs[0].brush.queue[0] = -1;
+  assert.throws(() => summarize(pairs, 1, 50));
+  pairs[0].brush.queue.shift();
+  assert.throws(() => summarize(pairs, 1, 50));
+});
+
+function queued(p95) {
+  const row = JSON.parse(sample(200, 10));
+  for (const tool of Object.values(row.ms)) {
+    tool.pointermove.queue = { count: 72, p50: 0, p95, p99: 30, max: 40 };
+  }
+  return JSON.stringify(row);
+}
+
+test('queue p95 uses both existing thresholds and remains advisory', () => {
+  const { releaseBlocker } = require('./compare-pen86.cjs');
+  const base = parse(queued(10)), current = parse(queued(12));
+  const { report, warnings, queueWarnings } = compare(current, base);
+  assert.match(report, /⚠ brush pointermove queue p95 \| 10 \| 12 \| 2.00 \| 20.0%/);
+  assert.equal(queueWarnings, 2);
+  assert.equal(releaseBlocker(current, base, warnings), null);
+  for (const [a, b] of [[1, 2], [20, 22]]) {
+    assert.equal(compare(parse(queued(b)), parse(queued(a))).queueWarnings, 0);
+  }
+});
+
+test('legacy logs remain readable but fresh measurements require complete queue data', () => {
+  const legacy = sample(200, 10);
+  const { report, queueWarnings } = compare(parse(queued(12)), parse(legacy));
+  assert.doesNotMatch(report, /NaN|Infinity/);
+  assert.equal(queueWarnings, 0);
+  assert.throws(() => parse(legacy, { requireQueue: true }));
+  const row = JSON.parse(queued(12));
+  const move = row.ms.eraser.pointermove;
+  const valid = move.queue;
+  for (const change of [{ count: 69 }, { p95: null }, { p99: -1 }]) {
+    move.queue = { ...valid, ...change };
+    assert.throws(() => parse(JSON.stringify(row)));
+  }
+  delete move.queue;
+  assert.throws(() => parse(JSON.stringify(row)));
+});

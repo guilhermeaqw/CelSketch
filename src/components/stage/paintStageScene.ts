@@ -1,3 +1,4 @@
+import { invalidateSmudgeAppend } from '../../utils/smudgeAppend';
 import { viewportPreview } from './viewportPreview';
 import { hasPostLayer } from './postProjection';
 import { hasNeighborInk } from './onionFrames';
@@ -43,10 +44,9 @@ export function paintStageScene(
   }
   const viewport = screen ? ctx.getTransform() : null;
   if (viewport) ctx.resetTransform();
-  // Persistent offscreen layer compositor (3x faster, zero GC stutter!)
   if (!surfaces.layerBufferRef.current) {
     const scratch = document.createElement('canvas');
-    scratch.addEventListener('contextrestored', () => invalidateDraft(scratch));
+    scratch.addEventListener('contextrestored', () => { invalidateDraft(scratch); invalidateSmudgeAppend(scratch); });
     surfaces.layerBufferRef.current = scratch;
   }
   const layerBuffer = surfaces.layerBufferRef.current;

@@ -40,6 +40,7 @@ const gridKey = (x: number, y: number) =>
   (Math.floor(x / GRID_CELL) + 32768) * 65536 + (Math.floor(y / GRID_CELL) + 32768);
 
 type Surface = {
+  cpu:boolean;
   scratch: HTMLCanvasElement;
   patch?: HTMLCanvasElement;
   field: RibbonInkField;
@@ -106,7 +107,7 @@ export function paintRibbonAppend(
   if (!width || !height || width * height > MAX_SURFACE_PIXELS) return false;
   if (typeof Path2D === 'undefined') return false;
 
-  const owned=ribbonSurface(canvas);
+  const owned=ribbonSurface(canvas,stroke.tool!=='eraser' && !stroke.pressureMapping && stroke.opacity<.99);
   if(!owned)return false;
   const {surface,scratch,sctx}=owned;
   surface.viewportOwner=undefined;
@@ -276,12 +277,13 @@ export function paintRibbonAppend(
   return true;
 }
 
-export function ribbonSurface(canvas:HTMLCanvasElement){
+export function ribbonSurface(canvas:HTMLCanvasElement,cpu=false){
   const {width,height}=canvas;
   if(!width || !height || width*height>MAX_SURFACE_PIXELS)return;
   let surface = surfaces.get(canvas);
-  if (!surface) {
-    surface = { scratch: document.createElement('canvas'), field: createRibbonInkField() };
+  if (!surface || surface.cpu!==cpu) {
+    if(surface) surface.scratch.width=0;
+    surface = { cpu,scratch: document.createElement('canvas'), field: createRibbonInkField() };
     surfaces.set(canvas, surface);
   }
   const scratch = surface.scratch;
@@ -291,7 +293,7 @@ export function ribbonSurface(canvas:HTMLCanvasElement){
     scratch.height = height;
     surface.session = undefined;
   }
-  const sctx = scratch.getContext('2d');
+  const sctx = scratch.getContext('2d',cpu?{willReadFrequently:true}:undefined);
   if (!sctx || sctx.isContextLost?.()) return;
 
   return {surface,scratch,sctx};

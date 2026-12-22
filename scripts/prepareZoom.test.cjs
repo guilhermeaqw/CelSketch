@@ -25,11 +25,12 @@ function fixture() {
   const deferredAirbrush = new WeakMap();
   const run = { current: true, done: 0, growth: 0, slices: 0, allocations: 0 };
   const { prepareZoom } = h.load('../src/components/stage/prepareZoom.ts', {
+    './zoomDensity': h.load('../src/components/stage/zoomDensity.ts'),
     '../../store/useHarmonyStore': { useHarmonyStore: { getState: () => ({ ...state }) } },
-    '../../utils/layerResolver': { isLayerEffectivelyVisible: () => true,
+    '../../utils/layerResolver': { isLayerEffectivelyVisible: layer => !layer.hidden,
       getEffectiveCelSourceFrame: () => 1, getInterpolatedLayerTransform: () => ({}) },
     '../../utils/bitmapBudget': { layerCacheCapacity: () => 5 },
-    '../../utils/layerHistoryCache': { createBitmapCanvas() { run.allocations++; return out; } },
+    '../../utils/layerHistoryCache': { createBitmapCanvas() { return run.allocations++ ? { getContext: () => ctx } : out; } },
     '../../utils/layerBitmapGovernor': { nextBitmapAccessTick: () => 42,
       noteCacheGrowth() { run.growth++; } },
     '../../utils/renderQuality': { globalEcoMode: false },
@@ -39,10 +40,13 @@ function fixture() {
     '../canvas/infiniteView': { viewportLayer: () => ({
       key: ':new',
       offscreenBlocks: () => run.skip,
-      paintCommitted(context) {
+      paintCommitted(context, stroke) {
+        run.trace?.push(stroke.tool);
+        if (!deferredAirbrush.has(context)) return;
         deferredAirbrush.get(context).push(() => {
+          run.trace?.push('slice');
           h.advance(5);
-          return ++run.slices === 2;
+          return ++run.slices % 2 === 0;
         });
       }
     }) }
@@ -93,6 +97,9 @@ test('prepareZoom skips a full cache without a recyclable viewport', () => {
 for (const [reason, interrupt] of Object.entries({
   'superseded target': f => { f.run.current = false; },
   'changed layers': f => { f.state.layers = [...f.state.layers]; },
+  'drawing started': f => { f.sandbox.__celsketchDrawing = true; },
+  'panel resized': f => { f.latest.current.surfaces.containerRectRef.current.width++; },
+  'cache replaced': f => { f.latest.current.surfaces.layerBitmapCacheRef.current = new Map(); },
   'changed frame': f => { f.state.currentFrame++; },
   'changed images': f => { f.latest.current.surfaces = { ...f.latest.current.surfaces, imageTick: 8 }; },
   'competing bitmap': f => f.cache.set(key, { canvas: { width: 800 } }),
@@ -168,4 +175,98 @@ test('zoom reuses the cost of an unchanged airbrush stroke after a new stroke',(
   f.flushFrames();
   assert.equal(reads,0);
   assert.equal(f.run.done,2);
+});
+
+function addLayer(f, id, hidden=false) {
+  const strokes = [...f.strokes];
+  f.state.layers.unshift({ id, type: 'drawing', hidden, frames: { 1: strokes } });
+  return strokes;
+}
+
+test('zoom prepares visible dense layers serially with one final callback', () => {
+  const f = fixture();
+  addLayer(f, 'hidden', true);
+  const second = addLayer(f, 'second');
+  f.start();
+  assert.equal(f.run.allocations, 1);
+  f.flushFrames();
+  f.flushFrames();
+  assert.equal(f.cache.get(key).canvas, f.out);
+  assert.equal(f.cache.has('second:1:base:new'), false);
+  assert.equal(f.run.slices, 3);
+  f.flushFrames();
+  f.flushFrames();
+  const entry = f.cache.get('second:1:base:new');
+  assert.equal(entry.strokesRef, second);
+  assert.notEqual(entry.canvas, f.out);
+  assert.equal(f.run.done, 0);
+  f.flushFrames();
+  assert.deepEqual([f.run.done, f.run.growth, f.run.allocations, f.run.slices], [1,2,2,4]);
+  assert.equal(f.frames.size, 0);
+});
+
+test('zoom retains complete work on cancellation and resumes past hits', () => {
+  const f = fixture();
+  addLayer(f, 'second');
+  f.start();
+  f.flushFrames();
+  f.flushFrames();
+  f.run.current = false;
+  f.flushFrames();
+  assert.equal(f.run.done, 1);
+  const first = f.cache.get(key);
+  assert.equal(first.canvas.width, 800);
+  assert.equal(f.cache.has('second:1:base:new'), false);
+  f.run.current = true;
+  f.run.slices = 0;
+  f.start();
+  f.flushFrames();
+  f.flushFrames();
+  f.flushFrames();
+  assert.equal(f.run.slices, 2);
+  assert.equal(f.cache.get(key), first);
+  assert.ok(f.cache.has('second:1:base:new'));
+  assert.equal(f.run.done, 2);
+});
+
+test('zoom can cancel a cold density scan before allocating a bitmap', () => {
+  const f = fixture();
+  let reads = 0;
+  f.strokes[0].points = Array.from({length: 1001}, (_,i) => ({
+    get x() { reads++; f.advance(.02); return i*10; }, y: 0
+  }));
+  f.start();
+  assert.ok(reads > 0 && reads < 2000);
+  const interrupted = reads;
+  f.run.current = false;
+  f.flushFrames();
+  assert.equal(reads, interrupted);
+  assert.equal(f.run.allocations, 0);
+  assert.equal(f.run.done, 1);
+  f.run.current = true;
+  f.start();
+  for(let i=0; i<15 && f.frames.size; i++) f.flushFrames();
+  assert.equal(f.cache.get(key).strokesRef, f.strokes);
+  assert.equal(f.run.done, 2);
+});
+
+test('zoom finishes queued slices before painting the next stroke', () => {
+  const f = fixture();
+  f.run.trace = [];
+  f.strokes.push({ tool: 'eraser', points: [] }, f.strokes[0]);
+  f.start();
+  for(let i=0; i<8 && f.frames.size; i++) f.flushFrames();
+  assert.deepEqual(f.run.trace, ['brush','slice','slice','eraser','brush','slice','slice']);
+  assert.equal(f.run.done, 1);
+  assert.equal(f.cache.get(key).strokesRef, f.strokes);
+});
+
+test('zoom releases unfinished work if the scheduler rejects a task', async () => {
+  const f = fixture();
+  f.sandbox.scheduler = { postTask: () => Promise.reject(new Error('cancelled')) };
+  f.start();
+  await Promise.resolve();
+  assert.equal(f.run.done, 1);
+  assert.deepEqual([f.out.width, f.out.height], [0,0]);
+  assert.deepEqual([...f.cache], f.protectedEntries);
 });

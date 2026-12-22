@@ -1,7 +1,7 @@
 import { independentOfImages } from './strokeAssets.ts';
 import type { Stroke } from '../types/harmony';
 import type { LayerBitmapCache } from './layerHistoryCache.ts';
-import { registerGovernedCache, requestMemoryEnforce } from './memoryGovernor.ts';
+import { memorySliceBytes, registerGovernedCache, requestMemoryEnforce } from './memoryGovernor.ts';
 
 // Borrow the current bitmap synchronously. Never retain an evictable surface.
 const mounted = new Set<LayerBitmapCache>();
@@ -62,16 +62,27 @@ export function drawPreviewBitmap(
 // Governador: estima os bitmaps montados e, sob pressão, despeja apenas
 // checkpoints de histórico (derivados; o replay os reconstrói). Bitmaps
 // base visíveis nunca são despejados por aqui.
+function mountedBytes(checkpoints: boolean) {
+  let bytes = 0;
+  for (const cache of mounted) {
+    for (const entry of cache.values()) {
+      if (!!entry.checkpoint === checkpoints) bytes += entry.canvas.width * entry.canvas.height * 4;
+    }
+  }
+  return bytes;
+}
+
+registerGovernedCache({
+  id: 'layerBases',
+  priority: 40,
+  observeOnly: true,
+  estimateBytes: () => mountedBytes(false)
+});
+
 registerGovernedCache({
   id: 'layerHistory',
   priority: 40,
-  estimateBytes: () => {
-    let bytes = 0;
-    for (const cache of mounted) {
-      for (const entry of cache.values()) bytes += entry.canvas.width * entry.canvas.height * 4;
-    }
-    return bytes;
-  },
+  estimateBytes: () => mountedBytes(true),
   evict: (bytesToFree) => {
     let freed = 0;
     for (const cache of mounted) {
@@ -80,6 +91,7 @@ registerGovernedCache({
         if (!entry.checkpoint) continue;
         freed += entry.canvas.width * entry.canvas.height * 4;
         cache.delete(key);
+        retainedBytes.delete(cache);
         entry.canvas.width = entry.canvas.height = 0;
       }
     }
@@ -109,15 +121,35 @@ export function trimComposedBases(cache: LayerBitmapCache, fromTick: number, thr
     if (!key.endsWith(':base') || entry.checkpoint || entry.costly || entry.reused !== false ||
         entry.lastUse === undefined || entry.lastUse <= fromTick || entry.lastUse > throughTick) continue;
     cache.delete(key);
+    retainedBytes.delete(cache);
     entry.canvas.width = entry.canvas.height = 0;
   }
 }
 
-const grownSizes = new WeakMap<LayerBitmapCache, number>();
+const retainedBytes = new WeakMap<LayerBitmapCache, number>();
 
-// A new layer bitmap (or checkpoint) grew the retained set: ask for the
-// global eviction at idle, never in the middle of painting or at pen-up.
+// Slot limits assume equal dimensions. After a resize, retire larger old
+// surfaces only when they push the new working set beyond its byte slice.
 export function noteCacheGrowth(cache: LayerBitmapCache) {
-  if (cache.size > (grownSizes.get(cache) ?? 0)) requestMemoryEnforce();
-  grownSizes.set(cache, cache.size);
+  let bytes = 0;
+  let workingBytes = 0;
+  const tick = bitmapAccessTick(cache);
+  for (const entry of cache.values()) {
+    const size = entry.width * entry.height * 4;
+    bytes += size;
+    if (entry.lastUse === tick) workingBytes = size;
+  }
+  const budget = Math.max(workingBytes, memorySliceBytes('layerBitmaps'));
+  if (workingBytes && bytes > budget) {
+    for (const [key, entry] of cache) {
+      const size = entry.width * entry.height * 4;
+      if (size <= workingBytes) continue;
+      cache.delete(key);
+      entry.canvas.width = entry.canvas.height = 0;
+      bytes -= size;
+      if (bytes <= budget) break;
+    }
+  }
+  if (bytes > (retainedBytes.get(cache) ?? 0)) requestMemoryEnforce();
+  retainedBytes.set(cache, bytes);
 }

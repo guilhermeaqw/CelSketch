@@ -70,10 +70,13 @@ test('10K panels share one paint per frame, skip hidden rows and read latest edi
   assert.deepEqual(rows.map(row => row.drawn), [[0], [], [], []]);
   observers[0].notify([{target: rows[1].target, isIntersecting: false}]);
   edit('2', 'new');
+  h.flushFrames();
+  assert.deepEqual(rows.map(row => row.drawn), [[0], [], [], [3]], 'obsolete job leaves the FIFO immediately');
+  assert.equal(h.frames.size, 0);
   settle();
   h.flushFrames();
-  assert.deepEqual(rows.map(row => row.drawn), [[0], [], ['new'], []]);
-  assert.equal(h.frames.size, 1);
+  assert.deepEqual(rows.map(row => row.drawn), [[0], [], ['new'], [3]]);
+  assert.equal(h.frames.size, 0);
   rows.forEach(row => row.unmount());
   assert.equal(h.frames.size, 0);
 });
@@ -202,9 +205,10 @@ test('image errors unblock later marks and obsolete loads never wake a row', () 
   h.idle();
   assert.equal(row.drawn.at(-1), 'ink');
   edit('0', 'replacement');
+  images[1].finish('load');
+  assert.equal(h.idles.size, 0, 'obsolete load cannot bypass quiet time');
   settle();
   assert.equal(row.drawn.at(-1), 'replacement');
-  images[1].finish('load');
   assert.equal(h.idles.size, 0);
   row.unmount();
   state.layers[0].frames[1] = [picture(2)];
@@ -214,4 +218,21 @@ test('image errors unblock later marks and obsolete loads never wake a row', () 
   other.unmount();
   images[2].finish('error');
   assert.equal(h.idles.size, 0);
+});
+
+test('hiding the painter releases its unfinished claim for another panel', () => {
+  const image = loadingImage();
+  const {h, observers, state, mount} = fixture(() => image);
+  state.layers[0].frames[1] = [{id:'picture', tool:'image', imageDataUrl:'a', points:[]}];
+  const first = mount(state.layers[0]), second = mount(state.layers[0]);
+  observers[0].notify([first, second].map(row => ({target:row.target, isIntersecting:true})));
+  h.idle();
+  observers[0].notify([{target:first.target, isIntersecting:false}]);
+  image.finish('load');
+  h.advance(60);
+  h.idle();
+  assert.deepEqual(second.drawn, ['picture']);
+  assert.deepEqual(first.drawn, []);
+  first.unmount();
+  second.unmount();
 });

@@ -7,6 +7,7 @@ import type { useStrokeSession } from './useStrokeSession';
 import type { useStageTransform } from './useStageTransform';
 import type { useStageSurfaces } from './useStageSurfaces';
 import type { useStageSelection } from './useStageSelection';
+import { invalidateSmudgeAppend } from '../../utils/smudgeAppend';
 import { viewportLayer } from '../canvas/infiniteView';
 import { pageProjection } from './pageProjection';
 import { layerPresentation } from './layerPresentation';
@@ -85,7 +86,7 @@ export function createLayerPainter(
   // committed render (dab incremental, ribbon append) offer; everything
   // that overwrites layerBuffer drops the offer.
   const recordAdoption = (
-    kind: 'ribbon' | 'dab' | 'scratch',
+    kind: 'ribbon' | 'dab' | 'scratch' | 'smudge',
     draft: Stroke, baseKey: string, baseStrokes: Stroke[], alphaLock: boolean,
     offerKey: string, adoptableTarget: boolean,
     projection?: import('./useStageSurfaces').LiveAdoptionCandidate['projection']
@@ -168,6 +169,7 @@ export function createLayerPainter(
     } else if (transformActive && (cut || originals)) {
       dropAdoption();
       lctx.clearRect(0, 0, canvasWidth, canvasHeight);
+      invalidateSmudgeAppend(layerBuffer);
       invalidateDraft(layerBuffer);
       // Selection transforms float a new image over the unchanged cel.
       // Reuse its committed bitmap, including the viewport and image revision.
@@ -214,11 +216,13 @@ export function createLayerPainter(
         !layer.effects?.curvePoints?.length && (layer.effects?.curveMid ?? 128) === 128 &&
         paintColdRegion(lctx, strokes, eraseRegion)) {
       dropAdoption();
+      invalidateSmudgeAppend(layerBuffer);
       invalidateDraft(layerBuffer);
       if (isCurrent && groupErase) groupErase(lctx, null);
       sourceCanvas = layerBuffer;
     } else if (isCurrent && groupErase) {
       dropAdoption();
+      invalidateSmudgeAppend(layerBuffer);
       invalidateDraft(layerBuffer);
       groupErase(lctx, base(), view);
       sourceCanvas = layerBuffer;
@@ -240,6 +244,7 @@ export function createLayerPainter(
       });
     } else if (preview) {
       dropAdoption();
+      invalidateSmudgeAppend(layerBuffer);
       invalidateDraft(layerBuffer);
       lctx.clearRect(0, 0, canvasWidth, canvasHeight);
       lctx.drawImage(base(), 0, 0);

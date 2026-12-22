@@ -258,7 +258,7 @@ async function exercise(app, win) {
   }
 }
 
-function electronMain(run=exercise) {
+function electronMain(run=exercise, offscreen=false) {
   const { app, BrowserWindow, ipcMain } = require('electron');
   const filePath = process.env.QA_GRAPHICS83_FILE;
   assert.ok(filePath, 'Use node scripts/qa-graphics83.cjs');
@@ -280,10 +280,11 @@ function electronMain(run=exercise) {
   }
   app.whenReady().then(async () => {
     const win = new BrowserWindow({ width: 1600, height: 960, useContentSize: true, show: false,
-      webPreferences: { preload: path.join(root, 'dist-electron/preload.js'), contextIsolation: true,
+      webPreferences: { offscreen, preload: path.join(root, 'dist-electron/preload.js'), contextIsolation: true,
         sandbox: true, nodeIntegration: false, backgroundThrottling: false } });
     win.webContents.on('render-process-gone', (_, d) => { console.error(d.reason); app.exit(1); });
     console.log(JSON.stringify({ version }));
+    if(offscreen){ win.webContents.setFrameRate(60); win.webContents.on('paint',()=>{}); }
     await run(app, win);
   }).then(() => app.exit(0), e => { console.error(e); app.exit(1); });
 }
