@@ -105,7 +105,27 @@ async function verify({ store, render, mount, exportImages, DEFAULT_POST_PROCESS
   check(screen[1]>240 && screen[0]<40,'stage outline '+screen);
   get().undo();await wait();check(!effect().enabled && base.frames===get().layers[0].frames,'undo outline');
   images.release();
-  return 'PASS paint mask, airbrush samples and layer outline';
+  // Single pen taps must survive replay, even far beyond the old 500px limit.
+  store.setState({layers:[layer('wide',null,{frames:{1:[]}})],activeLayerId:'wide',
+    selectedLayerIds:['wide'],canvasWidth:2000,canvasHeight:2000,zoom:.35,panX:0,panY:0,
+    activeTool:'brush',activeBrushPreset:'sai_pen',activeColor:'#ff0000',usePressure:false});
+  const tap=async()=>{
+    await wait();fire('pointerdown');fire('pointerup');await wait();
+    render(canvas,get().layers,1,2000,2000,null,false);
+  };
+  const dot=x=>ctx.getImageData(x,1000,1,1).data;
+  get().setBrushSize(1600);
+  await tap();
+  check(dot(340)[0]===255 && dot(340)[3]===255 && dot(40)[3]===0,'1600px single tap '+dot(340)+' '+dot(40));
+  store.setState({activeTool:'eraser',eraserPreset:'sai_pen'});
+  get().setEraserSize(10000);
+  await tap();
+  check(dot(340)[3]===0 && dot(1000)[3]===0,'wide eraser tap');
+  store.setState({activeTool:'brush',activeBrushPreset:'air_soft'});
+  get().setBrushSize(3000);
+  await tap();
+  check(dot(340)[3]>0 && dot(1000)[3]>dot(340)[3],'large soft tap '+dot(340)+' '+dot(1000));
+  return 'PASS paint mask, airbrush samples, layer outline and large single taps';
 }
 
 app.whenReady().then(async()=>{

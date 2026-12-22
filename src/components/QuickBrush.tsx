@@ -7,7 +7,7 @@ import { Circle, Droplet, Spline } from 'lucide-react';
 import { useHarmonyStore } from '../store/useHarmonyStore';
 import { renderStroke } from '../utils/canvasRenderer';
 import './QuickBrush.css';
-import { brushLimit } from '../utils/brushSize';
+import { MAX_TIP_SIZE, tipPosition } from '../utils/brushSize';
 
 import { appendSamples } from './canvas/pointerInput';
 import type { Point } from '../types/harmony';
@@ -119,8 +119,7 @@ function Sample({size,opacity,anchor,kind,before,value}:Preview & {size:number;o
 function Scrub({amount,kind,erase,commit,preview}:{amount:number;kind:Setting;erase:boolean;
   commit:(n:number)=>void;preview:(n:number|null,anchor?:DOMRect)=>void}) {
   const percent=kind!=='size';
-  const tipLimit=useHarmonyStore(s=>percent?100:brushLimit(s,amount));
-  const min=kind==='smoothing'?0:percent?5:1, max=tipLimit;
+  const min=kind==='smoothing'?0:percent?5:1, max=percent?100:MAX_TIP_SIZE;
   const label=kind==='smoothing'?'Estabilizador do traço · suaviza tremores':names[kind]+(erase?' da borracha':' do pincel');
   const [draft,setDraft]=useState<string|null>(null);
   const drag=useRef<{x:number;y:number;axis?:'x'|'y';start:number;id:number;rect:DOMRect;value?:number}>();
@@ -139,7 +138,7 @@ function Scrub({amount,kind,erase,commit,preview}:{amount:number;kind:Setting;er
     const step=percent ? 0.5 : 1;
     const distance=(d.axis==='y'?dy:dx)*step;
     const extra=percent?0:Math.max(0,Math.abs(distance)-100);
-    const raw=d.start+distance+Math.sign(distance)*extra*extra*(max-300)/160000;
+    const raw=d.start+distance+Math.sign(distance)*(extra/400)**3*(max-300);
     const value=clamp(raw);
     // Discard overshoot so reversing the pen responds immediately at either end.
     if(pen && (raw<min || raw>max)){
@@ -192,7 +191,7 @@ function Scrub({amount,kind,erase,commit,preview}:{amount:number;kind:Setting;er
       onPointerCancel={e=>{if(drag.current?.id===e.pointerId)cancel()}}
       onChange={e=>{
         const value=e.currentTarget.value;
-        if(!/^\d{0,4}$/.test(value))return;
+        if(!(percent ? /^\d{0,4}$/ : /^\d{0,5}$/).test(value))return;
         setDraft(value);
         preview(value?clamp(Number(value)):amount,e.currentTarget.getBoundingClientRect());
       }}
@@ -217,7 +216,7 @@ function Scrub({amount,kind,erase,commit,preview}:{amount:number;kind:Setting;er
         cancel();
       }}/>
     <span>{percent?'%':'px'}</span>
-    <i style={{width:shown/max*100+'%'}}/>
+    <i style={{width:(percent?shown/max:tipPosition(shown))*100+'%'}}/>
   </label>;
 }
 

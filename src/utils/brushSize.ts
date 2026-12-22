@@ -1,11 +1,15 @@
-type DocumentSize = {canvasWidth:number;canvasHeight:number;infiniteCanvas?:boolean};
+// Diameter in document pixels, independent of zoom and paper dimensions.
+export const MAX_TIP_SIZE = 10_000;
 
-// Keep an already selected tip usable after a resize or a document switch.
-export function brushLimit(s:DocumentSize, current=1) {
-  const extent = Math.max(s.canvasWidth,s.canvasHeight) || 0;
-  return Math.min(2048, Math.max(300, current, s.infiniteCanvas ? 2048 : Math.ceil(extent/4)));
+export function clampTip(current:number, requested:number) {
+  return Number.isFinite(requested) ? Math.max(1,Math.min(MAX_TIP_SIZE,requested)) : current;
 }
 
-export function clampTip(s:DocumentSize, current:number, requested:number) {
-  return Number.isFinite(requested) ? Math.max(1,Math.min(brushLimit(s,current),requested)) : current;
+// Each quarter of the track spans one decade (1, 10, 100, 1000, 10000).
+export function tipPosition(size:number) {
+  return Math.log(clampTip(1,size))/Math.log(MAX_TIP_SIZE);
+}
+
+export function tipAt(position:number) {
+  return Math.round(MAX_TIP_SIZE ** Math.max(0, Math.min(1,position)));
 }

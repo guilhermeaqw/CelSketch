@@ -1,4 +1,4 @@
-import { brushLimit } from '../../utils/brushSize';
+import { tipAt, tipPosition } from '../../utils/brushSize';
 import { PropertyOptions } from './PropertyOptions';
 import { useShallow } from 'zustand/react/shallow';
 import { useHarmonyStore } from '../../store/useHarmonyStore';
@@ -277,11 +277,9 @@ export function DrawingControls({ onOpen }: { onOpen: () => void }) {
 }
 
 function TipSlider({size,change}:{size:number;change:(value:number)=>void}) {
-  const max=useHarmonyStore(s=>brushLimit(s,size));
-  // Quadratic scale preserves fine control near the small end.
   return <input type="range" min={0} max={1000} step={1} aria-valuetext={size+' px'}
-    value={Math.round(1000*Math.sqrt((size-1)/(max-1)))}
-    onChange={e=>change(1+Math.round((max-1)*(Number(e.target.value)/1000)**2))}
+    value={Math.round(1000*tipPosition(size))}
+    onChange={e=>change(tipAt(Number(e.target.value)/1000))}
     onKeyDown={e=>{
       if (!['ArrowLeft','ArrowDown','ArrowRight','ArrowUp'].includes(e.key)) return;
       e.preventDefault();

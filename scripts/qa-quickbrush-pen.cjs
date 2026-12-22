@@ -100,15 +100,15 @@ if (!process.versions.electron) {
         await move(direction*span,1);
         await move(direction*(span-10),2,.21);
         await up(direction*(span-10),2);
-        const limit=direction<0?[1,5,0][i]:[480,100,100][i];
+        const limit=direction<0?[1,5,0][i]:[10000,100,100][i];
         await check(limit-direction*10*step);
       }
       console.log(label,'OK',50,50-40*step,50,'+ capture loss and reversal at both limits');
     }
-    assert.deepEqual(await js('window.largeTips()'),[1024,1024,2048,2048]);
+    assert.deepEqual(await js('window.largeTips()'),[3000,3000,3000,3000]);
     await js(`document.querySelector('.quick-scrub input').focus();document.querySelector('.quick-scrub input').select()`);
-    await wc.insertText('1500');
+    await wc.insertText('10000');
     await js("document.querySelector('.quick-scrub input').blur()");
-    assert.equal((await js('window.values()'))[0],1500);
+    assert.equal((await js('window.values()'))[0],10000);
   }).then(()=>app.exit(0),error=>{console.error(error);app.exit(1)});
 }
