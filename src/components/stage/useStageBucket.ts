@@ -126,7 +126,7 @@ export function useStageBucket({ scene, feedback, selection, surfaces, gesture, 
   // Color, seed, selection and gap settings affect the mask only. A new source
   // revision drops the previous RGBA buffer, including when leaving the tool.
   const raster = useMemo<BucketRaster | undefined>(
-    () => activeTool === 'paint' && !isPlaying ? { eco: isEcoMode } : undefined,
+    () => (activeTool === 'paint' || activeTool === 'magicwand') && !isPlaying ? { eco: isEcoMode } : undefined,
     [activeTool, isPlaying, isEcoMode, layers, activeLayerId, bucketReference, currentFrame, canvasWidth, canvasHeight, imageTick]
   );
   const calculateBucket = useCallback(
@@ -249,5 +249,5 @@ export function useStageBucket({ scene, feedback, selection, surfaces, gesture, 
     return () => window.removeEventListener('celsketch:apply-bucket-preview', apply);
   });
 
-  return { bucketMask, bucketProbe, applyBucket, hoverPixel, clearBucketHover, hoverTimer, setHoverSeed };
+  return { wandRaster: activeTool === 'magicwand' ? raster : undefined, bucketMask, bucketProbe, applyBucket, hoverPixel, clearBucketHover, hoverTimer, setHoverSeed };
 }

@@ -131,7 +131,23 @@ test('stage owns a fresh raster for each source revision and releases it outside
   }
   surfaces.imageTick++;
   assert.notEqual(probe(), previous);
+  const bucket = probe();
+  const wand = () => sandbox.exports.useStageBucket({
+    scene, surfaces, feedback: {}, selection: {}, gesture: {}, transformState: {}
+  }).wandRaster;
+  scene.activeTool = 'magicwand';
+  const first = wand();
+  assert.ok(first);
+  assert.notEqual(first, bucket);
+  scene.bucketTolerance++;
+  assert.equal(wand(), first);
+  surfaces.imageTick++;
+  const loaded = wand();
+  assert.notEqual(loaded, first);
+  scene.layers = [...scene.layers];
+  assert.notEqual(wand(), loaded);
   scene.activeTool = 'brush';
+  assert.equal(wand(), undefined);
   assert.equal(probe(), undefined);
   scene.activeTool = 'paint';
   scene.isPlaying = true;

@@ -3,7 +3,7 @@ import { getEffectiveFrameStrokes } from './layerResolver';
 import { renderFrameToCanvas } from './canvasRenderer';
 import { renderSingleLayerToCtx, buildClipMaskLocal } from './fillRaster';
 import { buildWandMask } from './magicWandMask';
-import { traceWandContour } from './magicWandContour';
+import { traceWandContour, wholePage } from './magicWandContour';
 import { buildBucketMask } from './bucketMask';
 
 // Owned by one stage for one immutable reference revision. The RGBA source
@@ -177,7 +177,8 @@ export function performMagicWandPolygon(
   startY: number,
   tolerance = 32,
   expandPx = 0,
-  closeGapPx = 0
+  closeGapPx = 0,
+  raster?: BucketRaster
 ): { poly: Point[]; polys: Point[][]; inverted: boolean } | null {
   const sx = Math.floor(startX);
   const sy = Math.floor(startY);
@@ -205,22 +206,24 @@ export function performMagicWandPolygon(
       : effectiveRef === 'other'
         ? layers.filter((l) => l.id !== activeLayerId)
         : layers;
-  const srcCanvas = document.createElement('canvas');
-  srcCanvas.width = width;
-  srcCanvas.height = height;
-  const sctx = srcCanvas.getContext('2d', { willReadFrequently: true });
-  if (!sctx) return null;
-
-  if (!isSingle) {
-    renderFrameToCanvas(srcCanvas, targetLayers, frame, width, height, null, false);
-  } else {
-    renderSingleLayerToCtx(sctx, targetLayers[0], frame, width, height);
+  let srcData = raster?.pixels;
+  if (!srcData) {
+    const srcCanvas = document.createElement('canvas');
+    srcCanvas.width = width;
+    srcCanvas.height = height;
+    try {
+      const sctx = srcCanvas.getContext('2d', { willReadFrequently: true });
+      if (!sctx) return null;
+      if (isSingle) renderSingleLayerToCtx(sctx, targetLayers[0], frame, width, height);
+      else renderFrameToCanvas(srcCanvas, targetLayers, frame, width, height, null, false);
+      srcData = sctx.getImageData(0, 0, width, height).data;
+      if (raster && srcData.byteLength <= (raster.eco ? 8 : 32) * MIB && document.fonts?.status !== 'loading')
+        raster.pixels = srcData;
+    } finally { srcCanvas.width = 0; }
   }
-
-  const srcData = sctx.getImageData(0, 0, width, height).data;
-  srcCanvas.width = 0;
   const region = buildWandMask(srcData, width, height, sx, sy, tolerance, expandPx, closeGapPx);
   if (!region) return null;
+  if (region.filledCount === width * height) return wholePage(width, height);
   const { mask, exMinX, exMinY, exMaxX, exMaxY } = region;
   return traceWandContour(mask, width, height, exMinX, exMinY, exMaxX, exMaxY);
 }

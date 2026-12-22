@@ -156,3 +156,11 @@ test('selection add/subtract rasterizes the union ROI; inverted base stays full-
   combineSelections(existing, false, box(180, 160, 300, 280), true, 'add', 8192, 8192);
   assert.ok(created[0].maxW > 1000, 'added exterior can reach every edge: full-frame raster');
 });
+
+test('wand runs respect alpha deltas and stop at out-of-tolerance colors', () => {
+  const { buildWandMask } = load(`export { buildWandMask } from './src/utils/magicWandMask.ts';`);
+  const src = new Uint8ClampedArray([0,0,0,9, 5,6,7,10, 0,0,0,8, 0,0,0,10]);
+  assert.deepEqual([...buildWandMask(src,4,1,1,0,1,0,0).mask], [1,1,0,0]);
+  src.set([20,20,20,255, 22,20,20,255, 23,20,20,255, 20,20,20,255]);
+  assert.deepEqual([...buildWandMask(src,4,1,0,0,2,0,0).mask], [1,1,0,0]);
+});

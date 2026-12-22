@@ -13,6 +13,7 @@ import { performMagicWandPolygon } from '../../utils/floodFill';
 import { isPointInSelection } from '../../utils/selectionUtils';
 import { beginCameraDrag } from './beginCameraDrag';
 type Inputs = {
+  wandRaster?: import('../../utils/floodFill').BucketRaster;
   scene: ReturnType<typeof useStageScene>;
   gesture: Pick<
     ReturnType<typeof useStrokeSession>,
@@ -24,7 +25,7 @@ type Inputs = {
   startPaint: ReturnType<typeof createPaintPress>;
 };
 
-export function createToolPress({ scene, gesture, selection, blocking, surfaces, startPaint }: Inputs) {
+export function createToolPress({ scene, gesture, selection, blocking, surfaces, startPaint, wandRaster }: Inputs) {
   const {
     layers,
     activeLayerId,
@@ -93,7 +94,7 @@ export function createToolPress({ scene, gesture, selection, blocking, surfaces,
         pt.y,
         bucketTolerance,
         bucketExpand,
-        bucketCloseGap
+        bucketCloseGap, wandRaster
       );
       const traced = performance.now();
       if (wandRes && wandRes.poly.length >= 3) {

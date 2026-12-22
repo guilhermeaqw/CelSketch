@@ -1,3 +1,4 @@
+import { walkMaskEdges } from './magicWandContour';
 import type { Point } from '../types/harmony';
 
 function simplifyLoopRDP(pts: Point[], eps: number): Point[] {
@@ -53,6 +54,14 @@ function simplifyLoopRDP(pts: Point[], eps: number): Point[] {
  * Runs in O(perimeter) time and never overflows the call stack.
  */
 export function extractAllMaskContours(mask: Uint8Array, w: number, h: number, invScale: number, exact = false): Point[][] {
+  if (exact) {
+    const loops = walkMaskEdges(mask, w, 0, 0, w - 1, h - 1, 1);
+    if (invScale !== 1) for (const loop of loops) for (const p of loop) {
+      p.x *= invScale;
+      p.y *= invScale;
+    }
+    return loops;
+  }
   // Collect directed unit edges on pixel grid corners (0..w, 0..h):
   // Inside pixel (x,y) is to the RIGHT of every directed edge (CW for outer boundary, CCW for holes).
   const stride = w + 1;
@@ -138,7 +147,7 @@ export function extractAllMaskContours(mask: Uint8Array, w: number, h: number, i
     }
 
     if (rawPts.length >= 3) {
-      const simplified = exact ? rawPts : simplifyLoopRDP(rawPts, 1.35 * invScale);
+      const simplified = simplifyLoopRDP(rawPts, 1.35 * invScale);
       if (simplified.length >= 3) {
         loops.push(simplified);
       }

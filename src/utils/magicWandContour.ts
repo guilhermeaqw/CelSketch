@@ -12,7 +12,13 @@ export function traceWandContour(
     maxX = width - 1;
     maxY = height - 1;
   }
-  const target = inverted ? 0 : 1;
+  const polys = walkMaskEdges(mask, width, minX, minY, maxX, maxY, inverted ? 0 : 1);
+  if (polys.length) return { poly: polys[0], polys, inverted };
+  return inverted ? wholePage(width, height) : null;
+}
+
+export function walkMaskEdges(mask: Uint8Array, width: number, minX: number, minY: number,
+  maxX: number, maxY: number, target: number) {
   const inside = (x: number, y: number) => x >= minX && y >= minY && x <= maxX && y <= maxY &&
     mask[y * width + x] === target;
   const dx = [1, 0, -1, 0], dy = [0, 1, 0, -1];
@@ -50,8 +56,10 @@ export function traceWandContour(
       polys.push(loop);
     }
   }
-  if (polys.length) return { poly: polys[0], polys, inverted };
-  if (!inverted) return null;
+  return polys;
+}
+
+export function wholePage(width: number, height: number) {
   const poly = [{ x: 0, y: 0 }, { x: width, y: 0 }, { x: width, y: height }, { x: 0, y: height }];
   return { poly, polys: [poly], inverted: false };
 }

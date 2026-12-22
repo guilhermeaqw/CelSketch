@@ -13,7 +13,8 @@ export function buildBucketMask(
   // 1 byte/pixel alpha plane cached for large canvases where the RGBA
   // source does not fit the bucket cache. Only transparent seeds use it;
   // srcData may be empty then.
-  alphaPlane?: Uint8Array
+  alphaPlane?: Uint8Array,
+  relativeAlpha = false
 ) {
   const { sr, sg, sb, sa } = seed;
   const totalPixels = width * height;
@@ -23,7 +24,7 @@ export function buildBucketMask(
     const p = idx * 4;
     if (sa < 20) {
       // Filling transparent region: stop at any opaque stroke (including pure white lineart!)
-      return alphaAt(idx) <= tolerance;
+      return relativeAlpha ? Math.abs(alphaAt(idx) - sa) <= tolerance : alphaAt(idx) <= tolerance;
     }
     return (
       Math.abs(srcData[p] - sr) <= tolerance &&
@@ -89,8 +90,13 @@ export function buildBucketMask(
   const stack: number[] = [];
   // Transparent fills only need the alpha byte. For closed barriers the
   // same scan reads a packed byte mask instead of four color components.
-  const alphaOnly = !closedBarrier && sa < 20 && !clipMask;
+  const alphaOnly = (!relativeAlpha || sa === 0) && !closedBarrier && sa < 20 && !clipMask;
   const matches = (idx: number) => closedBarrier ? !closedBarrier[idx] : rawMatches(idx);
+  // Packed equality is only a shortcut for exact matches. Fall back to
+  // per-channel tolerance at every color transition, including alpha.
+  const packed = !closedBarrier && !clipMask && sa >= 20 && srcData.byteOffset % 4 === 0 &&
+    srcData.byteLength === totalPixels * 4 ? new Uint32Array(srcData.buffer, srcData.byteOffset, totalPixels) : null;
+  const seedPixel = packed?.[sy * width + sx];
   let filledCount = 0;
   let minX = width, minY = height, maxX = -1, maxY = -1;
   const fullRows = new Uint8Array(height);
@@ -106,6 +112,10 @@ export function buildBucketMask(
         if (alphaAt(row + x) > tolerance) continue;
         while (left > 0 && alphaAt(row + left - 1) <= tolerance) left--;
         while (x + 1 < width && alphaAt(row + x + 1) <= tolerance) x++;
+      } else if (packed) {
+        if (packed[row + x] !== seedPixel && !matches(row + x)) continue;
+        while (left > 0 && (packed[row + left - 1] === seedPixel || matches(row + left - 1))) left--;
+        while (x + 1 < width && (packed[row + x + 1] === seedPixel || matches(row + x + 1))) x++;
       } else {
         if (!matches(row + x)) continue;
         while (left > 0 && matches(row + left - 1)) left--;

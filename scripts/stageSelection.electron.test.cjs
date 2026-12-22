@@ -106,15 +106,18 @@ function test({combineSelections,isPointInSelection,selectionIntersectsImage,cre
     return null;
   }
   flushSync(()=>root.render(createElement(Harness)));
+  const wandRaster={eco:false};
   function click(name,keys,point,expected){
     cases++;
-    const press=createToolPress({scene,selection,gesture:{},blocking:{},surfaces:{}});
+    const press=createToolPress({scene,selection,gesture:{},blocking:{},surfaces:{},wandRaster});
     flushSync(()=>press(keys,{x:point[0],y:point[1]}));
     const hits=[a,v,center].map(([x,y])=>isPointInSelection({x,y},selection.selectionPolys,selection.lassoInverted));
     if(hits.join()!==expected.join()) failures.push(name+' got '+hits.join());
   }
   click('interior',{},a,[true,true,false]);
+  const firstRaster=wandRaster.pixels;
   click('Shift exterior',{shiftKey:true},center,[true,true,true]);
+  if(!firstRaster || firstRaster!==wandRaster.pixels) failures.push('wand source was rebuilt');
   click('Ctrl replace',{ctrlKey:true},a,[true,true,false]);
   click('Alt interior',{altKey:true},a,[false,false,false]);
   click('exterior',{},center,[false,false,true]);

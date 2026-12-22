@@ -54,7 +54,7 @@ export const CanvasStage: React.FC<{ onOpenWheel: (origin: { x: number; y: numbe
     input,
     ruler
   });
-  const startTool = createToolPress({ scene, gesture, selection, blocking, surfaces, startPaint });
+  const startTool = createToolPress({ wandRaster: bucket.wandRaster, scene, gesture, selection, blocking, surfaces, startPaint });
   const press = usePointerPress({
     gesture,
     studyView,
