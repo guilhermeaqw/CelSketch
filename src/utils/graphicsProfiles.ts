@@ -26,9 +26,12 @@ function recommend(): GraphicsSettings {
       const gl = document.createElement('canvas').getContext('webgl2', {failIfMajorPerformanceCaveat:true});
       if (gl) {
         const info = gl.getExtension('WEBGL_debug_renderer_info');
-        const device = info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : '';
-        if (!/swiftshader|basic render|llvmpipe|software|virgl/i.test(device)) {
-          selected = cores >= 8 && window.devicePixelRatio > 1.5 ? profiles.ultra : profiles.high;
+        const device = String(gl.getParameter(info?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER) ?? '');
+        if (!/swiftshader|basic render|llvmpipe|softpipe|swrast|software|virgl|\bwarp\b/i.test(device)) {
+          // Shared-memory adapters keep hardware rendering, but skip 2x
+          // preview buffers in Auto. Manual profiles and export stay intact.
+          const integrated = /intel.*(?:uhd|hd graphics|iris|integrated)|radeon(?:\(tm\))? (?:graphics|vega \d+ graphics|\d{3,4}m\b)/i.test(device);
+          selected = !integrated && cores >= 8 && window.devicePixelRatio > 1.5 ? profiles.ultra : profiles.high;
         }
         gl.getExtension('WEBGL_lose_context')?.loseContext();
       }

@@ -80,7 +80,10 @@ for (const [name, cores, memory, ratio, renderer, expected, probes] of [
   ['above DPR boundary', 8, 8, 1.51, 'GPU', 'ultra', 1],
   ['no WebGL2', 8, 8, 2, null, 'eco', 1],
   ['probe error', 8, 8, 2, 'throw', 'eco', 1],
-  ...['SwiftShader', 'Microsoft Basic Render Driver', 'LLVMpipe', 'Software', 'virgl']
+  ...['ANGLE (Intel, Intel(R) UHD Graphics 620)', 'Intel Iris Xe Graphics', 'AMD Radeon(TM) Graphics', 'AMD Radeon 780M']
+    .map(device => [device, 8, 8, 2, device, 'high', 1]),
+  ['dedicated Arc', 8, 8, 2, 'Intel Arc A750', 'ultra', 1],
+  ...['WARP','softpipe','swrast','SwiftShader', 'Microsoft Basic Render Driver', 'LLVMpipe', 'Software', 'virgl']
     .map(device => [device, 8, 8, 2, device, 'eco', 1])
 ]) {
   test('hardware detection: ' + name, async t => {

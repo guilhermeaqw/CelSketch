@@ -218,13 +218,14 @@ test('CPU chromatic split matches immutable input with transparency and clamped 
         expected[i] = src[i - 4 * Math.min(x, shift)];
         expected[i + 2] = src[i + 2 + 4 * Math.min(width - x - 1, shift)];
       }
-      let output;
+      let output, reads = 0;
       const ctx = {
-        getImageData: () => ({data: src.slice()}),
+        getImageData: () => { reads++; return {data: src.slice()}; },
         putImageData: img => { output = img.data; }
       };
       f.applyPostProcessToCanvas({width, height, getContext: () => ctx},
         {enabled: true, chromaticAberration: amount});
+      assert.equal(reads, 1);
       assert.deepEqual(output, expected);
     }
   }

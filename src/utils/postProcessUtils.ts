@@ -151,27 +151,24 @@ export function applyPostProcessToCanvas(
     const img = ctx.getImageData(source.x, source.y, source.width, source.height);
     const d = img.data;
     const row = source.width * 4;
-    // Compute into a target-sized image so the ring the next step samples
-    // is written, but nothing beyond it is touched. Channel sources clamp
-    // at the canvas edge exactly like the full pass; interior edges read
-    // the halo ring instead.
-    const result = ctx.getImageData(target.x, target.y, target.width, target.height);
-    const rd = result.data;
-    for (let y = 0; y < target.height; y++) {
-      const sy = target.y + y - source.y;
-      for (let x = 0; x < target.width; x++) {
-        const sx = target.x + x - source.x;
-        const i = sy * row + sx * 4;
-        const j = (y * target.width + x) * 4;
-        if (d[i + 3]) {
-          const left = Math.max(source.x === 0 ? 0 : -Infinity, sx - shift);
-          const right = Math.min(source.x + source.width === w ? source.width - 1 : Infinity, sx + shift);
-          rd[j] = d[sy * row + Math.max(0, Math.min(source.width - 1, left)) * 4];
-          rd[j + 2] = d[sy * row + Math.max(0, Math.min(source.width - 1, right)) * 4 + 2];
-        }
+    // Read each channel before overwriting it. Red travels right, blue
+    // travels left. Keep the neighbouring ring out of the writeback.
+    const x0 = target.x - source.x;
+    const y0 = target.y - source.y;
+    const delta = shift * 4;
+    for (let y = y0; y < y0 + target.height; y++) {
+      const start = y * row;
+      const end = start + row - 4;
+      const first = start + x0 * 4;
+      const last = first + (target.width - 1) * 4;
+      for (let i = last; i >= first; i -= 4) {
+        if (d[i + 3]) d[i] = d[Math.max(start, i - delta)];
+      }
+      for (let i = first; i <= last; i += 4) {
+        if (d[i + 3]) d[i + 2] = d[Math.min(end, i + delta) + 2];
       }
     }
-    ctx.putImageData(result, target.x, target.y);
+    ctx.putImageData(img, source.x, source.y, x0, y0, target.width, target.height);
   }
 
   // 3. Anime Bloom / Luminous Highlights Glow (half-res threshold + gaussian blur + 'screen' blend)
