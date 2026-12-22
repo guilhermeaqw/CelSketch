@@ -100,3 +100,35 @@ export function bandReady(layers: DrawingLayer[], start: number, end: number,
   }
   return true;
 }
+
+// In an isolated stack the pixels below an unrelated folder survive a
+// visibility edit, even when a post layer above the stack reads the result.
+// Reject edits to the band, its ancestors and any external mask dependencies.
+export function stableFolderPrefix(previous: DrawingLayer[], layers: DrawingLayer[], end: number) {
+  if (!end || previous.length !== layers.length || previous === layers) return false;
+  let changed: string | undefined;
+  for (let i = 0; i < layers.length; i++) {
+    const old = previous[i], next = layers[i];
+    if (old === next) continue;
+    if (i < end || changed || next.type !== 'folder' || old.type !== 'folder' ||
+        !next.id || next.id !== old.id || next.visible === old.visible ||
+        next.solo !== old.solo || next.clippingMask !== old.clippingMask) return false;
+    changed = next.id;
+  }
+  if (!changed) return false;
+  const byId = new Map(layers.map(layer => [layer.id, layer]));
+  if (byId.size !== layers.length) return false;
+  const verified = new Set<string>();
+  for (let i = 0; i < end; i++) {
+    let node = layers[i];
+    if (node.maskLayerId || node.adjustment) return false;
+    while (node.parentId && !verified.has(node.id)) {
+      if (node.parentId === changed) return false;
+      verified.add(node.id);
+      const parent = byId.get(node.parentId);
+      if (!parent) return false;
+      node = parent;
+    }
+  }
+  return true;
+}

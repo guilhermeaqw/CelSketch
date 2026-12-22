@@ -1,4 +1,4 @@
-import { sameStaticLayers, canReuseNativeBands, stableBand, bandReady, independent, longestBand, lowerBand } from './nativeBandRange.ts';
+import { stableFolderPrefix, sameStaticLayers, canReuseNativeBands, stableBand, bandReady, independent, longestBand, lowerBand } from './nativeBandRange.ts';
 import { TileBackdrop } from './tileBackdrop.ts';
 import { DistantBand } from './distantBand.ts';
 import { requestMemoryEnforce } from '../../utils/memoryGovernor.ts';
@@ -151,7 +151,11 @@ export class LiveComposition {
           ? sameRange(start, start + length, oldStart)
           : start === oldStart && band.shareable && (reuse ||
             (checkGroups && stableBand(previous, layers, start, start + length))));
-      if (lower?.ready && !keep(lower, below.from, below.length, this.belowStart, this.belowEnd - this.belowStart))
+      const keepPrefix = lower?.ready && sameView && isolatedStack && !native &&
+        this.activeId === activeId && this.activeIndex === index &&
+        below.from === 0 && this.belowStart === 0 && this.belowEnd === belowEnd &&
+        stableFolderPrefix(previous, layers, belowEnd);
+      if (lower?.ready && !keepPrefix && !keep(lower, below.from, below.length, this.belowStart, this.belowEnd - this.belowStart))
         lower.ready = false;
       if (upper?.ready && !keep(upper, above.from, above.length, this.above.from, this.above.length))
         upper.ready = false;

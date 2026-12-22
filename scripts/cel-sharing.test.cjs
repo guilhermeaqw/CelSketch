@@ -86,3 +86,22 @@ test('reopened hand-drawn cels require equal ink including pressure and nested p
   assert.notEqual(a[0].points,b[0].points);
   for(const other of [c,d,e])assert.equal(samePixels(a,other),false);
 });
+
+test('mixed ink and embedded images share identical pixels regardless of the first tool',()=>{
+  const source = [{tool:'fill',points:[{x:7,y:2}]},
+    {tool:'image',imageDataUrl:'@asset:assets/a.png',points:[]},
+    {tool:'eraser',size:32,points:[{x:3,y:1,pressure:.9}]}];
+  const copy = source.map((stroke,id)=>({...structuredClone(stroke),id:'copy'+id}));
+  source.forEach((s,id)=>s.id='source'+id);
+  const changed=structuredClone(copy), edited=structuredClone(copy);
+  changed[1].imageDataUrl='@asset:assets/b.png';
+  edited[2].size=33;
+  const raw=structuredClone(copy);
+  raw[1].imageDataUrl='data:image/png;base64,BA==';
+  const another=structuredClone(raw);
+  indexCopies([{frames:{source,copy,changed,edited,raw,another}}]);
+  assert.ok(samePixels(source,copy));
+  assert.ok(!samePixels(source,changed));
+  assert.ok(!samePixels(source,edited));
+  assert.ok(!samePixels(raw,another));
+});

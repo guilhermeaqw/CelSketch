@@ -62,7 +62,7 @@ export function indexCopies(layers: DrawingLayer[]) {
     for (const list of Object.values(layer.frames ?? {})) {
       if (!list?.length) continue;
       if (!list[0]?.imageDataUrl?.startsWith('@asset:')) {
-        if (inkBudget<=0 || list.some(s=>s.imageDataUrl || s.pressureMapping?.stamp)) continue;
+        if (inkBudget<=0 || list.some(s=>s.pressureMapping?.stamp || (s.imageDataUrl && !s.imageDataUrl.startsWith('@asset:')))) continue;
         const n=list.reduce((sum,s)=>sum+1+(s.points?.length??0),0);
         if (n>inkBudget) continue;
         inkBudget-=n;
