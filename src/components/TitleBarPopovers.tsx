@@ -6,11 +6,12 @@ import { useHarmonyStore } from '../store/useHarmonyStore';
 
 function StrokeControls() {
   const erasing = useHarmonyStore(s => s.activeTool === 'eraser');
-  const opacity = useHarmonyStore(s => erasing ? s.eraserOpacity : s.brushOpacity);
-  const { setBrushOpacity, setEraserOpacity } = useHarmonyStore.getState();
+  const bucket = useHarmonyStore(s => s.activeTool === 'paint' || s.activeTool === 'enclosefill');
+  const opacity = useHarmonyStore(s => erasing ? s.eraserOpacity : bucket ? s.bucketOpacity : s.brushOpacity);
+  const { setBrushOpacity, setEraserOpacity, setBucketOpacity } = useHarmonyStore.getState();
   return <div className="stroke-controls">
-    <label>{erasing?'Opacidade da borracha':'Opacidade do pincel'} <output>{Math.round(opacity*100)}%</output>
-      <input type="range" min={5} max={100} value={Math.round(opacity*100)} onChange={e=>(erasing?setEraserOpacity:setBrushOpacity)(+e.target.value/100)}/>
+    <label>{erasing?'Opacidade da borracha':bucket?'Opacidade do balde':'Opacidade do pincel'} <output>{Math.round(opacity*100)}%</output>
+      <input type="range" min={5} max={100} value={Math.round(opacity*100)} onChange={e=>(erasing?setEraserOpacity:bucket?setBucketOpacity:setBrushOpacity)(+e.target.value/100)}/>
     </label>
   </div>;
 }

@@ -109,3 +109,28 @@ test('late zoom results never overwrite the next wheel gesture or pen-down',()=>
   assert.equal(style.transform,undefined);
   view.dispose();
 });
+
+test('1920 square with 14 layers coalesces six wheel events without preparing an unused viewport',()=>{
+  const h=harness();
+  h.sandbox.addEventListener=h.sandbox.removeEventListener=()=>{};
+  h.sandbox.getComputedStyle=()=>({transform:'none',transformOrigin:'400px 300px'});
+  const state={zoom:.3832,panX:0,panY:0,canvasWidth:1920,canvasHeight:1920,
+    symmetryMode:'none',layers:Array(14)};
+  let writes=0;
+  const store={getState:()=>state,subscribe(){return ()=>{}},setState(p){writes++;Object.assign(state,p)}};
+  const {wheelPreview}=h.load('../src/components/stage/wheelPreview.ts',{
+    '../../store/useHarmonyStore':{useHarmonyStore:store}});
+  const style={removeProperty(k){delete style[k]}};
+  const panel={...h.sandbox,getBoundingClientRect:()=>({left:0,top:0,width:800,height:600})};
+  const session=wheelPreview({style,offsetWidth:800,offsetHeight:600},panel,()=>assert.fail('unused preparation'));
+  for(let i=0;i<6;i++){
+    assert.equal(session.step({clientX:400,clientY:300},1/1.1),true);
+    h.advance(65);
+  }
+  assert.equal(writes,0);
+  h.advance(110);
+  assert.equal(writes,1);
+  assert.ok(Math.abs(state.zoom-.3832/1.1**6)<1e-9);
+  assert.equal(style.transform,undefined);
+  session.dispose();
+});

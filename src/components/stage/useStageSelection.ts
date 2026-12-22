@@ -82,7 +82,7 @@ export function useStageSelection({ scene }: Inputs) {
   }, [invertSelectionTrigger]);
 
   const closeLassoAndSelect = useCallback(
-    (poly: Point[], inverted = false, opMode: 'replace' | 'add' | 'subtract' = 'replace') => {
+    (poly: Point[], inverted = false, opMode: 'replace' | 'add' | 'subtract' = 'replace', parts?: Point[][]) => {
       if (poly.length < 3) {
         if (opMode === 'replace') {
           setSelectionPolys([]);
@@ -106,7 +106,7 @@ export function useStageSelection({ scene }: Inputs) {
         opMode,
         canvasWidth,
         canvasHeight,
-        { activeTool, symmetryMode, symmetrySettings }
+        { activeTool, symmetryMode, symmetrySettings }, parts
       );
 
       if (combined.polys.length === 0) {

@@ -13,7 +13,7 @@ export function buildWandMask(
 
   const rawMatches = (idx: number) => {
     const p = idx * 4;
-    if (sa < 20) return srcData[p + 3] <= tolerance;
+    if (sa < 20) return Math.abs(srcData[p + 3] - sa) <= tolerance;
     return (
       Math.abs(srcData[p] - sr) <= tolerance &&
       Math.abs(srcData[p + 1] - sg) <= tolerance &&

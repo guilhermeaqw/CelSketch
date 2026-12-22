@@ -164,7 +164,7 @@ export function performFloodFill(
 
 /**
  * Magic Wand (Varinha Mágica): Flood-fills with Reference, Tolerance, Close Gap & Expand,
- * then traces the outer boundary contour into a clean simplified Point[] selection polygon.
+ * then traces every pixel boundary including holes.
  */
 export function performMagicWandPolygon(
   layers: DrawingLayer[],
@@ -176,11 +176,11 @@ export function performMagicWandPolygon(
   startX: number,
   startY: number,
   tolerance = 32,
-  expandPx = 1,
-  closeGapPx = 4
-): { poly: Point[]; inverted: boolean } | null {
-  const sx = Math.round(startX);
-  const sy = Math.round(startY);
+  expandPx = 0,
+  closeGapPx = 0
+): { poly: Point[]; polys: Point[][]; inverted: boolean } | null {
+  const sx = Math.floor(startX);
+  const sy = Math.floor(startY);
   if (sx < 0 || sy < 0 || sx >= width || sy >= height) return null;
 
   const specificLayer =
@@ -218,6 +218,7 @@ export function performMagicWandPolygon(
   }
 
   const srcData = sctx.getImageData(0, 0, width, height).data;
+  srcCanvas.width = 0;
   const region = buildWandMask(srcData, width, height, sx, sy, tolerance, expandPx, closeGapPx);
   if (!region) return null;
   const { mask, exMinX, exMinY, exMaxX, exMaxY } = region;

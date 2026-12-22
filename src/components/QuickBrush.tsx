@@ -224,7 +224,8 @@ export function QuickBrush(){
   const tool=useHarmonyStore(s=>s.activeTool);
   const erase=tool==='eraser';
   const size=useHarmonyStore(s=>erase?s.eraserSize:s.brushSize);
-  const opacity=Math.round(useHarmonyStore(s=>erase?s.eraserOpacity:s.brushOpacity)*100);
+  const bucket=tool==='paint'||tool==='enclosefill';
+  const opacity=Math.round(useHarmonyStore(s=>erase?s.eraserOpacity:bucket?s.bucketOpacity:s.brushOpacity)*100);
   const hud=useHarmonyStore(s=>s.showBrushSizeHud);
   const smoothing=useHarmonyStore(s=>s.brushSmoothing);
   const [sample,setSample]=useState<Preview>();
@@ -233,7 +234,7 @@ export function QuickBrush(){
   const s=useHarmonyStore.getState();
   return <div className="quick-brush">
     <Scrub erase={erase} amount={size} kind="size" commit={erase?s.setEraserSize:s.setBrushSize} preview={preview('size',size)}/>
-    <Scrub erase={erase} amount={opacity} kind="opacity" commit={v=>(erase?s.setEraserOpacity:s.setBrushOpacity)(v/100)} preview={preview('opacity',opacity)}/>
+    <Scrub erase={erase} amount={opacity} kind="opacity" commit={v=>(erase?s.setEraserOpacity:bucket?s.setBucketOpacity:s.setBrushOpacity)(v/100)} preview={preview('opacity',opacity)}/>
     <Scrub erase={erase} amount={smoothing} kind="smoothing" commit={s.setBrushSmoothing} preview={preview('smoothing',smoothing)}/>
     {hud&&sample&&<Sample {...sample} size={sample.kind==='size'?sample.value:size} opacity={sample.kind==='opacity'?sample.value:opacity}/>}
   </div>;

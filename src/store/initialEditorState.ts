@@ -44,6 +44,7 @@ export const createInitialEditorState = (set: HarmonySet) => ({
   brushSize: typeof savedPrefs.brushSize === 'number' ? savedPrefs.brushSize : 18,
   brushMinSize: typeof savedPrefs.brushMinSize === 'number' ? savedPrefs.brushMinSize : 5,
   usePressure: typeof savedPrefs.usePressure === 'boolean' ? savedPrefs.usePressure : true,
+  bucketOpacity: typeof savedPrefs.bucketOpacity === 'number' ? savedPrefs.bucketOpacity : 1,
   brushOpacity: typeof savedPrefs.brushOpacity === 'number' ? savedPrefs.brushOpacity : 1,
   brushSmoothing: typeof savedPrefs.brushSmoothing === 'number' ? savedPrefs.brushSmoothing : 35,
   eraserSize: typeof savedPrefs.eraserSize === 'number' ? savedPrefs.eraserSize : 32,
@@ -68,6 +69,8 @@ export const createInitialEditorState = (set: HarmonySet) => ({
       ? savedPrefs.bucketReference
       : 'all',
   bucketTolerance: typeof savedPrefs.bucketTolerance === 'number' ? savedPrefs.bucketTolerance : 32,
+  wandExpand: typeof savedPrefs.wandExpand === 'number' ? savedPrefs.wandExpand : 0,
+  wandCloseGap: typeof savedPrefs.wandCloseGap === 'number' ? savedPrefs.wandCloseGap : 0,
   bucketExpand: typeof savedPrefs.bucketExpand === 'number' ? savedPrefs.bucketExpand : 1,
   bucketCloseGap:
     savedPrefs.smartFillPrefsV2 && typeof savedPrefs.bucketCloseGap === 'number'

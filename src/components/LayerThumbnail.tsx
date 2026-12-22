@@ -89,7 +89,7 @@ function scheduleLargeFrame() {
 
 // Panels share one paint per cel and size. Claims expire if the painter unmounts.
 type SharedThumb = {
-  strokes: Stroke[]; canvas?: HTMLCanvasElement; owner: symbol; at: number;
+  strokes: WeakRef<Stroke[]>; canvas?: HTMLCanvasElement; owner: symbol; at: number;
 };
 const sharedThumbs = new Map<string, SharedThumb>();
 function rememberThumbnail(key: string, item: SharedThumb) {
@@ -142,7 +142,7 @@ function DrawingThumbnail({ layer }: { layer: DrawingLayer }) {
       copy.width = el.width;
       copy.height = el.height;
       copy.getContext('2d')?.drawImage(el, 0, 0);
-      rememberThumbnail(key, { strokes, canvas: copy, owner: token, at: performance.now() });
+      rememberThumbnail(key, { strokes: new WeakRef(strokes), canvas: copy, owner: token, at: performance.now() });
     }
     const paint = () => {
       if (isDrawingNow()) {
@@ -165,7 +165,8 @@ function DrawingThumbnail({ layer }: { layer: DrawingLayer }) {
       if (strokes?.length && width && height && typeof document !== 'undefined') {
         const key = sharedKey(strokes, width, height, infinite);
         const shared = sharedThumbs.get(key);
-        if (shared && samePixels(shared.strokes, strokes) && shared.canvas) {
+        const sourceStrokes = shared?.strokes.deref();
+        if (shared && sourceStrokes && samePixels(sourceStrokes, strokes) && shared.canvas) {
           detachImages();
           ctx.clearRect(0, 0, el.width, el.height);
           ctx.drawImage(shared.canvas, 0, 0);
@@ -173,13 +174,13 @@ function DrawingThumbnail({ layer }: { layer: DrawingLayer }) {
           partial = undefined;
           return;
         }
-        if (shared && samePixels(shared.strokes, strokes) && shared.owner !== token &&
+        if (shared && sourceStrokes && samePixels(sourceStrokes, strokes) && shared.owner !== token &&
             performance.now() - shared.at < sharedClaimMs) {
           // Wait for a sibling panel painting this exact cel.
           schedule(60);
           return;
         }
-        rememberThumbnail(key, { strokes, owner: token, at: performance.now() });
+        rememberThumbnail(key, { strokes: new WeakRef(strokes), owner: token, at: performance.now() });
       }
       const append = last && last.width === width && last.height === height && last.infinite === infinite && strokes &&
         (isDirectStrokeAppend(last.strokes, strokes) ||

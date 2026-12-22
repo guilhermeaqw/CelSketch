@@ -13,6 +13,7 @@ const labels:Record<string,string>={
   'main:delay':'Atraso do temporizador do aplicativo', 'renderer:longTask':'Tarefa longa', 'renderer:longTaskDrawing':'Tarefa longa desenhando',
   'renderer:longTaskUnfocused':'Tarefa longa sem foco', 'renderer:error':'Erro na interface',
   'renderer:rejection':'Falha em tarefa assíncrona', 'frame:gap':'Maior intervalo entre quadros',
+  'wand:trace':'Varinha · leitura da imagem e contornos', 'wand:select':'Varinha · aplicação da seleção',
   'scene:change':'Troca de cena', 'layer:select':'Seleção de camada',
   'layers:countChanged':'Quantidade de camadas alterada',
   'timeline:play':'Reprodução iniciada', 'timeline:stop':'Reprodução parada',

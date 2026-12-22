@@ -14,6 +14,8 @@ export interface EditorToolState {
   brushSize: number;
   brushMinSize: number;
   usePressure: boolean;
+  bucketOpacity: number;
+  setBucketOpacity: (opacity: number) => void;
   brushOpacity: number;
   brushSmoothing: number;
   eraserSize: number;
@@ -35,6 +37,10 @@ export interface EditorToolState {
   gradientToTransparent: boolean;
   bucketReference: string; // 'all' | 'active' | specific drawing layer ID
   bucketTolerance: number;
+  wandExpand: number;
+  wandCloseGap: number;
+  setWandExpand: (value: number) => void;
+  setWandCloseGap: (value: number) => void;
   bucketExpand: number;
   bucketCloseGap: number;
   bucketBehind: boolean;

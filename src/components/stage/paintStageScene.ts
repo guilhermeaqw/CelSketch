@@ -13,7 +13,7 @@ import { bitmapAccessTick, trimComposedBases } from '../../utils/layerHistoryCac
 import type { Stroke, DrawingLayer } from '../../types/harmony';
 import { applyPostProcessToCanvas, hasActivePostProcess } from '../../utils/postProcessUtils';
 import { applyCameraTransformToCtx, getInterpolatedCamera } from '../../utils/cameraUtils';
-import { stageFeatures } from './stageFeatures';
+import { stageFeatures, bandImageTick } from './stageFeatures';
 import { createLayerBitmapLookup } from './layerBitmapLookup';
 import { capturePlaybackFrame, playbackStageHit } from './playbackStage';
 // Paint the artwork only. The caller owns paper, overlays and presentation.
@@ -248,7 +248,8 @@ export function paintStageScene(
           [
             canvasWidth, canvasHeight, worldWidth, worldHeight,
             scene.currentFrame,
-            surfaces.imageTick,
+            nativeBands && !hasOnion && !scene.lightTable && !adjustments
+              ? bandImageTick(ordered, scene.activeLayerId, scene.currentFrame, surfaces.imageTick) : surfaces.imageTick,
             soloActive,
             adjustments && scene.transparentPaper, scene.lightTable,
             scene.onionSkin,

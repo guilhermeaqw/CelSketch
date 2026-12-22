@@ -135,7 +135,8 @@ export function combineSelections(
   mode: 'replace' | 'add' | 'subtract',
   canvasWidth: number,
   canvasHeight: number,
-  gesture?: SelectionGesture
+  gesture?: SelectionGesture,
+  parts?: Point[][]
 ): SelectionResult {
   if (newPoly.length < 3) {
     return { polys: existingPolys, inverted: existingInverted };
@@ -143,10 +144,16 @@ export function combineSelections(
   if (mode === 'subtract' && !existingPolys.length) return { polys: [], inverted: false };
   const copies = gestureCopies(newPoly, canvasWidth, canvasHeight, gesture);
   const keepExisting = mode !== 'replace' && existingPolys.length > 0;
-  if (!keepExisting && !copies.length) return { polys: [newPoly], inverted: newInverted };
+  if (!keepExisting && !copies.length) return { polys: parts ?? [newPoly], inverted: newInverted };
 
-  const contours = [newPoly, ...copies];
-  if (!keepExisting && separateIslands(contours, canvasWidth, canvasHeight)) {
+  // Keep holes in the same even-odd path as their parent, one path per mirror.
+  const groups = [newPoly, ...copies].map(poly => [poly]);
+  for (const part of parts?.slice(1) ?? []) {
+    groups[0].push(part);
+    gestureCopies(part, canvasWidth, canvasHeight, gesture).forEach((copy, i) => groups[i+1].push(copy));
+  }
+  const contours = groups.flat();
+  if (!keepExisting && (!parts || parts.length === 1) && separateIslands(contours, canvasWidth, canvasHeight)) {
     return { polys: contours, inverted: newInverted };
   }
 
@@ -210,8 +217,8 @@ export function combineSelections(
       ctx.fillRect(0, 0, canvasWidth, canvasHeight);
       ctx.globalCompositeOperation = 'destination-out';
     }
-    for (const contour of contours) {
-      traceSelectionPath(ctx, [contour], false, canvasWidth, canvasHeight);
+    for (const group of groups) {
+      traceSelectionPath(ctx, group, false, canvasWidth, canvasHeight);
       ctx.fill('evenodd');
     }
     mctx.resetTransform();
@@ -221,8 +228,8 @@ export function combineSelections(
   } else {
     // Separate fills avoid even-odd cancellation between overlapping copies.
     mctx.globalCompositeOperation = mode === 'subtract' ? 'destination-out' : 'source-over';
-    for (const contour of contours) {
-      traceSelectionPath(mctx, [contour], newInverted && !exterior, canvasWidth, canvasHeight);
+    for (const group of groups) {
+      traceSelectionPath(mctx, group, newInverted && !exterior, canvasWidth, canvasHeight);
       mctx.fill('evenodd');
     }
   }
@@ -238,11 +245,11 @@ export function combineSelections(
     }
   }
 
-  if (count < 4) {
+  if (count < (parts ? 1 : 4)) {
     return { polys: [], inverted: false };
   }
 
-  const loops = extractAllMaskContours(mask, mw, mh, invScale);
+  const loops = extractAllMaskContours(mask, mw, mh, invScale, !!parts);
   if (left || top) {
     for (const loop of loops) {
       for (const point of loop) {

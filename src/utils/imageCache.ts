@@ -3,21 +3,22 @@ import { getEffectiveFrameStrokes } from './frameIndex.ts';
 import { memoryBudgetBytes, memorySliceBytes, registerGovernedCache, requestMemoryEnforce } from './memoryGovernor.ts';
 import type { DrawingLayer, Stroke } from '../types/harmony';
 
-// LRU por bytes decodificados. Uma imagem grande pode ocupar a fatia sozinha.
 const MAX_IMAGE_CACHE = 480;
 interface Entry { img: HTMLImageElement; bytes: number }
 const imageCache = new Map<string, Entry>();
-let imageBytes = 0;
+let imageBytes = 0, visibleBytes = 0, incomingBytes = 0;
 
 function decodedBytes(img: HTMLImageElement) {
   const bytes = (img.naturalWidth || 0) * (img.naturalHeight || 0) * 4;
   return Number.isFinite(bytes) && bytes > 0 ? bytes : 0;
 }
 
-function account(entry: Entry) {
+function account(entry: Entry, url: string) {
   const bytes = decodedBytes(entry.img);
   const delta = bytes - entry.bytes;
   imageBytes += delta;
+  if (delta && visible.has(url)) visibleBytes += delta;
+  else if (delta) incomingBytes = bytes;
   entry.bytes = bytes;
   return delta;
 }
@@ -27,11 +28,10 @@ function drop(url: string) {
   if (!entry) return 0;
   imageCache.delete(url);
   imageBytes -= entry.bytes;
+  if (visible.has(url)) visibleBytes -= entry.bytes;
   return entry.bytes;
 }
 
-// Visible imports can exceed the idle LRU slice. Borrow from the global
-// budget while displayed, still allowing the governor to reclaim them.
 let visible = new Set<string>();
 export function trackVisibleImages(layers: DrawingLayer[], frame: number) {
   const urls = new Set<string>();
@@ -39,20 +39,23 @@ export function trackVisibleImages(layers: DrawingLayer[], frame: number) {
     collectImageUrls(getEffectiveFrameStrokes(layer, frame), urls);
     if (maskSource) collectImageUrls(getEffectiveFrameStrokes(maskSource, frame), urls);
   }
-  visible = urls;
+  visible = urls; incomingBytes = 0;
+  visibleBytes = 0;
+  for (const url of urls) visibleBytes += imageCache.get(url)?.bytes ?? 0;
   trimImageCache();
   return () => {
-    if (visible === urls) visible = new Set();
+    if (visible === urls) { visible = new Set(); visibleBytes = 0; }
   };
 }
 
 function imageLimit() {
   const idle = memorySliceBytes('image');
-  return visible.size > 1 ? Math.max(idle, Math.floor(memoryBudgetBytes() * .35)) : idle;
+  // Borrow only for decoded pixels on screen. Leave a small working set
+  // for incoming cels, thumbnails and the previous frame.
+  const extra = visible.size ? Math.max(idle / 4, incomingBytes) : 0;
+  return Math.max(idle, Math.min(visibleBytes + extra, Math.floor(memoryBudgetBytes() * .35)));
 }
 
-// Preserve LRU order within each group. Scan hidden entries once even
-// when a profile change requires reclaiming many images in one pass.
 function trimImageCache(bytesToFree = 0) {
   const cap = imageLimit();
   let freed = 0;
@@ -147,7 +150,7 @@ export function getCachedImage(dataUrl: string, crop?: HTMLCanvasElement, allowS
     imageCache.set(dataUrl, hit);
     // Decode terminou entre visitas: o crescimento entra na contabilidade
     // e o despejo global é pedido em idle, nunca síncrono na pintura.
-    if (account(hit) > 0) requestMemoryEnforce();
+    if (account(hit, dataUrl) > 0) requestMemoryEnforce();
     trimImageCache();
     return hit.img;
   }
@@ -171,14 +174,14 @@ export function getCachedImage(dataUrl: string, crop?: HTMLCanvasElement, allowS
   img.addEventListener?.('load', () => {
     const entry = imageCache.get(dataUrl);
     if (entry?.img !== img) return;
-    account(entry);
+    account(entry, dataUrl);
     trimImageCache();
     requestMemoryEnforce();
   });
   img.src = dataUrl;
   const entry: Entry = { img, bytes: 0 };
   imageCache.set(dataUrl, entry);
-  account(entry);
+  account(entry, dataUrl);
   trimImageCache();
   requestMemoryEnforce();
   return img;
@@ -226,8 +229,6 @@ export async function preloadFrameImages(
   await loadImages(urls, held);
 }
 
-// A cel's asset URLs are fixed by its identity (immutable document), so a
-// dense brush cel is walked once, not once per exported/preloaded frame.
 const celUrls = new WeakMap<Stroke[], readonly string[]>();
 export function strokeImageUrls(strokes: Stroke[]): readonly string[] {
   let urls = celUrls.get(strokes);

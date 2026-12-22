@@ -1,3 +1,5 @@
+import { independentOfImages } from '../../utils/strokeAssets';
+import { getEffectiveFrameStrokes } from '../../utils/frameIndex';
 import { softwarePostActive } from '../../utils/webglPostProcess';
 import { hasActivePostProcess } from '../../utils/postProcessUtils';
 import type { DrawingLayer } from '../../types/harmony';
@@ -21,6 +23,7 @@ type Features = {
   activeAdjustments: boolean;
   localVignette?: boolean;
   active?: DrawingLayer;
+  staticInk?: { id: string; frame: number; safe: boolean };
 };
 const features = new WeakMap<DrawingLayer[], Features>();
 
@@ -42,6 +45,20 @@ export function stageFeatures(layers: DrawingLayer[]) {
     features.set(layers, result);
   }
   return result;
+}
+
+// Image decodes still invalidate the live cel. Static bands of pure ink
+// cannot depend on them. Never drop the epoch across a clipping/mask boundary.
+export function bandImageTick(layers: DrawingLayer[], id: string, frame: number, tick: number) {
+  const info = stageFeatures(layers);
+  let entry = info.staticInk;
+  if (!entry || entry.id !== id || entry.frame !== frame) {
+    const safe = layers.every(layer => layer.type === 'drawing' && !layer.maskLayerId &&
+      !layer.clippingMask && !layer.adjustment && !layer.effects &&
+      (layer.id === id || independentOfImages(getEffectiveFrameStrokes(layer, frame))));
+    entry = info.staticInk = { id, frame, safe };
+  }
+  return entry.safe ? null : tick;
 }
 
 // Pen-up locality veto: true only when an adjustment pass would repaint

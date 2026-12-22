@@ -81,6 +81,7 @@ export function createToolPress({ scene, gesture, selection, blocking, surfaces,
     // Magic Wand (Varinha Mágica — W) with Shift=Add, Alt=Subtract, Reference, Tolerance, Close Gap, Expand & Exterior Detection!
     if (activeTool === 'magicwand') {
       const opMode: 'replace' | 'add' | 'subtract' = e.shiftKey ? 'add' : e.altKey ? 'subtract' : 'replace';
+      const started = performance.now();
       const wandRes = performMagicWandPolygon(
         layers,
         activeLayerId,
@@ -94,14 +95,21 @@ export function createToolPress({ scene, gesture, selection, blocking, surfaces,
         bucketExpand,
         bucketCloseGap
       );
+      const traced = performance.now();
       if (wandRes && wandRes.poly.length >= 3) {
-        closeLassoAndSelect(wandRes.poly, wandRes.inverted, opMode);
+        closeLassoAndSelect(wandRes.poly, wandRes.inverted, opMode, wandRes.polys);
       } else if (opMode === 'replace') {
         setSelectionPolys([]);
         setLassoPoints([]);
         setLassoClosed(false);
         setLassoInverted(false);
         setSelectedStrokeIds([]);
+      }
+      const finished = performance.now();
+      if (finished - started >= 16 && typeof window !== 'undefined') {
+        const log = window.harmonyAPI?.logEvent;
+        log?.('wand:trace', traced - started);
+        log?.('wand:select', finished - traced);
       }
       return;
     }

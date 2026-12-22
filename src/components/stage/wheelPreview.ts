@@ -61,7 +61,13 @@ export function wheelPreview(canvas: HTMLCanvasElement, panel: HTMLElement, prep
   const session = {
     step(e:WheelEvent, factor:number): boolean {
       const s=store.getState();
-      if(s.infiniteCanvas || s.isPlaying || s.activeSelectionPolys?.length || s.symmetryMode!=='none' || e.buttons || s.canvasWidth*s.canvasHeight<8000000 ||
+      // A medium document can overflow the native cel cache with only a
+      // handful of layers. Coalesce these views without preparing a viewport
+      // bitmap that the native compositor could never use.
+      const pixels=s.canvasWidth*s.canvasHeight;
+      const native=pixels<8000000;
+      if(s.infiniteCanvas || s.isPlaying || s.activeSelectionPolys?.length || s.symmetryMode!=='none' || e.buttons ||
+          (native && (pixels<1000000 || pixels*s.layers.length<12000000)) ||
           !(s.zoom > 0) || !Number.isFinite(s.zoom) ||
           (window as Window & {__celsketchDrawing?:boolean}).__celsketchDrawing ||
           !canTransform()) {
@@ -94,9 +100,9 @@ export function wheelPreview(canvas: HTMLCanvasElement, panel: HTMLElement, prep
       window.clearTimeout(timer);
       const target=view;
       timer=window.setTimeout(()=>{
-        if (!prepare || (origin && target.zoom===origin.zoom && target.panX===origin.panX && target.panY===origin.panY)) return commit();
+        if (native || !prepare || (origin && target.zoom===origin.zoom && target.panX===origin.panX && target.panY===origin.panY)) return commit();
         prepare(target,()=>{if(view===target) commit()},()=>view===target);
-      },prepare ? 32 : 120);
+      },native ? 110 : prepare ? 32 : 120);
       return true;
     },
     dispose(){

@@ -144,8 +144,8 @@ export function BucketControls() {
   } = useHarmonyStore(useShallow(s => ({
     activeTool: s.activeTool,
     bucketTolerance: s.bucketTolerance,
-    bucketExpand: s.bucketExpand,
-    bucketCloseGap: s.bucketCloseGap,
+    bucketExpand: s.activeTool === 'magicwand' ? s.wandExpand : s.bucketExpand,
+    bucketCloseGap: s.activeTool === 'magicwand' ? s.wandCloseGap : s.bucketCloseGap,
     bucketBehind: s.bucketBehind,
     hasActiveSelection: Boolean(s.activeSelectionPoly && s.activeSelectionPoly.length >= 3),
     activeSelectionInverted: s.activeSelectionInverted,
@@ -153,8 +153,8 @@ export function BucketControls() {
   })));
   const {
     setBucketTolerance,
-    setBucketExpand,
-    setBucketCloseGap,
+    setBucketExpand, setWandExpand,
+    setBucketCloseGap, setWandCloseGap,
     setBucketBehind,
     requestAutoFillSilhouette,
     requestInvertSelection,
@@ -197,7 +197,7 @@ export function BucketControls() {
         min={0}
         max={48}
         value={bucketCloseGap}
-        onChange={(e) => setBucketCloseGap(Number(e.target.value))}
+        onChange={(e) => (activeTool === 'magicwand' ? setWandCloseGap : setBucketCloseGap)(Number(e.target.value))}
         className="harmony-slider"
       />
 
@@ -211,7 +211,7 @@ export function BucketControls() {
         min={0}
         max={4}
         value={bucketExpand}
-        onChange={(e) => setBucketExpand(Number(e.target.value))}
+        onChange={(e) => (activeTool === 'magicwand' ? setWandExpand : setBucketExpand)(Number(e.target.value))}
         className="harmony-slider"
       />
 

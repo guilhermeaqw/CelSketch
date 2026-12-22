@@ -52,7 +52,7 @@ function simplifyLoopRDP(pts: Point[], eps: number): Point[] {
  * from a binary mask using directed grid-boundary edge chaining.
  * Runs in O(perimeter) time and never overflows the call stack.
  */
-export function extractAllMaskContours(mask: Uint8Array, w: number, h: number, invScale: number): Point[][] {
+export function extractAllMaskContours(mask: Uint8Array, w: number, h: number, invScale: number, exact = false): Point[][] {
   // Collect directed unit edges on pixel grid corners (0..w, 0..h):
   // Inside pixel (x,y) is to the RIGHT of every directed edge (CW for outer boundary, CCW for holes).
   const stride = w + 1;
@@ -82,11 +82,11 @@ export function extractAllMaskContours(mask: Uint8Array, w: number, h: number, i
   }
 
   const loops: Point[][] = [];
-  while (edges.size > 0) {
-    const firstEntry = edges.entries().next().value as [number, number[]] | undefined;
-    if (!firstEntry) break;
-    const startKey = firstEntry[0];
-    const startNextList = firstEntry[1];
+  const entries = edges.entries();
+  let entry = entries.next();
+  while (!entry.done) {
+    const [startKey, startNextList] = entry.value;
+    if (!startNextList.length) { entry = entries.next(); continue; }
     let currKey = startKey;
     let nextKey = startNextList.pop()!;
     if (startNextList.length === 0) edges.delete(startKey);
@@ -138,7 +138,7 @@ export function extractAllMaskContours(mask: Uint8Array, w: number, h: number, i
     }
 
     if (rawPts.length >= 3) {
-      const simplified = simplifyLoopRDP(rawPts, 1.35 * invScale);
+      const simplified = exact ? rawPts : simplifyLoopRDP(rawPts, 1.35 * invScale);
       if (simplified.length >= 3) {
         loops.push(simplified);
       }

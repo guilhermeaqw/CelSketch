@@ -67,3 +67,21 @@ test('eco profile shrinks the image slice to 24 MiB', t => {
   assert.equal(imageCacheStats().count, 1);
   assert.ok(imageCacheStats().bytes <= 24 * MiB);
 });
+
+test('visible imports borrow for decoded pixels without retaining a hidden stack', t => {
+  const original = global.Image;
+  global.Image = FakeImage;
+  const urls = ['a','b'].map(id=>'img:2048x2048:'+id);
+  const release = require('../src/utils/imageCache.ts').trackVisibleImages([{
+    type:'drawing', id:'layer', visible:true, opacity:1,
+    frames:{1:urls.map(imageDataUrl=>({tool:'image',imageDataUrl}))}
+  }],1);
+  t.after(()=>{release();retainSceneImages([[]]);gov.cancelMemoryEnforce();global.Image=original});
+  const visible = urls.map(url=>getCachedImage(url));
+  for(let i=0;i<10;i++) getCachedImage('img:2048x2048:hidden'+i);
+  assert.equal(imageCacheStats().bytes,48*MiB);
+  urls.forEach((url,i)=>assert.equal(getCachedImage(url),visible[i]));
+  const big = getCachedImage('img:4096x4096:thumbnail');
+  assert.equal(getCachedImage('img:4096x4096:thumbnail'),big);
+  assert.equal(imageCacheStats().bytes,96*MiB);
+});

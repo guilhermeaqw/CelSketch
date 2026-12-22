@@ -164,3 +164,24 @@ test('Ctrl+E merge reuses the untouched side band despite the index shift', t =>
   assert.ok(painted <= 8, `merge repainted ${painted} layers: ${JSON.stringify(ranges)}`);
   assert.deepEqual(draw(149, 1, next), [[149, 150]]);
 });
+
+test('active image decode keeps native ink bands, all dependent layers still invalidate', t => {
+  const h = require('./deferredHarness.cjs').harness();
+  const { bandImageTick } = h.load('../src/components/stage/stageFeatures.ts', {
+    '../../utils/cameraUtils': { getActiveCameraLayer: () => null },
+    '../../utils/frameIndex': require('../src/utils/frameIndex.ts'),
+    '../../utils/strokeAssets': require('../src/utils/strokeAssets.ts')
+  });
+  const { layers, draw, composition } = stage(t,14);
+  t.after(() => composition.dispose());
+  const image = { tool:'image', imageDataUrl:'imported' };
+  layers.forEach((l,i)=>{l.frames={1:[i===6?image:{tool:'brush'}]};});
+  const tick = (stack,n)=>bandImageTick(stack,'6',1,n);
+  draw(6,tick(layers,1));
+  assert.deepEqual(draw(6,tick(layers,2)),[[6,7]]);
+  for(const extra of [{frames:{1:[image]}},{clippingMask:true},{maskLayerId:'6'}]){
+    const stack = layers.slice();
+    stack[2]={...stack[2],...extra};
+    assert.equal(tick(stack,3),3);
+  }
+});

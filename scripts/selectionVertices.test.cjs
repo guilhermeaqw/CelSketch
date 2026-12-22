@@ -33,7 +33,7 @@ test('dots only appear with a selection tool and no lasso in progress', () => {
   const read = file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
   const stage = read('src/components/stage/renderStage.tsx');
   assert.match(stage, /editable=\{!gesture\.isDrawing && selection\.lassoPoints\.length === 0/);
-  assert.match(stage, /\['polylasso', 'rectselect', 'ellipseselect', 'magicwand'\]/);
+  assert.match(stage, /\['polylasso', 'rectselect', 'ellipseselect'\]/);
   const outline = read('src/components/stage/SelectionOutline.tsx');
   assert.match(outline, /data-selection-vertex/);
   assert.match(outline, /setPointerCapture/);
