@@ -35,6 +35,9 @@ export function useStageSelection({ scene }: Inputs) {
   const [lassoPoints, setLassoPoints] = useState<Point[]>([]);
   const [lassoClosed, setLassoClosed] = useState(false);
   const [lassoInverted, setLassoInverted] = useState(false);
+  const [selectionHidden,setSelectionHidden]=useState(false);
+  // A replacement selection must be visible, even if the previous one was hidden.
+  useEffect(()=>setSelectionHidden(false),[selectionPolys,lassoClosed,lassoInverted]);
   const [lassoCursor, setLassoCursor] = useState<Point | null>(null);
   const [selectShapeStart, setSelectShapeStart] = useState<Point | null>(null);
   const [selectedStrokeIds, setSelectedStrokeIds] = useState<string[]>([]);
@@ -247,6 +250,7 @@ export function useStageSelection({ scene }: Inputs) {
   }, [lassoClosed, selectionPolys, lassoInverted, activeArtLayer, activeSwatch.id, addStroke]);
 
   return {
+    selectionHidden, setSelectionHidden,
     setEditingVertex,
     setSelectionPolys,
     setLassoPoints,

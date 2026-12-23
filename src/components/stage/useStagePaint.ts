@@ -62,7 +62,7 @@ export type Inputs = {
   selection: Pick<
     ReturnType<typeof useStageSelection>,
     | 'lassoPoints'
-    | 'lassoClosed'
+    | 'lassoClosed' | 'selectionHidden'
     | 'lassoInverted'
     | 'lassoCursor'
     | 'selectionPolys'
@@ -109,10 +109,11 @@ export function useStagePaint({
     height: number;
   } | null>(null);
   const detached = separateSelection(scene, transformState.transformActive);
+  const omitOutline = detached || selection.selectionHidden;
   const drawing = gesture.isDrawing;
   const background = useMemo(() => ({}), stagePaintRevisionDeps(
     { scene, gesture, surfaces, transformState, studyView, ruler, bucket, selection, crop },
-    detached,false,false));
+    omitOutline,false,false));
   const content=useMemo(()=>({}),[background,pixelRevision(scene.layers)]);
   const revision=useMemo(()=>({}),[content,scene.panX,scene.panY,gesture.isPanning]);
   useEffect(() => {
@@ -257,7 +258,7 @@ export function useStagePaint({
         const finishOverlay = stageMeter?.begin('Sobreposições');
         try {
           createOverlayPainter(
-            { scene, ruler, gesture, transformState, selection: detached ? { ...selection, lassoClosed: false } : selection, crop },
+            { scene, ruler, gesture, transformState, selection: omitOutline ? { ...selection, lassoClosed: false } : selection, crop },
             { ctx, isThroughCamera, activeCamState, draftStroke, stabilizerCursor, activeCamLayer }
           );
         } finally { finishOverlay?.(); }

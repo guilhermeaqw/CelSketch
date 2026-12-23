@@ -150,6 +150,13 @@ export function useStageShortcuts({ transformState, selection, scene, gesture, f
       if (hasAnyBlockingModal(useHarmonyStore.getState())) return;
       if (isTextEditingTarget(e.target)) return;
 
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase()==='h') {
+        if (e.defaultPrevented || e.isComposing || !lassoClosed || !selectionPolys.length ||
+          document.querySelector('dialog[open],[aria-modal="true"],[role="dialog"],.modal-overlay')) return;
+        e.preventDefault();
+        if (!e.repeat) selection.setSelectionHidden(hidden=>!hidden);
+        return;
+      }
       if (
         (e.ctrlKey || e.metaKey) &&
         (e.key.toLowerCase() === 'c' || e.key.toLowerCase() === 'x') &&
@@ -265,6 +272,7 @@ export function useStageShortcuts({ transformState, selection, scene, gesture, f
   }, [
     canvasWidth,
     canvasHeight,
+    selection.setSelectionHidden,
     selectionPolys,
     lassoPoints,
     lassoClosed,

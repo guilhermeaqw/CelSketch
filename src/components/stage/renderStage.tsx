@@ -173,7 +173,7 @@ export function renderStage({
       {release.curve && <CurveHandles stroke={release.curve} scene={scene}
         map={ruler.screenToCanvas} finish={release.finishCurve} />}
       <AttentionOverlay scene={scene} drawing={gesture.isDrawing} />
-      {selection.lassoClosed && selection.selectionPolys.length > 0 &&
+      {!selection.selectionHidden && selection.lassoClosed && selection.selectionPolys.length > 0 &&
         separateSelection(scene, transformState.transformActive) &&
         <SelectionOutline scene={scene} polygons={selection.selectionPolys} inverted={selection.lassoInverted}
           editable={!gesture.isDrawing && selection.lassoPoints.length === 0 &&
@@ -263,7 +263,7 @@ export function renderStage({
         layers={scene.layers}
         currentFrame={scene.currentFrame}
         onExitCameraView={() => scene.setCameraViewMode(false)}
-        lassoClosed={selection.lassoClosed}
+        lassoClosed={selection.lassoClosed && !selection.selectionHidden}
         selectionCount={selection.selectionPolys.length}
         cropMode={scene.cropMode}
         onFillSelection={selection.fillSelection}

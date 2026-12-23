@@ -193,9 +193,16 @@ async function check(store, mount, flushSync, composition) {
   expect(document.querySelector('[data-selection-outline] path'), 'missing independent outline');
   const original = store.getState().layers;
   const key = async key => {
-    window.dispatchEvent(new KeyboardEvent('keydown', { key, ctrlKey: key === 't', bubbles:true }));
+    window.dispatchEvent(new KeyboardEvent('keydown', { key, ctrlKey: key === 't' || key === 'h', bubbles:true }));
     await wait();
   };
+  const beforeHide = store.getState();
+  await key('h');
+  expect(!document.querySelector('[data-selection-outline],.selection-bar'), 'Ctrl+H left selection UI visible');
+  expect(store.getState().activeSelectionPolys === beforeHide.activeSelectionPolys, 'Ctrl+H lost mask');
+  await key('h');
+  expect(document.querySelector('[data-selection-outline] path') && document.querySelector('.selection-bar'), 'Ctrl+H failed to restore');
+  expect(store.getState().undoStack === beforeHide.undoStack && store.getState().layers === original, 'Ctrl+H edited document');
   await key('t');
   await key('Escape');
   expect(store.getState().layers === original && store.getState().activeSelectionPolys?.length, 'cancel lost selection');

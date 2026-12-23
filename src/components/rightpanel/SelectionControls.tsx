@@ -53,7 +53,7 @@ export function SelectionControls() {
       {compact && selection && <details className="brush-pressure">
         <summary>Atalhos da seleção</summary>
         {[['Inverter','Ctrl+Shift+I'],['Transformar','Ctrl+T'],['Ajustar cor','Ctrl+U'],
-          ['Apagar','Delete'],['Preencher','Alt+Backspace'],['Desmarcar','Ctrl+D']].map(([action,key]) =>
+          ['Apagar','Delete'],['Preencher','Alt+Backspace'],['Ocultar / mostrar','Ctrl+H'],['Desmarcar','Ctrl+D']].map(([action,key]) =>
           <div className="prop-label" key={key}>{action}<kbd>{key}</kbd></div>)}
       </details>}
     </div>
