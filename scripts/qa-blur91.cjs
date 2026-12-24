@@ -53,6 +53,9 @@ async function exercise(){
   slider.dispatchEvent(new Event('input',{bubbles:true}));
   await wait(()=>stats.preview,'preview');
   const apply=()=>byText('Aplicar');
+  // Exercise the explicit raster path, including encoding cancellation.
+  document.querySelector('[data-live-filter]:checked')?.click();
+  await new Promise(r=>requestAnimationFrame(r));
   apply().click();
   await wait(()=>stats.started>stats.preview,'start');
   byText('Cancelar').click();
@@ -65,6 +68,9 @@ async function exercise(){
   const time=performance.now();
   let ticks=0;
   const timer=setInterval(()=>ticks++,10);
+  // Exercise the explicit raster path, including encoding cancellation.
+  document.querySelector('[data-live-filter]:checked')?.click();
+  await new Promise(r=>requestAnimationFrame(r));
   apply().click();
   await wait(()=>stats.encoded && !byText('Gaussiano'),'commit');
   clearInterval(timer);
@@ -72,7 +78,7 @@ async function exercise(){
 }
 if(process.versions.electron) require('./qa-graphics83.cjs').electronMain(async(_,win)=>{
   await win.loadFile(path.join(root,'dist/index.html'));
-  win.show();
+  if(process.env.QA_HIDDEN!=='1')win.show();
   console.log(await win.webContents.executeJavaScript('('+exercise.toString()+')()'));
 });
 else start().catch(e=>{console.error(e);process.exitCode=1});

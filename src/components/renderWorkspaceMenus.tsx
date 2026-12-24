@@ -1,3 +1,4 @@
+import { addPostLayer } from '../store/postLayers';
 import { TitleMenu } from './TitleMenu';
 import { useHarmonyStore } from '../store/useHarmonyStore';
 import type { useTitleBarStatus } from './useTitleBarStatus';
@@ -179,10 +180,10 @@ export function renderWorkspaceMenus(
             <span>Desfoque…</span><span className="filter-shortcut">Ctrl+Shift+B</span>
           </button>
 
-          <button role="menuitem" className="dropdown-item" {...bindCommand('menu:post', 'Pós-produção', () => { showPost(true); setOpenMenu(null); })}>
+          <button role="menuitem" className="dropdown-item" {...bindCommand('menu:post', 'Pós-produção', () => { addPostLayer(); showPost(true); setOpenMenu(null); })}>
             <span>Pós-produção</span>
             <span style={{ color: postProcessActive ? '#60a5fa' : '#888', fontWeight: postProcessActive ? 600 : 400 }}>
-              {postProcessActive ? 'Ativa' : ''}
+              +
             </span>
           </button>
         </TitleMenu>

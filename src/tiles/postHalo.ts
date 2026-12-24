@@ -26,7 +26,10 @@ export function postHalo(pp?: PostProcessSettings | null): number {
 // Tonal curves and masks are per-pixel and add nothing.
 export function adjustmentHalo(layer: DrawingLayer): number {
   if (!layer.adjustment || !layer.visible) return 0;
+  if(layer.effects?.glow||layer.effects?.dropShadow||layer.effects?.outline?.enabled)return 32768;
   const blur = layer.effects?.blur ? Math.ceil(3 * Math.abs(layer.effects.blur)) + 2 : 0;
+  const effect=layer.effects?.filter;
+  if(effect?.kind==='blur')return effect.value.mode==='radial'?32768:Math.ceil(4*effect.value.radius)+4;
   return blur + postHalo(layer.postProcess);
 }
 

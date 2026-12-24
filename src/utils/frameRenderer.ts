@@ -80,7 +80,7 @@ export function* frameSlices(
       applyCameraTransformToCtx(ctx, cam, width, height);
     }
 
-    const drawingStack = compositionOrder([...layers].reverse().filter(l => preview ? l.type !== 'camera' : l.type === 'drawing'));
+    const drawingStack = compositionOrder([...layers].reverse().filter(l=>l.type!=='camera')).filter(l=>preview||l.type==='drawing');
     const scale = preview?.scale ?? 1;
     if (!preview && !privateLayer && (scratchCanvases.layer?.width !== width || scratchCanvases.layer.height !== height)) {
       scratchOwner = undefined;

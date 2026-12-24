@@ -5,6 +5,37 @@ import { isLayerEffectivelyVisible } from './layerState.ts';
 // A global adjustment cannot be the alpha source of a clipping group.
 // Keep consecutive clips with their painted base even after a drag or import.
 export function compositionOrder(bottomUp: DrawingLayer[]) {
+  // Expand an adjustment clipped to a folder onto each of its paint groups.
+  if(bottomUp.some(l=>l.type==='folder')&&bottomUp.some(l=>l.adjustment&&l.clippingMask)){
+    const targets=new Map<string,DrawingLayer[]>(),skip=new Set<DrawingLayer>();
+    const parents=new Map(bottomUp.map(l=>[l.id,l.parentId]));
+    for(let i=0;i<bottomUp.length;i++){
+      const root=bottomUp[i];
+      if(root.type!=='folder')continue;
+      for(let j=i+1;j<bottomUp.length;j++){
+        const child=bottomUp[j];
+        if(!child.clippingMask||!child.adjustment)break;
+        skip.add(child);
+        if(!targets.has(root.id))targets.set(root.id,[]);
+        targets.get(root.id)!.push(child);
+      }
+    }
+    if(skip.size){
+      const expanded:DrawingLayer[]=[];
+      for(let i=0;i<bottomUp.length;i++){
+        const base=bottomUp[i];
+        if(skip.has(base))continue;
+        expanded.push(base);
+        if(base.type!=='drawing'||base.adjustment||base.clippingMask)continue;
+        while(bottomUp[i+1]?.clippingMask&&!skip.has(bottomUp[i+1]))expanded.push(bottomUp[++i]);
+        let p=base.parentId;
+        for(let n=0;p&&n<parents.size;n++,p=parents.get(p)){
+          for(const adjustment of targets.get(p)??[])expanded.push({...adjustment});
+        }
+      }
+      bottomUp=expanded;
+    }
+  }
   if (!bottomUp.some(l => l.adjustment)) return bottomUp;
   const result: DrawingLayer[] = [], pending: DrawingLayer[] = [];
   for (const layer of bottomUp) {
@@ -41,7 +72,7 @@ export function maskSourceOf(layers: DrawingLayer[], layer: DrawingLayer) {
  * ordered-paper layer for the chosen background, if any.
  */
 export function drawnStack(layers: DrawingLayer[], frame?: number, paper?: DrawingLayer): DrawnEntry[] {
-  const stack = compositionOrder([...layers].reverse().filter(l => l.type === 'drawing'));
+  const stack = compositionOrder([...layers].reverse().filter(l => l.type !== 'camera')).filter(l=>l.type==='drawing');
   const solo = layers.some(l => l.solo && l.type !== 'folder');
   const entries: DrawnEntry[] = [];
   const push = (layer: DrawingLayer) => entries.push({ layer, maskSource: maskSourceOf(layers, layer) });

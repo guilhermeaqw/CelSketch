@@ -1,3 +1,4 @@
+import { targetAdjustment } from '../store/liveFilters';
 import { colorLine } from '../store/colorLine';
 import { addPostLayer } from '../store/postLayers';
 import { EmptyLayers } from './EmptyLayers';
@@ -98,6 +99,9 @@ function LayerOptions({active, selected, size, resize, adjust, close, run}: Para
   const drawings = layers.filter(l=>l.type==='drawing'&&!l.adjustment);
   const ids = selected.map(l=>l.id);
   const multi = ids.length>1;
+  const below=layers[layers.findIndex(l=>l.id===active.id)+1];
+  const canMerge=active.visible&&!active.locked&&below&&!below.locked&&!below.adjustment&&
+    !below.paintMask&&!below.clippingMask&&(below.type==='drawing'||below.type==='folder');
   const paint = selected.every(l=>l.type==='drawing');
   const folder = selected.every(l=>l.parentId===active.parentId) ? active.parentId || '' : 'mixed';
   return <>
@@ -124,7 +128,15 @@ function LayerOptions({active, selected, size, resize, adjust, close, run}: Para
     </> : paint && <>
       <button onClick={()=>run(()=>actions.duplicateLayer(active.id))}><Copy/>Duplicar</button>
       <hr/>
-      <label>Travar alfa<input type="checkbox" checked={!!active.alphaLock} onChange={()=>actions.toggleLayerAlphaLock(active.id)}/></label>
+      {!active.adjustment && <label>Travar alfa<input type="checkbox" checked={!!active.alphaLock} onChange={()=>actions.toggleLayerAlphaLock(active.id)}/></label>}
+      {active.adjustment && <label>Aplicar a<select disabled={active.locked}
+        value={active.clippingMask ? layers.slice(layers.findIndex(l=>l.id===active.id)+1).find(l=>!l.clippingMask)?.id??'':''}
+        onChange={e=>{const id=e.target.value;if(id)run(()=>targetAdjustment(active.id,id))}}>
+        <option value="">Escolher destino…</option>
+        {layers.filter(l=>!l.adjustment&&!l.paintMask&&!l.clippingMask&&(l.type==='folder'||l.type==='drawing'))
+          .map(l=><option key={l.id} value={l.id}>{l.type==='folder'?'Pasta · ':''}{l.name}</option>)}
+      </select></label>}
+      {active.adjustment && <button disabled={!canMerge} onClick={()=>run(()=>actions.mergeLayerDown(active.id))}>Mesclar com {below?.type==='folder'?'a pasta':'a camada'} abaixo</button>}
       <label>Máscara de recorte<input type="checkbox" checked={!!active.clippingMask} onChange={()=>actions.toggleLayerClippingMask(active.id)}/></label>
       {active.maskLayerId && drawings.some(l=>l.id===active.maskLayerId && l.paintMask) && <button
         onClick={()=>run(()=>drawings.some(l=>l!==active && l.id!==active.id && l.maskLayerId===active.maskLayerId)

@@ -13,7 +13,7 @@ export function addPaintMask() {
 export function createMask(s:HarmonyState, id:string):Partial<HarmonyState> {
   const index=s.layers.findIndex(l=>l.id===s.activeLayerId);
   const target=s.layers[index];
-  if (!target || target.type!=='drawing' || target.locked || target.adjustment || target.paintMask ||
+  if (!target || target.type!=='drawing' || target.locked || target.paintMask ||
       s.selectedLayerIds.length>1 || s.layers.some(l=>l.id===target.maskLayerId)) return s;
   const w=s.canvasWidth,h=s.canvasHeight;
   const selection=s.activeSelectionPolys?.filter(poly=>poly.length>=3);

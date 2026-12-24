@@ -1,3 +1,5 @@
+import { addEffectLayer } from '../store/liveFilters';
+import { FilterLayerControls } from './FilterLayerControls';
 import { defaultOutline } from '../utils/layerOutline';
 import { usePostComparison } from './canvas/postComparison';
 import { PostProcessModal } from './PostProcessModal';
@@ -6,11 +8,11 @@ import { createPortal } from 'react-dom';
 import { useHarmonyStore } from '../store/useHarmonyStore';
 import { tonalPoints, tonalTable, type TonePoint } from '../utils/tonalCurve';
 import { getInterpolatedLayerTransform, preloadFrameImages, renderFrameToCanvas } from '../utils/canvasRenderer';
-import type { LayerEffects } from '../types/harmony';
+import type { DrawingLayer, LayerEffects } from '../types/harmony';
 import { viewportLayer } from './canvas/infiniteView';
 import './LayerAdjustments.css';
 
-function AdjustmentPreview({ id, draft }: { id: string; draft: LayerEffects }) {
+function AdjustmentPreview({ id, draft, create }: { id: string; create?:boolean; draft: LayerEffects }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [original, showOriginal] = useState(false);
   const layers = useHarmonyStore(s => s.layers);
@@ -18,17 +20,17 @@ function AdjustmentPreview({ id, draft }: { id: string; draft: LayerEffects }) {
   const width = useHarmonyStore(s => s.canvasWidth);
   const height = useHarmonyStore(s => s.canvasHeight);
   const [revision, refresh] = useState(0);
+  const preview=useMemo(()=>(layers:DrawingLayer[])=>create ? layers.flatMap(l=>l.id!==id?[l]:[
+        { ...l,id:'adjust-preview',type:'drawing' as const,frames:{},adjustment:true,opacity:1,visible:true,
+          maskLayerId:undefined,postProcess:undefined,keyframes:undefined,clippingMask:!l.adjustment||!!l.clippingMask,effects:draft },l
+      ]) : layers.map(layer => layer.id === id ? { ...layer, effects:draft } : layer),[id,create,draft]);
   useLayoutEffect(() => {
     if (original) return;
-    const target = layers.find(l => l.id === id);
-    if (!target) return;
-    const preview = (stack: typeof layers) =>
-      stack.map(l => l === target ? { ...l, effects: draft } : l);
     usePostComparison.setState({preview});
     return () => {
       if (usePostComparison.getState().preview === preview) usePostComparison.setState({preview:undefined});
     };
-  }, [original, id, draft, layers]);
+  }, [original, preview]);
 
   useEffect(() => {
     let disposed = false;
@@ -45,7 +47,7 @@ function AdjustmentPreview({ id, draft }: { id: string; draft: LayerEffects }) {
       if (!target || !width || !height) return;
       const scale = Math.min(1, 960 / width, 800 / height);
       const view = new DOMMatrix().scale(scale);
-      const stack = original ? layers : layers.map(layer => layer.id === id ? { ...layer, effects:draft } : layer);
+      const stack = original ? layers : preview(layers);
       renderFrameToCanvas(target, stack, frame, Math.max(1, Math.round(width * scale)),
         Math.max(1, Math.round(height * scale)), '#fff', false, null, undefined, {
           scale,
@@ -53,7 +55,7 @@ function AdjustmentPreview({ id, draft }: { id: string; draft: LayerEffects }) {
         });
     });
     return () => cancelAnimationFrame(request);
-  }, [id, draft, original, frame, layers, width, height, revision]);
+  }, [preview, original, frame, layers, width, height, revision]);
 
   return <section className="adjust-preview" aria-label="Prévia da composição">
     <header>
@@ -66,8 +68,11 @@ function AdjustmentPreview({ id, draft }: { id: string; draft: LayerEffects }) {
   </section>;
 }
 
-export function LayerAdjustments({ id, close }: { id: string; close: () => void }) {
-  const layer = useHarmonyStore(s => s.layers.find(l => l.id === id));
+export function LayerAdjustments({ id, close, create=false }: { id: string; create?:boolean; close: () => void }) {
+  const base = useHarmonyStore(s => s.layers.find(l => l.id === id));
+  const layer = create && base ? {...base,type:'drawing' as const,effects:undefined,adjustment:false,postProcess:undefined} : base;
+  const [filter,setFilter]=useState(layer?.effects?.filter);
+  const filterDraft=useMemo(()=>layer?.effects && filter ? {...layer.effects,filter} : undefined,[layer?.effects,filter]);
   const [outline,setOutline]=useState(layer?.effects?.outline ?? defaultOutline);
   const [blur, setBlur] = useState(layer?.effects?.blur ?? 0);
   const [glow, setGlow] = useState(layer?.effects?.glow ?? 0);
@@ -96,6 +101,16 @@ export function LayerAdjustments({ id, close }: { id: string; close: () => void 
     blur, curveMid: table[128], curvePoints: legacy || !knots.length ? undefined : knots
   }), [layer?.effects, outline, glow, glowColor, dropShadow, blur, table, knots, legacy]);
   if (!editable) return null;
+  if(filter && filterDraft)return createPortal(
+    <dialog ref={dialog} className="layer-adjustments" aria-label={layer.name} onCancel={close} onKeyDown={e=>e.stopPropagation()}>
+      <AdjustmentPreview id={id} draft={filterDraft}/>
+      <form onSubmit={e=>{e.preventDefault();useHarmonyStore.getState().setLayerEffects(id,{filter});close()}}>
+        <h2>{layer.name}</h2>
+        <p>{filter.frame?'Quadro '+filter.frame:'Todos os quadros'}</p>
+        <FilterLayerControls filter={filter} set={setFilter}/>
+        <div className="adjust-actions"><button type="button" onClick={close}>Cancelar</button><button type="submit">Aplicar</button></div>
+      </form>
+    </dialog>,document.body);
   if (layer.postProcess) return createPortal(
     <dialog ref={dialog} className="post-layer-editor" aria-label="Pós-produção" onCancel={close}>
       <header className="post-layer-title"><strong title={layer.name}>{layer.name}</strong><button type="button" aria-label="Fechar" onClick={close}>×</button></header>
@@ -157,19 +172,20 @@ export function LayerAdjustments({ id, close }: { id: string; close: () => void 
     <dialog className="layer-adjustments" ref={dialog} aria-labelledby="adjust-title"
       onCancel={e => { e.preventDefault(); close(); }}
       onKeyDown={e => e.stopPropagation()} onKeyUp={e => e.stopPropagation()}>
-      <AdjustmentPreview id={id} draft={draft} />
+      <AdjustmentPreview id={id} create={create} draft={draft} />
       <form onSubmit={e => {
         e.preventDefault();
         const store = useHarmonyStore.getState();
         const target = store.layers.find(l => l.id === id);
-        if (changed && target?.type === 'drawing' && !target.locked && target.effects === layer.effects) {
+        if(create && changed && target && !target.locked && store.activeLayerId===id) addEffectLayer(draft);
+        else if (!create && changed && target?.type === 'drawing' && !target.locked && target.effects === layer.effects) {
           store.setLayerEffects(id, draft);
         }
         close();
       }}>
-        <h2 id="adjust-title">Ajustes da camada</h2>
+        <h2 id="adjust-title">{create?'Nova camada de efeitos':'Ajustes da camada'}</h2>
         <p title={layer.name}>{layer.name}</p>
-        {!layer.adjustment && !layer.paintMask && <section className="layer-outline">
+        {!layer.paintMask && <section className="layer-outline">
           <label>Contorno externo<input type="checkbox" checked={outline.enabled}
             onChange={e=>setOutline({...outline,enabled:e.target.checked})}/></label>
           {outline.enabled && <>
@@ -189,7 +205,7 @@ export function LayerAdjustments({ id, close }: { id: string; close: () => void 
           <input aria-label="Desfoque gaussiano" type="range" min={0} max={Math.max(100,layer.effects?.blur ?? 0)}
             step={0.5} value={blur} onChange={e => setBlur(e.target.valueAsNumber)}/>
         </label>
-        {!layer.adjustment && <>
+        {!layer.paintMask && <>
           <label>Brilho externo <output>{glow} px</output>
             <input type="range" aria-label="Brilho externo" min={0} max={Math.max(100,glow)} step={0.5}
               value={glow} onChange={e => setGlow(e.target.valueAsNumber)}/>
@@ -246,7 +262,7 @@ export function LayerAdjustments({ id, close }: { id: string; close: () => void 
         </>}
         <div className="adjust-actions">
           <button type="button" onClick={() => { setBlur(0);
-            if (!layer.adjustment) { setOutline(defaultOutline); setGlow(0); setShadow(false); setGlowColor('#38bdf8'); }
+            if (!layer.paintMask) { setOutline(defaultOutline); setGlow(0); setShadow(false); setGlowColor('#38bdf8'); }
             setKnots([[128,128]]); select(0); }}>Redefinir</button>
           <button type="button" onClick={close}>Cancelar</button>
           <button type="submit" disabled={!changed}>Aplicar</button>

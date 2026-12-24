@@ -49,7 +49,7 @@ async function check() {
   const originalFrames=state().layers[0].frames;
   open(layer.id);
   slide('Brilho externo',18);
-  document.querySelector('dialog input[type=checkbox]').click();
+  [...document.querySelectorAll('dialog label')].find(l=>l.textContent.includes('Sombra projetada')).querySelector('input').click();
   await tick();
   button('Aplicar').click();
   await tick();
@@ -68,6 +68,19 @@ async function check() {
   const prior=state().layers;
   state().mergeSelectedLayers();
   assert(state().layers===prior,'blocked merge across adjustment');
+  store.setState({layers:[base],activeLayerId:base.id,selectedLayerIds:[base.id]});
+  open(base.id,true);
+  slide('Brilho externo',8);
+  await tick();
+  button('Aplicar').click();
+  await tick();
+  assert(state().layers[1]===base && state().layers[0].adjustment && effects().glow===8,'standalone glow');
+  open(state().layers[0].id);
+  slide('Brilho externo',14);
+  await tick();
+  button('Aplicar').click();
+  await tick();
+  assert(state().layers.length===2 && effects().glow===14,'edit glow');
   return 'PASS layer adjustments';
 }
 
@@ -79,8 +92,8 @@ app.whenReady().then(async () => {
       import {LayerAdjustments} from './src/components/LayerAdjustments';
       export {useHarmonyStore as store} from './src/store/useHarmonyStore';
       const root=createRoot(document.body.appendChild(document.createElement('div')));
-      export function open(id:string) {
-        flushSync(()=>root.render(<LayerAdjustments id={id} close={()=>root.render(null)}/>));
+      export function open(id:string,create=false) {
+        flushSync(()=>root.render(<LayerAdjustments create={create} id={id} close={()=>root.render(null)}/>));
       }
     `},
     loader:{'.css':'empty'}, bundle:true, write:false, platform:'browser', format:'iife',

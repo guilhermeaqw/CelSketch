@@ -20,7 +20,7 @@ export function localStack(layers: DrawingLayer[], live = false, activeId?: stri
     const reaches = active < 0 || i >= active;
     if (!reaches) return true;
     return (!l.adjustment || (l.adjustment === true && l.type === 'drawing' && (live || !l.postProcess?.enabled))) &&
-      !l.effects?.blur && !l.effects?.glow && !l.effects?.dropShadow && !l.effects?.outline?.enabled &&
+      l.effects?.filter?.kind!=='blur' && !l.effects?.blur && !l.effects?.glow && !l.effects?.dropShadow && !l.effects?.outline?.enabled &&
       (i !== active || !l.keyframes || !Object.keys(l.keyframes).length) &&
       (active >= 0 || !l.keyframes || !Object.keys(l.keyframes).length);
   });

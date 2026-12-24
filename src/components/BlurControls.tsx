@@ -26,7 +26,7 @@ export function BlurControls({
   return <>
     <div className="adj-modes" role="group" aria-label="Tipo de desfoque">
       {([['motion','Movimento'],['gaussian','Gaussiano'],['radial','Radial']] as const).map(([id,label]) =>
-        <button key={id} aria-pressed={mode===id} onClick={()=>{
+        <button type="button" key={id} aria-pressed={mode===id} onClick={()=>{
           setMode(id);
           if (id==='gaussian') setRadius(r=>Math.min(60,r));
         }}><span>{label}</span><i aria-hidden="true" data-blur={id}/></button>)}
@@ -36,8 +36,8 @@ export function BlurControls({
     {mode==='motion' && <MotionBlurControls angle={angle} direction={direction} setAngle={setAngle} setDirection={setDirection}/>}
     {mode==='radial' && <>
       <div className="adj-segments" role="group" aria-label="Estilo radial">
-        <button aria-pressed={radialStyle==='zoom'} onClick={()=>setRadialStyle('zoom')}>Zoom</button>
-        <button aria-pressed={radialStyle==='spin'} onClick={()=>setRadialStyle('spin')}>Giro</button>
+        <button type="button" aria-pressed={radialStyle==='zoom'} onClick={()=>setRadialStyle('zoom')}>Zoom</button>
+        <button type="button" aria-pressed={radialStyle==='spin'} onClick={()=>setRadialStyle('spin')}>Giro</button>
       </div>
       <div className="adj-center">
         <AdjustmentRange label="Centro X" min={0} max={100} value={Math.round(centerX*100)} suffix="%" change={v=>setCenterX(v/100)} reset={50}/>

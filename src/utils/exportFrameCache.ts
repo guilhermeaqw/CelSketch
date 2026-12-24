@@ -57,7 +57,7 @@ function layerTokens(
     layer.blendMode || 'source-over', !!layer.clippingMask, !!layer.adjustment,
     layer === paper, kf.x, kf.y, kf.scale, kf.rotation,
     getLayerEffectiveOpacity(layer, layers, frame, kf.opacity),
-    e?.blur || 0, e?.glow || 0, e?.glowColor || '', !!e?.dropShadow,
+    e?.filter?.frame && e.filter.frame!==frame ? null : e?.filter ?? null, e?.blur || 0, e?.glow || 0, e?.glowColor || '', !!e?.dropShadow,
     e?.outline?.enabled ? e.outline : null, e?.curveMid ?? 128, e?.curvePoints ?? null
   );
   if (layer.adjustment) postTokens(layer.postProcess, out);

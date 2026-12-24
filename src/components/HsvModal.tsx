@@ -1,3 +1,4 @@
+import { addLiveFilter } from '../store/liveFilters';
 import { AdjustmentPanel } from './AdjustmentPanel';
 import { HsvControls } from './HsvControls';
 import React, { useEffect, useState, useCallback } from 'react';
@@ -27,11 +28,13 @@ export const HsvModal: React.FC = () => {
   const [sat, setSat] = useState(0);
   const [val, setVal] = useState(0);
   const [previewEnabled, setPreviewEnabled] = useState(true);
+  const [editable,setEditable]=useState(true);
   const [allFrames, setAllFrames] = useState(false);
 
   const { activeLayer, targetCount, currentFrame, hasSelection: lassoSelection, activeSelectionInverted, applySelection } =
     useFilterTarget(allFrames);
-  const isBlocked = targetCount === 0;
+  const isBlocked = editable ? !activeLayer || activeLayer.locked || !!activeLayer.paintMask ||
+    !['folder','drawing'].includes(activeLayer.type) : targetCount===0;
   // Several layers selected: Ctrl+U adjusts all of them, lasso aside.
   const hasSelection = lassoSelection && targetCount <= 1;
   const isNoop = isNoopHsv({ h: hue, s: sat, v: val });
@@ -42,7 +45,7 @@ export const HsvModal: React.FC = () => {
       setSat(0);
       setVal(0);
       setPreviewEnabled(true);
-      setAllFrames(false);
+      setEditable(true);setAllFrames(false);
     } else {
       setHsvPreview(null);
     }
@@ -78,6 +81,7 @@ export const HsvModal: React.FC = () => {
       return;
     }
 
+    if(editable){addLiveFilter({kind:'hsv',value:{h:hue,s:sat,v:val}},allFrames);handleClose();return}
     if (hasSelection) {
       applySelection('hsv', (source, output) => applyHslToCanvas(source, output, { h: hue, s: sat, v: val }));
     } else {
@@ -85,7 +89,7 @@ export const HsvModal: React.FC = () => {
     }
     handleClose();
   }, [
-    isBlocked,
+    editable,isBlocked,
     isNoop,
     hasSelection,
     applySelection,
@@ -105,6 +109,7 @@ export const HsvModal: React.FC = () => {
     blocked={isBlocked} preview={previewEnabled} onPreview={setPreviewEnabled}
     allFrames={allFrames} onFrames={setAllFrames} noop={isNoop}
     close={handleClose} reset={handleReset} apply={handleApply}>
+    <label className="adj-frames"><input data-live-filter type="checkbox" checked={editable} onChange={e=>setEditable(e.target.checked)}/>Criar camada de ajuste</label>
     <HsvControls
       hue={hue}
       sat={sat}

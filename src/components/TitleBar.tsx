@@ -60,7 +60,7 @@ export const TitleBar: React.FC<{
   const [adjustId, setAdjustId] = useState<string>();
   const filterLayer = useHarmonyStore(s => {
     const l = s.layers.find(l => l.id === s.activeLayerId);
-    return l?.type === 'drawing' && !l.locked && !l.adjustment ? l.id : undefined;
+    return (l?.type === 'drawing'||l?.type === 'folder') && !l.locked && !l.paintMask ? l.id : undefined;
   });
   const [editingLayout,setEditingLayout] = useState<ProfileEdit>();
   const profiles=useLayoutStore(s=>s.profiles);
@@ -127,7 +127,7 @@ export const TitleBar: React.FC<{
         <ArtworkView index={index} close={()=>setViews(v=>v.filter(id=>id!==index))}/>
       </React.Suspense>)}
       {tool&&<React.Suspense fallback={null}><ArtworkTools mode={tool} close={()=>openTool(undefined)}/></React.Suspense>}
-      {adjustId && <LayerAdjustments key={adjustId} id={adjustId} close={() => setAdjustId(undefined)}/>}
+      {adjustId && <LayerAdjustments create key={adjustId} id={adjustId} close={() => setAdjustId(undefined)}/>}
       {/* Native-style Harmony 27.1 Title + Menu Bar */}
       <div className="title-bar drag-region">
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }} className="no-drag" ref={menuRef}>

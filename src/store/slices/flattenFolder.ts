@@ -5,6 +5,8 @@ import { ensureVisibleMerge, rasterMerge } from './rasterMerge';
 function exposureChanges(layers: DrawingLayer[], total: number) {
   const changes = new Set<number>();
   for (const layer of layers) {
+    const frame=layer.effects?.filter?.frame;
+    if(frame){changes.add(frame);if(frame<total)changes.add(frame+1)}
     for (const start of Object.keys(layer.frames).map(Number)) {
       changes.add(start);
       if (!layer.holdFrames) changes.add(start + (layer.celDurations?.[start] || 1));

@@ -87,7 +87,8 @@ export function PostProcessModal({layerId}: {layerId?: string} = {}) {
       onPointerUpCapture={() => {gesture.current = undefined;}}>
       <div className="post-head">
       {layer ? <>
-        {!layerId && <div className="post-layer-title">{layer.name}</div>}
+        {!layerId && <div className="post-layer-title">{layer.name}
+          <button type="button" className="post-create" onClick={()=>addPostLayer()}>+ Nova camada</button></div>}
         <PostOpacity layer={layer}/>
       </> : <button type="button" className="post-create" onClick={() => addPostLayer()}>
         {global.enabled ? 'Converter em camada' : '+ Criar camada de pós-produção'}

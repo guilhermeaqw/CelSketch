@@ -30,7 +30,7 @@ const features = new WeakMap<DrawingLayer[], Features>();
 function adjustmentChangesPixels(layer: DrawingLayer) {
   if (!layer.adjustment || !layer.visible) return false;
   const e = layer.effects;
-  const tonal = e && (e.blur || (e.curveMid ?? 128) !== 128 || e.curvePoints?.length);
+  const tonal = e && (e.filter || e.glow || e.dropShadow || e.outline?.enabled || e.blur || (e.curveMid ?? 128) !== 128 || e.curvePoints?.length);
   return !!tonal || hasActivePostProcess(layer.postProcess);
 }
 

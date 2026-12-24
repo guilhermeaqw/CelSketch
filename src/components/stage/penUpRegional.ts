@@ -146,6 +146,18 @@ export function beginStackRegional(
   const group = !!scene.eraseIds && !!dirtyRect && !options.viewport && !options.snapshot && !options.hasOnion;
   if ((options.draftStroke || group) && (options.globalPost || (adjustments && (group || !canClipPost(scene.layers))))) {
     const global = options.globalPost ? scene.postProcess : undefined;
+    // StageTiles has already padded its screen clip by stackHalo.
+    // For the isolated stack this is the final output, not the raw ink.
+    // Expand only the input; each earlier filter still writes its suffix.
+    if (!options.globalPost && dirtyRect && !options.viewport && !options.snapshot &&
+        !options.hasOnion && hasPostLayer(scene.layers) && dirtyRect.width>0 && dirtyRect.height>0) {
+      const halo=stackHalo(scene.layers);
+      const work=expandRect(dirtyRect,halo,width,height);
+      if (halo>0 && work.width*work.height<width*height) {
+        const rects={dirty:dirtyRect,out:dirtyRect,work,halo:0};
+        return {regional:{rects,suffixHalo:0},partialSurface:true};
+      }
+    }
     const rects = dirtyRect && !options.viewport && !options.snapshot && !options.hasOnion &&
       regionalRects(dirtyRect, stackHalo(scene.layers, global), width, height);
     return {

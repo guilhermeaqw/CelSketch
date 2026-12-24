@@ -89,7 +89,7 @@ export const IllustrationShelf = memo(function IllustrationShelf() {
         <button className="icon-btn" title="Nova pasta" aria-label="Nova pasta" onClick={()=>actions.addFolderLayer()}><Folder size={14}/></button>
       </div>
       <button className="icon-btn" title={hasSelection?'Criar máscara a partir da seleção':'Criar máscara de camada'}
-        aria-label="Criar máscara de camada" disabled={!active || !drawing || selected.length!==1 || active.locked || active.adjustment || active.paintMask || !!(active.maskLayerId && names.has(active.maskLayerId))}
+        aria-label="Criar máscara de camada" disabled={!active || !drawing || selected.length!==1 || active.locked || active.paintMask || !!(active.maskLayerId && names.has(active.maskLayerId))}
         onClick={addPaintMask}><svg width="16" height="16" viewBox="0 0 20 20" aria-hidden="true"><path fill="currentColor" fillRule="evenodd" d="M1 3H19V17H1Z M14 10a4 4 0 1 0-8 0a4 4 0 1 0 8 0"/></svg></button>
       <button className="icon-btn" title="Nova camada de ajuste" aria-label="Nova camada de ajuste"
         onClick={()=>{const id=actions.addAdjustmentLayer();if(id)setAdjustId(id);}}><Contrast size={15}/></button>

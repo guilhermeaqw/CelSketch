@@ -116,6 +116,37 @@ export const createLayerMergeSlice = (set: HarmonySet, get: HarmonyGet) => ({
     if (s.layers[idx]?.type === 'folder') return flattenFolder(s, s.layers[idx], commitMerge.bind(null, set, s));
     if (idx < 0 || idx + 1 >= s.layers.length) return;
     const pair = s.layers.slice(idx, idx + 2);
+    const [adjustment, base] = pair;
+    if (adjustment.adjustment) {
+      if (!adjustment.visible || adjustment.locked || base.locked || base.adjustment || base.paintMask ||
+          base.clippingMask || (base.type !== 'drawing' && base.type !== 'folder')) return;
+      // Render a temporary isolated subtree. Keep the real document intact until decode succeeds.
+      const root: DrawingLayer = {
+        id: crypto.randomUUID(), name: base.name, type: 'folder', frames: {},
+        tagColor: base.tagColor, nodeX: base.nodeX, nodeY: base.nodeY,
+        visible: true, locked: false, solo: false, opacity: 1
+      };
+      const masks: DrawingLayer[] = [];
+      const layers = s.layers.map((layer): DrawingLayer => {
+        if (!pair.includes(layer)) return layer;
+        const child = {...layer, parentId: root.id};
+        if (layer === base) {child.visible = true; child.blendMode = 'source-over'}
+        const mask = s.layers.find(l => l.id === layer.maskLayerId);
+        if (mask) {
+          child.maskLayerId = crypto.randomUUID();
+          masks.push({...mask, id: child.maskLayerId, parentId: root.id, visible: false, locked: false});
+        }
+        return child;
+      });
+      return flattenFolder({...s, layers: [root,...masks,...layers]}, root, (merged, removed) => {
+        removed.delete(base.id);
+        for (const layer of pair) {
+          const source = s.layers.find(l=>l.id===layer.maskLayerId);
+          if (source?.paintMask && !s.layers.some(l=>!pair.includes(l) && l.maskLayerId===source.id)) removed.add(source.id);
+        }
+        commitMerge(set,s,{...merged,id:base.id,parentId:base.parentId,visible:base.visible,blendMode:base.blendMode},removed);
+      });
+    }
     if (pair.some(l => l.type === 'folder' || l.type === 'camera' || l.adjustment || l.locked)) return;
     return mergeLayers(set, s, pair, true);
   },
@@ -125,6 +156,11 @@ export const createLayerMergeSlice = (set: HarmonySet, get: HarmonyGet) => ({
     const active = s.layers.find(l => l.id === s.activeLayerId);
     if (active?.type === 'folder') return flattenFolder(s, active, commitMerge.bind(null, set, s));
     const ids = new Set(s.selectedLayerIds.length ? s.selectedLayerIds : [s.activeLayerId]);
+    if(ids.size===2){
+      const first=s.layers.findIndex(l=>ids.has(l.id));
+      if(s.layers[first]?.adjustment && ids.has(s.layers[first+1]?.id))
+        return s.mergeLayerDown(s.layers[first].id);
+    }
     const chosen = s.layers.filter(l => ids.has(l.id) && l.type === 'drawing' && !l.locked);
     if (chosen.length < 2 || chosen.some(l => l.adjustment)) return;
     return mergeLayers(set, s, chosen);

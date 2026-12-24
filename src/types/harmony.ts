@@ -166,6 +166,7 @@ export interface LayerTransformKeyframe {
 }
 
 export interface LayerEffects {
+  filter?:import('../store/liveFilters').LiveFilter;
   curveMid?: number;
   curvePoints?: [number,number][];
   blur: number;

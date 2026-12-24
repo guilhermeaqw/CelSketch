@@ -52,6 +52,7 @@ export const createCelAndStrokeSlice = (set: HarmonySet, _get: HarmonyGet) => ({
     })),
   toggleLayerClippingMask: (id) =>
     set((s) => ({
+      undoStack:pushHistory(s.undoStack,makeSnapshot(s)),redoStack:[],
       layers: s.layers.map((l) => (l.id === id ? { ...l, clippingMask: !l.clippingMask } : l)),
       isDirty: true
     })),
@@ -291,10 +292,8 @@ export const createCelAndStrokeSlice = (set: HarmonySet, _get: HarmonyGet) => ({
       undoStack: pushHistory(s.undoStack, makeSnapshot(s)),
       redoStack: []
     })),
-
   ...createStrokeSlice(set),
   toggleTimelapseRecording: () => set((s) => ({ timelapseRecording: !s.timelapseRecording })),
   setTimelapseRootDir: (timelapseRootDir) => set({ timelapseRootDir }),
-
   ...createCurrentFrameSlice(set),
 } satisfies Partial<HarmonyState>);

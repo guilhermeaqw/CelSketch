@@ -1,3 +1,4 @@
+import { addLiveFilter } from '../store/liveFilters';
 import { AdjustmentPanel } from './AdjustmentPanel';
 import { useLevelsApply } from './useLevelsApply';
 import { LevelsControls } from './LevelsControls';
@@ -30,12 +31,13 @@ export const LevelsModal: React.FC = () => {
   const [brightness, setBrightness] = useState(DEFAULT_LEVELS.brightness);
   const [contrast, setContrast] = useState(DEFAULT_LEVELS.contrast);
   const [previewEnabled, setPreviewEnabled] = useState(true);
+  const [editable,setEditable]=useState(true);
   const [allFrames, setAllFrames] = useState(false);
 
   const { activeLayer, currentFrame, hasSelection, activeSelectionInverted } =
     useFilterTarget(allFrames);
   const { apply, cancel, busy, error } = useLevelsApply(levelsModalOpen);
-  const isBlocked = !activeLayer || activeLayer.locked || activeLayer.type === 'folder' || activeLayer.type === 'camera';
+  const isBlocked = !activeLayer || activeLayer.locked || (!editable && (activeLayer.type === 'folder'||activeLayer.adjustment)) || activeLayer.type === 'camera' || activeLayer.type==='peg' || !!activeLayer.paintMask;
   const adj = { blackPoint, gamma, whitePoint, brightness, contrast };
   const isNoop = isNoopLevels(adj);
 
@@ -47,7 +49,7 @@ export const LevelsModal: React.FC = () => {
       setBrightness(0);
       setContrast(0);
       setPreviewEnabled(true);
-      setAllFrames(false);
+      setEditable(true);setAllFrames(false);
     } else {
       setLevelsPreview(null);
     }
@@ -83,6 +85,7 @@ export const LevelsModal: React.FC = () => {
       return;
     }
 
+    if(editable){addLiveFilter({kind:contrastOnly?'contrast':'levels',value:{blackPoint,gamma,whitePoint,brightness,contrast}},allFrames);handleClose();return}
     if (hasSelection) {
       void apply({ blackPoint, gamma, whitePoint, brightness, contrast }, handleClose);
       return;
@@ -91,7 +94,7 @@ export const LevelsModal: React.FC = () => {
     }
     handleClose();
   }, [
-    isBlocked,
+    editable,contrastOnly,isBlocked,
     isNoop,
     hasSelection,
     apply, busy,
@@ -113,6 +116,7 @@ export const LevelsModal: React.FC = () => {
     blocked={isBlocked} preview={previewEnabled} onPreview={setPreviewEnabled}
     allFrames={allFrames} onFrames={setAllFrames} noop={isNoop} busy={busy} error={error}
     close={handleClose} reset={handleReset} apply={handleApply}>
+    <label className="adj-frames"><input data-live-filter type="checkbox" checked={editable} onChange={e=>setEditable(e.target.checked)}/>Criar camada de ajuste</label>
     <LevelsControls contrastOnly={contrastOnly}
       blackPoint={blackPoint}
       gamma={gamma}

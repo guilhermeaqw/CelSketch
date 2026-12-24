@@ -70,7 +70,8 @@ export function liveBounds(stroke: Stroke) {
   // whichever tool carries it.
   if ((stroke.tool === 'brush' || stroke.tool === 'pencil' || stroke.tool === 'eraser') &&
       stroke.preset && ribbonPresets.has(stroke.preset))
-    return strokeBounds({ ...stroke, tool: 'brush', preset: 'sai_pen' });
+    // Alpha lock can only remove pixels from the screen footprint.
+    return strokeBounds({ ...stroke, tool: 'brush', preset: 'sai_pen', alphaLock:false });
   return strokeBounds(stroke);
 }
 

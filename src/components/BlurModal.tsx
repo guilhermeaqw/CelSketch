@@ -1,3 +1,4 @@
+import { addLiveFilter } from '../store/liveFilters';
 import { AdjustmentPanel } from './AdjustmentPanel';
 import { useBlurApply } from './useBlurApply';
 import { BlurControls } from './BlurControls';
@@ -38,11 +39,12 @@ export const BlurModal: React.FC = () => {
   const [centerX, setCenterX] = useState<number>(DEFAULT_BLUR_SETTINGS.centerX);
   const [centerY, setCenterY] = useState<number>(DEFAULT_BLUR_SETTINGS.centerY);
   const [previewEnabled, setPreviewEnabled] = useState(true);
+  const [editable,setEditable]=useState(true);
   const [allFrames, setAllFrames] = useState(false);
 
   const { activeLayer, currentFrame, hasSelection, activeSelectionInverted, applySelection } =
     useFilterTarget(allFrames);
-  const isBlocked = !activeLayer || activeLayer.locked || activeLayer.type === 'folder' || activeLayer.type === 'camera';
+  const isBlocked = !activeLayer || activeLayer.locked || (!editable && (activeLayer.type === 'folder'||activeLayer.adjustment)) || activeLayer.type === 'camera' || activeLayer.type==='peg' || !!activeLayer.paintMask;
   const job = useBlurApply(blurModalOpen);
   const large = useHarmonyStore(s=>s.canvasWidth*s.canvasHeight > 4_000_000);
   const cfg = { mode, radius, angle, direction, radialStyle, centerX, centerY };
@@ -51,7 +53,7 @@ export const BlurModal: React.FC = () => {
   useEffect(() => {
     if (blurModalOpen) {
       setPreviewEnabled(true);
-      setAllFrames(false);
+      setEditable(true);setAllFrames(false);
     } else {
       setBlurPreview(null);
     }
@@ -87,6 +89,7 @@ export const BlurModal: React.FC = () => {
   const handleApply = () => {
     if (job.busy) return;
     if (isBlocked || isNoop) return handleClose();
+    if(editable){addLiveFilter({kind:'blur',value:cfg},allFrames);handleClose();return}
     if (large || allFrames) return void job.apply(cfg,allFrames,handleClose);
     if (hasSelection) applySelection('blur', (source, output) => applyBlurToCanvas(source, output, cfg));
     else applyLayerBlur(cfg, allFrames);
@@ -101,6 +104,7 @@ export const BlurModal: React.FC = () => {
     blocked={isBlocked} preview={previewEnabled} onPreview={setPreviewEnabled}
     allFrames={allFrames} onFrames={setAllFrames} noop={isNoop} busy={job.busy} error={job.error}
     close={handleClose} reset={handleReset} apply={handleApply}>
+    <label className="adj-frames"><input data-live-filter type="checkbox" checked={editable} onChange={e=>setEditable(e.target.checked)}/>Criar camada de ajuste</label>
     <BlurControls
       mode={mode}
       radius={radius}
