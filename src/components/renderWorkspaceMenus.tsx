@@ -183,7 +183,7 @@ export function renderWorkspaceMenus(
           <button role="menuitem" className="dropdown-item" {...bindCommand('menu:post', 'Pós-produção', () => { addPostLayer(); showPost(true); setOpenMenu(null); })}>
             <span>Pós-produção</span>
             <span style={{ color: postProcessActive ? '#60a5fa' : '#888', fontWeight: postProcessActive ? 600 : 400 }}>
-              +
+              {postProcessActive ? 'Ativa' : ''}
             </span>
           </button>
         </TitleMenu>
