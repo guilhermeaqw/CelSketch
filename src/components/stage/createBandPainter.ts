@@ -2,6 +2,7 @@ import type { useStageScene } from './useStageScene';
 import type { useStageSurfaces } from './useStageSurfaces';
 import type { createLayerPainter } from './createLayerPainter';
 import { viewportLayer } from '../canvas/infiniteView';
+import { paintPostChain } from './paintPostChain';
 import { applyAdjustment } from '../../utils/adjustmentStack';
 import { adjustmentHalo, expandRect, type Rect } from '../../tiles/postHalo';
 import { onionFrames } from './onionFrames';
@@ -107,6 +108,10 @@ export function createBandPainter(
       }
 
       if (layer.adjustment) {
+        if(!deferPost && !scene.transparentPaper && layer.postProcess && !soloActive && !viewport){
+          const next=paintPostChain(stageCtx,ordered,idx,end,adjustmentRegion);
+          if(next>idx){idx=next;continue}
+        }
         if (!deferPost || !layer.postProcess) applyAdjustment(stageCtx, layer, layers, currentFrame, drawRawLayer, 1, scene.transparentPaper ? null : '#fff', adjustmentRegion(layer));
         idx = look;
         continue;

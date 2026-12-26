@@ -6,6 +6,7 @@ const allocated = new WeakMap<WebGLTexture, { width:number; height:number }>();
 export function uploadSource(gl: WebGL2RenderingContext, source: HTMLCanvasElement, dirty?: Rect, tex?: WebGLTexture | null) {
   gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 1);
   try {
+    if (dirty && tex && (allocated.get(tex)?.width!==source.width || allocated.get(tex)?.height!==source.height)) dirty=undefined;
     if (!dirty) {
       // texImage2D reallocates the 16MB (2000x2000) storage every post
       // frame; once allocated at this size, sub-image upload reuses it.

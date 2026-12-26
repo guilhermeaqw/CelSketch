@@ -27,6 +27,11 @@ app.whenReady().then(async()=>{
        return [25,100].map(x=>ctx.getImageData(x,40,1,1).data[0]);
      }
      const orig=pixels();
+     addLiveFilter({kind:'blur',value:{mode:'gaussian',radius:8}},true);
+     pixels();
+     const alpha=x=>ctx.getImageData(x,40,1,1).data[3];
+     check(alpha(6)>0 && alpha(13)<255 && alpha(100)===255,'soft alpha on isolated ink');
+     s().undo();
      addLiveFilter({kind:'contrast',value:{...DEFAULT_LEVELS,contrast:65}},true);
      const id=s().activeLayerId,after=pixels();
      check(after[0]>orig[0]&&after[1]===orig[1]&&a===s().layers[2],'clip '+orig+' / '+after);

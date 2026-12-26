@@ -1,10 +1,11 @@
+import {createProgram} from './postProgram';
 import { softwareVignetteRegion } from './softwareVignette';
 import { copyBackRegion } from './regionPreserve';
 import { isSoftwareRenderer } from './filterShaders';
 import { uploadSource } from './uploadSource';
 import { PostRegion, type PostUpdate } from '../tiles/postRegion';
 import type { PostProcessSettings } from '../types/harmony';
-import { VERT_SRC, PASS1_FRAG, BLOOM_EXTRACT_FRAG, BLUR_FRAG, COMPOSITE_FRAG, type FboTarget } from './postShaders';
+import { PASS1_FRAG, BLOOM_EXTRACT_FRAG, BLUR_FRAG, COMPOSITE_FRAG, type FboTarget } from './postShaders';
 class WebGLPostProcessor {
   private canvas: HTMLCanvasElement;
   private gl: WebGL2RenderingContext | null = null;
@@ -46,36 +47,6 @@ class WebGLPostProcessor {
       this.init();
     });
     this.init();
-  }
-  private compileShader(gl: WebGL2RenderingContext, type: number, src: string): WebGLShader | null {
-    const sh = gl.createShader(type);
-    if (!sh) return null;
-    gl.shaderSource(sh, src);
-    gl.compileShader(sh);
-    if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
-      console.warn('WebGL2 shader compile error:', gl.getShaderInfoLog(sh));
-      gl.deleteShader(sh);
-      return null;
-    }
-    return sh;
-  }
-  private createProgram(gl: WebGL2RenderingContext, fragSrc: string): WebGLProgram | null {
-    const vs = this.compileShader(gl, gl.VERTEX_SHADER, VERT_SRC);
-    const fs = this.compileShader(gl, gl.FRAGMENT_SHADER, fragSrc);
-    if (!vs || !fs) return null;
-    const prog = gl.createProgram();
-    if (!prog) return null;
-    gl.attachShader(prog, vs);
-    gl.attachShader(prog, fs);
-    gl.linkProgram(prog);
-    gl.deleteShader(vs);
-    gl.deleteShader(fs);
-    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
-      console.warn('WebGL2 program link error:', gl.getProgramInfoLog(prog));
-      gl.deleteProgram(prog);
-      return null;
-    }
-    return prog;
   }
   private createTexture(gl: WebGL2RenderingContext): WebGLTexture | null {
     const tex = gl.createTexture();
@@ -136,10 +107,10 @@ class WebGLPostProcessor {
       this.fboHalfB = null;
       this.vao = gl.createVertexArray();
       this.srcTex = this.createTexture(gl);
-      this.progPass1 = this.createProgram(gl, PASS1_FRAG);
-      this.progExtract = this.createProgram(gl, BLOOM_EXTRACT_FRAG);
-      this.progBlur = this.createProgram(gl, BLUR_FRAG);
-      this.progComposite = this.createProgram(gl, COMPOSITE_FRAG);
+      this.progPass1 = createProgram(gl, PASS1_FRAG);
+      this.progExtract = createProgram(gl, BLOOM_EXTRACT_FRAG);
+      this.progBlur = createProgram(gl, BLUR_FRAG);
+      this.progComposite = createProgram(gl, COMPOSITE_FRAG);
       // Linked samplers default to unit 0. Only bloom needs a different unit.
       // init runs again after context restoration, before any draw.
       if (this.progComposite) {
@@ -168,7 +139,7 @@ class WebGLPostProcessor {
   public isAvailable(): boolean {
     return this.ready && !this.contextLost && Boolean(this.gl);
   }
-  public apply(targetCanvas: HTMLCanvasElement, pp: PostProcessSettings, update?:PostUpdate): boolean {
+  public apply(targetCanvas: HTMLCanvasElement, pp: PostProcessSettings, update?:PostUpdate, step?:{reuse:boolean; intermediate:boolean}): boolean {
     if (!this.isAvailable() || !this.gl || this.gl.isContextLost() || !this.srcTex || !this.vao) return false;
     const gl = this.gl;
     const w = targetCanvas.width;
@@ -185,7 +156,7 @@ class WebGLPostProcessor {
     const chromatic = Math.min(24, pp.chromaticAberration || 0);
     // Identity pass can sample the upload directly, saving one full-size RGBA target.
     const offsets = motion > 0.5 || chromatic >= 0.5;
-    if (!offsets) this.release('fboBase');
+    if (!offsets && !step) this.release('fboBase');
     if (!(pp.bloomIntensity > 0.1)) {
       this.release('fboHalfA');
       this.release('fboHalfB');
@@ -199,7 +170,7 @@ class WebGLPostProcessor {
     gl.bindTexture(gl.TEXTURE_2D, this.srcTex);
     const dirty = this.region.begin(gl,w,h,pp,update);
     try {
-      uploadSource(gl,targetCanvas,dirty,this.srcTex);
+      if(!step?.reuse)uploadSource(gl,targetCanvas,dirty,this.srcTex);
       if (baseFbo) {
         gl.bindFramebuffer(gl.FRAMEBUFFER, baseFbo.fbo);
         gl.viewport(0, 0, w, h);
@@ -273,6 +244,15 @@ class WebGLPostProcessor {
       gl.uniform2f(this.uniform(this.progComposite!, 'uResolution'), w, h);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       if (gl.getError() !== gl.NO_ERROR || gl.isContextLost()) return false;
+      if(step?.intermediate){
+        // Opaque stack only. Preserve the exact RGBA8 output of each shader.
+        const r=this.region.output??{x:0,y:0,width:w,height:h};
+        const y=h-r.y-r.height;
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D,this.srcTex);
+        gl.copyTexSubImage2D(gl.TEXTURE_2D,0,r.x,y,r.x,y,r.width,r.height);
+        return gl.getError()===gl.NO_ERROR && !gl.isContextLost();
+      }
       // Regional pass copies only its output rect: inside the scissor
       // it is the new result, in the ring the preserved framebuffer
       // still holds the previous processed pixels.
@@ -288,10 +268,17 @@ function processor() {
   if (typeof document !== 'undefined') return shared ??= new WebGLPostProcessor();
 }
 export function applyPostProcessWebGL(canvas: HTMLCanvasElement, pp: PostProcessSettings, update?:PostUpdate) {
-  if(pp.focusBlur)return false;
+  if(pp.focusBlur || (update?.isolated && processor()?.software))return false;
   return processor()?.apply(canvas, pp, update) ?? false;
 }
 export function isWebGLPostProcessAvailable() {
   return processor()?.isAvailable() ?? false;
 }
 export function softwarePostActive() { return shared?.software === true && shared.isAvailable(); }
+
+export function postChain(canvas:HTMLCanvasElement,passes:{post:PostProcessSettings;write?:PostUpdate['write']}[]){
+  const gpu=processor();
+  if(!gpu?.isAvailable()||gpu.software)return false;
+  return passes.every(({post,write},i)=>gpu.apply(canvas,post,{isolated:true,write,revision:{}},
+    {reuse:i>0,intermediate:i+1<passes.length}));
+}

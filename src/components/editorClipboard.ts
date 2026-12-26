@@ -8,6 +8,18 @@ import type { DrawingLayer, Stroke } from '../types/harmony';
 let local:Stroke[]|undefined;
 let copiedFolder: DrawingLayer[]|undefined;
 let copiedLayer: DrawingLayer|undefined;
+
+export async function writeSelectionPng(png: string) {
+  try {
+    if (!navigator.clipboard?.write || typeof ClipboardItem === 'undefined') return;
+    // Reuse the crop's encoded bytes and start the write during the key event.
+    const blob = fetch(png).then(response => response.blob());
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+  } catch {
+    // The editor's own copy remains available if system access is denied.
+  }
+}
+
 export function copyLayer(){
   const s=store.getState();
   const layer=s.layers.find(l=>l.id===s.activeLayerId);

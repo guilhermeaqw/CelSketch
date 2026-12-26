@@ -1,10 +1,9 @@
+import {thresholdBloom} from './thresholdBloom';
 import type { PostUpdate } from '../tiles/postRegion';
 import { expandRect, type Rect } from '../tiles/postHalo';
 import type { PostProcessSettings } from '../types/harmony';
 import { applyPostProcessWebGL } from './webglPostProcess';
-
 export { DEFAULT_POST_PROCESS, POST_PROCESS_PRESETS, type PostProcessPreset } from './postPresets';
-
 export function hasActivePostProcess(pp?: PostProcessSettings | null): boolean {
   if (!pp || !pp.enabled) return false;
   return (
@@ -201,47 +200,46 @@ export function applyPostProcessToCanvas(
       const x = source.x - (source.x % 2), y = source.y - (source.y % 2);
       source = {
         x, y,
-        width: Math.min(w, source.x + source.width + (source.width % 2)) - x,
-        height: Math.min(h, source.y + source.height + (source.height % 2)) - y
+        width: Math.min(w, Math.ceil((source.x + source.width) / 2) * 2) - x,
+        height: Math.min(h, Math.ceil((source.y + source.height) / 2) * 2) - y
       };
     }
     const bw = Math.max(2, Math.round(source.width * 0.5));
     const bh = Math.max(2, Math.round(source.height * 0.5));
     const hiBuf = ensureScratch('A', bw, bh);
-    const blurBuf = ensureScratch('B', bw, bh);
-    if (hiBuf && blurBuf) {
+    if (hiBuf) {
       hiBuf.ctx.drawImage(canvas, source.x, source.y, source.width, source.height, 0, 0, bw, bh);
       const hiImg = hiBuf.ctx.getImageData(0, 0, bw, bh);
-      const d = hiImg.data;
       const thresh = Math.max(60, Math.min(250, pp.bloomThreshold ?? 175));
-      const invSpan = 1 / Math.max(1, 255 - thresh);
-      for (let i = 0; i < d.length; i += 4) {
-        if (d[i + 3] === 0) continue;
-        const lum = 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2];
-        if (lum <= thresh) {
-          d[i] = 0;
-          d[i + 1] = 0;
-          d[i + 2] = 0;
-          d[i + 3] = 0;
-        } else {
-          const factor = Math.min(1, (lum - thresh) * invSpan);
-          d[i] = Math.round(d[i] * factor);
-          d[i + 1] = Math.round(d[i + 1] * factor);
-          d[i + 2] = Math.round(d[i + 2] * factor);
+      const hasHighlights = thresholdBloom(hiImg.data, thresh);
+      if (hasHighlights || !regional) {
+        const blurBuf = ensureScratch('B', bw, bh);
+        if (blurBuf) {
+          hiBuf.ctx.putImageData(hiImg, 0, 0);
+
+          blurBuf.ctx.save();
+          if (regional) {
+            // Clip only the blur output. Keep the entire input halo and
+            // two extra texels for interpolation when scaling back up.
+            const sx = bw / source.width, sy = bh / source.height;
+            blurBuf.ctx.beginPath();
+            blurBuf.ctx.rect(Math.floor((out.x - source.x) * sx) - 2,
+              Math.floor((out.y - source.y) * sy) - 2,
+              Math.ceil(out.width * sx) + 5, Math.ceil(out.height * sy) + 5);
+            blurBuf.ctx.clip();
+          }
+          blurBuf.ctx.filter = `blur(${radius.toFixed(1)}px)`;
+          blurBuf.ctx.drawImage(hiBuf.canvas, 0, 0);
+          blurBuf.ctx.restore();
+
+          ctx.save();
+          if (regional) clipTo(out);
+          ctx.globalCompositeOperation = 'screen';
+          ctx.globalAlpha = Math.max(0, Math.min(1, pp.bloomIntensity / 100));
+          ctx.drawImage(blurBuf.canvas, 0, 0, bw, bh, source.x, source.y, source.width, source.height);
+          ctx.restore();
         }
       }
-      hiBuf.ctx.putImageData(hiImg, 0, 0);
-
-      blurBuf.ctx.filter = `blur(${radius.toFixed(1)}px)`;
-      blurBuf.ctx.drawImage(hiBuf.canvas, 0, 0);
-      blurBuf.ctx.filter = 'none';
-
-      ctx.save();
-      if (regional) clipTo(out);
-      ctx.globalCompositeOperation = 'screen';
-      ctx.globalAlpha = Math.max(0, Math.min(1, pp.bloomIntensity / 100));
-      ctx.drawImage(blurBuf.canvas, 0, 0, bw, bh, source.x, source.y, source.width, source.height);
-      ctx.restore();
     }
   }
 

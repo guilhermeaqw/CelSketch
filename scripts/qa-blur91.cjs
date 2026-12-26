@@ -48,6 +48,8 @@ async function exercise(){
   (await wait(()=>byText('Efeitos'),'effects')).click();
   (await wait(()=>byText('Desfoque…'),'blur')).click();
   (await wait(()=>byText('Gaussiano'),'gaussian')).click();
+  document.querySelector('[data-live-filter]:checked')?.click();
+  await new Promise(r=>requestAnimationFrame(r));
   const slider=document.querySelector('.studio-dialog input[type=range]');
   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(slider,'22');
   slider.dispatchEvent(new Event('input',{bubbles:true}));

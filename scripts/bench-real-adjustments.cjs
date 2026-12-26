@@ -11,7 +11,7 @@ app.commandLine.appendSwitch('disable-background-timer-throttling');
 app.setPath('userData', mkdtempSync(require('node:path').join(app.getPath('temp'), 'folder-test-')));
 
 // CS_PROJECT is read only. Never emit artwork or paths into the timing report.
-async function verify({store,mount,unpack,preload},data,index){
+async function verify({store,mount,unpack,preload},data,index,duration){
   const scene=await unpack({bytes:Uint8Array.from(atob(data),c=>c.charCodeAt(0))});
   const {layers,width,height}=scene;
   const active=layers[index];
@@ -40,27 +40,34 @@ async function verify({store,mount,unpack,preload},data,index){
     let h=0;for(const p of buffer)h=Math.imul(h^p,16777619);return h;
   };
   const initial=pixels(),report=[];
-  for(let i=0;i<4;i++){
+  for(let i=0;i<(duration?1:4);i++){
     await wait();await next();
     const start=performance.now();
     fire('pointerdown',-90,-40+i*20);
     await next();
     const first=performance.now()-start;
     const move=[];
-    for(let j=1;j<=18;j++){
+    let sample=0;
+    for(let j=1;duration?performance.now()-start<duration:j<=18;j++){
+      sample=duration?9-9*Math.cos(j/9):j;
       const t=performance.now();
-      fire('pointermove',-90+j*10,-40+i*20+Math.sin(j*.5)*22);
+      fire('pointermove',-90+sample*10,-40+i*20+Math.sin(sample*.5)*22);
       await next();move.push(performance.now()-t);
     }
     const up=performance.now();
-    fire('pointerup',90,-40+i*20+Math.sin(9)*22);
+    fire('pointerup',-90+sample*10,-40+i*20+Math.sin(sample*.5)*22);
     await next();
-    report.push({first:Math.round(first),move:stats(move),up:Math.round(performance.now()-up)});
+    report.push({first:Math.round(first),samples:move.length,slow:move.filter(ms=>ms>1000/60).length,move:stats(move),up:Math.round(performance.now()-up)});
   }
   await wait();
   const end=pixels();
+  store.setState({zoom:.75});await wait();
+  store.setState({zoom:.9083});await wait();
+  const redraw=pixels();
+  const ink=get().layers.find(l=>l.id===active.id).frames[1].slice(-4);
+  const inkHash=ink.flatMap(s=>s.points).reduce((h,p)=>Math.imul(h^Math.round(100*p.x+100000*p.y),16777619),0);
   if(initial===end||get().layers===layers)throw Error('No visible mark');
-  return {width,height,count:layers.length,initial,end,report};
+  return {width,height,count:layers.length,initial,end,redraw,inkHash,report};
 }
 app.whenReady().then(async()=>{
   const source = buildSync({
@@ -86,7 +93,7 @@ app.whenReady().then(async()=>{
   setTimeout(()=>app.exit(2),100000);
   await win.loadFile(require('node:path').join(__dirname,'../package.json'));
   const data=require('fs').readFileSync(process.env.CS_PROJECT).toString('base64');
-  const result=await win.webContents.executeJavaScript(source+'\n('+verify+')(testApi,'+JSON.stringify(data)+','+Number(process.env.CS_LAYER)+')');
+  const result=await win.webContents.executeJavaScript(source+'\n('+verify+')(testApi,'+JSON.stringify(data)+','+Number(process.env.CS_LAYER)+','+Number(process.env.CS_DURATION_MS||0)+')');
   console.log(JSON.stringify(result));
   app.exit(0);
 }).catch(e=>{console.error(e);app.exit(1)});

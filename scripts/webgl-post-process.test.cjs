@@ -79,7 +79,7 @@ function fixture() {
             return gl;
           }
           return {
-            setTransform: noop, clearRect: noop, drawImage: noop, putImageData: noop,
+            save: noop, restore: noop, setTransform: noop, clearRect: noop, drawImage: noop, putImageData: noop,
             getImageData: () => ({ data: new Uint8ClampedArray(64) })
           };
         }

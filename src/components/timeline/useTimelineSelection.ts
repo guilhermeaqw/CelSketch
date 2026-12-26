@@ -37,7 +37,7 @@ export function useTimelineSelection(hidden: boolean, setHoverPreview: (preview:
       if (e.key !== 'Delete' || e.repeat) return;
       // Never hijack Delete when the user has an active pixel selection on the Canvas!
       const storeState = useHarmonyStore.getState();
-      if (storeState.activeSelectionPoly && storeState.activeSelectionPoly.length >= 3 && timelineFocus === null) {
+      if (storeState.activeSelectionPoly && storeState.activeSelectionPoly.length >= 3) {
         return;
       }
 

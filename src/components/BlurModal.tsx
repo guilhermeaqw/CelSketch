@@ -1,3 +1,4 @@
+import { previewFilter } from './levelsPreview';
 import { addLiveFilter } from '../store/liveFilters';
 import { AdjustmentPanel } from './AdjustmentPanel';
 import { useBlurApply } from './useBlurApply';
@@ -61,6 +62,15 @@ export const BlurModal: React.FC = () => {
 
   useEffect(() => {
     if (!blurModalOpen) return;
+    if(editable){
+      setBlurPreview(null);
+      if(!previewEnabled||isBlocked||isNoop)return;
+      let clear:(()=>void)|undefined;
+      const timer=setTimeout(()=>{
+        clear=previewFilter(useHarmonyStore.getState(),{kind:'blur',value:cfg},allFrames);
+      },large?90:16);
+      return ()=>{clearTimeout(timer);clear?.()};
+    }
     if (!previewEnabled || isBlocked || isNoop) {
       setBlurPreview(null);
     } else {
@@ -69,7 +79,7 @@ export const BlurModal: React.FC = () => {
       const timer = setTimeout(refresh,90);
       return () => clearTimeout(timer);
     }
-  }, [large, blurModalOpen, mode, radius, angle, direction, radialStyle, centerX, centerY, allFrames, previewEnabled, isBlocked, isNoop, setBlurPreview]);
+  }, [editable, activeLayer, currentFrame, large, blurModalOpen, mode, radius, angle, direction, radialStyle, centerX, centerY, allFrames, previewEnabled, isBlocked, isNoop, setBlurPreview]);
 
   const handleClose = useCallback(() => {
     job.cancel();

@@ -72,3 +72,10 @@ export function rectContains(outer: Rect, inner: Rect): boolean {
     inner.x + inner.width <= outer.x + outer.width &&
     inner.y + inner.height <= outer.y + outer.height;
 }
+
+// A static effect below the active drawing cannot extend changed output.
+// A mask source can affect earlier layers, so keep the full reach in that case.
+export function strokeStackHalo(stack:DrawingLayer[],id?:string,post?:PostProcessSettings|null){
+  if(!id||stack.some(l=>l.maskLayerId===id))return stackHalo(stack,post);
+  return stackHalo(stack.slice(Math.max(0,stack.findIndex(l=>l.id===id))),post);
+}

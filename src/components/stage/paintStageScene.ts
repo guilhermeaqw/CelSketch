@@ -134,7 +134,6 @@ export function paintStageScene(
     stageCtx.rect(0,0,reduced ? worldWidth : canvasWidth,reduced ? worldHeight : canvasHeight);
     if (reduced) stageCtx.resetTransform();
     stageCtx.clip();
-    // If "Ver pela Câmera" (Camera View Mode) is ON, apply the exact 2D Camera lens transform!
     if (!viewport && isThroughCamera && activeCamState) {
       applyCameraTransformToCtx(stageCtx, activeCamState, canvasWidth, canvasHeight);
     }
@@ -216,7 +215,8 @@ export function paintStageScene(
       const repaintAll = groupRelease || (scene.eraseIds && draftStroke?.tool === 'eraser') || transformState.transformActive && (transformState.transformCuts ||
         (targets && (targets.size > 1 || !targets.has(scene.activeLayerId))));
       const bandSafe = regional && !globalPost && stageCtx !== destination && !viewport &&
-        ordered.every((layer, i) => !layer.adjustment || !layer.postProcess || i === ordered.length - 1);
+        ordered.every((layer,i)=>!layer.adjustment || !layer.postProcess ||
+          i===ordered.length-1 || (!layer.clippingMask && ordered.slice(i+1).every(l=>l.adjustment&&l.postProcess&&!l.clippingMask)));
       if ((regional && !bandSafe) || repaintAll || snapshot || scene.isPlaying || (!nativePost && (destination !== ctx || useOffscreenStage))) {
         paintRange(stageCtx, 0, ordered.length, segmentRegion);
       } else {

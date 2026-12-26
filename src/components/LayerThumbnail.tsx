@@ -1,3 +1,4 @@
+import {setIntersecting} from './setIntersecting';
 import { pixelGroup, samePixels } from '../utils/celIdentity';
 import { isDirectStrokeAppend } from '../store/historyBudget';
 import { thumbnailSource } from '../utils/layerHistoryCache';
@@ -11,7 +12,6 @@ import type { DrawingLayer, Stroke } from '../types/harmony';
 import { renderStroke } from '../utils/canvasRenderer';
 import { getEffectiveCelSourceFrame, indexFrames } from '../utils/frameIndex';
 import { getCachedImage } from '../utils/layerResolver';
-
 function sameRow(a: DrawingLayer, b: DrawingLayer, timeline: boolean) {
   if (a === b) return true;
   const keys = Object.keys(a) as (keyof DrawingLayer)[];
@@ -25,7 +25,6 @@ function sameRow(a: DrawingLayer, b: DrawingLayer, timeline: boolean) {
     before.starts.every((frame, i) => frame === after.starts[i]) &&
     before.drawn.every((frame, i) => frame === after.drawn[i]);
 }
-
 // Row snapshots are for panel controls only. Pixel consumers subscribe independently.
 export function usePanelLayers(panel: 'layers' | 'timeline') {
   const select = useMemo(() => {
@@ -273,8 +272,8 @@ function DrawingThumbnail({ layer }: { layer: DrawingLayer }) {
     const observer = thumbnailObserver ??= new IntersectionObserver(entries => {
       for (const entry of entries) visibility.get(entry.target)?.(entry.isIntersecting);
     });
-    visibility.set(el, visible => {
-      if (!visible) return stop();
+    function updateActivity(active: boolean) {
+      if (!active) return stop();
       if (unsubscribe) return;
       unsubscribe = useHarmonyStore.subscribe((next, prev) => {
         if (next.canvasWidth !== prev.canvasWidth || next.canvasHeight !== prev.canvasHeight ||
@@ -287,12 +286,13 @@ function DrawingThumbnail({ layer }: { layer: DrawingLayer }) {
         if (strokesFor(after, next.currentFrame) !== strokesFor(before, prev.currentFrame)) invalidate();
       });
       schedule(0);
-    });
+    }
+    visibility.set(el, visible => setIntersecting(updateActivity, visible));
     observer.observe(el);
     return () => {
       visibility.delete(el);
       observer.unobserve(el);
-      stop();
+      setIntersecting(updateActivity, false);
     };
   }, [id]);
   return <canvas ref={canvas} width={120} height={72} className="layer-thumbnail" style={layer.background ? { background: "#fff" } : undefined} aria-hidden="true" />;

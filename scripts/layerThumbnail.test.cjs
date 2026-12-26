@@ -19,10 +19,15 @@ function fixture(getCachedImage) {
     takeRecords() { return []; }
   }
   h.sandbox.IntersectionObserver = Observer;
-  h.sandbox.document = {createElement: () => ({
+  const win = new EventTarget();
+  h.sandbox.addEventListener = win.addEventListener.bind(win);
+  h.sandbox.removeEventListener = win.removeEventListener.bind(win);
+  h.sandbox.dispatchEvent = win.dispatchEvent.bind(win);
+  h.sandbox.document = Object.assign(new EventTarget(), {hidden:false, hasFocus:()=>true, createElement: () => ({
     width: 0, height: 0, getContext: () => ({drawImage() {}})
-  })};
+  })});
   const mocks = {
+    './setIntersecting': h.load('../src/components/setIntersecting.ts'),
     '../utils/layerResolver': {getCachedImage},
     '../utils/celIdentity': require('../src/utils/celIdentity.ts'),
     './canvas/infiniteView': {viewportLayer: () => ({paint: (ctx, stroke) => ctx.drawn.push(stroke.id)})},
@@ -57,6 +62,52 @@ function fixture(getCachedImage) {
   }
   return {h, observers, listeners, state, mount, edit, settle};
 }
+
+test('unfocused opening skips thumbnails and resumes only visible rows with current pixels', () => {
+  const {h, observers, listeners, state, mount, edit, settle} = fixture();
+  const win = h.sandbox, doc = win.document;
+  doc.hasFocus = () => false;
+  const rows = state.layers.slice(0, 22).map(mount);
+  const entry = (row, isIntersecting=true) => ({target:row.target, isIntersecting});
+  observers[0].notify(rows.map(row => entry(row)));
+  settle();
+  assert.equal(rows.flatMap(row => row.drawn).length, 0);
+  assert.equal(listeners.size, 0);
+  edit('0', 'latest');
+  observers[0].notify(rows.slice(1).map(row => entry(row, false)));
+  doc.hidden = true;
+  doc.hasFocus = () => true;
+  win.dispatchEvent(new Event('focus'));
+  assert.equal(listeners.size, 0);
+  doc.hidden = false;
+  doc.dispatchEvent(new Event('visibilitychange'));
+  settle();
+  assert.equal(listeners.size, 1);
+  assert.deepEqual(rows[0].drawn, ['latest']);
+  rows.forEach(row => row.unmount());
+});
+
+test('blur cancels queued 10K work and unmounted rows stay stopped', () => {
+  const {h, observers, listeners, state, mount, edit, settle} = fixture();
+  state.canvasHeight = 10240;
+  const rows = state.layers.slice(0, 2).map(mount);
+  observers[0].notify(rows.map(row => ({target:row.target, isIntersecting:true})));
+  settle();
+  assert.equal(h.frames.size, 1);
+  h.sandbox.document.hasFocus = () => false;
+  h.sandbox.dispatchEvent(new Event('blur'));
+  assert.equal(h.frames.size, 0);
+  assert.equal(listeners.size, 0);
+  rows[0].unmount();
+  edit('1', 'new');
+  h.sandbox.document.hasFocus = () => true;
+  h.sandbox.dispatchEvent(new Event('focus'));
+  settle();
+  h.flushFrames();
+  assert.deepEqual(rows.map(row => row.drawn), [[], ['new']]);
+  rows[1].unmount();
+  assert.equal(listeners.size, 0);
+});
 
 test('10K panels share one paint per frame, skip hidden rows and read latest edits', () => {
   const {h, observers, state, mount, edit, settle} = fixture();

@@ -1,7 +1,7 @@
 import { releaseWheelPreview } from './wheelPreview';
 import { shiftPage, rememberPage, fullPage } from './panPreview';
 import { hasActiveAdjustment, stageFeatures } from './stageFeatures';
-import { stackHalo } from '../../tiles/postHalo';
+import { strokeStackHalo } from '../../tiles/postHalo';
 import { hasActivePostProcess } from '../../utils/postProcessUtils';
 import { startPaint, finishPaint, notePenUpLocal, notePenUpFallback } from '../../tiles/paintStats';
 import { stageMeter } from '../../utils/stageMeter';
@@ -150,7 +150,7 @@ export function useStagePaint({
     const penUpLocal = !gesture.isDrawing && !penUpBlocker;
     const penUpHalo = (local || penUpLocal) &&
       (hasActiveAdjustment(scene.layers) || hasActivePostProcess(scene.postProcess))
-      ? stackHalo(scene.layers, scene.comparingPost ? null : scene.postProcess)
+      ? strokeStackHalo(ordered,scene.eraseIds ? undefined : scene.activeLayerId,scene.comparingPost ? null : scene.postProcess)
       : 0;
     const viewScene=scene;
     const drawScene = (snapshot?: (canvas: HTMLCanvasElement) => void, layerSwitch = false) => {

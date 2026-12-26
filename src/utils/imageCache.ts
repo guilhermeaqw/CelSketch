@@ -1,4 +1,5 @@
 import { drawnStack } from './drawnStack.ts';
+import { orderedPaper } from './orderedPaper.ts';
 import { getEffectiveFrameStrokes } from './frameIndex.ts';
 import { memoryBudgetBytes, memorySliceBytes, registerGovernedCache, requestMemoryEnforce } from './memoryGovernor.ts';
 import type { DrawingLayer, Stroke } from '../types/harmony';
@@ -30,12 +31,19 @@ function drop(url: string) {
 let visible = new Set<string>();
 let recentlyVisible=0, recentUntil=0;
 let releaseRecent:ReturnType<typeof setTimeout>|undefined;
-export function trackVisibleImages(layers: DrawingLayer[], frame: number) {
+function visibleFrameUrls(layers: DrawingLayer[], frame: number, paper?: DrawingLayer) {
   const urls = new Set<string>();
-  for (const { layer, maskSource } of drawnStack(layers, frame)) {
+  for (const { layer, maskSource } of drawnStack(layers, frame, paper)) {
     collectImageUrls(getEffectiveFrameStrokes(layer, frame), urls);
     if (maskSource) collectImageUrls(getEffectiveFrameStrokes(maskSource, frame), urls);
   }
+  return urls;
+}
+export function preloadOpeningFrame(layers: DrawingLayer[], frame: number) {
+  return loadImages(visibleFrameUrls(layers, frame, orderedPaper(layers)));
+}
+export function trackVisibleImages(layers: DrawingLayer[], frame: number) {
+  const urls = visibleFrameUrls(layers, frame, orderedPaper(layers));
   visible = urls; incomingBytes = 0;
   visibleBytes = 0;
   for (const url of urls) visibleBytes += imageCache.get(url)?.bytes ?? 0;
@@ -102,16 +110,8 @@ export function exportImages() {
   exportsInProgress.add(held);
   return {
     async prepareFrame(layers: DrawingLayer[], frame: number, visibleOnly = false) {
-      const urls = new Set<string>();
-      if (visibleOnly) {
-        // Export composites only the drawn stack (+ mask sources): decoding
-        // hidden/solo-excluded cels per frame is pure waste. Callers that
-        // rasterize a single possibly-hidden layer keep the default.
-        for (const entry of drawnStack(layers, frame)) {
-          collectImageUrls(getEffectiveFrameStrokes(entry.layer, frame), urls);
-          if (entry.maskSource) collectImageUrls(getEffectiveFrameStrokes(entry.maskSource, frame), urls);
-        }
-      } else {
+      const urls = visibleOnly ? visibleFrameUrls(layers, frame) : new Set<string>();
+      if (!visibleOnly) {
         for (const layer of layers) {
           if (layer.type !== 'folder') collectImageUrls(getEffectiveFrameStrokes(layer, frame), urls);
         }

@@ -1,8 +1,9 @@
+import { previewLevels } from './levelsPreview';
 import { addLiveFilter } from '../store/liveFilters';
 import { AdjustmentPanel } from './AdjustmentPanel';
 import { useLevelsApply } from './useLevelsApply';
 import { LevelsControls } from './LevelsControls';
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useLayoutEffect, useState, useCallback } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { SlidersHorizontal } from 'lucide-react';
 import { useHarmonyStore } from '../store/useHarmonyStore';
@@ -11,13 +12,17 @@ import { DEFAULT_LEVELS, isNoopLevels } from '../utils/levelsUtils';
 
 export const LevelsModal: React.FC = () => {
   const {
-    levelsModalOpen, contrastOnly,
+    levelsModalOpen, contrastOnly, selectedLayerIds, polys, width, height,
     setLevelsModalOpen,
     setLevelsPreview,
     applyLayerLevels
   } = useHarmonyStore(
     useShallow((s) => ({
       levelsModalOpen: s.levelsModalOpen,
+      selectedLayerIds: s.selectedLayerIds,
+      polys: s.activeSelectionPolys,
+      width: s.canvasWidth,
+      height: s.canvasHeight,
       contrastOnly: s.levelsMode === 'contrast',
       setLevelsModalOpen: s.setLevelsModalOpen,
       setLevelsPreview: s.setLevelsPreview,
@@ -41,7 +46,7 @@ export const LevelsModal: React.FC = () => {
   const adj = { blackPoint, gamma, whitePoint, brightness, contrast };
   const isNoop = isNoopLevels(adj);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (levelsModalOpen) {
       setBlackPoint(0);
       setGamma(1);
@@ -50,19 +55,20 @@ export const LevelsModal: React.FC = () => {
       setContrast(0);
       setPreviewEnabled(true);
       setEditable(true);setAllFrames(false);
-    } else {
-      setLevelsPreview(null);
     }
-  }, [levelsModalOpen, contrastOnly, setLevelsPreview]);
+  }, [levelsModalOpen, contrastOnly]);
 
-  useEffect(() => {
-    if (!levelsModalOpen) return;
-    if (!previewEnabled || isBlocked || isNoop) {
-      setLevelsPreview(null);
-    } else {
-      setLevelsPreview({ blackPoint, gamma, whitePoint, brightness, contrast, allFrames });
+  useLayoutEffect(() => {
+    if (!levelsModalOpen || !previewEnabled || isBlocked || isNoop) return;
+    const value = { blackPoint, gamma, whitePoint, brightness, contrast };
+    if (editable) {
+      return previewLevels(useHarmonyStore.getState(), contrastOnly ? 'contrast' : 'levels', value, allFrames);
     }
-  }, [levelsModalOpen, blackPoint, gamma, whitePoint, brightness, contrast, allFrames, previewEnabled, isBlocked, isNoop, setLevelsPreview]);
+    setLevelsPreview({ ...value, allFrames });
+    return () => setLevelsPreview(null);
+  }, [levelsModalOpen, previewEnabled, isBlocked, isNoop, editable, contrastOnly,
+    blackPoint, gamma, whitePoint, brightness, contrast, allFrames, setLevelsPreview,
+    activeLayer, selectedLayerIds, currentFrame, polys, activeSelectionInverted, width, height]);
 
   const handleClose = useCallback(() => {
     cancel();

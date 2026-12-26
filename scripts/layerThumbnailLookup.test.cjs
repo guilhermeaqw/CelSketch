@@ -29,6 +29,7 @@ function fixture() {
     unobserve() {}
   };
   const { LayerThumbnail } = h.load('../src/components/LayerThumbnail.tsx', {
+    './setIntersecting': h.load('../src/components/setIntersecting.ts'),
     react: {
       memo: fn => fn, useRef: () => ({ current: canvas }), useEffect: fn => { cleanup = fn(); }
     },

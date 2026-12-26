@@ -9,6 +9,7 @@ import { hasAnyBlockingModal } from '../../store/storeHelpers';
 import { type Point, type Stroke } from '../../types/harmony';
 import { renderStroke, getEffectiveFrameStrokes, getInterpolatedLayerTransform } from '../../utils/canvasRenderer';
 import { paintClipboardSelection } from './paintClipboardSelection';
+import { writeSelectionPng } from '../editorClipboard';
 import { getSelectionBounds } from '../../utils/selectionUtils';
 type Inputs = {
   gesture: Parameters<typeof useStageHeldKeys>[0]['gesture'];
@@ -37,7 +38,7 @@ export function useStageShortcuts({ transformState, selection, scene, gesture, f
     lassoClosed,
     selectionPolys,
     lassoInverted,
-    deleteSelection,
+    deleteSelection, cutSelection,
     closeLassoAndSelect,
     fillSelection,
     lassoPoints,
@@ -217,8 +218,9 @@ export function useStageShortcuts({ transformState, selection, scene, gesture, f
           imageH: bh
         };
         setClipboardStrokes([croppedStroke]);
+        void writeSelectionPng(png);
         if (isCut) {
-          deleteSelection();
+          cutSelection();
         }
         return;
       }
@@ -245,7 +247,7 @@ export function useStageShortcuts({ transformState, selection, scene, gesture, f
         e.preventDefault();
         e.stopPropagation();
         e.stopImmediatePropagation();
-        deleteSelection();
+        if (!e.repeat && !e.isComposing) deleteSelection();
       } else if (e.key === 'Escape' || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'd')) {
         if (lassoPoints.length > 0 || selectionPolys.length > 0) {
           freeLasso.current = null;
@@ -281,7 +283,7 @@ export function useStageShortcuts({ transformState, selection, scene, gesture, f
     commitPolyFill,
     closeLassoAndSelect,
     fillSelection,
-    deleteSelection,
+    deleteSelection, cutSelection,
     layers,
     activeLayerId,
     currentFrame,

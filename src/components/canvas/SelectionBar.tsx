@@ -50,9 +50,9 @@ export function SelectionBar({
       <button
         type="button"
         className="selection-delete"
-        aria-label="Excluir conteúdo da seleção na camada ativa"
+        aria-label="Excluir conteúdo da seleção nas camadas selecionadas"
         aria-keyshortcuts="Delete"
-        title="Excluir conteúdo da seleção na camada ativa (Delete)"
+        title="Excluir conteúdo da seleção nas camadas selecionadas (Delete)"
         onClick={onDeleteSelection}
       >
         <Trash2 aria-hidden="true" />

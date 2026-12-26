@@ -79,7 +79,10 @@ export function applyAdjustment(
   if(post?.enabled && post.bloomIntensity>0 && !post.motionBlur && !post.focusBlur &&
       opacity===1 && !layer.clippingMask && !layer.maskLayerId && !tonal &&
       ctx.globalAlpha===1 && ctx.filter==='none' && ctx.getTransform().isIdentity){
-    if(r)applyPostProcessToCanvas(source,post,{revision:{},write:r,cpuOnly:true});
+    if(r){
+      if(softwarePostActive() || !applyPostProcessWebGL(source,post,{revision:{},write:r,isolated:true}))
+        applyPostProcessToCanvas(source,post,{revision:{},write:r,cpuOnly:true});
+    }
     else applyScaledPost(source,post,scale);
     return;
   }
@@ -182,7 +185,9 @@ export function applyAdjustment(
     ctx.rect(r.x, r.y, r.width, r.height);
     ctx.clip();
   }
-  if(layer.clippingMask && !external){
+  // Spatial filters on an isolated group must replace its alpha too.
+  // Source-atop preserves the original hard silhouette on flat ink.
+  if(layer.clippingMask && !external && live?.kind!=='blur' && !e?.blur){
     ctx.globalCompositeOperation='source-atop';
   }else if(opacity===1&&!mask){
     ctx.globalCompositeOperation='copy';

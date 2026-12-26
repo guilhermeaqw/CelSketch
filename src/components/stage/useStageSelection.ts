@@ -1,3 +1,4 @@
+import { eraseSelectedDrawings, localMask } from './eraseSelectedDrawings';
 import { selectionTest } from '../../utils/selectionTest';
 import { commitLassoFill } from './fillSymmetry';
 import type { useStageScene } from './useStageScene';
@@ -16,6 +17,7 @@ export function useStageSelection({ scene }: Inputs) {
     canvasHeight,
     layers,
     activeLayerId,
+    eraseIds,
     currentFrame,
     activeArtLayer,
     activeSwatch,
@@ -225,7 +227,7 @@ export function useStageSelection({ scene }: Inputs) {
     addStroke
   ]);
 
-  const deleteSelection = useCallback(() => {
+  const eraseSelection = useCallback((activeOnly: boolean) => {
     if (!lassoClosed || selectionPolys.length === 0) return;
     // Exact polygon erase mask: erases pixels inside selection (supports multi-contour, holes & inverted!)
     const eraseMask: Stroke = {
@@ -245,9 +247,21 @@ export function useStageSelection({ scene }: Inputs) {
       filled: true,
       inverted: lassoInverted
     };
-    addStroke(eraseMask);
+    if (!activeOnly && eraseIds !== undefined) eraseSelectedDrawings(eraseMask);
+    else {
+      const layer = layers.find(l => l.id === activeLayerId);
+      if (!layer) return;
+      const local = localMask(eraseMask, layer, currentFrame, canvasWidth, canvasHeight);
+      if (!local) return;
+      addStroke(local);
+    }
     setSelectedStrokeIds([]);
-  }, [lassoClosed, selectionPolys, lassoInverted, activeArtLayer, activeSwatch.id, addStroke]);
+  }, [lassoClosed, selectionPolys, lassoInverted, activeArtLayer, activeSwatch.id, addStroke, eraseIds,
+    layers, activeLayerId, currentFrame, canvasWidth, canvasHeight]);
+
+  const deleteSelection = useCallback(() => eraseSelection(false), [eraseSelection]);
+  // Cut copies only the active drawing, even with multiple rows selected.
+  const cutSelection = useCallback(() => eraseSelection(true), [eraseSelection]);
 
   return {
     selectionHidden, setSelectionHidden,
@@ -265,7 +279,7 @@ export function useStageSelection({ scene }: Inputs) {
     lassoInverted,
     transformSavedLassoRef,
     transformSavedLassoInvertedRef,
-    deleteSelection,
+    deleteSelection, cutSelection,
     closeLassoAndSelect,
     fillSelection,
     lassoPoints,

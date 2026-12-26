@@ -2,6 +2,17 @@ import type { DrawingLayer } from '../types/harmony';
 import { getEffectiveFrameStrokes } from './frameIndex.ts';
 import { isLayerEffectivelyVisible } from './layerState.ts';
 
+// The band cache compares immutable layer identities across pen-up. Distinguish
+// instances of a folder effect without rebuilding every unchanged child.
+const instances=new WeakMap<DrawingLayer,WeakMap<DrawingLayer,DrawingLayer>>();
+function instance(base:DrawingLayer,adjustment:DrawingLayer){
+  let byBase=instances.get(adjustment);
+  if(!byBase)instances.set(adjustment,byBase=new WeakMap());
+  let copy=byBase.get(base);
+  if(!copy)byBase.set(base,copy={...adjustment});
+  return copy;
+}
+
 // A global adjustment cannot be the alpha source of a clipping group.
 // Keep consecutive clips with their painted base even after a drag or import.
 export function compositionOrder(bottomUp: DrawingLayer[]) {
@@ -30,7 +41,7 @@ export function compositionOrder(bottomUp: DrawingLayer[]) {
         while(bottomUp[i+1]?.clippingMask&&!skip.has(bottomUp[i+1]))expanded.push(bottomUp[++i]);
         let p=base.parentId;
         for(let n=0;p&&n<parents.size;n++,p=parents.get(p)){
-          for(const adjustment of targets.get(p)??[])expanded.push({...adjustment});
+          for(const adjustment of targets.get(p)??[])expanded.push(instance(base,adjustment));
         }
       }
       bottomUp=expanded;

@@ -6,6 +6,9 @@ import type { Rect } from './grid';
 // pass, whose source must be valid one halo beyond it. cpuOnly skips the
 // GPU pass, whose preserved framebuffer belongs to a different surface.
 export type PostUpdate = {
+  // Isolated adjustment pass. Upload a fresh sampling ring and copy back
+  // only the requested output, independent of any previous framebuffer.
+  isolated?: boolean;
   previous?: object; revision: object; dirty?: Rect; write?: Rect; cpuOnly?: boolean;
 };
 
@@ -30,7 +33,8 @@ export class PostRegion {
     const valid = this.revision && this.revision === update?.previous;
     this.reset();
     const dirty = update?.dirty;
-    if (!valid || !dirty || !gl.getContextAttributes()?.preserveDrawingBuffer) return;
+    const isolated=update?.isolated && update.write;
+    if (!isolated && (!valid || !dirty || !gl.getContextAttributes()?.preserveDrawingBuffer)) return;
     const radius = Math.max(2,Math.min(36,(pp.bloomRadius || 14)*0.5));
     const spread = pp.bloomIntensity > 0 ? Math.ceil(3.3*radius)+14 : 0;
     const margin = spread + Math.ceil(Math.min(28,Math.abs(pp.motionBlur || 0)) +
@@ -39,7 +43,14 @@ export class PostRegion {
       const x = Math.max(0,r.x-pad), y = Math.max(0,r.y-pad);
       return { x,y,width:Math.min(w,r.x+r.width+pad)-x,height:Math.min(h,r.y+r.height+pad)-y };
     };
-    const out = expand(dirty,margin);
+    if(isolated){
+      this.bounds=isolated;
+      this.work=expand(isolated,margin);
+      gl.enable(gl.SCISSOR_TEST);
+      this.set(gl,w,h);
+      return this.work;
+    }
+    const out = expand(dirty!,margin);
     if (!(out.width*out.height < w*h*.75)) return;
     this.bounds = out;
     this.work = expand(out,margin);
