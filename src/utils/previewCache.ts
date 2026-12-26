@@ -1,9 +1,8 @@
 import { glitchInterval, postAtFrame } from './frameGlitch.ts';
 import type { DrawingLayer, HarmonyProjectData } from '../types/harmony';
-import { getEffectiveCelSourceFrame, isLayerEffectivelyVisible, preloadFrameImages } from './canvasRenderer';
+import { getEffectiveCelSourceFrame, isLayerEffectivelyVisible, exportImages } from './layerResolver';
 import { frameSlices } from './frameRenderer';
 import { registerGovernedCache } from './memoryGovernor.ts';
-
 export interface CachedAnimPreview {
   poster: string;
   frames: string[];
@@ -16,7 +15,6 @@ const DB_NAME = 'celsketch_preview_cache_v1';
 const STORE_NAME = 'previews';
 const MAX_PREVIEW_FRAMES = 24;
 let dbPromise: Promise<IDBDatabase | null> | null = null;
-
 // Governador: só observação (IndexedDB é disco; não despeja por pressão de
 // RAM). O relatório mostra os bytes da última prévia retida em memória.
 let retainedPreviewBytes = 0;
@@ -25,7 +23,6 @@ function notePreview(preview: CachedAnimPreview | null) {
   return preview;
 }
 registerGovernedCache({ id: 'preview', priority: 10, observeOnly: true, estimateBytes: () => retainedPreviewBytes });
-
 function openPreviewDb(): Promise<IDBDatabase | null> {
   if (typeof indexedDB === 'undefined') return Promise.resolve(null);
   if (dbPromise) return dbPromise;
@@ -50,7 +47,6 @@ function openPreviewDb(): Promise<IDBDatabase | null> {
   });
   return dbPromise;
 }
-
 export async function getCachedPreview(filePath: string): Promise<CachedAnimPreview | null> {
   const db = await openPreviewDb();
   if (!db) return null;
@@ -60,7 +56,7 @@ export async function getCachedPreview(filePath: string): Promise<CachedAnimPrev
       const req = tx.objectStore(STORE_NAME).get(filePath);
       req.onsuccess = () => {
         const val = req.result as CachedAnimPreview | undefined;
-        resolve(notePreview(val?.rendererVersion===2 && val.poster && Array.isArray(val.frames) && val.frames.length > 0 ? val : null));
+        resolve(notePreview(val?.rendererVersion===3 && val.poster && Array.isArray(val.frames) && val.frames.length > 0 ? val : null));
       };
       req.onerror = () => resolve(null);
     } catch {
@@ -68,7 +64,6 @@ export async function getCachedPreview(filePath: string): Promise<CachedAnimPrev
     }
   });
 }
-
 export async function saveCachedPreview(filePath: string, preview: CachedAnimPreview): Promise<void> {
   notePreview(preview);
   const db = await openPreviewDb();
@@ -76,7 +71,7 @@ export async function saveCachedPreview(filePath: string, preview: CachedAnimPre
   return new Promise((resolve) => {
     try {
       const tx = db.transaction(STORE_NAME, 'readwrite');
-      tx.objectStore(STORE_NAME).put({...preview,rendererVersion:2}, filePath);
+      tx.objectStore(STORE_NAME).put({...preview,rendererVersion:3}, filePath);
       tx.oncomplete = () => resolve();
       tx.onerror = () => resolve();
     } catch {
@@ -84,7 +79,6 @@ export async function saveCachedPreview(filePath: string, preview: CachedAnimPre
     }
   });
 }
-
 export async function deleteCachedPreview(filePath: string): Promise<void> {
   const db = await openPreviewDb();
   if (!db) return;
@@ -99,7 +93,6 @@ export async function deleteCachedPreview(filePath: string): Promise<void> {
     }
   });
 }
-
 export async function clearAllCachedPreviews(): Promise<void> {
   const db = await openPreviewDb();
   if (!db) return;
@@ -114,7 +107,6 @@ export async function clearAllCachedPreviews(): Promise<void> {
     }
   });
 }
-
 /**
  * Builds a fingerprint of which cel/keyframe each visible layer is showing at frame `f`.
  * Identical consecutive fingerprints (hold frames on 2s/3s!) reuse the already-encoded JPEG
@@ -143,7 +135,6 @@ function frameVisualSignature(
   }
   return sig;
 }
-
 export function previewCanvas(width: number, height: number, maxEdge: number) {
   const scale = Math.min(1, maxEdge / Math.max(width, height));
   const canvas = document.createElement('canvas');
@@ -151,7 +142,6 @@ export function previewCanvas(width: number, height: number, maxEdge: number) {
   canvas.height = Math.max(1, Math.round(height * scale));
   return canvas;
 }
-
 export function encodePreview(source: HTMLCanvasElement, target: HTMLCanvasElement, quality: number) {
   const ctx = target.getContext('2d')!;
   ctx.imageSmoothingQuality = 'high';
@@ -167,12 +157,10 @@ export function encodePreview(source: HTMLCanvasElement, target: HTMLCanvasEleme
     },'image/webp',quality);
   });
 }
-
 export function projectPoster(source: HTMLCanvasElement) {
   return encodePreview(source, previewCanvas(source.width, source.height, 1600), 0.94);
 }
-
-// Callers preload images once for the frame range and own the destination canvas.
+// Pin just this frame across yields, even when its images exceed the interactive cache.
 export async function renderPreviewFrame(
   canvas: HTMLCanvasElement,
   layers: DrawingLayer[],
@@ -186,16 +174,21 @@ export async function renderPreviewFrame(
     if (isCancelled?.()) return;
     await new Promise<void>(resolve => setTimeout(resolve, 80));
   }
-  const slices = frameSlices(canvas, layers, frame, width, height, '#ffffff', true, post, undefined, undefined, true);
-  // A task boundary lets input and paint run. Exiting the loop closes the generator.
-  for (const _ of slices) {
-    do {
-      await new Promise<void>(resolve => setTimeout(resolve, drawing() ? 80 : 0));
-      if (isCancelled?.()) return;
-    } while (drawing());
-  }
+  const images=exportImages();
+  try {
+    const loading=images.pinPreview(layers,frame);
+    if(loading)await loading;
+    if(isCancelled?.())return;
+    const slices = frameSlices(canvas, layers, frame, width, height, '#ffffff', true, post, undefined, undefined, true);
+    // A task boundary lets input and paint run. Exiting the loop closes the generator.
+    for (const _ of slices) {
+      do {
+        await new Promise<void>(resolve => setTimeout(resolve, drawing() ? 80 : 0));
+        if (isCancelled?.()) return;
+      } while (drawing());
+    }
+  } finally { images.release(); }
 }
-
 export async function buildProjectPreviewFrames(
   parsed: Pick<HarmonyProjectData, 'layers' | 'width' | 'height' | 'fps' | 'playStart' | 'playEnd' | 'postProcess'>,
   options?: {
@@ -208,7 +201,6 @@ export async function buildProjectPreviewFrames(
   const layers = parsed.layers;
   const width = parsed.width || 1920, height = parsed.height || 1080;
   if (!layers || layers.length === 0) return null;
-
   const projectFps = Math.max(1, Math.min(60, Number(parsed.fps) || 24));
   const solo = layers.some(layer => layer.solo && layer.type !== 'folder');
   const masks = new Set<string>();
@@ -244,13 +236,9 @@ export async function buildProjectPreviewFrames(
     maxF = Math.min(maxF, parsed.playEnd);
   }
   maxF = Math.max(startF, maxF);
-
   const span = maxF - startF + 1;
   const step = span <= MAX_PREVIEW_FRAMES ? 1 : Math.ceil(span / MAX_PREVIEW_FRAMES);
-
-  await preloadFrameImages(layers, startF, maxF);
   if (options?.isCancelled?.()) return null;
-
   const src = document.createElement('canvas');
   const thumb = previewCanvas(width, height, 768);
   const posterFrame = Number.isFinite(minF) ? Math.max(startF, Math.min(maxF, minF)) : startF;
@@ -260,7 +248,6 @@ export async function buildProjectPreviewFrames(
   if (options?.isCancelled?.()) return null;
   const poster = reuse ? seed.poster : await projectPoster(src);
   if (options?.isCancelled?.()) return null;
-
   if(options?.coverOnly)return {coverOnly:true,poster,frames:[poster],fps:projectFps,step,updatedAt:Date.now()};
   const frames: string[] = [];
   const renderedBySig = new Map<string, string>();
@@ -268,7 +255,6 @@ export async function buildProjectPreviewFrames(
     renderedBySig.set(frameVisualSignature(layers, seed.frame, solo, masks, post), seed.thumb);
   }
   let rendersSinceYield = 0;
-
   for (let f = startF; f <= maxF; f += step) {
     if (options?.isCancelled?.()) return null;
     const sig = frameVisualSignature(layers, f, solo, masks, post);
@@ -284,7 +270,6 @@ export async function buildProjectPreviewFrames(
       rendersSinceYield++;
     }
     frames.push(dataUrl);
-
     // Stream early frames so hover playback starts moving after just 3 frames instead of waiting for all frames!
     if (options?.onPartial && (frames.length === 3 || frames.length === 8 || frames.length === 14)) {
       options.onPartial({ poster, frames: [...frames], fps: projectFps, step, updatedAt: Date.now() });
@@ -294,6 +279,5 @@ export async function buildProjectPreviewFrames(
       await new Promise((r) => setTimeout(r, 0));
     }
   }
-
   return notePreview({ poster, frames, fps: projectFps, step, updatedAt: Date.now() });
 }

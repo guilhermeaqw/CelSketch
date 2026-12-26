@@ -52,3 +52,28 @@ test('closing tabs preserves shared images, stamp overlays and pending exports',
   job.release();
   assert.notEqual(getCachedImage('pin'), pinned);
 });
+
+test('launcher holds every visible bitmap and mask through eviction, then releases them',async t=>{
+  const {getCachedImage,retainSceneImages}=require('../src/utils/layerResolver.ts');
+  const original=global.Image;
+  const job=exportImages();
+  t.after(()=>{job.release();global.Image=original});
+  const seen=[];
+  global.Image=class extends EventTarget {
+    set src(url){seen.push(url);this.complete=true;this.naturalWidth=this.naturalHeight=2048;}
+  };
+  const drawing=(id,visible=true)=>({id,type:'drawing',visible,opacity:1,
+    frames:{1:[{tool:'image',imageDataUrl:id}]}});
+  const layers=Array.from({length:12},(_,i)=>drawing('icon'+i));
+  layers[0].maskLayerId='alpha';
+  layers.push(drawing('alpha',false),drawing('hidden',false));
+  await job.pinPreview(layers,1);
+  assert.equal(seen.length,13);
+  assert.ok(seen.includes('alpha')&&!seen.includes('hidden'));
+  retainSceneImages([]);
+  const copy=getCachedImage('icon0');
+  for(const url of [...seen])assert.ok(getCachedImage(url).complete);
+  assert.equal(seen.length,13);
+  job.release();
+  assert.notEqual(getCachedImage('icon0'),copy);
+});

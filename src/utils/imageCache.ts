@@ -105,10 +105,21 @@ registerGovernedCache({
 });
 // Keep an export's decoded images alive independently of the interactive LRU.
 const exportsInProgress = new Set<Map<string, HTMLImageElement>>();
+function heldImage(url:string){
+  for(const held of exportsInProgress)if(held.has(url))return held.get(url);
+}
 export function exportImages() {
   const held = new Map<string, HTMLImageElement>();
   exportsInProgress.add(held);
   return {
+    pinPreview(layers:DrawingLayer[],frame:number) {
+      const urls=visibleFrameUrls(layers,frame,orderedPaper(layers));
+      if(!urls.size)return;
+      return loadImages(urls,held).then(()=>{
+        for(const img of held.values())if(!img.complete||!img.naturalWidth)
+          throw Error('Imagem indisponível para a prévia.');
+      });
+    },
     async prepareFrame(layers: DrawingLayer[], frame: number, visibleOnly = false) {
       const urls = visibleOnly ? visibleFrameUrls(layers, frame) : new Set<string>();
       if (!visibleOnly) {
@@ -139,10 +150,8 @@ export function bandAssetsReady(layer: DrawingLayer, frame: number) {
   return true;
 }
 export function getCachedImage(dataUrl: string, crop?: HTMLCanvasElement, allowSingleLargeCrop = false): HTMLImageElement {
-  for (const held of exportsInProgress) {
-    const cached = held.get(dataUrl);
-    if (cached) return cached;
-  }
+  const cached=heldImage(dataUrl);
+  if(cached)return cached;
   const hit = imageCache.get(dataUrl);
   if (hit) {
     // Refresh LRU order; account now in case it finished decoding meanwhile.
@@ -186,10 +195,6 @@ export function getCachedImage(dataUrl: string, crop?: HTMLCanvasElement, allowS
   requestMemoryEnforce();
   return img;
 }
-/**
- * Preload and decode all image strokes in the requested frame range directly into imageCache
- * so exports, thumbnails, and previews never skip Paint Bucket fills or imported images.
- */
 export async function preloadFrameImages(
   layers: DrawingLayer[],
   startFrame?: number,
@@ -249,19 +254,11 @@ function collectImageUrls(strokes: Stroke[], urls: Set<string>) {
 // Settled (loaded or failed) without starting a decode: raster caches must
 // not freeze a still-loading image as missing.
 export function imageDecoded(url:string):boolean {
-  for (const held of exportsInProgress) {
-    const img=held.get(url);
-    if (img) return img.complete && img.naturalWidth>0;
-  }
-  const img=imageCache.get(url)?.img;
+  const img=heldImage(url) ?? imageCache.get(url)?.img;
   return !!img?.complete && img.naturalWidth>0;
 }
 export function imageReady(url: string): boolean {
-  for (const held of exportsInProgress) {
-    const img = held.get(url);
-    if (img) return img.complete;
-  }
-  return imageCache.get(url)?.img.complete ?? false;
+  return (heldImage(url) ?? imageCache.get(url)?.img)?.complete ?? false;
 }
 // Keep shared assets resident. Exports pin their own references independently.
 export function retainSceneImages(stacks: DrawingLayer[][]) {

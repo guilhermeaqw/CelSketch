@@ -4,7 +4,7 @@ import { exportImages } from './layerResolver';
 import { withPngDensity } from './pngDensity';
 import { projectData } from '../store/projectData';
 import { useHarmonyStore } from '../store/useHarmonyStore';
-import { preloadFrameImages, renderFrameToCanvas } from './canvasRenderer';
+import { renderFrameToCanvas } from './canvasRenderer';
 import { packProjectToZip } from './projectCodec';
 import { renderPreviewFrame, buildProjectPreviewFrames, projectPoster, encodePreview, previewCanvas, saveCachedPreview } from './previewCache';
 
@@ -27,7 +27,6 @@ async function saveProjectThumbnail(filePath: string) {
       }
     }
     const previewFrame = Number.isFinite(earliest) ? earliest : 1;
-    await preloadFrameImages(s.layers, previewFrame, previewFrame);
     if (isCancelled()) return;
     const src = document.createElement('canvas');
     await renderPreviewFrame(src, s.layers, previewFrame, s.canvasWidth, s.canvasHeight, isCancelled, s.postProcess);
