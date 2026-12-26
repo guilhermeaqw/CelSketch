@@ -55,6 +55,7 @@ export function useWelcomeRecents() {
   const [loadingHoverPath, setLoadingHoverPath] = useState<string | null>(null);
   const [hoverFrameIdx, setHoverFrameIdx] = useState(0);
 
+  const refreshed=useRef(new Set<string>());
   const inflightRef = useRef<Set<string>>(new Set());
   const loadedFullRef = useRef<Set<string>>(new Set());
 
@@ -80,11 +81,12 @@ export function useWelcomeRecents() {
       });
 
       if (isCancelled?.() || !finalPreview || finalPreview.frames.length === 0) return;
+      refreshed.current.add(fp);
       if(!coverOnly){
       loadedFullRef.current.add(fp);
       setRecentAnimData((prev) => ({ ...prev, [fp]: finalPreview }));
-      saveCachedPreview(fp, finalPreview).catch(() => {});
       }
+      saveCachedPreview(fp, finalPreview).catch(() => {});
 
       const thumbs = loadRecentThumbs();
       thumbs[fp] = finalPreview.poster;
@@ -107,8 +109,7 @@ export function useWelcomeRecents() {
     mounted.current=true;
     return ()=>{mounted.current=false};
   },[]);
-  const ready=useRef(recentThumbs);
-  ready.current=recentThumbs;
+
 
   // Only visible cards and the next row enter the queue. Decode one document at a time.
   const ensureCover=useCallback((fp:string,visible:()=>boolean)=>{
@@ -117,14 +118,14 @@ export function useWelcomeRecents() {
       const hit=await getCachedPreview(fp).catch(()=>null);
       if(!mounted.current||!visible())return;
       if(hit?.poster){
-        if(hit.frames.length){
+        if(!hit.coverOnly && hit.frames.length){
           loadedFullRef.current.add(fp);
           setRecentAnimData(prev=>({...prev,[fp]:hit}));
         }
         setRecentThumbs(prev=>({...prev,[fp]:hit.poster}));
         return;
       }
-      if(ready.current[fp]||!window.harmonyAPI)return;
+      if(refreshed.current.has(fp)||!window.harmonyAPI)return;
       await loadPreviewForPath(fp,()=>!mounted.current,true);
     }).catch(()=>{ /* A damaged file must not block the next cover. */ });
   },[loadPreviewForPath]);
@@ -170,6 +171,7 @@ export function useWelcomeRecents() {
     const updated = recentProjects.filter((p) => p !== fp);
     setRecentProjects(updated);
     loadedFullRef.current.delete(fp);
+    refreshed.current.delete(fp);
     deleteCachedPreview(fp).catch(() => {});
     try {
       localStorage.setItem(RECENT_KEY, JSON.stringify(updated));
@@ -185,6 +187,7 @@ export function useWelcomeRecents() {
   const handleClearRecents = () => {
     localStorage.removeItem(RECENT_KEY);
     localStorage.removeItem(THUMBS_KEY);
+    refreshed.current.clear();
     loadedFullRef.current.clear();
     clearAllCachedPreviews().catch(() => {});
     setRecentProjects([]);

@@ -11,6 +11,8 @@ export const DEFAULT_POST_PROCESS: PostProcessSettings = {
   motionBlurAngle: 0,
   focusBlur: 0, focusX: 50, focusY: 50, focusRadius: 18,
   glitchPattern: 1, glitchShift: 0, glitchSize: 32, glitchSeed: 1,
+  glitchInterval: 0, creativeStyle: 0, creativeAmount: 100, creativeDensity: 70,
+  creativeSize: 24, creativeDirection: 0, creativeColorA: 0xff2050, creativeColorB: 0x00eaff,
   filmGrain: 0
 };
 
@@ -29,6 +31,27 @@ function glitch(pattern:number, desc:string, shift:number, size:number, rgb:numb
       glitchSize:size, chromaticAberration:rgb, filmGrain:grain}
   };
 }
+
+function creative(id: string, label: string, desc: string, creativeStyle:number,
+  creativeSize:number, creativeDensity:number, extra:Partial<PostProcessSettings>={}): PostProcessPreset {
+  return {id, label, desc, settings:{...DEFAULT_POST_PROCESS,enabled:true,
+    creativeStyle,creativeSize,creativeDensity,...extra}};
+}
+
+export const ART_STYLES = [
+  creative('neon','Cyberpunk','Contornos em neon rosa e ciano',1,16,80),
+  creative('datamosh','Datamosh','Arrasto digital em blocos',2,44,62),
+  creative('crt','Monitor CRT','Linhas de varredura e fósforo',3,8,65),
+  creative('sort','Pixel Sorting','Faixas ordenadas por luminosidade',4,68,78,{creativeDirection:1}),
+  creative('holo','Holograma','Interferência e transparência',5,14,70,{creativeColorA:0x3658ff,creativeColorB:0x47ffea}),
+  creative('corrupt','Sinal corrompido','Falhas localizadas e fragmentos',6,32,54),
+  creative('ghost','Fantasma','Ecos cromáticos da silhueta',7,26,70),
+  creative('manga','Mangá','Tinta e sombras de alto contraste',8,10,70),
+  creative('print','Retícula','Pontos de impressão',9,12,78),
+  creative('wash','Aquarela','Manchas de cor e textura de papel',10,18,58),
+  creative('cinematic','Cinema','Sombras frias e luzes quentes',11,24,64),
+  creative('analog','Foto analógica','Tons de filme e grão',12,24,68)
+];
 
 export const POST_PROCESS_PRESETS: PostProcessPreset[] = [
   {
@@ -99,6 +122,7 @@ export const POST_PROCESS_PRESETS: PostProcessPreset[] = [
   glitch(2, 'Blocos de imagem fora de posição', 64, 54, 0, 0),
   glitch(3, 'Linhas alternadas com separação RGB', 9, 24, 4, 0),
   glitch(4, 'Colunas que deslizam para baixo', 96, 26, 1, 0),
-  glitch(5, 'Ondas em degraus e cores deslocadas', 27, 34, 5, 0)
+  glitch(5, 'Ondas em degraus e cores deslocadas', 27, 34, 5, 0),
+  ...ART_STYLES
 ];
 

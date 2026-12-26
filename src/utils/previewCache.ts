@@ -1,3 +1,4 @@
+import { glitchInterval, postAtFrame } from './frameGlitch.ts';
 import type { DrawingLayer, HarmonyProjectData } from '../types/harmony';
 import { getEffectiveCelSourceFrame, isLayerEffectivelyVisible, preloadFrameImages } from './canvasRenderer';
 import { frameSlices } from './frameRenderer';
@@ -9,12 +10,11 @@ export interface CachedAnimPreview {
   fps: number;
   step: number;
   updatedAt: number;
+  rendererVersion?: number; coverOnly?: boolean;
 }
-
 const DB_NAME = 'celsketch_preview_cache_v1';
 const STORE_NAME = 'previews';
 const MAX_PREVIEW_FRAMES = 24;
-
 let dbPromise: Promise<IDBDatabase | null> | null = null;
 
 // Governador: só observação (IndexedDB é disco; não despeja por pressão de
@@ -60,7 +60,7 @@ export async function getCachedPreview(filePath: string): Promise<CachedAnimPrev
       const req = tx.objectStore(STORE_NAME).get(filePath);
       req.onsuccess = () => {
         const val = req.result as CachedAnimPreview | undefined;
-        resolve(notePreview(val?.poster && Array.isArray(val.frames) && val.frames.length > 0 ? val : null));
+        resolve(notePreview(val?.rendererVersion===2 && val.poster && Array.isArray(val.frames) && val.frames.length > 0 ? val : null));
       };
       req.onerror = () => resolve(null);
     } catch {
@@ -76,7 +76,7 @@ export async function saveCachedPreview(filePath: string, preview: CachedAnimPre
   return new Promise((resolve) => {
     try {
       const tx = db.transaction(STORE_NAME, 'readwrite');
-      tx.objectStore(STORE_NAME).put(preview, filePath);
+      tx.objectStore(STORE_NAME).put({...preview,rendererVersion:2}, filePath);
       tx.oncomplete = () => resolve();
       tx.onerror = () => resolve();
     } catch {
@@ -121,9 +121,9 @@ export async function clearAllCachedPreviews(): Promise<void> {
  * instantly instead of re-rendering 1920x1080 canvases redundantly!
  */
 function frameVisualSignature(
-  layers: DrawingLayer[], frame: number, solo: boolean, masks: Set<string>
+  layers: DrawingLayer[], frame: number, solo: boolean, masks: Set<string>, post?: HarmonyProjectData['postProcess']
 ): string {
-  let sig = '';
+  let sig = post ? `g${postAtFrame(post, frame).glitchSeed}|` : '';
   for (let i = 0; i < layers.length; i++) {
     const l = layers[i];
     if (!isLayerEffectivelyVisible(l, layers, solo) && !masks.has(l.id)) continue;
@@ -137,6 +137,7 @@ function frameVisualSignature(
     if (l.type !== 'drawing') continue;
     const kfCount = l.keyframes ? Object.keys(l.keyframes).length : 0;
     if (kfCount >= 2) return `kf-${l.id}-${frame}`;
+    if (l.adjustment && glitchInterval(l.postProcess)) sig += `a${i}:${postAtFrame(l.postProcess, frame)?.glitchSeed}|`;
     const effKey = getEffectiveCelSourceFrame(l, frame);
     sig += `${i}:${effKey ?? 'b'}|`;
   }
@@ -178,14 +179,14 @@ export async function renderPreviewFrame(
   frame: number,
   width: number,
   height: number,
-  isCancelled?: () => boolean
+  isCancelled?: () => boolean, post?: HarmonyProjectData['postProcess']
 ): Promise<void> {
   const drawing = () => (globalThis as { __celsketchDrawing?: boolean }).__celsketchDrawing;
   while (drawing()) {
     if (isCancelled?.()) return;
     await new Promise<void>(resolve => setTimeout(resolve, 80));
   }
-  const slices = frameSlices(canvas, layers, frame, width, height, '#ffffff', true, undefined, undefined, undefined, true);
+  const slices = frameSlices(canvas, layers, frame, width, height, '#ffffff', true, post, undefined, undefined, true);
   // A task boundary lets input and paint run. Exiting the loop closes the generator.
   for (const _ of slices) {
     do {
@@ -196,7 +197,7 @@ export async function renderPreviewFrame(
 }
 
 export async function buildProjectPreviewFrames(
-  parsed: Pick<HarmonyProjectData, 'layers' | 'width' | 'height' | 'fps' | 'playStart' | 'playEnd'>,
+  parsed: Pick<HarmonyProjectData, 'layers' | 'width' | 'height' | 'fps' | 'playStart' | 'playEnd' | 'postProcess'>,
   options?: {
     isCancelled?: () => boolean;
     seed?: { frame: number; poster: string; thumb: string };
@@ -205,18 +206,19 @@ export async function buildProjectPreviewFrames(
   }
 ): Promise<CachedAnimPreview | null> {
   const layers = parsed.layers;
-  const width = parsed.width || 1920;
-  const height = parsed.height || 1080;
+  const width = parsed.width || 1920, height = parsed.height || 1080;
   if (!layers || layers.length === 0) return null;
 
   const projectFps = Math.max(1, Math.min(60, Number(parsed.fps) || 24));
   const solo = layers.some(layer => layer.solo && layer.type !== 'folder');
   const masks = new Set<string>();
   let minF = Infinity;
-  let maxF = 1;
+  const post = parsed.postProcess;
+  let maxF = glitchInterval(post) ? parsed.playEnd ?? 1 : 1;
   for (const l of layers) {
     if (l.maskLayerId) masks.add(l.maskLayerId);
     if (l.type === 'folder' || !isLayerEffectivelyVisible(l, layers, solo)) continue;
+    if (l.adjustment && glitchInterval(l.postProcess)) maxF = Math.max(maxF, parsed.playEnd ?? 1);
     for (const [k, v] of Object.entries(l.frames || {})) {
       if (Array.isArray(v) && v.length > 0) {
         const fNum = Number(k);
@@ -254,26 +256,26 @@ export async function buildProjectPreviewFrames(
   const posterFrame = Number.isFinite(minF) ? Math.max(startF, Math.min(maxF, minF)) : startF;
   const seed = options?.seed;
   const reuse = seed?.frame === posterFrame;
-  if (!reuse) await renderPreviewFrame(src, layers, posterFrame, width, height, options?.isCancelled);
+  if (!reuse) await renderPreviewFrame(src, layers, posterFrame, width, height, options?.isCancelled, post);
   if (options?.isCancelled?.()) return null;
   const poster = reuse ? seed.poster : await projectPoster(src);
   if (options?.isCancelled?.()) return null;
 
-  if(options?.coverOnly)return {poster,frames:[poster],fps:projectFps,step,updatedAt:Date.now()};
+  if(options?.coverOnly)return {coverOnly:true,poster,frames:[poster],fps:projectFps,step,updatedAt:Date.now()};
   const frames: string[] = [];
   const renderedBySig = new Map<string, string>();
   if (seed && seed.frame >= startF && seed.frame <= maxF) {
-    renderedBySig.set(frameVisualSignature(layers, seed.frame, solo, masks), seed.thumb);
+    renderedBySig.set(frameVisualSignature(layers, seed.frame, solo, masks, post), seed.thumb);
   }
   let rendersSinceYield = 0;
 
   for (let f = startF; f <= maxF; f += step) {
     if (options?.isCancelled?.()) return null;
-    const sig = frameVisualSignature(layers, f, solo, masks);
+    const sig = frameVisualSignature(layers, f, solo, masks, post);
     let dataUrl = renderedBySig.get(sig);
     if (!dataUrl) {
       if (f !== startF || f !== posterFrame) {
-        await renderPreviewFrame(src, layers, f, width, height, options?.isCancelled);
+        await renderPreviewFrame(src, layers, f, width, height, options?.isCancelled, post);
         if (options?.isCancelled?.()) return null;
       }
       dataUrl = await encodePreview(src, thumb, 0.90);

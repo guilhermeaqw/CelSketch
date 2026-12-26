@@ -4,8 +4,10 @@ import { PostOpacity } from './PostOpacity';
 import { ChevronDown, EyeOff, Film, MoveRight, RotateCcw, Sun } from 'lucide-react';
 import { useHarmonyStore } from '../store/useHarmonyStore';
 import type { PostProcessSettings } from '../types/harmony';
-import { DEFAULT_POST_PROCESS, POST_PROCESS_PRESETS } from '../utils/postProcessUtils';
-import { GLITCH_PATTERNS } from '../utils/postPresets';
+import { PostGallery } from './PostGallery';
+import { CreativeControls, SignalControls } from './CreativeControls';
+import { DEFAULT_POST_PROCESS } from '../utils/postProcessUtils';
+import { Palette } from 'lucide-react';
 import { ScanLine } from 'lucide-react';
 import { PostPresets } from './PostPresets';
 import { ComparePost } from './ComparePost';
@@ -40,6 +42,13 @@ const groups: { title: string; icon: typeof Sun; controls: Control[] }[] = [
     ]
   },
   {
+    title:'Acabamento', icon:Palette, controls:[
+      ['creativeAmount','Intensidade',0,100,1,'%'],
+      ['creativeSize','Escala',4,96,1,' px'],
+      ['creativeDensity','Densidade',0,100,1,'%']
+    ]
+  },
+  {
     title:'Desfoque focal', icon:Sun, controls:[
       ['focusBlur','Desfoque',0,32,1,' px'],['focusRadius','Área nítida',0,70,1,'%'],
       ['focusX','Centro X',0,100,1,'%'],['focusY','Centro Y',0,100,1,'%']
@@ -54,13 +63,6 @@ const groups: { title: string; icon: typeof Sun; controls: Control[] }[] = [
   }
 ];
 
-const factoryLabels: Record<string, [string, string]> = {
-  anime_bloom: ['Brilho de anime', 'Luzes difusas e vinheta leve'],
-  impact_rgb: ['Impacto cromático', 'Separação intensa de cores e brilho forte'],
-  speed_action: ['Ação e velocidade', 'Desfoque horizontal e leve separação de cores'],
-  cinema_90s: ['Anime dos anos 90', 'Brilho suave, grão de filme e vinheta']
-};
-
 export function PostProcessModal({layerId}: {layerId?: string} = {}) {
   const accordion = useId();
   const [styles, showStyles] = useState(false);
@@ -70,7 +72,7 @@ export function PostProcessModal({layerId}: {layerId?: string} = {}) {
       ?? (s.postProcess.enabled ? undefined : s.layers.find(l => l.postProcess)));
   const global = useHarmonyStore(s => s.postProcess);
   const settings = {...DEFAULT_POST_PROCESS,...(layer?.postProcess ?? global)};
-  const [initialGroup] = useState(() => settings.glitchShift ? groups[2] : groups.find(group =>
+  const [initialGroup] = useState(() => settings.creativeStyle ? groups[3] : settings.glitchShift ? groups[2] : groups.find(group =>
     group.controls.some(([key]) => settings[key] !== DEFAULT_POST_PROCESS[key])) ?? groups[0]);
   const update = (patch: Partial<PostProcessSettings>) => {
     if (!layer) {
@@ -121,22 +123,7 @@ export function PostProcessModal({layerId}: {layerId?: string} = {}) {
       </div>
       <fieldset className="post-body" disabled={layer?.locked}>
       <div hidden={!styles}>
-      <div className="cs-post-factory" role="group" aria-label="Estilos de fábrica">
-        <h3>Estilos de fábrica</h3>
-        <div>
-          {POST_PROCESS_PRESETS.map(preset => {
-            const [label, description] = factoryLabels[preset.id] ?? [preset.label, preset.desc];
-            const selected = settings.enabled && settings.glitchPattern === (preset.settings.glitchPattern ?? 1) && groups.every(group =>
-              group.controls.every(([key]) => settings[key] === (preset.settings[key]??DEFAULT_POST_PROCESS[key])));
-            return (
-              <button key={preset.id} type="button" title={description} aria-pressed={selected}
-                onClick={() => update({...DEFAULT_POST_PROCESS,...preset.settings})}>
-                <span>{label}</span><small>{description}</small>
-              </button>
-            );
-          })}
-        </div>
-      </div>
+      {styles && <PostGallery settings={settings} update={update}/>}
       <PostPresets postProcess={settings} setPostProcess={update} />
       </div>
       <div hidden={styles}>
@@ -144,7 +131,7 @@ export function PostProcessModal({layerId}: {layerId?: string} = {}) {
         <details key={title} className="cs-post-group" {...{name:accordion}} open={title===initialGroup.title}>
           <summary>
             <Icon size={14} aria-hidden />{title}
-            {settings.enabled && controls.some(([key])=>settings[key] !== DEFAULT_POST_PROCESS[key]) &&
+            {settings.enabled && (title==='Acabamento' ? !!settings.creativeStyle : controls.some(([key])=>settings[key] !== DEFAULT_POST_PROCESS[key])) &&
               <span className="post-changed" title="Ajustes personalizados" aria-label="Ajustes personalizados"/>}
             <ChevronDown size={14} aria-hidden />
           </summary>
@@ -152,13 +139,11 @@ export function PostProcessModal({layerId}: {layerId?: string} = {}) {
             background:'radial-gradient(circle at '+settings.focusX+'% '+settings.focusY+'%,white 3px,transparent 4px 9px,#aaa 10px,transparent 11px),var(--bg-input)',cursor:'crosshair'}}
             onPointerDown={e=>{gesture.current={};e.currentTarget.setPointerCapture(e.pointerId);position(e)}}
             onPointerMove={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId))position(e)}}/>}
-          {title==='Glitch' && <label className="post-pattern">Padrão
-            <select value={settings.glitchPattern} onChange={e=>update({enabled:true,
-              glitchPattern:Number(e.currentTarget.value), glitchShift:settings.glitchShift || 24})}>
-              {GLITCH_PATTERNS.map((label,i)=><option key={label} value={i+1}>{label}</option>)}
-            </select>
-          </label>}
+          {title==='Glitch' && <SignalControls settings={settings} update={update}/>}
+          {title==='Acabamento' && <CreativeControls settings={settings} update={update}/>}
           {controls.map(([key, label, min, max, step, unit]) => {
+            if(title==='Acabamento' && (!settings.creativeStyle ||
+              (key==='creativeSize' && settings.creativeStyle===11)))return null;
             const value = settings[key] ?? DEFAULT_POST_PROCESS[key] ?? 0;
             const text = value.toFixed(step === 1 ? 0 : 1).replace('.', ',') + unit;
             const restore = () => update({ [key]: DEFAULT_POST_PROCESS[key] });

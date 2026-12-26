@@ -232,3 +232,43 @@ test('clipped ink yields inside a group and survives a concurrent export at anot
   assert.ok(yields>=12);
   assert.deepEqual(actual.trace,expected.trace);
 });
+
+test('held previews and direct rendering agree on creative and global glitch seeds', async () => {
+  const api = fixture({
+    hasActivePostProcess: p => !!p?.enabled,
+    applyPostProcessToCanvas(canvas, p) { canvas.trace.push(['seed', p.glitchSeed]); }
+  });
+  const postProcess = Object.freeze({enabled:true, glitchShift:8, glitchInterval:3, glitchSeed:9});
+  const fx = Object.freeze({enabled:true, creativeStyle:2, glitchInterval:2, glitchSeed:12});
+  const layers = [
+    drawing('fx', {adjustment:true, postProcess:fx, frames:{}}),
+    drawing('held', {holdFrames:true})
+  ];
+  const preview = await api.buildProjectPreviewFrames({layers, width:64, height:32, playEnd:6, postProcess});
+  assert.equal(preview.frames.length, 6);
+  const [a,b,c,d,e,f] = preview.frames;
+  assert.equal(a,b);
+  assert.notEqual(b,c);
+  assert.notEqual(c,d);
+  assert.notEqual(d,e);
+  assert.equal(e,f);
+  assert.equal(api.painted.length, 4);
+  for (const frame of [5,1,4,3,6,2]) {
+    const target = new Canvas();
+    api.renderFrameToCanvas(target, layers, frame, 64, 32, '#ffffff', true, postProcess);
+    // The thumbnail canvas records each drawImage, including preceding frames.
+    const lastDraw = JSON.parse(preview.frames[frame-1]).at(-1);
+    assert.deepEqual(target.trace, lastDraw.slice(5));
+  }
+});
+
+test('launcher includes static global post-processing without animation', async () => {
+  const api=fixture({
+    hasActivePostProcess:p=>!!p?.enabled,
+    applyPostProcessToCanvas(canvas,p){canvas.trace.push(['static',p.vignette]);}
+  });
+  const postProcess={enabled:true,vignette:32};
+  const result=await api.buildProjectPreviewFrames({layers:[drawing('icon')],width:64,height:32,postProcess},{coverOnly:true});
+  assert.equal(result.coverOnly,true);
+  assert.match(result.poster,/static/);
+});

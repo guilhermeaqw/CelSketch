@@ -1,4 +1,5 @@
 import type { DrawingLayer, PostProcessSettings } from '../types/harmony';
+import { creativeReach } from '../utils/creativePost';
 import type { Rect } from './grid';
 
 export type { Rect };
@@ -12,14 +13,14 @@ export type { Rect };
 // are per-pixel, so they add only the safety pad.
 export function postHalo(pp?: PostProcessSettings | null): number {
   if (!pp?.enabled) return 0;
-  const active = (pp.glitchShift??0)>0 || pp.bloomIntensity > 0 || pp.chromaticAberration > 0 ||
+  const active = pp.creativeStyle || (pp.glitchShift??0)>0 || pp.bloomIntensity > 0 || pp.chromaticAberration > 0 ||
     pp.vignette > 0 || (pp.focusBlur??0)>0 || pp.motionBlur > 0 || pp.filmGrain > 0;
   if (!active) return 0;
   const radius = Math.max(2, Math.min(36, (pp.bloomRadius || 14) * 0.5));
   const bloom = pp.bloomIntensity > 0 ? Math.ceil(6 * radius) + 16 : 0;
   const offsets = Math.ceil(Math.min(28, Math.abs(pp.motionBlur || 0)) +
     Math.min(24, Math.abs(pp.chromaticAberration || 0)));
-  return Math.ceil(pp.glitchShift||0) + Math.ceil(4*Math.min(32,pp.focusBlur||0)) + bloom + offsets + 4;
+  return (pp.creativeStyle ? creativeReach(pp) : 0) + Math.ceil(pp.glitchShift||0) + Math.ceil(4*Math.min(32,pp.focusBlur||0)) + bloom + offsets + 4;
 }
 
 // One adjustment pass: canvas-filter blur (~3 sigma) plus its post pass.

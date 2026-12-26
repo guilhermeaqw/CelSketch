@@ -30,6 +30,7 @@ export function applyScaledPost(canvas: HTMLCanvasElement, pp?: PostProcessSetti
   if (!pp || !hasActivePostProcess(pp)) return;
   applyPostProcessToCanvas(canvas, scale === 1 ? pp : {
     ...pp,
+    ...(pp.creativeStyle ? {creativeSize:(pp.creativeSize??24)*scale} : {}),
     ...(pp.glitchShift ? {glitchShift:pp.glitchShift*scale, glitchSize:(pp.glitchSize??32)*scale} : {}),
     bloomRadius: (pp.bloomRadius || 14) * scale,
     ...(pp.focusBlur ? {focusBlur:pp.focusBlur*scale} : {}),
@@ -77,7 +78,7 @@ export function applyAdjustment(
   }
   // Full-strength bloom already owns the isolated composition. Its regional CPU
   // pass writes only r, reading the halo from the surrounding valid pixels.
-  if(post?.enabled && (post.bloomIntensity>0 || post.glitchShift) && !post.motionBlur && !post.focusBlur &&
+  if(post?.enabled && (post.bloomIntensity>0 || post.glitchShift || post.creativeStyle) && !post.motionBlur && !post.focusBlur &&
       opacity===1 && !layer.clippingMask && !layer.maskLayerId && !tonal &&
       ctx.globalAlpha===1 && ctx.filter==='none' && ctx.getTransform().isIdentity){
     if(r){
@@ -90,7 +91,7 @@ export function applyAdjustment(
   // A full-strength vignette needs only the current pixel. Lower layers and
   // their masks are already composed, so no copy of the stack is needed.
   if (opacity === 1 && !layer.clippingMask && !layer.maskLayerId && !tonal &&
-      post?.enabled && post.vignette > 0 && !post.glitchShift && !post.focusBlur && !post.motionBlur && !post.chromaticAberration &&
+      post?.enabled && post.vignette > 0 && !post.creativeStyle && !post.glitchShift && !post.focusBlur && !post.motionBlur && !post.chromaticAberration &&
       !post.bloomIntensity && !post.filmGrain && ctx.globalAlpha === 1 &&
       ctx.filter === 'none' && ctx.getTransform().isIdentity) {
     if (r && post) {

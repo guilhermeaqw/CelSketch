@@ -1,5 +1,6 @@
 import { exportImages } from './layerResolver';
 import { type DrawingLayer, type PostProcessSettings } from '../types/harmony';
+import { claimExportFrame } from './frameGlitch.ts';
 import { createExportFrameCache, renderFrameToCanvas } from './canvasRenderer';
 import { sanitizeExportName } from './exportName';
 import { mapFrameToPalette, type GifPaletteScratch } from './gifPalette';
@@ -161,7 +162,7 @@ export async function exportGifAnimation(
   try {
     for (let f = sFrame; f <= eFrame; f += frameStep) {
       onProgress?.(`Codificando GIF frame ${f}/${eFrame} (${profile.gifW}×${profile.gifH})...`);
-      if (cache.claimFrame(srcCanvas, layers, f, width, height, '#ffffff', true, postProcess) && pendingFrame) {
+      if (claimExportFrame(cache, srcCanvas, layers, f, width, height, '#ffffff', true, postProcess) && pendingFrame) {
         pendingFrame.delay += baseDelayMs;
         if (++duplicateStreak % 64 === 0) await new Promise((r) => setTimeout(r, 0));
         continue;

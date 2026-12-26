@@ -1,3 +1,5 @@
+import {createSort} from './sortShader';
+import {canShade,createCreative} from './creativeShader';
 import {createProgram} from './postProgram';
 import { softwareVignetteRegion } from './softwareVignette';
 import { copyBackRegion } from './regionPreserve';
@@ -13,6 +15,8 @@ class WebGLPostProcessor {
   public software = false;
   private vao: WebGLVertexArrayObject | null = null;
   private srcTex: WebGLTexture | null = null;
+  private sort?:ReturnType<typeof createSort>;
+  private creative?:ReturnType<typeof createCreative>;
   private glitchProgram?: WebGLProgram|null;
   private progPass1: WebGLProgram | null = null;
   private progExtract: WebGLProgram | null = null;
@@ -108,7 +112,7 @@ class WebGLPostProcessor {
       this.fboHalfB = null;
       this.vao = gl.createVertexArray();
       this.srcTex = this.createTexture(gl);
-      this.glitchProgram=undefined;
+      this.sort=this.creative=this.glitchProgram=undefined;
       this.progPass1 = createProgram(gl, PASS1_FRAG);
       this.progExtract = createProgram(gl, BLOOM_EXTRACT_FRAG);
       this.progBlur = createProgram(gl, BLUR_FRAG);
@@ -236,21 +240,25 @@ class WebGLPostProcessor {
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       gl.viewport(0, 0, w, h);
       this.region.set(gl,w,h,false,true);
-      gl.useProgram(this.progComposite!);
       gl.bindTexture(gl.TEXTURE_2D, baseTex);
+      if(pp.creativeStyle===4){
+        if(this.sort===undefined)this.sort=createSort(gl);
+        if(!this.sort)return false;
+        this.sort(pp,w,h,this.region.output);
+      }else if(pp.creativeStyle){
+        if(this.creative===undefined)this.creative=createCreative(gl);
+        if(!this.creative)return false;
+        this.creative(pp);
+      }else{
+      gl.useProgram(this.progComposite!);
       gl.activeTexture(gl.TEXTURE1);
       gl.bindTexture(gl.TEXTURE_2D, bloomTex);
       gl.uniform1f(this.uniform(this.progComposite!, 'uBloomAlpha'), bloomAlpha);
-      gl.uniform1f(
-        this.uniform(this.progComposite!, 'uVignette'),
-        Math.max(0, Math.min(0.92, ((pp.vignette || 0) / 100) * 0.85))
-      );
-      gl.uniform1f(
-        this.uniform(this.progComposite!, 'uGrain'),
-        Math.max(0, Math.min(0.45, ((pp.filmGrain || 0) / 100) * 0.55))
-      );
+      gl.uniform1f(this.uniform(this.progComposite!, 'uVignette'),Math.max(0, Math.min(0.92, ((pp.vignette || 0) / 100) * 0.85)));
+      gl.uniform1f(this.uniform(this.progComposite!, 'uGrain'),Math.max(0, Math.min(0.45, ((pp.filmGrain || 0) / 100) * 0.55)));
       gl.uniform2f(this.uniform(this.progComposite!, 'uResolution'), w, h);
-      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      }
+      if(pp.creativeStyle!==4)gl.drawArrays(gl.TRIANGLES, 0, 3);
       if (gl.getError() !== gl.NO_ERROR || gl.isContextLost()) return false;
       if(step?.intermediate){
         // Opaque stack only. Preserve the exact RGBA8 output of each shader.
@@ -276,14 +284,13 @@ function processor() {
   if (typeof document !== 'undefined') return shared ??= new WebGLPostProcessor();
 }
 export function applyPostProcessWebGL(canvas: HTMLCanvasElement, pp: PostProcessSettings, update?:PostUpdate) {
-  if(pp.focusBlur || (pp.glitchShift && pp.motionBlur>.5) || (update?.isolated && processor()?.software))return false;
+  if((pp.creativeStyle && !canShade(pp)) || pp.focusBlur || (pp.glitchShift && pp.motionBlur>.5) || (update?.isolated && processor()?.software))return false;
   return processor()?.apply(canvas, pp, update) ?? false;
 }
 export function isWebGLPostProcessAvailable() {
   return processor()?.isAvailable() ?? false;
 }
 export function softwarePostActive() { return shared?.software === true && shared.isAvailable(); }
-
 export function postChain(canvas:HTMLCanvasElement,passes:{post:PostProcessSettings;write?:PostUpdate['write']}[]){
   const gpu=processor();
   if(!gpu?.isAvailable()||gpu.software)return false;

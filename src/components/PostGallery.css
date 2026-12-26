@@ -1,0 +1,39 @@
+.cs-post-factory .post-gallery {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 108px), 1fr));
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.cs-post .cs-post-factory .post-gallery button {
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 5px;
+  gap: 5px;
+  border: 1px solid var(--studio-line);
+  overflow-wrap: anywhere;
+}
+
+.cs-post-factory .post-gallery canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 10;
+  object-fit: contain;
+  background: var(--bg-input);
+  border-radius: var(--radius, 4px);
+}
+
+.cs-post-factory .post-gallery span {
+  padding: 0 3px 2px;
+  line-height: 1.25;
+}
+
+.cs-post .cs-post-factory .post-gallery button[aria-pressed=true] {
+  border-color: var(--accent-blue);
+  padding: 5px;
+}
+
+.cs-post .cs-post-factory .post-gallery button:focus-visible {
+  outline-offset: 1px;
+}

@@ -11,8 +11,8 @@ function compileShader(gl: WebGL2RenderingContext, type: number, src: string): W
   }
   return sh;
 }
-export function createProgram(gl: WebGL2RenderingContext, fragSrc: string): WebGLProgram | null {
-  const vs = compileShader(gl, gl.VERTEX_SHADER, VERT_SRC);
+export function createProgram(gl: WebGL2RenderingContext, fragSrc: string, vertex=VERT_SRC): WebGLProgram | null {
+  const vs = compileShader(gl, gl.VERTEX_SHADER, vertex);
   const fs = compileShader(gl, gl.FRAGMENT_SHADER, fragSrc);
   if (!vs || !fs) return null;
   const prog = gl.createProgram();

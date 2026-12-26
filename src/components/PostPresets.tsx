@@ -15,7 +15,7 @@ function readPresets(): Preset[] {
       typeof item?.name === 'string' && item.name.trim() &&
       typeof item.settings?.enabled === 'boolean' &&
       Object.keys(DEFAULT_POST_PROCESS).every(key =>
-        key === 'enabled' || ((key.startsWith('focus') || key.startsWith('glitch')) && !(key in item.settings)) || Number.isFinite(item.settings[key])
+        key === 'enabled' || ((key.startsWith('focus') || key.startsWith('glitch') || key.startsWith('creative')) && !(key in item.settings)) || Number.isFinite(item.settings[key])
       )
     ).map(p=>({...p,settings:{...DEFAULT_POST_PROCESS,...p.settings}}));
   } catch {

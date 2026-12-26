@@ -76,6 +76,8 @@ module.exports = async function checkPanels(sleep, workspaceMenu, menuLayout, to
   // Test Lazy HsvModal (Ctrl+U -> GPU HSL)
   window.dispatchEvent(new KeyboardEvent('keydown', { key: 'u', ctrlKey: true, bubbles: true }));
   await sleep(300);
+  const createHsvLayer=document.querySelector('[data-live-filter]');
+  if(!createHsvLayer||createHsvLayer.checked)throw Error('Ctrl+U deve ajustar a camada selecionada');
   const hsvModalOpened = /Matiz|Hue/i.test(document.body.innerText);
   window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
   await sleep(100);

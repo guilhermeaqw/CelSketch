@@ -28,7 +28,7 @@ export const HsvModal: React.FC = () => {
   const [sat, setSat] = useState(0);
   const [val, setVal] = useState(0);
   const [previewEnabled, setPreviewEnabled] = useState(true);
-  const [editable,setEditable]=useState(true);
+  const [editable,setEditable]=useState(false);
   const [allFrames, setAllFrames] = useState(false);
 
   const { activeLayer, targetCount, currentFrame, hasSelection: lassoSelection, activeSelectionInverted, applySelection } =
@@ -45,7 +45,7 @@ export const HsvModal: React.FC = () => {
       setSat(0);
       setVal(0);
       setPreviewEnabled(true);
-      setEditable(true);setAllFrames(false);
+      setEditable(false);setAllFrames(false);
     } else {
       setHsvPreview(null);
     }

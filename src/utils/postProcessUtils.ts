@@ -1,3 +1,4 @@
+import {applyCreative,creativeReach} from './creativePost';
 import {paintGlitch} from './paintGlitch';
 import {thresholdBloom} from './thresholdBloom';
 import type { PostUpdate } from '../tiles/postRegion';
@@ -12,7 +13,7 @@ export function hasActivePostProcess(pp?: PostProcessSettings | null): boolean {
     pp.chromaticAberration > 0 ||
     pp.vignette > 0 ||
     (pp.focusBlur??0)>0 || pp.motionBlur > 0 ||
-    (pp.glitchShift??0)>0 || pp.filmGrain > 0
+    (!!pp.creativeStyle && (pp.creativeAmount??100)>0) || (pp.glitchShift??0)>0 || pp.filmGrain > 0
   );
 }
 
@@ -92,6 +93,17 @@ export function applyPostProcessToCanvas(
     ? expandRect(update.write, 0, w, h) : undefined;
   const regional = write && write.width * write.height < w * h ? write : undefined;
 
+  if(pp.creativeStyle && (pp.creativeAmount??100)>0){
+    if(!update?.cpuOnly && applyPostProcessWebGL(canvas,pp,update))return;
+    const rect=regional??{x:0,y:0,width:w,height:h};
+    const base={...pp,creativeStyle:0};
+    if(hasActivePostProcess(base))applyPostProcessToCanvas(canvas,base,regional
+      ? {revision:{},cpuOnly:true,write:expandRect(rect,creativeReach(pp),w,h)}
+      : {revision:{},cpuOnly:update?.cpuOnly});
+    const context=canvas.getContext('2d');
+    if(context)applyCreative(context,pp,rect);
+    return;
+  }
   // GPU Fast-Path (WebGL2 multi-pass shaders: < 1ms at 1080p!). Seamlessly falls back to Canvas 2D if unavailable.
   const focus=Math.max(0,Math.min(32,pp.focusBlur||0));
   if (!focus && !update?.cpuOnly && applyPostProcessWebGL(canvas, pp, update)) {

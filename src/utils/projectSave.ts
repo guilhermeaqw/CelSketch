@@ -30,7 +30,7 @@ async function saveProjectThumbnail(filePath: string) {
     await preloadFrameImages(s.layers, previewFrame, previewFrame);
     if (isCancelled()) return;
     const src = document.createElement('canvas');
-    await renderPreviewFrame(src, s.layers, previewFrame, s.canvasWidth, s.canvasHeight, isCancelled);
+    await renderPreviewFrame(src, s.layers, previewFrame, s.canvasWidth, s.canvasHeight, isCancelled, s.postProcess);
     if (isCancelled()) return;
     const thumb = await encodePreview(src, previewCanvas(src.width, src.height, 768), 0.90);
     if (isCancelled()) { src.width = src.height = 0; return; }
@@ -48,7 +48,7 @@ async function saveProjectThumbnail(filePath: string) {
     }
     try { localStorage.setItem(THUMBS_KEY, JSON.stringify(map)); } catch { /* IndexedDB stores the full preview below. */ }
     const snap = {
-      layers: s.layers,
+      layers: s.layers, postProcess: s.postProcess,
       width: s.canvasWidth,
       height: s.canvasHeight,
       fps: s.fps,

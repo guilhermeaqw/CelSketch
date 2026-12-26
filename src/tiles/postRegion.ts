@@ -1,3 +1,4 @@
+import {creativeReach} from '../utils/creativePost';
 import type { PostProcessSettings } from '../types/harmony';
 import type { Rect } from './grid';
 
@@ -37,7 +38,7 @@ export class PostRegion {
     if (!isolated && (!valid || !dirty || !gl.getContextAttributes()?.preserveDrawingBuffer)) return;
     const radius = Math.max(2,Math.min(36,(pp.bloomRadius || 14)*0.5));
     const spread = pp.bloomIntensity > 0 ? Math.ceil(3.3*radius)+14 : 0;
-    const margin = Math.ceil(pp.glitchShift||0) + spread + Math.ceil(Math.min(28,Math.abs(pp.motionBlur || 0)) +
+    const margin = (pp.creativeStyle?creativeReach(pp):0) + Math.ceil(pp.glitchShift||0) + spread + Math.ceil(Math.min(28,Math.abs(pp.motionBlur || 0)) +
       Math.min(24,Math.abs(pp.chromaticAberration || 0))) + 4;
     const expand = (r:Rect, pad:number) => {
       const x = Math.max(0,r.x-pad), y = Math.max(0,r.y-pad);

@@ -2,6 +2,7 @@ import { sanitizeExportName } from './exportName';
 import { withPngDensity } from './pngDensity';
 import { exportImages } from './layerResolver';
 import { type DrawingLayer, type PostProcessSettings } from '../types/harmony';
+import { claimExportFrame } from './frameGlitch.ts';
 import { createExportFrameCache, renderFrameToCanvas } from './canvasRenderer';
 export { type GifExportProfile, computeGifExportProfile, computeGifDimensions, exportGifAnimation } from './gifExport';
 export { pickSupportedVideoCodec, exportVideoAnimation } from './videoExport';
@@ -41,7 +42,7 @@ export async function exportPngSequence(
     for (let f = sFrame; f <= eFrame; f++) {
       onProgress?.(`Exportando PNG ${f}/${eFrame}...`);
       const bg = typeof transparentBg==='function' ? transparentBg(f) : transparentBg ? null : '#ffffff';
-      const rendered = !cache.claimFrame(offscreen, layers, f, width, height, bg, true, postProcess);
+      const rendered = !claimExportFrame(cache, offscreen, layers, f, width, height, bg, true, postProcess);
       if (rendered) {
         await images.prepareFrame(layers, f, true);
         renderFrameToCanvas(offscreen, layers, f, width, height, bg, true, postProcess, undefined, undefined, false, cache);

@@ -1,5 +1,6 @@
 import { exportImages } from './layerResolver';
 import { type DrawingLayer, type PostProcessSettings } from '../types/harmony';
+import { claimExportFrame } from './frameGlitch.ts';
 import { createExportFrameCache, renderFrameToCanvas } from './canvasRenderer';
 import { sanitizeExportName } from './exportName';
 
@@ -55,7 +56,7 @@ export async function exportVideoAnimation(
     // Holds skip rendering entirely; the recorder still gets its frame via
     // requestFrame at the same pacing, so duration/timing are unchanged.
     const drawVideoFrame = (f: number) => {
-      if (cache.claimFrame(canvas, layers, f, width, height, '#ffffff', true, postProcess)) return;
+      if (claimExportFrame(cache, canvas, layers, f, width, height, '#ffffff', true, postProcess)) return;
       if (srcCanvas && outCtx) {
         renderFrameToCanvas(srcCanvas, layers, f, width, height, '#ffffff', true, postProcess, undefined, undefined, false, cache);
         outCtx.fillStyle = '#ffffff';

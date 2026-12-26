@@ -12,7 +12,8 @@ import { createBandPainter } from './createBandPainter';
 import { applyScaledPost, beginAdjustmentStack } from '../../utils/adjustmentStack';
 import { bitmapAccessTick, trimComposedBases } from '../../utils/layerHistoryCache';
 import type { Stroke, DrawingLayer } from '../../types/harmony';
-import { applyPostProcessToCanvas, hasActivePostProcess } from '../../utils/postProcessUtils';
+import { adjustmentsAtFrame, postAtFrame } from '../../utils/frameGlitch.ts';
+import { hasActivePostProcess } from '../../utils/postProcessUtils';
 import { applyCameraTransformToCtx, getInterpolatedCamera } from '../../utils/cameraUtils';
 import { stageFeatures, bandImageTick } from './stageFeatures';
 import { createLayerBitmapLookup } from './layerBitmapLookup';
@@ -59,9 +60,7 @@ export function paintStageScene(
     scene, surfaces, gesture, ordered, viewport, canvasWidth, canvasHeight, worldWidth, worldHeight
   });
   const globalPost = !scene.comparingPost && hasActivePostProcess(scene.postProcess);
-  const useLivePostProcess =
-    globalPost &&
-    !transformState.activeTransformHandle;
+  const useLivePostProcess = globalPost && !transformState.activeTransformHandle;
   const { hit: playbackHitCanvas, capture: canUsePlaybackCache } = playbackStageHit({
     playback: surfaces.playback,
     layers: scene.layers,
@@ -198,7 +197,7 @@ export function paintStageScene(
         { scene, surfaces, deferPost,
           postRegion: regional ? { dirty: regional.rects.dirty, halo: regional.rects.halo, suffixHalo: regional.suffixHalo } : undefined },
         {
-          ordered,
+          ordered: adjustments ? adjustmentsAtFrame(ordered, scene.currentFrame) : ordered,
           canvasWidth,
           canvasHeight,
           drawRawLayer,
@@ -278,9 +277,9 @@ export function paintStageScene(
     if (useOffscreenStage && surfaces.postProcessCanvasRef.current) {
       if (useLivePostProcess) {
         const target = surfaces.postProcessCanvasRef.current;
-        // Reduced preview: post at screen resolution, parameters scaled.
-        if (reduced) applyScaledPost(target, scene.postProcess, Math.hypot(worldTransform.a, worldTransform.b));
-        else applyRegionalPost(target, scene.postProcess, regional, postUpdate, restoreRing, scene.layers, canvasWidth, canvasHeight);
+        const post = postAtFrame(scene.postProcess, scene.currentFrame);
+        if (reduced) applyScaledPost(target, post, Math.hypot(worldTransform.a, worldTransform.b));
+        else applyRegionalPost(target, post, regional, postUpdate, restoreRing, scene.layers, canvasWidth, canvasHeight);
       }
       ctx.save();
       ctx.beginPath();

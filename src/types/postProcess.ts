@@ -15,5 +15,13 @@ export interface PostProcessSettings {
   glitchShift?: number;
   glitchSize?: number;
   glitchSeed?: number;
+  glitchInterval?: number;
+  creativeStyle?: number;
+  creativeAmount?: number;
+  creativeDensity?: number;
+  creativeSize?: number;
+  creativeDirection?: number;
+  creativeColorA?: number;
+  creativeColorB?: number;
   filmGrain: number;
 }

@@ -42,6 +42,21 @@ function test(api,gpu){
     seen.push(a);
     if(render({...solo,glitchShift:0}).some((v,i)=>v!==raw[i]))throw Error('Reset');
   }
+  const art=api.POST_PROCESS_PRESETS.filter(p=>p.settings.creativeStyle);
+  if(art.length!==12)throw Error('Missing styles');
+  for(const {label,settings:p} of art){
+    const full=render(p), cut=render(p,{x:37,y:23,width:300,height:247});
+    if(!full.some((v,i)=>v!==raw[i]))throw Error(label+' inactive');
+    for(let y=23;y<270;y++)for(let x=37*4;x<337*4;x++){
+      const i=y*w*4+x;
+      if(cut[i]!==full[i])throw Error(label+' regional mismatch '+i);
+    }
+    if(gpu){
+      const hw=render(p,undefined,true);
+      const bad=full.findIndex((v,i)=>Math.abs(hw[i]-v)>1);
+      if(bad>=0)throw Error(label+' GPU mismatch '+bad+' '+full[bad]+' '+hw[bad]);
+    }
+  }
   return seen.length;
 }
 

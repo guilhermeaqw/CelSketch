@@ -1,3 +1,4 @@
+import { adjustmentsAtFrame, postAtFrame } from './frameGlitch.ts';
 import { outlined } from './layerOutline';
 import { rasterPreviewLayer } from './rasterPreviewLayer';
 import { applyAdjustment, applyScaledPost, beginAdjustmentStack, compositionOrder } from './adjustmentStack';
@@ -80,7 +81,7 @@ export function* frameSlices(
       applyCameraTransformToCtx(ctx, cam, width, height);
     }
 
-    const drawingStack = compositionOrder([...layers].reverse().filter(l=>l.type!=='camera')).filter(l=>preview||l.type==='drawing');
+    const drawingStack = adjustmentsAtFrame(compositionOrder([...layers].reverse().filter(l=>l.type!=='camera')).filter(l=>preview||l.type==='drawing'), frame);
     const scale = preview?.scale ?? 1;
     if (!preview && !privateLayer && (scratchCanvases.layer?.width !== width || scratchCanvases.layer.height !== height)) {
       scratchOwner = undefined;
@@ -278,7 +279,7 @@ export function* frameSlices(
     if (privateOutput) privateOutput.canvas.width = 0;
     if (privateGroup) privateGroup.canvas.width = 0;
   }
-  applyScaledPost(canvas, postProcess, preview?.scale);
+  applyScaledPost(canvas, postAtFrame(postProcess, frame), preview?.scale);
 }
 
 function isolatedOutput(width: number, height: number) {

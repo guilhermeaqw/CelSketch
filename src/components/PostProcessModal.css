@@ -106,3 +106,8 @@
   min-width:0;flex:1;padding:5px;background:var(--bg-input);color:var(--text-main);
   border:1px solid var(--studio-line);border-radius:4px;font:inherit
 }
+
+.cs-post :is(.post-variation,.post-colors) {display:flex;gap:8px;align-items:center;margin-bottom:10px;font-size:12px;flex-wrap:wrap}
+.cs-post .post-variation label {display:flex;align-items:center;gap:6px;flex:1;justify-content:end}
+.cs-post .post-variation select {color:var(--text-main);background:var(--bg-input);border:1px solid var(--studio-line);border-radius:4px;padding:4px;font:inherit}
+.cs-post .post-colors input {width:40px;height:24px;border:0;padding:0;background:none;cursor:pointer}
