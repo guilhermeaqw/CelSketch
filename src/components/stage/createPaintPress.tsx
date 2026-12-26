@@ -30,7 +30,6 @@ type Inputs = {
     'mixerStamp' | 'ellipseRuler' | 'connecting' | 'lastLinePoint' | 'linePreview'
   >;
 };
-
 export function createPaintPress({
   scene,
   blocking,
@@ -102,9 +101,7 @@ export function createPaintPress({
       setBlockedHint(true);
       return;
     }
-
     const effectiveTool = isStylusEraser ? 'eraser' : activeTool;
-
     // Real Scanline Flood-Fill Paint Bucket with Close Gap & Active Selection clip (G)
     if (effectiveTool === 'paint') {
       if (bucketProbe !== null) {
@@ -114,7 +111,6 @@ export function createPaintPress({
       }
       return;
     }
-
     // Smart Fill (Preenchimento Inteligente — Shift+F):
     //  - 'silhouette': 1 click OUTSIDE fills the entire character silhouette (or click INSIDE fills that part!)
     //  - 'lasso': loose loop fills all enclosed areas inside
@@ -199,7 +195,6 @@ export function createPaintPress({
       scheduleLivePaint();
       return;
     }
-
     // Text Tool (T): click anywhere on canvas to place a styled live text editor with PC fonts!
     if (effectiveTool === 'text') {
       const rect = containerRef.current?.getBoundingClientRect();
@@ -208,7 +203,6 @@ export function createPaintPress({
       setTextDraft({ canvasX: pt.x, canvasY: pt.y, screenX: sx, screenY: sy, value: '' });
       return;
     }
-
     if (
       effectiveTool === 'brush' ||
       effectiveTool === 'pencil' ||
@@ -269,7 +263,8 @@ export function createPaintPress({
           originalInk: true
         };
       }
-      if (activeLayer.paintMask) maskInk(newStroke);
+      if (activeLayer.adjustment) newStroke.color='#ffffff';
+      else if (activeLayer.paintMask) maskInk(newStroke);
       const mapping = newStroke.pressureMapping;
       timedStart.current =
         mapping?.stamp ||

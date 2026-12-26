@@ -26,6 +26,7 @@ import { drawStagePaper } from './drawStagePaper';
 import { paintStageScene } from './paintStageScene';
 import { stagePaintRevisionDeps } from './stagePaintRevision';
 import { createIdleStabilizer } from './idleStabilizer';
+import { effectTarget } from '../../store/effectMask';
 import { compositionOrder } from '../../utils/adjustmentStack';
 import { trackVisibleImages } from "../../utils/imageCache";
 import { useLayoutEffect, useMemo, useEffect, useRef } from 'react';
@@ -73,20 +74,18 @@ export type Inputs = {
 };
 export function useStagePaint({
   scene: current,
-  gesture,
-  surfaces,
-  transformState,
-  studyView,
-  ruler,
-  bucket,
-  selection,
-  crop
+  gesture, surfaces, transformState, studyView,
+  ruler, bucket, selection, crop
 }: Inputs) {
   const advanceTip = useMemo(createIdleStabilizer, []);
-  const layers = artworkLayers(current.layers);
+  const draftTool=gesture.isDrawing?gesture.draftStrokeRef.current?.tool:undefined;
+  // Keep the same render target across pen-up so cached composition survives.
+  const mask=useMemo(()=>!current.eraseIds?effectTarget(current,draftTool??current.activeTool,!!draftTool):undefined,
+    [draftTool,current.activeTool,current.layers,current.activeLayerId,current.canvasWidth,current.canvasHeight,current.currentFrame,current.eraseIds]);
+  const layers = artworkLayers(mask?.layers??current.layers);
   const sole = current.activeTool === 'eraser' && !current.lightTable && current.eraseIds?.size === 1
     ? current.eraseIds.values().next().value : undefined;
-  const scene = sole ? { ...current, layers, activeLayerId:sole, eraseIds:undefined }
+  const scene = mask ? {...current,layers,activeLayerId:mask.activeLayerId} : sole ? { ...current, layers, activeLayerId:sole, eraseIds:undefined }
     : layers === current.layers ? current : { ...current, layers };
   useLayoutEffect(() => trackVisibleImages(layers, scene.currentFrame), [layers, scene.currentFrame]);
   const ordered = useMemo(

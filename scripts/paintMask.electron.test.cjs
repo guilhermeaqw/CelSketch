@@ -83,6 +83,34 @@ async function verify({ store, render, mount, exportImages, DEFAULT_POST_PROCESS
   await wait();add();await wait();
   check(pixel()[2]===255,'selection mask '+pixel());
   check(get().layers.find(l=>l.id==='red').frames===layers[1].frames,'destructive edit');
+  const fx=layer('fx',null,{adjustment:true,clippingMask:true,effects:{
+    filter:{kind:'hsv',value:{h:120,s:0,v:0}},blur:0,curveMid:128,glow:0}});
+  const red={...layers[1],parentId:null};
+  const resetEffect=async()=>{
+    store.setState({layers:[fx,red],activeLayerId:'fx',selectedLayerIds:['fx'],
+      activeSelectionPolys:null,undoStack:[],redoStack:[]});
+    await wait();
+  };
+  await resetEffect();
+  const erase=async()=>{
+    store.setState({activeTool:'eraser',eraserSize:40,eraserOpacity:1});
+    await wait();fire('pointerdown',-6);fire('pointermove',6);await wait();
+    const live=pixel();fire('pointerup',6);await wait();
+    check(live[0]>240 && pixel()[0]>240,'erase effect only '+live+' > '+pixel());
+  };
+  const corner=()=>stage.getContext('2d').getImageData(stage.width/2+52,stage.height/2,1,1).data;
+  check(pixel()[1]>240,'HSV active '+pixel());
+  await erase();
+  check(corner()[1]>240 && get().activeLayerId==='fx','preserve outside and target');
+  get().undo();await wait();check(get().layers.length===2 && pixel()[1]>240,'mask and stroke undo together');
+  get().redo();await wait();
+  await paint('#000000');
+  check(pixel()[1]>240 && get().layers.length===3,'black brush must reveal effect '+pixel());
+  await resetEffect();
+  await paint('#000000');
+  check(corner()[0]>240 && pixel()[1]>240,'brush first reveals only stroke '+corner()+' '+pixel());
+  await erase();
+  check(get().layers.find(l=>l.id===red.id).frames===red.frames,'source must stay intact');
   const sample=id=>document.querySelector('#'+id+' canvas').getContext('2d').getImageData(0,0,220,38).data;
   const pen=sample('brush'), eraser=sample('eraser');
   let soft=0, delta=0;
