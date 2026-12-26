@@ -1,3 +1,4 @@
+import {paintGlitch} from './paintGlitch';
 import {thresholdBloom} from './thresholdBloom';
 import type { PostUpdate } from '../tiles/postRegion';
 import { expandRect, type Rect } from '../tiles/postHalo';
@@ -11,7 +12,7 @@ export function hasActivePostProcess(pp?: PostProcessSettings | null): boolean {
     pp.chromaticAberration > 0 ||
     pp.vignette > 0 ||
     (pp.focusBlur??0)>0 || pp.motionBlur > 0 ||
-    pp.filmGrain > 0
+    (pp.glitchShift??0)>0 || pp.filmGrain > 0
   );
 }
 
@@ -116,6 +117,7 @@ export function applyPostProcessToCanvas(
     ctx.clip();
   };
 
+  if((pp.glitchShift??0)>0)paintGlitch(ctx,pp,stepRect(motionHalo+chromaHalo+bloomHalo+Math.ceil(focus*4)));
   if(focus){
     const reach=motionHalo+chromaHalo+bloomHalo;
     const target=stepRect(reach), src=stepRect(reach+Math.ceil(focus*4));

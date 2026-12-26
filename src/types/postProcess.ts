@@ -11,5 +11,9 @@ export interface PostProcessSettings {
   focusX?: number;
   focusY?: number;
   focusRadius?: number;
+  glitchPattern?: number;
+  glitchShift?: number;
+  glitchSize?: number;
+  glitchSeed?: number;
   filmGrain: number;
 }

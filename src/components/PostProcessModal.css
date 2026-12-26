@@ -100,3 +100,9 @@
 @media(prefers-reduced-motion:no-preference) {
   .cs-post-actions input::before,.cs-post-group summary svg {transition:transform .16s ease}
 }
+
+.cs-post .post-pattern {display:flex;align-items:center;gap:12px;font-size:12px;margin:4px 0 12px}
+.cs-post .post-pattern select {
+  min-width:0;flex:1;padding:5px;background:var(--bg-input);color:var(--text-main);
+  border:1px solid var(--studio-line);border-radius:4px;font:inherit
+}

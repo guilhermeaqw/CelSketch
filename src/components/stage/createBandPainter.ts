@@ -86,7 +86,7 @@ export function createBandPainter(
     const spatial = (layer: DrawingLayer) => {
       const post = layer.postProcess;
       return !!(layer.effects?.filter?.kind==='blur' || layer.effects?.blur || (post?.enabled &&
-        (post.bloomIntensity > 0 || (post.focusBlur??0)>0 || post.motionBlur > 0.5 || post.chromaticAberration > 0)));
+        (post.bloomIntensity > 0 || (post.glitchShift??0)>0 || (post.focusBlur??0)>0 || post.motionBlur > 0.5 || post.chromaticAberration > 0)));
     };
     const adjustmentRegion = (layer: DrawingLayer) =>
       regional ? writeRect(layer) : spatial(layer) ? undefined : r;

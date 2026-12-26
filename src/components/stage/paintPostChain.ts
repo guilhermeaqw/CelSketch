@@ -12,7 +12,7 @@ export function paintPostChain(ctx:CanvasRenderingContext2D, stack:DrawingLayer[
   for(let i=start;i<end;i++){
     const l=stack[i],e=l.effects,p=l.postProcess;
     if(!l.adjustment||!l.visible||l.parentId||l.clippingMask||l.maskLayerId||l.opacity!==1||
-      l.keyframes&&Object.keys(l.keyframes).length||!p?.enabled||!p.bloomIntensity||p.focusBlur||p.motionBlur||
+      l.keyframes&&Object.keys(l.keyframes).length||!p?.enabled||(!p.bloomIntensity&&!p.glitchShift)||p.focusBlur||p.motionBlur||
       e?.filter||e?.blur||e?.dropShadow||e?.glow||e?.outline?.enabled||
       (e?.curveMid??128)!==128||e?.curvePoints?.length)break;
     passes.push({post:p,write:region(l)});

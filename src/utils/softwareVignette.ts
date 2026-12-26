@@ -3,7 +3,7 @@ import type { PostProcessSettings } from '../types/harmony';
 // Same normalized ellipse and smoothstep as COMPOSITE_FRAG. The destination
 // already holds the painting, so no readback or extra image is needed.
 export function softwareVignette(canvas: HTMLCanvasElement, pp: PostProcessSettings) {
-  if (!(pp.vignette > 0) || pp.filmGrain || pp.focusBlur || pp.motionBlur ||
+  if (!(pp.vignette > 0) || pp.glitchShift || pp.filmGrain || pp.focusBlur || pp.motionBlur ||
       pp.chromaticAberration || pp.bloomIntensity) return false;
   const ctx = canvas.getContext('2d');
   if (!ctx) return false;

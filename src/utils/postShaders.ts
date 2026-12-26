@@ -26,7 +26,43 @@ uniform float uMotionDist;
 uniform vec2 uMotionDir;
 uniform float uChromaticPx;
 
+#ifdef GLITCH
+precision highp int;
+uniform vec4 uGlitch;
+float cellNoise(int i,int seed){
+  uint v=(uint(i+1)*0x9e3779b1u)^(uint(seed)*0x85ebca6bu);
+  v=(v^(v>>16u))*0x7feb352du;
+  v=(v^(v>>15u))*0x846ca68bu;
+  return float(v^(v>>16u))/4294967296.0;
+}
+vec2 displace(vec2 uv){
+  int mode=int(uGlitch.x), seed=int(uGlitch.w);
+  bool vertical=mode==4;
+  vec2 size=vec2(textureSize(uSrc,0));
+  vec2 pos=clamp(vec2(uv.x,1.-uv.y)*size,vec2(.5),size-.5);
+  float span=max(1.,floor(uGlitch.z/(mode==3?6.:mode==5?4.:1.)+.5));
+  int i=int(floor((vertical?pos.x:pos.y)/span));
+  float extent=vertical?size.y:size.x;
+  float shift=min(extent-1.,floor(uGlitch.y+.5)),t=cellNoise(i,seed),d=0.;
+  if(mode==2){
+    float v=cellNoise(int(floor(pos.x/(span*3.)))+i*65537,seed);
+    if(v<.23)d=shift*(v<.115?1.:-1.)*(.3+.7*t);
+  }else if(mode==3)d=((i+seed)%2==1?1.:-1.)*shift*(.5+t*.5);
+  else if(mode==4){
+    if(t<.4)d=shift*(.15+.85*cellNoise(i,seed+23));
+  }else if(mode==5)d=shift*(.75*sin(float(i)*.41+float(seed))+.25*sin(float(i)*.13+float(seed)*3.));
+  else if(t<.28)d=shift*(t<.14?-1.:1.)*(.2+.8*cellNoise(i,seed+17));
+  d=floor(d+.5);
+  float src=(vertical?pos.y:pos.x)-d;
+  if(src>=0. && src<extent)pos-=vertical?vec2(0.,d):vec2(d,0.);
+  return vec2(pos.x/size.x,1.-pos.y/size.y);
+}
+#endif
+
 vec4 sampleMotion(vec2 uv) {
+#ifdef GLITCH
+  uv=displace(uv);
+#endif
   vec4 base = texture(uSrc, uv);
   if (uMotionDist <= 0.5) return base;
   vec4 acc = base;

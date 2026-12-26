@@ -13,6 +13,7 @@ class WebGLPostProcessor {
   public software = false;
   private vao: WebGLVertexArrayObject | null = null;
   private srcTex: WebGLTexture | null = null;
+  private glitchProgram?: WebGLProgram|null;
   private progPass1: WebGLProgram | null = null;
   private progExtract: WebGLProgram | null = null;
   private progBlur: WebGLProgram | null = null;
@@ -107,6 +108,7 @@ class WebGLPostProcessor {
       this.fboHalfB = null;
       this.vao = gl.createVertexArray();
       this.srcTex = this.createTexture(gl);
+      this.glitchProgram=undefined;
       this.progPass1 = createProgram(gl, PASS1_FRAG);
       this.progExtract = createProgram(gl, BLOOM_EXTRACT_FRAG);
       this.progBlur = createProgram(gl, BLUR_FRAG);
@@ -155,7 +157,12 @@ class WebGLPostProcessor {
     const motion = Math.min(28, pp.motionBlur || 0);
     const chromatic = Math.min(24, pp.chromaticAberration || 0);
     // Identity pass can sample the upload directly, saving one full-size RGBA target.
-    const offsets = motion > 0.5 || chromatic >= 0.5;
+    const glitch=(pp.glitchShift??0)>0;
+    if(glitch && this.glitchProgram===undefined)
+      this.glitchProgram=createProgram(gl,PASS1_FRAG.replace('#version 300 es','#version 300 es\n#define GLITCH'));
+    const pass=glitch?this.glitchProgram:this.progPass1;
+    if(!pass)return false;
+    const offsets = glitch || motion > 0.5 || chromatic >= 0.5;
     if (!offsets && !step) this.release('fboBase');
     if (!(pp.bloomIntensity > 0.1)) {
       this.release('fboHalfA');
@@ -174,13 +181,14 @@ class WebGLPostProcessor {
       if (baseFbo) {
         gl.bindFramebuffer(gl.FRAMEBUFFER, baseFbo.fbo);
         gl.viewport(0, 0, w, h);
-        gl.useProgram(this.progPass1!);
-        gl.uniform1f(this.uniform(this.progPass1!, 'uMotionDist'), motion);
-        gl.uniform1f(this.uniform(this.progPass1!, 'uChromaticPx'), chromatic);
-        gl.uniform2f(this.uniform(this.progPass1!, 'uTexel'), 1 / w, 1 / h);
+        gl.useProgram(pass);
+        if(glitch)gl.uniform4f(this.uniform(pass,'uGlitch'),pp.glitchPattern??1,pp.glitchShift!,pp.glitchSize??32,pp.glitchSeed??1);
+        gl.uniform1f(this.uniform(pass, 'uMotionDist'), motion);
+        gl.uniform1f(this.uniform(pass, 'uChromaticPx'), chromatic);
+        gl.uniform2f(this.uniform(pass, 'uTexel'), 1 / w, 1 / h);
         if (motion > 0.5) {
           const rad = ((pp.motionBlurAngle || 0) * Math.PI) / 180;
-          gl.uniform2f(this.uniform(this.progPass1!, 'uMotionDir'), Math.cos(rad), -Math.sin(rad));
+          gl.uniform2f(this.uniform(pass, 'uMotionDir'), Math.cos(rad), -Math.sin(rad));
         }
         gl.drawArrays(gl.TRIANGLES, 0, 3);
       }
@@ -268,7 +276,7 @@ function processor() {
   if (typeof document !== 'undefined') return shared ??= new WebGLPostProcessor();
 }
 export function applyPostProcessWebGL(canvas: HTMLCanvasElement, pp: PostProcessSettings, update?:PostUpdate) {
-  if(pp.focusBlur || (update?.isolated && processor()?.software))return false;
+  if(pp.focusBlur || (pp.glitchShift && pp.motionBlur>.5) || (update?.isolated && processor()?.software))return false;
   return processor()?.apply(canvas, pp, update) ?? false;
 }
 export function isWebGLPostProcessAvailable() {

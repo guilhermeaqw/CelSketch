@@ -92,7 +92,7 @@ export function canClipPost(layers: DrawingLayer[]) {
     if (!adjustmentChangesPixels(layer)) return true;
     const p = layer.postProcess;
     const e = layer.effects;
-    return !!p?.enabled && p.vignette > 0 && !p.focusBlur && !p.motionBlur && !p.chromaticAberration &&
+    return !!p?.enabled && p.vignette > 0 && !p.glitchShift && !p.focusBlur && !p.motionBlur && !p.chromaticAberration &&
       !p.bloomIntensity && !p.filmGrain && !layer.clippingMask && !layer.maskLayerId &&
       !layer.parentId && layer.opacity === 1 && !Object.keys(layer.keyframes ?? {}).length &&
       !e?.blur && (e?.curveMid ?? 128) === 128 && !e?.curvePoints?.length;

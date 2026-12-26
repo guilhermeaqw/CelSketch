@@ -11,6 +11,15 @@ module.exports = async function checkPanels(sleep, workspaceMenu, menuLayout, to
   const postProcessOpened = !!postRoot?.querySelector('input[type=range]');
   postRoot.querySelector('.post-pages button:last-child').click();
   await sleep(60);
+  const vhs=Array.from(postRoot.querySelectorAll('.cs-post-factory button')).find(b=>b.textContent.includes('Fita VHS'));
+  vhs.click();
+  await sleep(120);
+  if(vhs.getAttribute('aria-pressed')!=='true')throw Error('Estilo VHS');
+  const pattern=postRoot.querySelector('.post-pattern select');
+  pattern.value='4';
+  pattern.dispatchEvent(new Event('change',{bubbles:true}));
+  await sleep(120);
+  if(pattern.value!=='4' || vhs.getAttribute('aria-pressed')!=='false')throw Error('Padrão personalizado');
   postRoot.querySelector('.cs-post-factory button').click();
   await sleep(120);
   const reveal = postRoot.querySelector('.compare-post:not([aria-pressed])');

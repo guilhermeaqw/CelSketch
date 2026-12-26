@@ -10,6 +10,7 @@ export const DEFAULT_POST_PROCESS: PostProcessSettings = {
   motionBlur: 0,
   motionBlurAngle: 0,
   focusBlur: 0, focusX: 50, focusY: 50, focusRadius: 18,
+  glitchPattern: 1, glitchShift: 0, glitchSize: 32, glitchSeed: 1,
   filmGrain: 0
 };
 
@@ -18,6 +19,15 @@ export interface PostProcessPreset {
   label: string;
   desc: string;
   settings: PostProcessSettings;
+}
+
+export const GLITCH_PATTERNS = ['Fita VHS', 'Pacotes perdidos', 'Entrelinhas', 'Queda de sinal', 'Onda digital'];
+function glitch(pattern:number, desc:string, shift:number, size:number, rgb:number, grain:number): PostProcessPreset {
+  return {
+    id:'glitch_'+pattern, label:GLITCH_PATTERNS[pattern-1], desc,
+    settings:{...DEFAULT_POST_PROCESS, enabled:true, glitchPattern:pattern, glitchShift:shift,
+      glitchSize:size, chromaticAberration:rgb, filmGrain:grain}
+  };
 }
 
 export const POST_PROCESS_PRESETS: PostProcessPreset[] = [
@@ -84,6 +94,11 @@ export const POST_PROCESS_PRESETS: PostProcessPreset[] = [
       motionBlurAngle: 0,
       filmGrain: 18
     }
-  }
+  },
+  glitch(1, 'Rasgos horizontais e ruído de fita', 38, 46, 3, 14),
+  glitch(2, 'Blocos de imagem fora de posição', 64, 54, 0, 0),
+  glitch(3, 'Linhas alternadas com separação RGB', 9, 24, 4, 0),
+  glitch(4, 'Colunas que deslizam para baixo', 96, 26, 1, 0),
+  glitch(5, 'Ondas em degraus e cores deslocadas', 27, 34, 5, 0)
 ];
 
