@@ -42,13 +42,25 @@ export function effectEditable(target:DrawingLayer,layers:DrawingLayer[],frame:n
   return !!mask?.paintMask&&!mask.locked&&!mask.visible&&!mask.alphaLock;
 }
 
+// Share the pending mask identity between live composition and pen-up.
+// A fresh ID at commit would invalidate the renderer's dirty region.
+const pending=new WeakMap<DrawingLayer[],{
+  key:string; layers:DrawingLayer[]; activeLayerId:string;
+}>();
+
 // The stage previews an isolated mask. Only the completed gesture enters history.
 export function effectTarget(s:Source,tool?:string,create=true){
   if(!maskTool(tool))return;
   const index=s.layers.findIndex(l=>l.id===s.activeLayerId);
   const target=s.layers[index];
   if(!target?.adjustment||(!create&&!target.maskLayerId)||!effectEditable(target,s.layers,s.currentFrame))return;
-  const activeLayerId=target.maskLayerId??crypto.randomUUID();
-  const layers=target.maskLayerId?s.layers:attachMask({...s,activeSelectionPolys:undefined},index,activeLayerId,tool!=='eraser');
-  return {layers,activeLayerId};
+  if(target.maskLayerId)return {layers:s.layers,activeLayerId:target.maskLayerId};
+  const key=[index,s.canvasWidth,s.canvasHeight,s.currentFrame,tool].join('/');
+  const cached=pending.get(s.layers);
+  if(cached?.key===key)return cached;
+  const activeLayerId=crypto.randomUUID();
+  const layers=attachMask({...s,activeSelectionPolys:undefined},index,activeLayerId,tool!=='eraser');
+  const result={key,layers,activeLayerId};
+  pending.set(s.layers,result);
+  return result;
 }
