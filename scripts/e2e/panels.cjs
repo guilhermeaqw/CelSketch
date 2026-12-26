@@ -48,7 +48,11 @@ module.exports = async function checkPanels(sleep, workspaceMenu, menuLayout, to
   postRow.dispatchEvent(new MouseEvent('dblclick', { bubbles:true }));
   await sleep(180);
   const dialog = document.querySelector('dialog.post-layer-editor[open]');
-  if (!dialog?.querySelector('.cs-post-factory button[aria-pressed=true]')) throw Error('Duplo clique na pós-produção');
+  if(!dialog)throw Error('Duplo clique na pós-produção');
+  dialog.querySelector('.post-pages button:last-child').click();
+  await sleep(120);
+  const restored=dialog.querySelector('.cs-post-factory button[aria-pressed=true]');
+  if(!restored?.textContent.includes('Brilho de anime'))throw Error('Estilo não restaurado na galeria');
   dialog.querySelector('.post-opacity button').click();
   await sleep(100);
   if (!dialog.querySelector('.post-opacity button[aria-pressed=true]')) throw Error('Chave de pós-produção');
