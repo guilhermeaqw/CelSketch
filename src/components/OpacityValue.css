@@ -1,0 +1,18 @@
+.app-shell input.opacity-value, input.opacity-value[type=text] {
+  box-sizing:border-box;
+  flex:0 0 5ch;
+  width:5ch;
+  min-width:0;
+  padding:2px 1px;
+  border:0;
+  border-radius:3px;
+  background:transparent;
+  color:inherit;
+  font:inherit;
+  font-variant-numeric:tabular-nums;
+  text-align:right;
+  cursor:text;
+}
+input.opacity-value[type=text]:enabled:hover {background:var(--studio-selected)}
+input.opacity-value[type=text]:focus {outline:1px solid var(--accent-blue)}
+input.opacity-value[type=text]:disabled {cursor:default;opacity:.6}

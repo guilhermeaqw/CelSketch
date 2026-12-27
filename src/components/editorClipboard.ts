@@ -8,6 +8,10 @@ import type { DrawingLayer, Stroke } from '../types/harmony';
 let local:Stroke[]|undefined;
 let copiedFolder: DrawingLayer[]|undefined;
 let copiedLayer: DrawingLayer|undefined;
+let copiedMask: DrawingLayer|undefined;
+let origin: {scene:string;frame:number}|undefined;
+
+export function hasLayerCopy(){return !!(copiedLayer||copiedFolder)}
 
 export async function writeSelectionPng(png: string) {
   try {
@@ -26,6 +30,8 @@ export function copyLayer(){
   if(!layer || (layer.type!=='drawing' && layer.type!=='folder'))return;
   // The immutable document already owns these strokes. Clone only when pasted.
   s.setClipboardStrokes([]);
+  origin={scene:s.activeSceneId,frame:s.currentFrame};
+  copiedMask=layer.maskLayerId?s.layers.find(l=>l.id===layer.maskLayerId&&l.type==='drawing'):undefined;
   if(layer.type==='folder') copiedFolder=layerBlock(s.layers,[layer.id]).block;
   else copiedLayer=layer;
 }
@@ -34,7 +40,9 @@ export function watchCopies(){
   const blur=()=>{local=undefined};
   window.addEventListener('blur',blur);
   const unsub=store.subscribe((s,p)=>{
-    if(s.clipboardStrokes!==p.clipboardStrokes){local=s.clipboardStrokes;copiedLayer=undefined;copiedFolder=undefined}
+    if(s.clipboardStrokes!==p.clipboardStrokes){local=s.clipboardStrokes;copiedLayer=undefined;copiedFolder=undefined;copiedMask=undefined;origin=undefined}
+    // Opening a project through the launcher or file picker can blur the editor.
+    else if(s.activeSceneId!==p.activeSceneId && hasLayerCopy())local=s.clipboardStrokes;
   });
   return ()=>{unsub();window.removeEventListener('blur',blur)};
 }
@@ -49,9 +57,10 @@ async function readImage(){
   }
 }
 
-export async function pasteLayer(){
+export async function pasteLayer(layerOnly=false){
   const s=store.getState();
-  let strokes=local;
+  if(layerOnly&&!hasLayerCopy())return;
+  let strokes=layerOnly?s.clipboardStrokes:local;
   if(!strokes){
     let url;
     try{url=await readImage()}catch(error){if(error instanceof RangeError)throw error}
@@ -80,6 +89,9 @@ export async function pasteLayer(){
     }
   }
   const now=store.getState();
-  if(now.activeSceneId===s.activeSceneId && now.currentFrame===s.currentFrame && now.activeLayerId===s.activeLayerId)
-    now.pasteLayer(strokes,strokes===now.clipboardStrokes ? copiedLayer : undefined);
+  if(now.activeSceneId!==s.activeSceneId || now.currentFrame!==s.currentFrame ||
+    now.activeLayerId!==s.activeLayerId || now.clipboardStrokes!==strokes)return;
+  if(copiedLayer && origin){
+    now.pasteLayer(strokes,copiedLayer,{mask:copiedMask,frame:origin.frame,cross:origin.scene!==now.activeSceneId});
+  }else now.pasteLayer(strokes);
 }

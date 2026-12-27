@@ -1,3 +1,4 @@
+import { OpacityValue } from '../OpacityValue';
 import { tipAt, tipPosition } from '../../utils/brushSize';
 import { PropertyOptions } from './PropertyOptions';
 import { useShallow } from 'zustand/react/shallow';
@@ -70,7 +71,7 @@ export function EraserControls() {
 
       <div className="prop-label" style={{ marginTop: 8 }}>
         <span>Opacidade</span>
-        <span>{Math.round(eraserOpacity * 100)}%</span>
+        <OpacityValue label="Opacidade" min={5} value={eraserOpacity} commit={setEraserOpacity}/>
       </div>
       <input
         type="range"
@@ -184,7 +185,7 @@ export function DrawingControls({ onOpen }: { onOpen: () => void }) {
 
       <div className="prop-label" style={{ marginTop: 8 }}>
         <span>Opacidade</span>
-        <span>{Math.round(brushOpacity * 100)}%</span>
+        <OpacityValue label="Opacidade" min={5} value={brushOpacity} commit={setBrushOpacity}/>
       </div>
       <input
         type="range"

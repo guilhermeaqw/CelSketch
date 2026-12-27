@@ -1,3 +1,4 @@
+import { pastedLayers } from '../pastedLayers';
 import { isWarmup } from '../isWarmup';
 import { guideId, selectSheetLayer, exercises, sheetId } from '../warmupSheets';
 import { blankInsertion, toggleDisclosure } from '../layerPresentation';
@@ -97,22 +98,12 @@ export const createLayerSlice = (set: HarmonySet, get: HarmonyGet) => ({
     });
     return id;
   },
-  pasteLayer: (strokes,source) => set(s=>{
+  pasteLayer: (strokes,source,copy) => set(s=>{
     if(!strokes.length&&!source)return s;
-    const layer=createEmptyDrawing(crypto.randomUUID(),'Colagem',s.currentFrame);
-    if(source){
-      const frames:Record<number,Stroke[]>={};
-      for(const [frame,content] of Object.entries(source.frames)){
-        frames[Number(frame)]=cloneStrokesWithNewIds(content,'st-paste');
-      }
-      Object.assign(layer,source,{id:layer.id,name:source.name+' · cópia',parentId:null,frames});
-      delete layer.background;
-      if(!s.layers.includes(source))delete layer.maskLayerId;
-    }else layer.frames[s.currentFrame]=cloneStrokesWithNewIds(strokes,'st-paste');
+    const {layers,activeLayerId}=pastedLayers(s,strokes,source,copy);
     return {
       undoStack:pushHistory(s.undoStack,makeSnapshot(s)),redoStack:[],
-      layers:insertAboveActiveLayer(s.layers,s.activeLayerId,layer),
-      activeLayerId:layer.id,selectedLayerIds:[layer.id],isDirty:true
+      layers,activeLayerId,selectedLayerIds:[activeLayerId],isDirty:true
     };
   }),
 

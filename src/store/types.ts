@@ -253,7 +253,7 @@ export interface HarmonyState extends EditorToolState {
   toggleSymmetry: () => void;
   setClipboardStrokes: (strokes: Stroke[]) => void;
   copyCurrentFrame: () => void;
-  pasteLayer: (strokes: Stroke[], source?: DrawingLayer) => void;
+  pasteLayer: (strokes: Stroke[], source?: DrawingLayer, copy?: {mask?:DrawingLayer;frame:number;cross:boolean}) => void;
   pasteToCurrentFrame: () => void;
   extendExposureF5: () => void;
   reduceExposureShiftF5: () => void;

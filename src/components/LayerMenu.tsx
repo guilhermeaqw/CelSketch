@@ -1,3 +1,5 @@
+import { ClipboardPaste } from 'lucide-react';
+import { copyLayer, hasLayerCopy, pasteLayer } from './editorClipboard';
 import { targetAdjustment } from '../store/liveFilters';
 import { colorLine } from '../store/colorLine';
 import { addPostLayer } from '../store/postLayers';
@@ -105,6 +107,8 @@ function LayerOptions({active, selected, size, resize, adjust, close, run}: Para
   const paint = selected.every(l=>l.type==='drawing');
   const folder = selected.every(l=>l.parentId===active.parentId) ? active.parentId || '' : 'mixed';
   return <>
+    {!multi && active.type!=='camera' && <button onClick={()=>run(copyLayer)}><Copy/>{active.type==='folder'?'Copiar pasta':'Copiar camada'}</button>}
+    {hasLayerCopy() && <button onClick={()=>run(()=>void pasteLayer(true))}><ClipboardPaste/>Colar camada ou pasta</button>}
     {active.type==='drawing' && !multi && <button disabled={active.locked} onClick={()=>run(()=>adjust(active.id))}>
       <SlidersHorizontal/>{active.adjustment ? 'Editar ajuste…' : 'Ajustes da camada…'}
     </button>}

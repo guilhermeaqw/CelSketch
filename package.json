@@ -1,6 +1,6 @@
 {
   "name": "celsketch",
-  "version": "1.30.44",
+  "version": "1.30.45",
   "description": "CelSketch - Professional 2D Animation & Drawing Software",
   "main": "dist-electron/main.js",
   "author": "Guinogue",

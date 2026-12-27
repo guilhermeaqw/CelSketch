@@ -1,6 +1,6 @@
-.stroke-controls { display:grid; gap:14px; padding:9px; }
+.stroke-controls { display:grid; grid-template-columns:1fr auto; gap:6px; padding:9px; }
 .stroke-controls label { display:grid; grid-template-columns:1fr auto; gap:6px; }
-.stroke-controls input { grid-column:1/-1; width:100%; }
+.stroke-controls input[type=range] { grid-column:1/-1; width:100%; }
 .stroke-controls output { color:#abcfff; font-variant-numeric:tabular-nums; }
 .tools-rail { overflow-x:hidden; }
 .studio-nav-marker::after { content:''; position:absolute; left:calc(50% - 8px); bottom:0; height:2px; width:16px; border-radius:2px; background:#5ba2ff; }

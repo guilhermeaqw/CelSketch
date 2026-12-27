@@ -1,3 +1,4 @@
+import { OpacityValue } from '../OpacityValue';
 import { useShallow } from 'zustand/react/shallow';
 import { useHarmonyStore } from '../../store/useHarmonyStore';
 
@@ -80,7 +81,7 @@ export function GradientControls() {
       <div>
         <div className="prop-label">
           <span>Opacidade</span>
-          <span>{Math.round(brushOpacity * 100)}%</span>
+          <OpacityValue label="Opacidade" min={5} value={brushOpacity} commit={setBrushOpacity}/>
         </div>
         <input
           type="range"

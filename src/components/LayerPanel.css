@@ -27,8 +27,11 @@
 .illustration-shelf .layer-opacity input[type=range] {
   margin:0; height:24px; accent-color:var(--text-muted);
 }
-.illustration-shelf .layer-opacity output {
-  min-width:4.5ch; color:var(--text-main); font-variant-numeric:tabular-nums;
+.illustration-shelf .layer-opacity {
+  display:flex; align-items:center; min-width:0; gap:3px; flex:1; font-size:11px;
+}
+.illustration-shelf .layer-opacity input[type=range] {
+  min-width:0; flex:1;
 }
 
 :root .illustration-shelf.panel-layers .layer-highlight {

@@ -1,3 +1,4 @@
+import { OpacityValue } from './OpacityValue';
 import { getInterpolatedLayerTransform } from '../utils/layerResolver';
 import { PostOpacity, useOpacityDrag } from './PostOpacity';
 import { useLayerReveal } from './layerReveal';
@@ -99,12 +100,15 @@ export const IllustrationShelf = memo(function IllustrationShelf() {
         {selected.length>1 && <option value="mixed" disabled>Vários</option>}
         {Object.entries(blendModes).map(([id,name])=><option key={id} value={id}>{name}</option>)}
       </select>}
-      {active.postProcess && selected.length <= 1 ? <PostOpacity layer={active}/> : <label className="layer-opacity" title="Opacidade da camada">
+      {active.postProcess && selected.length <= 1 ? <PostOpacity layer={active}/> : <div className="layer-opacity" title="Opacidade da camada">
         <input aria-label="Opacidade da camada" type="range" style={{'--layer-level':Math.round(opacity*100)+'%'} as CSSProperties} min={0} max={100}
           disabled={selected.some(l=>l.type==='camera')} value={Math.round(opacity*100)}
           {...opacityDrag}/>
-        <output>{selected.every(l=>getInterpolatedLayerTransform(l, frame).opacity===opacity)?Math.round(opacity*100)+'%':'—'}</output>
-      </label>}
+        <OpacityValue key={active.id+':'+frame} label="Opacidade da camada" value={opacity}
+          mixed={selected.some(l=>getInterpolatedLayerTransform(l,frame).opacity!==opacity)}
+          disabled={selected.some(l=>l.type==='camera')||selected.every(l=>l.locked)}
+          commit={v=>actions.setSelectedLayersOpacity(v)}/>
+      </div>}
     </div>}
     {canSelect && hasSelection && <div role="group" aria-label="Tamanho da seleção" style={{display:'flex',alignItems:'center',gap:6,fontSize:12}}>
       <span>Seleção</span>

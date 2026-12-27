@@ -1,3 +1,4 @@
+import { OpacityValue } from './OpacityValue';
 import { useRef } from 'react';
 import { Diamond } from 'lucide-react';
 import { useHarmonyStore } from '../store/useHarmonyStore';
@@ -19,8 +20,9 @@ export function PostOpacity({layer}: {layer: DrawingLayer}) {
         onLostPointerCapture={() => {gesture.current = undefined;}}
         onPointerUp={() => {gesture.current = undefined;}}
         onChange={e => postOpacity(layer.id, +e.currentTarget.value / 100, gesture.current)} />
-      <output>{value}%</output>
     </label>
+    <OpacityValue key={layer.id+':'+frame} label="Opacidade da pós-produção" value={value/100}
+      disabled={layer.locked} commit={v=>postOpacity(layer.id,v)}/>
     <button type="button" title={action} aria-label={action} aria-pressed={keyed} disabled={layer.locked}
       onClick={() => postOpacity(layer.id)}><Diamond size={13} fill={keyed ? 'currentColor' : 'none'}/></button>
   </div>;

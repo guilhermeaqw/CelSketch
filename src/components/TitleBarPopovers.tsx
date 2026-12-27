@@ -1,3 +1,4 @@
+import { OpacityValue } from './OpacityValue';
 import React from 'react';
 import { createPortal } from 'react-dom';
 import { FolderOpen, Trash2, Video, Play } from 'lucide-react';
@@ -10,9 +11,9 @@ function StrokeControls() {
   const opacity = useHarmonyStore(s => erasing ? s.eraserOpacity : bucket ? s.bucketOpacity : s.brushOpacity);
   const { setBrushOpacity, setEraserOpacity, setBucketOpacity } = useHarmonyStore.getState();
   return <div className="stroke-controls">
-    <label>{erasing?'Opacidade da borracha':bucket?'Opacidade do balde':'Opacidade do pincel'} <output>{Math.round(opacity*100)}%</output>
-      <input type="range" min={5} max={100} value={Math.round(opacity*100)} onChange={e=>(erasing?setEraserOpacity:bucket?setBucketOpacity:setBrushOpacity)(+e.target.value/100)}/>
-    </label>
+    <span>{erasing?'Opacidade da borracha':bucket?'Opacidade do balde':'Opacidade do pincel'}</span>
+      <OpacityValue label="Opacidade" value={opacity} min={5} commit={erasing?setEraserOpacity:bucket?setBucketOpacity:setBrushOpacity}/>
+      <input aria-label="Opacidade" type="range" min={5} max={100} value={Math.round(opacity*100)} onChange={e=>(erasing?setEraserOpacity:bucket?setBucketOpacity:setBrushOpacity)(+e.target.value/100)}/>
   </div>;
 }
 

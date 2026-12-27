@@ -9,6 +9,8 @@ app.whenReady().then(async () => {
   const page = path.join(profile, 'test.html');
   fs.writeFileSync(page, '<body></body>');
   await win.loadFile(page);
+  win.webContents.debugger.attach('1.3');
+  await win.webContents.debugger.sendCommand('Emulation.setFocusEmulationEnabled',{enabled:true});
   // Install a private clipboard before loading any editor code.
   await win.webContents.executeJavaScript(`
     Object.defineProperty(navigator, 'clipboard', { value: {
@@ -19,14 +21,15 @@ app.whenReady().then(async () => {
     true;
   `);
   const bundle = await require('esbuild').build({
-    bundle: true, write: false, globalName: 'testSelection', jsx: 'automatic',
+    bundle: true, loader:{".css":"empty"}, write: false, globalName: 'testSelection', jsx: 'automatic',
     define: { 'process.env.NODE_ENV': '"production"', 'import.meta.url': 'location.href' },
     stdin: { resolveDir: process.cwd(), loader: 'tsx', contents: `
       import { createRoot } from 'react-dom/client';
       import { flushSync } from 'react-dom';
       import { useStageShortcuts } from './src/components/stage/useStageShortcuts';
       import { useHarmonyStore as store } from './src/store/useHarmonyStore';
-      import { watchCopies, pasteLayer } from './src/components/editorClipboard';
+      import { OpacityValue } from './src/components/OpacityValue';
+      import { copyLayer, watchCopies, pasteLayer } from './src/components/editorClipboard';
       const check = (ok, message) => { if (!ok) throw Error(message); };
       export async function run() {
         const state = store.getState;
@@ -78,6 +81,49 @@ app.whenReady().then(async () => {
         window.dispatchEvent(new Event('blur'));
         await pasteLayer();
         check(clip.reads===1 && pasted().imageDataUrl===stroke.imageDataUrl, 'External paste failed');
+        const src=state().activeSceneId;
+        const ink={...state().layers[0],id:'ink',name:'ink',opacity:0.42,maskLayerId:'mask',
+          frames:{5:[{id:'stroke',tool:'brush',points:[{x:500,y:400}]}]}};
+        const mask={...ink,id:'mask',visible:false,paintMask:true,maskLayerId:undefined};
+        store.setState({layers:[mask,ink],activeLayerId:'ink',selectedLayerIds:['ink'],currentFrame:5});
+        copyLayer();
+        window.dispatchEvent(new Event('blur'));
+        state().createNewScene('Small',128,128,24);
+        const base=state().layers;
+        await pasteLayer();
+        const pastedLayer=state().layers.find(l=>l.id===state().activeLayerId);
+        const linked=state().layers.find(l=>l.id===pastedLayer.maskLayerId);
+        check(clip.reads===1 && pastedLayer.opacity===0.42 && pastedLayer.id!=='ink','Lost native layer');
+        check(linked?.paintMask && linked.id!=='mask' && !linked.visible,'Mask not copied');
+        check(pastedLayer.frames[1][0].points[0].x===64 && linked.frames[1][0].points[0].x===64,'Placement');
+        check(pastedLayer.frames[5][0].id!=='stroke','Lost original frame');
+        state().undo();
+        check(state().layers.length===base.length,'Undo both');
+        state().redo();
+        check(state().layers.length===base.length+2,'Redo both');
+        await pasteLayer(true);
+        check(new Set(state().layers.map(l=>l.id)).size===base.length+4,'Repeated paste');
+        store.setState({selectedLayerIds:[pastedLayer.id,state().activeLayerId]});
+        const host=document.createElement('div');
+        document.body.append(host);
+        const panel=createRoot(host);
+        flushSync(()=>panel.render(<OpacityValue label="Opacity" mixed value={0.42} commit={v=>state().setSelectedLayersOpacity(v)}/>));
+        const field=host.querySelector('input');
+        const type=(value,key)=>{
+          flushSync(()=>field.focus());
+          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(field,value);
+          flushSync(()=>field.dispatchEvent(new Event('input',{bubbles:true})));
+          field.dispatchEvent(new KeyboardEvent('keydown',{key,bubbles:true}));
+        };
+        type('15','Escape');
+        check(state().layers.find(l=>l.id===pastedLayer.id).opacity===0.42,'Cancel opacity');
+        type('71','Enter');
+        check(state().layers.filter(l=>state().selectedLayerIds.includes(l.id)).every(l=>l.opacity===0.71),'Type opacity');
+        state().undo();
+        check(state().layers.find(l=>l.id===pastedLayer.id).opacity===0.42,'Undo opacity');
+        panel.unmount();
+        state().switchSceneTab(src);
+        check(state().layers.length===2 && state().layers[1].frames[5][0].points[0].x===500,'Source changed');
         stop();
       }
     ` }
